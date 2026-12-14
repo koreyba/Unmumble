@@ -1,0 +1,17 @@
+---
+phase: testing
+title: Unmumble MCP testing
+description: Remote vocabulary and practice tools
+---
+
+# Unmumble MCP testing
+
+Worker integration tests in tests/worker/mcp.test.ts cover the OAuth challenge, registration, login redirect, consent, denial, code exchange and initialization.
+
+The official SDK client connects to the Worker through a local fetch adapter. Worker tests cover account isolation, stale consent, partial imports, category preservation, translation fallback, mocked DeepL and practice URLs. The Playwright widget test uses a simulated chat host and YouGlish adapter on desktop and mobile. Verify live playback separately in each client.
+
+## Local evidence
+
+On 2026-12-14, all 768 Node tests, 14 Worker tests and 64 Playwright cases passed. Type checking, ESLint, the production build and Wrangler's production dry run passed. The built preview Worker returned the OAuth challenge and protected resource metadata locally.
+
+With the real YouGlish widget, the trainer showed captions in both a simulated chat and a standalone tab. The YouTube playhead stayed at zero in local headless Chrome. One Chromium run reported YouGlish error 1. Playback and sign-in from Claude, ChatGPT and Muse remain unverified. The local OAuth suite uses a test account session in place of live Google sign-in.

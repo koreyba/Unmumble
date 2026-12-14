@@ -14,6 +14,7 @@ import {
 import { ensureUser, migrateLegacyOwnerData } from "@/lib/auth";
 import { d1AppSessionStore } from "@/lib/d1-app-sessions";
 import { guestLoginRedirect, isPublicGuestRequest } from "@/lib/guest-access";
+import { isMcpPath, serveMcp } from "@/lib/mcp/oauth";
 import { isMissingPageRequest, pageNotFoundResponse } from "@/lib/page-not-found";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context";
 
@@ -156,6 +157,7 @@ const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const requestUrl = new URL(request.url);
     const pathname = requestUrl.pathname;
+    if (isMcpPath(pathname)) return serveMcp(request, env, ctx);
     const headers = sanitizedHeaders(request);
     const sessionStore = d1AppSessionStore(env.DB);
 

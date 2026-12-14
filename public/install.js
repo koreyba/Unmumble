@@ -39,13 +39,13 @@
   if (standalone) {
     setInstalled(true);
   } else {
-    checkInstallation();
+    void checkInstallation();
     window.addEventListener("focus", checkInstallation);
     window.addEventListener("pageshow", event => {
-      if (event.persisted) checkInstallation();
+      if (event.persisted) void checkInstallation();
     });
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) checkInstallation();
+      if (!document.hidden) void checkInstallation();
     });
   }
 

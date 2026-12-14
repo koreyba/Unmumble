@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { listenHref } from "./focus-view";
 import { SparkleIcon } from "./ai-chat-icons";
 import { ButtonLink, PlayIcon } from "./ui";
 import { signInHref } from "@/lib/client-session";
@@ -48,7 +49,7 @@ export function ChatExamples({ returnTo }: Readonly<{ returnTo: string }>) {
           <div>
             <p>{example.answer}</p>
             <p>{example.before}<mark>{example.match}</mark>{example.after}</p>
-            <ButtonLink native variant="ghost" href={`/trainer?view=focus&phrase=${encodeURIComponent(example.phrase)}`}>
+            <ButtonLink native variant="ghost" href={listenHref(example.phrase)}>
               <PlayIcon />Listen in Practice
             </ButtonLink>
           </div>

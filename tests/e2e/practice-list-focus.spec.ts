@@ -23,7 +23,7 @@ test("the first visit suggests real phrases without saving them, then keeps the 
   await page.getByRole("button", { name: "Add to Learn" }).click();
   await expect(page.locator(".phrase-row--practice")).toHaveCount(1);
   await page.getByRole("button", { name: "Open in trainer" }).click();
-  await expect(page).toHaveURL(/\/trainer\?.*view=focus/);
+  await expect(page).toHaveURL(/\/trainer\?.*view=focus&play=1/);
   await nav.getByRole("link", { name: "Practice" }).click();
   await expect(page).toHaveURL(/\/practice\?view=focus/);
   await expect(page.locator(".phrase-row--practice")).toHaveCount(1);

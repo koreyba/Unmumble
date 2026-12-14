@@ -1142,6 +1142,8 @@
     let accountPhraseData = null;
     let accountVideoProgressSync = null;
     let fullVideoMode = initialViewerParams.get("fullVideo") === "1";
+    let phrasePlayPending = Boolean(practiceView && !fullVideoMode && initialViewerParams.get("play") === "1");
+    let phrasePlayTimer = null;
     let fullVideoReturnSource = "youglish";
     let fullVideoResumeVideoVerified = false;
     let fullVideoResumePositionObserved = false;
@@ -1867,6 +1869,7 @@
 
     function setSource(source) {
       if (!["tatoeba", "youglish"].includes(source) || source === state.source) return;
+      cancelPhrasePlay();
       tatoebaAbortController?.abort();
       tatoebaAbortController = null;
       el.tatoebaAudio.pause();
@@ -2922,6 +2925,7 @@
     }
 
     function showNoResults(query) {
+      cancelPhrasePlay();
       const shorter = shorterSuggestion(query);
       el.noResultsText.textContent = state.source === "youglish" && !usingSavedExamples()
         ? `YouGlish found no exact examples for “${query}”.`
@@ -3198,6 +3202,8 @@
       applyFullVideoMode();
       showExampleMessage("");
       renderExampleTools();
+      cancelPhrasePlay();
+      phrasePlayPending = Boolean(practiceView && state.source === "youglish");
       fetchPhrase(query, true);
       void (isAuthenticated ? resolveViewerPhrase() : resolveGuestViewerPhrase());
     }
@@ -3823,6 +3829,7 @@
           }
         }
       }
+      requestPhrasePlay();
       const matchedRestoreQuery = youglishVideoRestore
         ? youglishVideoRestore.extractRestoreQuery(nextCaptionRaw)
         : "";
@@ -3938,6 +3945,23 @@
       armRepeat(target);
     }
 
+    function cancelPhrasePlay() {
+      phrasePlayPending = false;
+      clearTimeout(phrasePlayTimer);
+      phrasePlayTimer = null;
+    }
+
+    // autoStart can leave a newly cued clip idle. Give it a moment to report
+    // PLAYING, then send one play command for the original Listen action.
+    function requestPhrasePlay() {
+      if (!phrasePlayPending || !youglishPlayerReady || !currentYouglishVideoId || phrasePlayTimer !== null) return;
+      phrasePlayTimer = setTimeout(() => {
+        cancelPhrasePlay();
+        if (state.source !== "youglish" || fullVideoMode || playerState === 1 || playerState === 3) return;
+        callWidget("play");
+      }, 250);
+    }
+
     function onPlayerStateChange(event) {
       const nextState = Number(event && event.state);
       if (!Number.isFinite(nextState)) return;
@@ -3961,7 +3985,10 @@
         }
       }
       playerState = nextState;
-      if (nextState === 1) beginCurrentYouglishRestoreAnchorClock();
+      if (nextState === 1) {
+        cancelPhrasePlay();
+        beginCurrentYouglishRestoreAnchorClock();
+      }
       renderPlaybackControl();
       if (fullVideoMode && nextState === 1) advanceFullVideoResume();
       if (fullVideoMode && nextState !== 1) {
@@ -3971,6 +3998,7 @@
     }
 
     function showWidgetError(message) {
+      cancelPhrasePlay();
       clearFullVideoResume();
       el.status.textContent = message;
       el.status.classList.add("error");
@@ -4030,6 +4058,7 @@
         trackNumber: Number.isFinite(Number(event.trackNumber)) ? Number(event.trackNumber) : null
       });
       activateCaptionVideo(nextVideoId);
+      requestPhrasePlay();
       if (previousVideoId && previousVideoId !== nextVideoId) {
         currentYouglishRestoreQuery = "";
         resetCurrentYouglishRestoreAnchor();
@@ -4060,7 +4089,8 @@
     function onPlayerReady() {
       widgetReady = true;
       youglishPlayerReady = true;
-      if (playerState === null) playerState = fullVideoMode ? 2 : 1;
+      if (playerState === null && !phrasePlayPending) playerState = fullVideoMode ? 2 : 1;
+      requestPhrasePlay();
       renderPlaybackControl();
       if (widget && typeof widget.setSpeed === "function") {
         try { widget.setSpeed(state.speed); } catch (_) {}
@@ -4281,6 +4311,8 @@
       else callWidget("previous");
     });
     el.playPauseBtn.addEventListener("click", () => {
+      if (phrasePlayPending && state.source === "youglish" && !youglishPlayerReady) return;
+      cancelPhrasePlay();
       recordCaptionTrace("ui.play-pause", { source: state.source });
       if (state.source === "tatoeba") {
         if (el.tatoebaAudio.paused) playTatoeba();
@@ -4588,6 +4620,7 @@
       void (isAuthenticated ? resolveViewerPhrase(accountPhraseData) : resolveGuestViewerPhrase());
     }
 
+    if (phrasePlayPending) renderPlaybackControl();
     void initializeTrainer();
   </script>
 </body>

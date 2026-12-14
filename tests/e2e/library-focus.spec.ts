@@ -33,7 +33,7 @@ test("Library keeps the five sections and shows each spoken form once", async ({
     contentType: "application/javascript", body: "",
   }));
   await page.getByRole("button", { name: "Open in trainer" }).click();
-  await expect(page).toHaveURL(/\/trainer\?phrase=gonna&phraseId=spoken&view=focus/);
+  await expect(page).toHaveURL(/\/trainer\?phrase=gonna&phraseId=spoken&view=focus&play=1/);
   await nav.getByRole("link", { name: "Library" }).click();
   await expect(page).toHaveURL(/\/library\?view=focus/);
   await expect(page.locator(".phrase-row")).toHaveCount(catalogFixture.length);

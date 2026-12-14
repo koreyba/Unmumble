@@ -7,7 +7,7 @@ import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { viewHref } from "./focus-view";
 import type { SiteSection } from "@/app/components/site-navigation";
 
-export function DefaultAccountWidget({ active, focus }: Readonly<{ active: SiteSection; focus?: boolean }>) {
+export function DefaultAccountWidget({ active, focus, homeHref }: Readonly<{ active: SiteSection; focus?: boolean; homeHref: string }>) {
   const [user, setUser] = useState<AccountSessionUser | null>(null);
 
   useEffect(() => {
@@ -25,8 +25,8 @@ export function DefaultAccountWidget({ active, focus }: Readonly<{ active: SiteS
     return <SignedInSiteAccount user={user} focus={focus} />;
   }
 
-  const returnTo = active === "home" ? "/" : `/${active}`;
-  return <GuestSignInLink returnTo={viewHref(returnTo, focus)} />;
+  const returnTo = active === "home" ? homeHref : viewHref(`/${active}`, focus);
+  return <GuestSignInLink returnTo={returnTo} />;
 }
 
 /**

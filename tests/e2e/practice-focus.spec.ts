@@ -172,5 +172,46 @@ test("selection tools dismiss and act on the original words", async ({ page, isM
   await selectWords();
   await press("Listen");
   await expect(page.locator("h1")).toHaveText("Can you");
+  await expect(page.getByRole("button", { name: "Pause playback" })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("view")).toBe("focus");
+});
+
+test("Listen starts a cued phrase once and respects a later pause", async ({ page }) => {
+  await page.goto("/?view=focus&landing=full");
+  await page.locator(".home-actions").getByRole("link", { name: "Start listening" }).click();
+  await expect(page.locator("mark")).toHaveText("you know what I mean");
+  await expect(page.getByRole("button", { name: "Pause playback" })).toBeVisible();
+  await page.getByRole("button", { name: "Pause playback" }).click();
+  await expect(page.getByRole("button", { name: "Play playback" })).toBeVisible();
+  await page.goBack();
+  await page.locator(".home-example").first().click();
+  await expect(page.locator("mark")).toHaveText("did you");
+  await expect(page.getByRole("button", { name: "Pause playback" })).toBeVisible();
+});
+
+test("a native start followed by a pause cancels any pending play command", async ({ page }) => {
+  await page.route("https://youglish.com/public/emb/widget.js", route => route.fulfill({
+    contentType: "application/javascript",
+    body: `
+      window.YG = { Widget: class {
+        constructor(id, { events }) { this.events = events; }
+        fetch() {
+          queueMicrotask(() => {
+            this.events.onPlayerReady();
+            this.events.onVideoChange({ video: "example0001", trackNumber: 0 });
+            this.events.onPlayerStateChange({ state: 1 });
+            this.events.onPlayerStateChange({ state: 2 });
+            document.body.dataset.nativePaused = "true";
+          });
+        }
+        play() { this.events.onPlayerStateChange({ state: 1 }); }
+      } };
+      window.onYouglishAPIReady();
+    `,
+  }));
+  await page.clock.install();
+  await page.goto("/trainer?view=focus&phrase=tell+me&play=1");
+  await expect(page.locator("body")).toHaveAttribute("data-native-paused", "true");
+  await page.clock.fastForward(2_000);
+  await expect(page.locator("#playPauseBtn")).toHaveAttribute("aria-label", "Play playback");
 });

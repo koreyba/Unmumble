@@ -524,7 +524,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
   function openPhrase(phrase: Phrase) {
     const query = new URLSearchParams({ phrase: phrase.text, phraseId: phrase.id });
-    if (focus) query.set("view", "focus");
+    if (focus) {
+      query.set("view", "focus");
+      query.set("play", "1");
+    }
     // /trainer is a static public HTML application outside the Next.js router
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign(`/trainer?${query.toString()}`);

@@ -19,7 +19,7 @@ test("the focus preview stays active across the whole site and opens a phrase in
   await page.getByRole("button", { name: "all of a sudden" }).click();
   await expect(page.getByText(/the lights went out/)).toBeVisible();
   await page.getByRole("link", { name: "Listen in Practice" }).click();
-  await expect(page).toHaveURL(/trainer\?view=focus&phrase=all%20of%20a%20sudden/);
+  await expect(page).toHaveURL(/trainer\?view=focus&phrase=all%20of%20a%20sudden&play=1/);
   await expect(page.locator("html")).toHaveAttribute("data-practice-view", "focus");
   await menu.getByRole("link", { name: "Library" }).click();
   await expect(page).toHaveURL("/library?view=focus");
@@ -66,4 +66,27 @@ test("focus error and logout pages return to the redesigned site", async ({ page
   failed = false;
   await page.getByRole("button", { name: "Retry" }).click();
   await expect(page).toHaveURL("/?view=focus");
+});
+
+test("the extended preview starts with the short page and keeps the original learning sections", async ({ page }) => {
+  const opening = page.locator(".home-opening, .home-phrases");
+  const story = page.locator(".landing-sound-card, .landing-problem, .landing-method, .landing-focus, .landing-final, footer");
+  await page.goto("/");
+  const original = await story.allTextContents();
+  expect(original).toHaveLength(6);
+  await page.goto("/?view=focus");
+  const short = await opening.allTextContents();
+  expect(short).toHaveLength(2);
+  await expect(story).toHaveCount(0);
+
+  await page.goto("/?view=focus&landing=full");
+  await expect(opening).toHaveText(short);
+  await expect(story).toHaveText(original);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+  await expect(page.locator(".home-phrases + .home-story")).toBeVisible();
+  await expect(page.locator(".landing-final a")).toHaveAttribute("href", /trainer\?view=focus&phrase=you.*&play=1/);
+  await expect(page.locator(".landing-text-link")).toHaveAttribute("href", "/library?view=focus");
+  await expect(page.locator(".site-brand")).toHaveAttribute("href", "/?view=focus&landing=full");
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

@@ -52,10 +52,12 @@ export function SiteNavigation({
   active,
   account,
   focus,
+  homeHref = viewHref("/", focus),
 }: Readonly<{
   focus?: boolean;
   active: SiteSection;
   account?: ReactNode;
+  homeHref?: string;
 }>) {
   // Preview routes share navigation with the standalone HTML trainer.
   const NavLink = focus ? "a" : Link;
@@ -63,7 +65,7 @@ export function SiteNavigation({
     <header className="site-navigation" data-focus={focus || undefined}>
       <div className="site-navigation-inner">
         <div className="site-brand-context">
-          <NavLink aria-current={active === "home" ? "page" : undefined} aria-label="Unmumble" className="site-brand" href={viewHref("/", focus)}>
+          <NavLink aria-current={active === "home" ? "page" : undefined} aria-label="Unmumble" className="site-brand" href={homeHref}>
             <span aria-hidden="true" className="site-brand-logo" />
           </NavLink>
           <span className="site-beta-badge">Beta</span>
@@ -109,7 +111,7 @@ export function SiteNavigation({
               <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
             </svg>
           </button>
-          {account !== undefined ? account : <DefaultAccountWidget active={active} focus={focus} />}
+          {account !== undefined ? account : <DefaultAccountWidget active={active} focus={focus} homeHref={homeHref} />}
         </div>
       </div>
     </header>

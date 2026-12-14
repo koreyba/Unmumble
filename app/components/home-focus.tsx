@@ -1,4 +1,5 @@
 import { ArrowUpRightIcon, ButtonLink, ChevronRightIcon, PlayIcon } from "./ui";
+import { listenHref, startListeningHref } from "./focus-view";
 import { Listener } from "./listener";
 import { SiteNavigation } from "./site-navigation";
 
@@ -8,21 +9,17 @@ const samples = [
   { phrase: "I was gonna say", prompt: "Hear how “going to” becomes “gonna”." },
 ];
 
-function trainerHref(phrase: string) {
-  return `/trainer?view=focus&phrase=${encodeURIComponent(phrase)}`;
-}
-
-export function HomeFocus() {
+export function HomeFocus({ homeHref, children }: { homeHref?: string; children?: React.ReactNode }) {
   return (
     <>
-      <SiteNavigation active="home" focus />
+      <SiteNavigation active="home" focus homeHref={homeHref} />
       <main className="home-focus">
         <section className="home-opening" aria-labelledby="home-headline">
           <div className="home-copy">
             <h1 id="home-headline">You know the words.<br />Learn to <span>hear them.</span></h1>
             <p>Listen to real English in short video clips. Slow down the tricky parts, check the captions and try again.</p>
             <div className="home-actions">
-              <ButtonLink native href={trainerHref("you know what I mean")} variant="primary" icon={<PlayIcon size={21} />}>
+              <ButtonLink native href={startListeningHref} variant="primary" icon={<PlayIcon size={21} />}>
                 Start listening
               </ButtonLink>
               <a href="/library?view=focus">Browse Library <ArrowUpRightIcon size={18} /></a>
@@ -38,7 +35,7 @@ export function HomeFocus() {
           </div>
           <div>
             {samples.map(({ phrase, prompt }) => (
-              <ButtonLink native key={phrase} className="home-example" href={trainerHref(phrase)} variant="ghost">
+              <ButtonLink native key={phrase} className="home-example" href={listenHref(phrase)} variant="ghost">
                 <span><PlayIcon size={21} /></span>
                 <span><strong>{phrase}</strong><small>{prompt}</small></span>
                 <ChevronRightIcon size={18} />
@@ -46,6 +43,7 @@ export function HomeFocus() {
             ))}
           </div>
         </section>
+        {children}
       </main>
     </>
   );

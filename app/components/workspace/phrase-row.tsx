@@ -117,6 +117,7 @@ function LibraryActions({
   return (
     <Button
       collapse
+      title="Add to Learn"
       disabled={busy}
       icon={<PlusIcon size={16} />}
       onClick={() => onChangeStatus(phrase.id, "to_learn")}

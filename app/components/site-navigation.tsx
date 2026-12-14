@@ -50,7 +50,9 @@ const primaryLinks: Array<{ href: string; label: string; section: SiteSection; i
 export function SiteNavigation({
   active,
   account,
+  libraryHref,
 }: Readonly<{
+  libraryHref?: string;
   active: SiteSection;
   account?: ReactNode;
 }>) {
@@ -68,7 +70,7 @@ export function SiteNavigation({
             <Link
               aria-current={active === link.section ? "page" : undefined}
               className="site-primary-link"
-              href={link.href}
+              href={link.section === "library" && libraryHref ? libraryHref : link.href}
               key={link.section}
             >
               <span aria-hidden="true" className="site-primary-link-icon">{link.icon}</span>

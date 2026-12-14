@@ -33,7 +33,6 @@ for (const view of ["focus", "compact"]) {
   test(`${view} keeps the toolbar above the video and the navigation reachable`, async ({ page, isMobile }) => {
     await page.goto(`/trainer?view=${view}&phrase=tell+me`);
     const button = (name: string) => page.getByRole("button", { name, exact: true });
-    const docked = view === "focus" && isMobile;
     await expect(button("Continue in video")).toBeVisible();
     await expect(page.locator("mark")).toHaveText("tell me");
     await expect(button("Full phrase")).toBeHidden();
@@ -42,16 +41,12 @@ for (const view of ["focus", "compact"]) {
       await expect(button(name)).toBeVisible();
       await expect(button(name)).toBeDisabled();
     }
-    const inMenu = isMobile && !docked;
-    if (inMenu) await button("Menu").click();
-    else await expect(button("Menu")).toBeHidden();
+    await expect(button("Menu")).toBeHidden();
     const nav = page.getByRole("navigation", { name: "Primary navigation" });
     await expect(nav.getByRole("link", { name: "Practice" })).toHaveAttribute("aria-current", "page");
-    if (docked) {
+    if (isMobile) {
       const bounds = await nav.boundingBox();
       expect(bounds!.y + bounds!.height).toBeCloseTo(page.viewportSize()!.height, 0);
-    } else if (inMenu) {
-      await button("Close").click();
     } else {
       await expect(page.locator(".site-navigation .theme-toggle")).toBeVisible();
       await expect(page.locator(".site-navigation #loginLink")).toBeVisible();
@@ -78,7 +73,7 @@ for (const view of ["focus", "compact"]) {
     await expect(button("Remove current clip from saved")).toBeEnabled();
     await button("Continue in video").click();
     await expect(page).toHaveURL(/fullVideo=1/);
-    expect(new URL(page.url()).searchParams.get("view")).toBe(view);
+    expect(new URL(page.url()).searchParams.get("view")).toBe("focus");
     await expect(button("Next video")).toBeHidden();
     await expect(button("Play playback")).toBeVisible();
     await button("Back").click();

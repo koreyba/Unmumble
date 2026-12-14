@@ -51,6 +51,7 @@ export type FilterPanelProps = {
   surface: Surface;
   /** Distinguishes popover ids between the desktop sidebar and the mobile sheet. */
   variant: "sidebar" | "sheet";
+  formatInToolbar?: boolean;
   activeFormat: PracticeFormat;
   formatCounts: Record<PracticeFormat, number>;
   onFormatChange: (format: PracticeFormat) => void;
@@ -87,7 +88,7 @@ export function FilterPanel(props: Readonly<FilterPanelProps>) {
         <button className="filter-panel__reset" onClick={onReset} type="button">Reset</button>
       </div>
 
-      {surface === "library" ? (
+      {props.formatInToolbar ? null : surface === "library" ? (
         <div className="filter-group">
           <span className="filter-group__title">Practice format</span>
           <div className="filter-options" role="radiogroup" aria-label="Practice format">

@@ -4392,7 +4392,7 @@
     document.title = `${VIEWER_PHRASE} · Unmumble`;
     el.backBtn.addEventListener("click", () => {
       if (history.length > 1) history.back();
-      else window.location.href = "/library";
+      else window.location.href = practiceView ? "/library?view=focus" : "/library";
     });
 
     window.addEventListener("popstate", event => {

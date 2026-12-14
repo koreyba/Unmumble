@@ -3,7 +3,8 @@
 (() => {
   const view = new URLSearchParams(location.search).get("view");
   if (view !== "focus" && view !== "compact") return;
-  document.documentElement.dataset.practiceView = view;
+  // Older compact preview links now use the same bottom navigation.
+  document.documentElement.dataset.practiceView = "focus";
 
   const find = selector => document.querySelector(selector);
   const css = document.createElement("link");
@@ -51,7 +52,6 @@
   }
 
   const options = panel("Practice settings", "M3 7h3m4 0h11M3 17h11m4 0h3M10 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm8 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z", "practiceSettings");
-  const menu = panel("Menu", "M4 8h16M4 16h16", "practiceMenu");
   const header = find(".viewer-header");
   const save = find("#saveExampleBtn");
   const watch = find("#watchFullVideoBtn");
@@ -67,7 +67,7 @@
 
   const theme = find(".theme-toggle");
   watch.querySelector(".button-label").textContent = "Full video";
-  header.append(watch, options.open, menu.open);
+  header.append(watch, options.open);
 
   // Let the heading wrap once. Longer phrases are readable without moving
   // the transport or video, even if the player changes captions underneath.
@@ -86,6 +86,9 @@
   new MutationObserver(measure).observe(phrase, { childList: true });
   css.addEventListener("load", measure);
 
+  for (const link of document.querySelectorAll('.site-navigation a[href="/library"]')) {
+    link.href = "/library?view=focus";
+  }
   const site = find(".site-navigation");
   const topBar = find(".site-navigation-inner");
   const nav = find(".site-primary-links");
@@ -104,27 +107,21 @@
   tip.textContent = "Tap a word to translate it. Select a phrase to listen or add it to your vocabulary.";
   options.dialog.append(tip);
 
-  // Both mobile layouts reuse the same links and share the desktop header.
+  // Keep the five destinations in reach while the player scrolls on phones.
   const phone = matchMedia("(max-width: 760px)");
   function arrangeNavigation() {
-    const compact = phone.matches && view === "compact";
     site.hidden = phone.matches;
-    menu.open.hidden = !compact;
-    if (!compact && menu.dialog.open) menu.dialog.close();
-    if (!phone.matches) {
-      topBar.append(nav, account);
-    } else if (compact) {
-      menu.dialog.append(nav, account);
-    } else {
+    if (phone.matches) {
       document.body.prepend(nav);
       options.dialog.append(account);
+    } else {
+      topBar.append(nav, account);
     }
     const feedback = find("[data-feedback-open]");
-    if (feedback) (compact ? menu.dialog : options.dialog).append(feedback);
+    if (feedback) options.dialog.append(feedback);
   }
   document.addEventListener("DOMContentLoaded", () => {
-    const feedback = find("[data-feedback-open]");
-    feedback?.addEventListener("click", () => feedback.closest("dialog")?.close(), { capture: true });
+    find("[data-feedback-open]")?.addEventListener("click", () => options.dialog.close(), { capture: true });
     arrangeNavigation();
   });
   phone.addEventListener("change", arrangeNavigation);

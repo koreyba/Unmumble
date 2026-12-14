@@ -71,7 +71,7 @@ function plural(count: number, noun: string) {
   return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }
 
-export function PhraseWorkspace({ surface }: { surface: "library" | "practice" }) {
+export function PhraseWorkspace({ surface, focus = false }: { surface: "library" | "practice"; focus?: boolean }) {
   const [phrases, setPhrases] = useState<Phrase[]>([]);
   const [catalogCards, setCatalogCards] = useState<CatalogCard[]>([]);
   const [mode, setMode] = useState<"guest" | "account">("guest");
@@ -209,7 +209,7 @@ export function PhraseWorkspace({ surface }: { surface: "library" | "practice" }
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const signedIn = params.get("signedIn") === "1";
-    if (signedIn) window.history.replaceState(null, "", window.location.pathname);
+    if (signedIn) window.history.replaceState(null, "", focus ? "/library?view=focus" : window.location.pathname);
 
     const timer = window.setTimeout(() => {
       void accountSession().then((sessionUser) => {
@@ -218,7 +218,7 @@ export function PhraseWorkspace({ surface }: { surface: "library" | "practice" }
       });
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadAccount, loadGuestState, surface]);
+  }, [focus, loadAccount, loadGuestState, surface]);
 
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
@@ -300,7 +300,15 @@ export function PhraseWorkspace({ surface }: { surface: "library" | "practice" }
   );
 
   const libraryGroups = useMemo(() => {
-    if (surface !== "library") return [];
+    if (surface !== "library" || (focus && !visible.length)) return [];
+    // Spoken forms and real phrases often combine several mechanisms. Present
+    // them once, in the chosen order, instead of repeating them in each group.
+    if (focus && activeFormat !== "atom" && !catalogSearch.trim() && !selectedMechanisms.size) {
+      const format = PRACTICE_FORMATS[activeFormat];
+      return [{
+        key: activeFormat, title: format.title, hint: format.hint, mechanismKey: null, rows: visible,
+      }];
+    }
     if (catalogSearch.trim() || selectedMechanisms.size > 0) {
       return [{
         key: "filtered",
@@ -309,7 +317,7 @@ export function PhraseWorkspace({ surface }: { surface: "library" | "practice" }
           : "Matching phrases",
         hint: selectedMechanisms.size === 1
           ? CONNECTED_SPEECH_MECHANISMS[Array.from(selectedMechanisms)[0]].hint
-          : `${visible.length} cards found`,
+          : focus ? plural(visible.length, "phrase") : `${visible.length} cards found`,
         mechanismKey: selectedMechanisms.size === 1 ? Array.from(selectedMechanisms)[0] : null,
         rows: visible,
       }];
@@ -325,7 +333,7 @@ export function PhraseWorkspace({ surface }: { surface: "library" | "practice" }
         rows,
       };
     }).filter((group) => group.rows.length > 0);
-  }, [catalogSearch, selectedMechanisms, sortedForSurface, surface, visible]);
+  }, [activeFormat, catalogSearch, focus, selectedMechanisms, sortedForSurface, surface, visible]);
 
   async function changeStatus(id: string, status: PhraseStatus) {
     setBusyId(id);
@@ -503,6 +511,7 @@ export function PhraseWorkspace({ surface }: { surface: "library" | "practice" }
 
   function openPhrase(phrase: Phrase) {
     const query = new URLSearchParams({ phrase: phrase.text, phraseId: phrase.id });
+    if (focus) query.set("view", "focus");
     // /trainer is a static public HTML application outside the Next.js router
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign(`/trainer?${query.toString()}`);
@@ -536,9 +545,9 @@ export function PhraseWorkspace({ surface }: { surface: "library" | "practice" }
 
   function resetFilters() {
     if (surface === "library") {
-      setActiveFormat("atom");
-      setSelectedMechanisms(new Set());
+      if (!focus) setActiveFormat("atom");
       setCatalogSearch("");
+      setSelectedMechanisms(new Set());
     } else {
       setPracticeSources(new Set(["catalog", "custom"]));
       setSelectedMechanisms(new Set());
@@ -578,6 +587,7 @@ export function PhraseWorkspace({ surface }: { surface: "library" | "practice" }
   const filterPanelProps = (variant: "sidebar" | "sheet") => ({
     surface,
     variant,
+    formatInToolbar: focus,
     activeFormat,
     formatCounts,
     onFormatChange: setActiveFormat,
@@ -592,7 +602,11 @@ export function PhraseWorkspace({ surface }: { surface: "library" | "practice" }
     openHelpKey,
     onHelpChange: setOpenHelpKey,
     mechanismExample: getMechanismExample,
-    onReset: resetFilters,
+    onReset: focus ? () => {
+      setSelectedMechanisms(new Set());
+      setPhraseSort("recommended");
+      setOpenHelpKey(null);
+    } : resetFilters,
   });
 
   const renderRow = (phrase: Phrase) => (
@@ -612,14 +626,15 @@ export function PhraseWorkspace({ surface }: { surface: "library" | "practice" }
   const filterButton = (
     <MobileFilterButton activeCount={activeFiltersCount} onClick={() => setMobileFilterOpen(true)} />
   );
-  const returnTo = surface === "practice" ? "/practice" : "/library";
-  const itemNoun = surface === "library" ? "card" : "phrase";
+  const returnTo = focus ? "/library?view=focus" : surface === "practice" ? "/practice" : "/library";
+  const itemNoun = surface === "library" && !focus ? "card" : "phrase";
   const anyPhrases = phrases.some((phrase) => phrase.status !== "pick" || phrase.sourceType === "custom");
 
   return (
     <>
       <SiteNavigation
         active={surface}
+        libraryHref={focus ? returnTo : undefined}
         account={mode === "guest" || !viewer ? (
           <GuestSignInLink returnTo={returnTo} />
         ) : (
@@ -627,13 +642,15 @@ export function PhraseWorkspace({ surface }: { surface: "library" | "practice" }
         )}
       />
 
-      <main className="library-shell">
-        <header className="library-header sr-only">
-          <div>
-            <p className="eyebrow">Unmumble</p>
-            <h1>Train connected speech.</h1>
-          </div>
-        </header>
+      <main className={focus ? "library-shell library-focus" : "library-shell"}>
+        {!focus && (
+          <header className="library-header sr-only">
+            <div>
+              <p className="eyebrow">Unmumble</p>
+              <h1>Train connected speech.</h1>
+            </div>
+          </header>
+        )}
 
         <div className="workspace-notices">
           {error && <Notice tone="danger">{error}</Notice>}
@@ -648,23 +665,36 @@ export function PhraseWorkspace({ surface }: { surface: "library" | "practice" }
         </div>
 
         <div className="workspace-layout">
-          <aside aria-label="Filters" className="workspace-sidebar desktop-only">
-            <FilterPanel {...filterPanelProps("sidebar")} />
-          </aside>
+          {!focus && (
+            <aside aria-label="Filters" className="workspace-sidebar desktop-only">
+              <FilterPanel {...filterPanelProps("sidebar")} />
+            </aside>
+          )}
 
           <section className="workspace-main">
-            <div className="workspace-top-heading">
-              <h2>{surface === "library" ? "Catalog" : "Practice"}</h2>
-              <span className="workspace-top-heading__meta">
-                {surface === "library"
-                  ? `${plural(visible.length, "card")} · ${PRACTICE_FORMATS[activeFormat].title.toLowerCase()} · ▶ opens the trainer`
-                  : `${plural(visible.length, "phrase")} · ${counts.learning_now || 0} in progress`}
-              </span>
-            </div>
+            {!focus && (
+              <div className="workspace-top-heading">
+                <h2>{surface === "library" ? "Catalog" : "Practice"}</h2>
+                <span className="workspace-top-heading__meta">
+                  {surface === "library"
+                    ? `${plural(visible.length, "card")} · ${PRACTICE_FORMATS[activeFormat].title.toLowerCase()} · ▶ opens the trainer`
+                    : `${plural(visible.length, "phrase")} · ${counts.learning_now || 0} in progress`}
+                </span>
+              </div>
+            )}
 
             {surface === "library" && (
               <>
                 <LibraryToolbar
+                  focus={focus ? {
+                    counts: formatCounts,
+                    onFormatChange: (format) => {
+                      setActiveFormat(format);
+                      setOpenHelpKey(null);
+                      window.scrollTo(0, 0);
+                    },
+                    onOpenFilters: () => setMobileFilterOpen(true),
+                  } : undefined}
                   filterButton={filterButton}
                   format={activeFormat}
                   onClearAll={resetFilters}
@@ -684,7 +714,7 @@ export function PhraseWorkspace({ surface }: { surface: "library" | "practice" }
                     <EmptyState
                       action={<Button onClick={resetFilters} variant="soft">Reset filters</Button>}
                       description="Try adjusting your filters or search term."
-                      title="No matching cards found"
+                      title={focus ? "No matching phrases" : "No matching cards found"}
                     />
                   ) : (
                     libraryGroups.map((group) => (
@@ -753,7 +783,7 @@ export function PhraseWorkspace({ surface }: { surface: "library" | "practice" }
               </>
             )}
 
-            {mode === "guest" && (
+            {mode === "guest" && !focus && (
               <aside className="guest-card mobile-only">
                 <span>Progress is saved in this browser.</span>
                 <GuestSignInLink abbreviate={false} returnTo={returnTo} />

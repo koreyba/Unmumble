@@ -12,6 +12,8 @@
 @import "./styles/settings.css";
 @import "./styles/videos.css";
 @import "./styles/chat.css";
+@import "../public/focus-theme.css";
+@import "./styles/library-focus.css";
 
 * { box-sizing: border-box; }
 button, input { font: inherit; }

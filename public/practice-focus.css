@@ -1,89 +1,14 @@
+@import "./focus-theme.css";
+
 /* Only loaded by the experimental listening view. */
-:root {
-  --paper: #141416;
-  --ink: #f7f5f2;
-  --quiet: #aca9a6;
-  --accent-ink: #ff8876;
-  --mark: #63332d;
-  --play: #ff604e;
-  --wash: color-mix(in srgb, var(--ink) 6%, transparent);
-  --hairline: color-mix(in srgb, var(--ink) 10%, transparent);
-  --color-focus: var(--accent-ink);
-  --color-interactive-soft-hover: var(--mark);
-  --color-interactive-link: var(--ink);
-  --color-interactive: var(--accent-ink);
-}
-
-:root[data-theme="light"] {
-  --paper: #fdfcf9;
-  --ink: #20201f;
-  --quiet: #706f6b;
-  --accent-ink: #b83121;
-  --mark: #ffd7cc;
-  --play: #ef4936;
-}
-
-html {
-  background: var(--paper);
-  overflow-y: auto;
-  scrollbar-gutter: auto;
-}
-body { background: var(--paper); color: var(--ink); padding: 0; }
+html { overflow-y: auto; scrollbar-gutter: auto; }
+body { padding: 0; }
 
 .app {
   width: min(860px, 100% - 48px);
   padding: clamp(14px, 3svh, 42px) 0 max(12px, env(safe-area-inset-bottom));
 }
 
-/* Let the five sections sit directly on the same canvas as the player. */
-.site-navigation {
-  position: static;
-  background: none;
-  border: 0;
-  backdrop-filter: none;
-}
-.site-navigation-inner {
-  width: 100%;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  gap: 12px;
-  padding: 12px 3vw 0;
-}
-.site-brand-logo { width: 124px; }
-.site-beta-badge, .site-signin-full { display: none; }
-.site-signin-short { display: inline; }
-.site-navigation .site-primary-links {
-  background: none;
-  border: 0;
-  padding: 0;
-}
-.site-navigation .site-primary-link {
-  min-height: 44px;
-  padding: 0 clamp(9px, 1.15vw, 18px);
-  border: 0;
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--quiet);
-}
-.site-navigation .site-primary-link:hover { background: var(--wash); color: var(--ink); }
-.site-navigation .site-primary-link[aria-current] {
-  background: none;
-  box-shadow: none;
-  color: var(--accent-ink);
-  font-weight: 650;
-}
-.site-navigation .site-account { gap: 4px; }
-.site-navigation .site-github-link, .site-navigation .theme-toggle { color: var(--quiet); }
-.site-navigation .site-account-link {
-  --ui-bg: var(--wash);
-  --ui-bg-hover: var(--hairline);
-  --ui-fg: var(--ink);
-  --ui-shadow: none;
-  --ui-shadow-hover: none;
-  border: 0;
-  font-size: 13px;
-  font-weight: 600;
-  margin-left: 6px;
-}
 .viewer-header {
   gap: 4px;
   padding: 0;
@@ -123,7 +48,6 @@ body { background: var(--paper); color: var(--ink); padding: 0; }
 #watchFullVideoBtn { width: auto; padding: 0 12px; border-radius: 12px; }
 #watchFullVideoBtn .button-label { display: block; font-size: 14px; }
 #watchFullVideoBtn .button-icon { width: 18px; }
-#practiceMenuButton { margin-left: 6px; }
 
 .trainer-stage { padding: 0; gap: clamp(16px, 3svh, 32px); }
 .learning-workspace { padding: 0; gap: 0; }
@@ -355,7 +279,6 @@ body .focus-action:active:not(:disabled) { transform: scale(.93); }
 #replayBtn, #repeatCaptionBtn, #saveExampleBtn, #slowPlaybackBtn { color: var(--quiet); }
 #repeatCaptionBtn .button-icon { width: 21px; }
 .full-video-mode :is(#prevVideoBtn, #nextVideoBtn, #saveExampleBtn) { display: none; }
-.full-video-mode:has(#practiceMenuButton:not([hidden])) #practiceSettingsButton { display: none; }
 .full-video-mode .viewer-heading > span { display: block; font-size: 10px; }
 @media (min-width: 761px) and (max-height: 850px) {
   /* Leave room for the header and controls above a 16:9 video on laptops. */
@@ -363,7 +286,6 @@ body .focus-action:active:not(:disabled) { transform: scale(.93); }
     width: min(860px, 100% - 48px, max(640px, (100svh - 292px) * 16 / 9));
     padding-top: 12px;
   }
-  .site-navigation-inner { padding-top: 4px; min-height: 48px; }
   .caption-box { font-size: 26px; margin-block: 12px; }
   .trainer-stage { gap: 16px; }
 }
@@ -425,31 +347,6 @@ body:has(.focus-panel[open]) { overflow: hidden; }
 .focus-panel .segmented .button-icon { display: none; }
 .focus-panel .example-count { font-size: 12px; padding: 0; font-weight: 550; min-width: auto; background: none; }
 .focus-panel p { margin: 13px 0 0; font-size: 13px; font-weight: 400; line-height: 1.5; color: var(--quiet); }
-.focus-panel .site-primary-links {
-  position: static;
-  background: transparent;
-  display: grid;
-  grid-template-columns: 1fr;
-  border: none;
-  padding: 0;
-  border-radius: 0;
-  backdrop-filter: none;
-}
-.focus-panel .site-primary-link {
-  display: flex;
-  justify-content: flex-start;
-  align-items: center;
-  padding: 0 12px;
-  gap: 12px;
-  min-height: 44px;
-  font-size: 15px;
-  font-weight: 550;
-  border: none;
-  border-radius: 12px;
-  color: var(--ink);
-}
-.focus-panel .site-primary-link[aria-current] { background: var(--wash); box-shadow: none; }
-.focus-panel .site-primary-link .site-primary-link-icon { display: grid; width: 22px; place-items: center; color: var(--quiet); background: none; }
 .focus-panel .site-account { gap: 4px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--hairline); }
 .focus-panel .site-github-link { display: grid; margin-right: auto; }
 .focus-panel .site-account-link { font-size: 13px; padding-inline: 10px; }
@@ -471,7 +368,6 @@ body:has(.focus-panel[open]) { overflow: hidden; }
   .app { width: calc(100% - 24px); padding-top: max(8px, env(safe-area-inset-top)); }
   .viewer-header { gap: 0; margin-inline: -6px; }
   .viewer-phrase { font-size: 17px; }
-  #practiceMenuButton { margin: 0; }
   #watchFullVideoBtn { width: 44px; padding: 0; }
   #watchFullVideoBtn .button-icon { width: 21px; }
   #watchFullVideoBtn .button-label { display: none; }
@@ -485,15 +381,6 @@ body:has(.focus-panel[open]) { overflow: hidden; }
   .trainer-stage { gap: 16px; }
   .focus-panel { margin: auto auto max(12px, env(safe-area-inset-bottom)); }
   body:has(> .site-primary-links) { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
-  body > .site-primary-links {
-    background: var(--paper);
-    border-top: 1px solid var(--hairline);
-  }
-  body > .site-primary-links .site-primary-link { color: var(--quiet); }
-  body > .site-primary-links .site-primary-link[aria-current] .site-primary-link-icon { background: transparent; }
-  body > .site-primary-links [aria-current] :is(.site-primary-link-icon, .site-primary-link-label) {
-    color: var(--accent-ink);
-  }
   .focus-panel .segmented, .focus-panel select.ui-select { width: 66%; }
 }
 @media (max-width: 360px) {

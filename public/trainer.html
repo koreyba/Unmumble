@@ -963,10 +963,12 @@
   <script src="/caption-navigation.js"></script>
   <script src="/youglish-video-restore.js"></script>
   <script src="/video-progress-sync.js"></script>
+  <script src="/practice-focus.js"></script>
   <script>
     "use strict";
 
     const initialViewerParams = new URLSearchParams(window.location.search);
+    const practiceView = document.documentElement.dataset.practiceView;
     let YOUTUBE_PROGRESS_STORAGE_KEY = "unmumble-youtube-progress-v1:anonymous";
     let LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS = [
       "listen-to-learn-youtube-progress-v1:anonymous",
@@ -2923,6 +2925,9 @@
       el.noResultsText.textContent = state.source === "youglish" && !usingSavedExamples()
         ? `YouGlish found no exact examples for “${query}”.`
         : `${sourceLabel()} found no examples for “${query}”.`;
+      if (practiceView && query === VIEWER_PHRASE) {
+        el.noResultsText.textContent = `${sourceLabel()} found no examples for this phrase.`;
+      }
       el.noResults.classList.add("visible");
 
       if (shorter && shorter !== query) {
@@ -2966,16 +2971,19 @@
     }
 
     function appendCaptionSegment(text, highlighted) {
+      const target = highlighted && practiceView
+        ? el.captionText.appendChild(document.createElement("mark"))
+        : el.captionText;
       const parts = String(text).split(/(\s+)/);
       for (const part of parts) {
         if (!part) continue;
         if (/^\s+$/.test(part)) {
-          el.captionText.appendChild(document.createTextNode(part));
+          target.appendChild(document.createTextNode(part));
           continue;
         }
 
         if (!normalizeWordForTranslation(part)) {
-          el.captionText.appendChild(document.createTextNode(part));
+          target.appendChild(document.createTextNode(part));
           continue;
         }
 
@@ -2985,7 +2993,7 @@
         span.tabIndex = 0;
         span.setAttribute("role", "button");
         span.setAttribute("aria-label", `Translate word ${normalizeWordForTranslation(part)}`);
-        el.captionText.appendChild(span);
+        target.appendChild(span);
       }
     }
 
@@ -2997,6 +3005,10 @@
 
     function renderCaption(raw) {
       el.captionText.textContent = "";
+      if (practiceView) {
+        el.captionText.classList.toggle("long-caption", cleanCaptionText(raw).length > 100);
+        el.captionText.scrollTop = 0;
+      }
       playEnterAnimation(el.captionText);
       hideSelectionActions();
       if (!raw) {
@@ -3168,6 +3180,7 @@
       const url = new URL(window.location.href);
       url.search = "";
       url.searchParams.set("phrase", query);
+      if (practiceView) url.searchParams.set("view", practiceView);
       url.searchParams.delete("phraseId");
       if (fromFullVideo) history.pushState({ listenFromFullVideo: true }, "", url);
       else history.replaceState(null, "", url);
@@ -3498,6 +3511,7 @@
         restoreQuery: origin.restoreQuery,
         language: origin.language || "english"
       });
+      if (practiceView) query.set("view", practiceView);
       if (origin.originPhraseId) query.set("phraseId", origin.originPhraseId);
       if (origin.originCaption) query.set("caption", origin.originCaption);
       if (origin.accent) query.set("accent", origin.accent);

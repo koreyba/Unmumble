@@ -41,6 +41,21 @@ test.describe("Videos (guest)", () => {
     }, library);
   });
 
+  test("theme stays accessible from Videos through full video playback", async ({ page }) => {
+    await page.route("https://youglish.com/**", route => route.abort());
+    await page.goto("/videos");
+    const toggle = page.locator("[data-theme-toggle]:visible");
+    await expect(toggle).toHaveCount(1);
+    await toggle.click();
+    const theme = await page.locator("html").getAttribute("data-theme");
+    await page.getByRole("button", { name: "Continue gonna wanna" }).click();
+    await expect(page).toHaveURL(/fullVideo=1/);
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme!);
+    await expect(toggle).toHaveCount(1);
+    await toggle.click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", theme === "dark" ? "light" : "dark");
+  });
+
   test("the history menu can undo a removal and resume with the trainer", async ({ page }) => {
     await page.route("https://youglish.com/**", route => route.abort());
     await page.goto("/videos");

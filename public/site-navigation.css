@@ -169,6 +169,12 @@
   gap: 10px;
 }
 
+.site-signout.ui-button {
+  --ui-height: 44px;
+  --ui-radius: 50%;
+  --ui-fg: var(--quiet, var(--color-text-secondary));
+}
+
 .site-account-link:hover {
   color: var(--text);
 }

@@ -4,6 +4,7 @@ const publicAssetPaths = new Set([
   "/feedback-widget.js",
   "/youglish-video-restore.js",
   "/video-progress-sync.js",
+  "/manifest.webmanifest",
   "/favicon.svg",
   "/file.svg",
   "/globe.svg",

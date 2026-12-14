@@ -99,7 +99,7 @@ test("a signed-in learner's clip is saved through the account API after the phra
   const account = accountFetch({ addPhrase: () => ({ ok: true, status: 200, json: async () => ({ id: "phrase-9", status: "to_learn", created: true }) }) });
   const trainer = await createTrainer({ url: NEW_PHRASE_URL, fetchImpl: account.fetchImpl });
   try {
-    await until(() => trainer.document.getElementById("loginLink").textContent === "Sign out");
+    await until(() => trainer.document.getElementById("loginLink").getAttribute("aria-label") === "Sign out");
     trainer.events.onVideoChange({ trackNumber: 0, video: "abcdefghijk" });
     trainer.document.getElementById("saveExampleBtn").click();
     await until(() => trainer.document.querySelector("#saveExampleBtn .button-label").textContent === "Remove clip");
@@ -117,7 +117,7 @@ test("when adding the phrase fails nothing is saved and the button is usable aga
   const account = accountFetch({ addPhrase: () => ({ ok: false, status: 500, json: async () => ({ error: "boom" }) }) });
   const trainer = await createTrainer({ url: NEW_PHRASE_URL, fetchImpl: account.fetchImpl });
   try {
-    await until(() => trainer.document.getElementById("loginLink").textContent === "Sign out");
+    await until(() => trainer.document.getElementById("loginLink").getAttribute("aria-label") === "Sign out");
     trainer.events.onVideoChange({ trackNumber: 0, video: "abcdefghijk" });
     const button = trainer.document.getElementById("saveExampleBtn");
     button.click();

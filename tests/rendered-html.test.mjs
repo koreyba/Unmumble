@@ -188,7 +188,8 @@ test("trainer can switch between Tatoeba and YouGlish", async () => {
   assert.match(trainer, /data-source="tatoeba"/);
   assert.match(trainer, /data-source="youglish"/);
   assert.match(trainer, /id="tatoebaAudio"/);
-  assert.match(trainer, /fetch\(`\/api\/tatoeba\?q=/);
+  assert.match(trainer, /fetch\(`https:\/\/api\.tatoeba\.org\/v1\/sentences\?/);
+  assert.match(trainer, /tatoebaAudio\.src = `https:\/\/api\.tatoeba\.org\/v1\/audios\//);
   assert.match(trainer, /<script src="\/caption-navigation\.js"><\/script>/);
   assert.match(trainer, /signal: controller\.signal/);
   assert.match(tatoebaRoute, /https:\/\/api\.tatoeba\.org\/v1\/sentences/);

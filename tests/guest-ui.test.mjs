@@ -51,7 +51,7 @@ test("React learning surfaces use optional session discovery instead of a local 
     assert.doesNotMatch(source, />Log out</);
     assert.match(source, /SignedInSiteAccount/);
   }
-  assert.match(account, />Sign out</);
+  assert.match(account, /aria-label="Sign out"/);
 });
 
 test("every account surface routes sign out through the branded app flow", async () => {
@@ -65,35 +65,23 @@ test("every account surface routes sign out through the branded app flow", async
 
   for (const source of sources) assert.doesNotMatch(source, /href\s*=\s*["']\/cdn-cgi\/access\/logout/);
   assert.match(sources[4], /SIGN_OUT_HREF/);
-  assert.match(sources[3], /loginLink\.href = "\/logout"/);
+  assert.match(sources[3], /link\.href = "\/logout"/);
 });
 
-test("every signed-in section shows the account email beside Sign out", async () => {
-  const [workspace, videos, settings, trainer, navigationStyles, account] = await Promise.all([
+test("the account email belongs to Settings and both navigation variants use an accessible exit icon", async () => {
+  const [workspace, videos, settings, trainer, account] = await Promise.all([
     readWorkspaceSource(),
     readFile(new URL("../app/videos/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/integrations/page.tsx", import.meta.url), "utf8"),
     readFile(new URL("../public/trainer.html", import.meta.url), "utf8"),
-    readFile(new URL("../public/site-navigation.css", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/signed-in-site-account.tsx", import.meta.url), "utf8")
-      .catch(() => ""),
+    readFile(new URL("../app/components/signed-in-site-account.tsx", import.meta.url), "utf8"),
   ]);
-
-  for (const source of [workspace, videos, settings]) {
-    assert.match(source, /SignedInSiteAccount/);
-  }
-  assert.match(account, /site-account-name/);
-  assert.match(account, /user\.email/);
-  assert.match(account, /Sign out/);
-
-  assert.match(trainer, /id="accountEmail"/);
-  assert.match(trainer, /sessionUser\.email/);
-  assert.match(trainer, /Sign out/);
-  assert.doesNotMatch(
-    navigationStyles,
-    /\.site-account-name\s*\{\s*display:\s*none;/,
-    "mobile navigation must keep the signed-in email visible",
-  );
+  for (const source of [workspace, videos, settings]) assert.match(source, /<SignedInSiteAccount \/>/);
+  assert.match(settings, /\{session\.email\}/);
+  assert.doesNotMatch(account, /\.email|>Sign out</);
+  assert.match(account, /aria-label="Sign out"/);
+  assert.doesNotMatch(trainer, /accountEmail|sessionUser\.email|textContent = "Sign out"/);
+  assert.match(trainer, /setAttribute\("aria-label", "Sign out"\)/);
 });
 
 test("Settings stays guest after logout until the learner explicitly signs in", async () => {

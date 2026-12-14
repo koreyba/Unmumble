@@ -1,5 +1,6 @@
-import { ArrowUpRightIcon, ButtonLink, ChevronRightIcon, PlayIcon } from "./ui";
-import { listenHref, startListeningHref } from "./focus-view";
+import { ButtonLink, ChevronRightIcon, PlayIcon } from "./ui";
+import { listenHref } from "./focus-view";
+import { InstallApp } from "./install-app";
 import { Listener } from "./listener";
 import { SiteNavigation } from "./site-navigation";
 
@@ -19,10 +20,13 @@ export function HomeFocus({ children }: { children?: React.ReactNode }) {
             <h1 id="home-headline">You know the words.<br />Learn to <span>hear them.</span></h1>
             <p>Listen to real English in short video clips. Slow down the tricky parts, check the captions and try again.</p>
             <div className="home-actions">
-              <ButtonLink native href={startListeningHref} variant="primary" icon={<PlayIcon size={21} />}>
-                Start listening
+              <ButtonLink native href="/library" variant="primary">
+                <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                  <path d="M3 5.5A1.5 1.5 0 0 1 4.5 4H11v16H4.5A1.5 1.5 0 0 1 3 18.5zM21 5.5A1.5 1.5 0 0 0 19.5 4H13v16h6.5a1.5 1.5 0 0 0 1.5-1.5z" />
+                </svg>
+                Browse Library
               </ButtonLink>
-              <a href="/library">Browse Library <ArrowUpRightIcon size={18} /></a>
+              <InstallApp />
             </div>
           </div>
           <Listener />

@@ -16,6 +16,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en" suppressHydrationWarning>
       <head>
         <link rel="icon" href="/favicon.svg?v=8" type="image/svg+xml" />
+        <link rel="manifest" href="/manifest.webmanifest" />
+        <link rel="apple-touch-icon" href="/brand/apple-180.png" />
+        <Script src="/install.js" strategy="beforeInteractive" />
         <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content="#0d1116" />
         <Script src="/theme-controller.js" strategy="beforeInteractive" />

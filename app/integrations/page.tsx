@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useCallback, useEffect, useState } from "react";
+import { InstallSettings } from "@/app/components/install-app";
 import { AppearanceSettings } from "@/app/components/appearance-settings";
 import { isFocusView, type ViewPageProps } from "@/app/components/focus-view";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
@@ -193,6 +194,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
             </div>
           </section>
           <AppearanceSettings />
+          <InstallSettings />
         </main>
       </>
     );
@@ -278,14 +280,19 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
   if (focus) {
     return (
       <>
-        <SiteNavigation active="settings" focus account={<SignedInSiteAccount user={session} />} />
+        <SiteNavigation active="settings" focus account={<SignedInSiteAccount />} />
         <main className="page-shell preferences">
           <header className="page-header"><h1>Settings</h1></header>
           <div className="page-notices">
             {error && <Notice tone="danger">{error}</Notice>}
             {notice && <Notice tone="success">{notice}</Notice>}
           </div>
+          <section className="settings-line settings-account" aria-labelledby="account-heading">
+            <h2 id="account-heading">Account</h2>
+            <p className="settings-email">{session.email}</p>
+          </section>
           <AppearanceSettings />
+          <InstallSettings />
           <section className="settings-line" aria-labelledby="language-heading">
             <div><h2 id="language-heading">Native language</h2><p>For new translations.</p></div>
             {languageField}
@@ -313,12 +320,13 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
     <>
       <SiteNavigation
         active="settings"
-        account={<SignedInSiteAccount user={session} />}
+        account={<SignedInSiteAccount />}
       />
       <main className="page-shell page-shell--narrow">
         <header className="page-header">
           <p className="eyebrow">Unmumble</p>
           <h1>Settings</h1>
+          <p className="settings-email">{session.email}</p>
           <p>Connect services that help you learn. Keys are never returned to the browser after saving.</p>
         </header>
 

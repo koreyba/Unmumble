@@ -85,7 +85,7 @@ function openLegacyDirectLink(progress: Record<string, YouTubeProgressEntry>) {
   if (fullVideoUrl) window.location.replace(fullVideoUrl);
 }
 
-export function useSavedVideos() {
+export function useSavedVideos(focus = false) {
   const [mode, setMode] = useState<"guest" | "account">("guest");
   const [viewer, setViewer] = useState<AccountSessionUser | null>(null);
   const [guestLibrary, setGuestLibrary] = useState<GuestLibraryState>(() => normalizeGuestLibrary(null));
@@ -216,7 +216,7 @@ export function useSavedVideos() {
   // Removal is immediate and reversible: a short-lived notice offers Undo instead of a browser dialog.
   function offerUndo(removal: { video: SavedVideo; index: number; progress?: YouTubeProgressEntry }) {
     setUndoRemoval(removal);
-    setNotice("Video removed from Continue watching. Its phrase clips were not changed.");
+    setNotice(focus ? "Video removed" : "Video removed from Continue watching. Its phrase clips were not changed.");
   }
 
   useEffect(() => {

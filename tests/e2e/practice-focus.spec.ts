@@ -1,0 +1,217 @@
+import { expect, test } from "@playwright/test";
+
+// Keep provider timing and the presence of the full-video shortcut deterministic.
+test.beforeEach(async ({ page }) => {
+  await page.route("https://youglish.com/public/emb/widget.js", route => route.fulfill({
+    contentType: "application/javascript",
+    body: `
+      window.YG = { Widget: class {
+        constructor(id, { events }) { this.events = events; }
+        fetch(query) {
+          queueMicrotask(() => {
+            const video = "example0001";
+            this.events.onFetchDone({ totalResult: 1 });
+            this.events.onVideoChange({ video, trackNumber: 0 });
+            this.events.onPlayerReady();
+            this.pause();
+            this.events.onCaptionChange({
+              id: "c1", video, current_time: 15,
+              caption: "Can you [[[ " + query.replaceAll('"', '').trim() + " ]]] today?"
+            });
+          });
+        }
+        play() { this.events.onPlayerStateChange({ state: 1 }); }
+        pause() { this.events.onPlayerStateChange({ state: 2 }); }
+        setSpeed(speed) { this.events.onSpeedChange({ speed }); }
+      } };
+      window.onYouglishAPIReady();
+    `,
+  }));
+});
+
+for (const view of ["default", "compact"]) {
+  test(`${view} keeps the toolbar above the video and the navigation reachable`, async ({ page, isMobile }) => {
+    await page.goto(view === "default" ? "/trainer?phrase=tell+me" : "/trainer?view=compact&phrase=tell+me");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await expect(button("Continue in video")).toBeVisible();
+    await expect(page.locator("mark")).toHaveText("tell me");
+    await expect(button("Full phrase")).toBeHidden();
+    // A first caption has no observed neighbours. Leave both arrows in place.
+    for (const name of ["Previous caption", "Next caption"]) {
+      await expect(button(name)).toBeVisible();
+      await expect(button(name)).toBeDisabled();
+    }
+    await expect(button("Menu")).toBeHidden();
+    const nav = page.getByRole("navigation", { name: "Primary navigation" });
+    await expect(nav.getByRole("link", { name: "Practice" })).toHaveAttribute("aria-current", "page");
+    if (isMobile) {
+      const bounds = await nav.boundingBox();
+      expect(bounds!.y + bounds!.height).toBeCloseTo(page.viewportSize()!.height, 0);
+    } else {
+      await expect(page.locator(".site-navigation .theme-toggle")).toBeVisible();
+      await expect(page.locator(".site-navigation #loginLink")).toBeVisible();
+      const links = nav.getByRole("link");
+      await expect(links).toHaveText(["Library", "Practice", "AI Chat", "Videos", "Settings"]);
+      const top = await page.locator(".viewer-header").boundingBox();
+      const boxes = await links.evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect()));
+      for (const box of boxes) {
+        expect(box.y).toBe(boxes[0].y);
+        expect(box.bottom).toBeLessThanOrEqual(top!.y);
+      }
+    }
+
+    await button("Practice settings").click();
+    await expect(page.getByLabel("Accent", { exact: true })).toBeVisible();
+    await expect(button("YouGlish")).toHaveAttribute("aria-pressed", "true");
+    await button("Close").click();
+    await button("Play playback").click();
+    await button("Pause playback").click();
+    await button("Slow playback").click();
+    await expect(button("Slow playback").getByText("0.75×")).toBeVisible();
+    await expect(button("Slow playback")).toHaveAttribute("aria-pressed", "true");
+    await button("Save current clip").click();
+    await expect(button("Remove current clip from saved")).toBeEnabled();
+    await button("Continue in video").click();
+    await expect(page).toHaveURL(/fullVideo=1/);
+    expect(new URL(page.url()).searchParams.get("view")).toBeNull();
+    await expect(button("Next video")).toBeHidden();
+    await expect(button("Play playback")).toBeVisible();
+    await button("Back").click();
+    await expect(button("Next video")).toBeVisible();
+  });
+}
+
+test("a 240-character heading opens in full without displacing playback", async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 320, height: 568 });
+  for (const phrase of ["At the end of the day I would ".repeat(8).trim(), "m".repeat(240)]) {
+    await page.goto("/trainer?phrase=" + encodeURIComponent(phrase));
+    await expect(page.locator("#watchFullVideoBtn")).toBeVisible();
+    const title = page.locator("h1");
+    const rows = await title.evaluate(node => node.clientHeight / parseFloat(getComputedStyle(node).lineHeight));
+    expect(rows).toBeLessThan(2.1);
+    const play = page.locator("#playPauseBtn");
+    const before = (await play.boundingBox())!;
+    const frame = (await page.locator("#widgetFrame").boundingBox())!;
+    expect(before.y + before.height).toBeLessThan(frame.y);
+    const buttons = await page.locator("#playerControls button:visible").evaluateAll(nodes =>
+      nodes.map(node => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return { x, right: x + width, center: y + height / 2, width, height };
+      }));
+    expect(buttons).toHaveLength(7);
+    for (const button of buttons) {
+      expect(button.x).toBeGreaterThanOrEqual(0);
+      expect(button.right).toBeLessThanOrEqual(page.viewportSize()!.width);
+      expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(44);
+      expect(button.center).toBeCloseTo(before.y + before.height / 2, 0);
+    }
+    await page.getByRole("button", { name: "Full phrase" }).click();
+    const dialog = page.getByRole("dialog", { name: "Full phrase" });
+    await expect(dialog).toContainText(phrase);
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await dialog.getByRole("button", { name: "Close" }).click();
+    expect((await play.boundingBox())!.y).toBeCloseTo(before.y, 0);
+  }
+});
+
+test("selection tools dismiss and act on the original words", async ({ page, isMobile }) => {
+  await page.route("**/api/translate", route => route.fulfill({ json: { translation: "Можешь" } }));
+  await page.goto("/trainer?phrase=tell+me");
+  const tools = page.getByRole("group", { name: "Selected text" });
+  const selectWords = async () => {
+    await page.locator("#captionText").evaluate(node => {
+      const words = node.querySelectorAll(".caption-word");
+      const range = document.createRange();
+      range.setStartBefore(words[0]);
+      range.setEndAfter(words[1]);
+      const selection = window.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    });
+    await expect(tools).toBeVisible();
+  };
+  const press = async (label: string) => {
+    const action = tools.getByRole("button", { name: label, exact: true });
+    if (isMobile) await action.tap();
+    else await action.click();
+    await expect(tools).toBeHidden();
+  };
+  await expect(page.locator("mark")).toHaveText("tell me");
+  // A real drag must work even when it starts on a focusable word.
+  const words = page.locator("#captionText .caption-word");
+  const start = (await words.nth(0).boundingBox())!;
+  const end = (await words.nth(1).boundingBox())!;
+  await page.mouse.move(start.x + 1, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(end.x + end.width - 1, end.y + end.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect(tools).toBeVisible();
+  await expect(words.nth(0)).toHaveAttribute("tabindex", "0");
+  await press("Clear selection");
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
+  await selectWords();
+  await page.keyboard.press("Escape");
+  await expect(tools).toBeHidden();
+  await selectWords();
+  await page.locator("h1").click();
+  await expect(tools).toBeHidden();
+  await selectWords();
+  await page.evaluate(() => getSelection()?.removeAllRanges());
+  await expect(tools).toBeHidden();
+  await selectWords();
+  await press("Translate");
+  await expect(page.locator("#translationSource")).toContainText("Can you");
+  await expect(page.locator("#translationResult")).toHaveText("Можешь");
+  await selectWords();
+  await expect(page.locator("#translationBox")).toBeHidden();
+  await press("To Learn");
+  await expect(page.locator("#selectionMessage")).toContainText("Added to To Learn");
+  const saved = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("unmumble-guest-library-v1")!).customPhrases[0]);
+  expect(saved).toMatchObject({ text: "Can you", translation: "Можешь" });
+  await selectWords();
+  await press("Listen");
+  await expect(page.locator("h1")).toHaveText("Can you");
+  await expect(page.getByRole("button", { name: "Pause playback" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("view")).toBeNull();
+});
+
+test("Listen starts a cued phrase once and respects a later pause", async ({ page }) => {
+  await page.goto("/");
+  await page.locator(".home-actions").getByRole("link", { name: "Start listening" }).click();
+  await expect(page.locator("mark")).toHaveText("you know what I mean");
+  await expect(page.getByRole("button", { name: "Pause playback" })).toBeVisible();
+  await page.getByRole("button", { name: "Pause playback" }).click();
+  await expect(page.getByRole("button", { name: "Play playback" })).toBeVisible();
+  await page.goBack();
+  await page.locator(".home-example").first().click();
+  await expect(page.locator("mark")).toHaveText("did you");
+  await expect(page.getByRole("button", { name: "Pause playback" })).toBeVisible();
+});
+
+test("a native start followed by a pause cancels any pending play command", async ({ page }) => {
+  await page.route("https://youglish.com/public/emb/widget.js", route => route.fulfill({
+    contentType: "application/javascript",
+    body: `
+      window.YG = { Widget: class {
+        constructor(id, { events }) { this.events = events; }
+        fetch() {
+          queueMicrotask(() => {
+            this.events.onPlayerReady();
+            this.events.onVideoChange({ video: "example0001", trackNumber: 0 });
+            this.events.onPlayerStateChange({ state: 1 });
+            this.events.onPlayerStateChange({ state: 2 });
+            document.body.dataset.nativePaused = "true";
+          });
+        }
+        play() { this.events.onPlayerStateChange({ state: 1 }); }
+      } };
+      window.onYouglishAPIReady();
+    `,
+  }));
+  await page.clock.install();
+  await page.goto("/trainer?phrase=tell+me&play=1");
+  await expect(page.locator("body")).toHaveAttribute("data-native-paused", "true");
+  await page.clock.fastForward(2_000);
+  await expect(page.locator("#playPauseBtn")).toHaveAttribute("aria-label", "Play playback");
+});

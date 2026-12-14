@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useState } from "react";
+import { AppearanceSettings } from "@/app/components/appearance-settings";
+import { isFocusView, type ViewPageProps } from "@/app/components/focus-view";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { NativeLanguageCombobox, type NativeLanguageOption } from "@/app/components/native-language-combobox";
@@ -21,7 +23,8 @@ type Integration = {
 type IntegrationsResponse = { integrations?: Integration[]; error?: string };
 type LanguageResponse = { nativeLanguage?: string; languages?: NativeLanguageOption[]; error?: string };
 
-export default function IntegrationsPage() {
+export default function IntegrationsPage({ searchParams }: ViewPageProps) {
+  const focus = isFocusView(use(searchParams).view);
   const [session, setSession] = useState<AccountSessionUser | null>(null);
   const [integration, setIntegration] = useState<Integration | null>(null);
   const [key, setKey] = useState("");
@@ -163,7 +166,7 @@ export default function IntegrationsPage() {
   if (loading) {
     return (
       <>
-        <SiteNavigation active="settings" account={<span aria-live="polite" className="site-account-name">Checking account…</span>} />
+        <SiteNavigation active="settings" focus={focus} account={<span aria-live="polite" className="site-account-name">Checking account…</span>} />
         <main className="page-shell page-shell--narrow">
           <header className="page-header">
             <p className="eyebrow">Unmumble</p>
@@ -171,6 +174,25 @@ export default function IntegrationsPage() {
             <p role="status">Checking your account…</p>
           </header>
           <Skeleton className="settings-skeleton" />
+        </main>
+      </>
+    );
+  }
+
+  if (focus && !session) {
+    return (
+      <>
+        <SiteNavigation active="settings" focus account={<GuestSignInLink returnTo="/settings" />} />
+        <main className="page-shell preferences">
+          <header className="page-header"><h1>Settings</h1></header>
+          <section className="settings-line" aria-labelledby="guest-account">
+            <div><h2 id="guest-account">Guest account</h2><p>Your progress stays in this browser.</p></div>
+            <div>
+              <p>Sign in to sync your practice, choose a translation language and connect DeepL.</p>
+              <ButtonLink href={signInHref("/settings")} native variant="primary">Sign in with Google</ButtonLink>
+            </div>
+          </section>
+          <AppearanceSettings />
         </main>
       </>
     );
@@ -202,6 +224,91 @@ export default function IntegrationsPage() {
     );
   }
 
+  const languageField = (
+    <div className="native-language-field">
+      <NativeLanguageCombobox
+        disabled={savingLanguage || languages.length === 0}
+        languages={languages}
+        onSelect={(code) => void saveLanguage(code)}
+        value={nativeLanguage}
+      />
+      {savingLanguage && <output className="native-language-status">Saving…</output>}
+      {languageError && <p className="native-language-error" role="alert">{languageError}</p>}
+      {!languageError && languages.length === 0 && (
+        <p className="native-language-hint">
+          {integration?.configured ? "DeepL languages are temporarily unavailable." : "Connect DeepL to choose a language."}
+        </p>
+      )}
+      <p className="native-language-hint">Saved translations keep their current language.</p>
+    </div>
+  );
+  const keyForm = (
+    <div className="settings-card__form">
+      <Field
+        htmlFor="deepl-key"
+        label={integration?.source === "default" ? "Personal DeepL API key (optional)" : "DeepL API key"}
+      >
+        <TextInput
+          autoComplete="new-password"
+          id="deepl-key"
+          onChange={(event) => setKey(event.target.value)}
+          placeholder={focus ? "Paste your DeepL key" :
+            integration?.source === "integrations"
+              ? "Enter a replacement key"
+              : integration?.source === "default"
+                ? "Paste your DeepL key to override default"
+                : "Paste your DeepL key"
+          }
+          type="password"
+          value={key}
+        />
+      </Field>
+      <div className="settings-card__actions">
+        <Button disabled={!key.trim()} loading={busy} onClick={() => void saveKey()} variant="primary">
+          {integration?.source === "integrations" ? "Replace key" : "Save key"}
+        </Button>
+        {integration?.source === "integrations" && (
+          <Button disabled={busy} onClick={() => void removeKey()} quietDanger>
+            Delete
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+  if (focus) {
+    return (
+      <>
+        <SiteNavigation active="settings" focus account={<SignedInSiteAccount user={session} />} />
+        <main className="page-shell preferences">
+          <header className="page-header"><h1>Settings</h1></header>
+          <div className="page-notices">
+            {error && <Notice tone="danger">{error}</Notice>}
+            {notice && <Notice tone="success">{notice}</Notice>}
+          </div>
+          <AppearanceSettings />
+          <section className="settings-line" aria-labelledby="language-heading">
+            <div><h2 id="language-heading">Native language</h2><p>For new translations.</p></div>
+            {languageField}
+          </section>
+          <section className="settings-line" aria-labelledby="translation-heading">
+            <div>
+              <h2 id="translation-heading">DeepL</h2>
+              <p>{integration?.configured ? "Connected" : "Not connected"}</p>
+            </div>
+            <div>
+              <p>{integration?.source === "default" ? "Using the shared beta key." : sourceText}</p>
+              <details className="key-details" open={!integration?.configured}>
+                <summary>{integration?.source === "integrations" ? "Manage personal key" : "Connect a personal key"}</summary>
+                {keyForm}
+                <p>Your key is encrypted and never shown again.</p>
+              </details>
+            </div>
+          </section>
+        </main>
+      </>
+    );
+  }
+
   return (
     <>
       <SiteNavigation
@@ -225,22 +332,7 @@ export default function IntegrationsPage() {
             <p className="settings-card__label">Language</p>
             <h2 id="native-language-title">Native Language</h2>
             <p className="settings-card__text">Choose the language for new DeepL translations.</p>
-            <div className="native-language-field">
-              <NativeLanguageCombobox
-                disabled={savingLanguage || languages.length === 0}
-                languages={languages}
-                onSelect={(code) => void saveLanguage(code)}
-                value={nativeLanguage}
-              />
-              {savingLanguage && <output className="native-language-status">Saving…</output>}
-              {languageError && <p className="native-language-error" role="alert">{languageError}</p>}
-              {!languageError && languages.length === 0 && (
-                <p className="native-language-hint">
-                  {integration?.configured ? "DeepL languages are temporarily unavailable." : "Connect DeepL to choose a language."}
-                </p>
-              )}
-              <p className="native-language-hint">Saved translations keep their current language.</p>
-            </div>
+            {languageField}
           </Card>
 
           <Card as="section" aria-labelledby="deepl-title" className="settings-card" padded>
@@ -256,37 +348,7 @@ export default function IntegrationsPage() {
             </div>
 
             <p className="settings-card__source">{sourceText}</p>
-            <div className="settings-card__form">
-              <Field
-                htmlFor="deepl-key"
-                label={integration?.source === "default" ? "Personal DeepL API key (optional)" : "DeepL API key"}
-              >
-                <TextInput
-                  autoComplete="new-password"
-                  id="deepl-key"
-                  onChange={(event) => setKey(event.target.value)}
-                  placeholder={
-                    integration?.source === "integrations"
-                      ? "Enter a replacement key"
-                      : integration?.source === "default"
-                        ? "Paste your DeepL key to override default"
-                        : "Paste your DeepL key"
-                  }
-                  type="password"
-                  value={key}
-                />
-              </Field>
-              <div className="settings-card__actions">
-                <Button disabled={!key.trim()} loading={busy} onClick={() => void saveKey()} variant="primary">
-                  {integration?.source === "integrations" ? "Replace key" : "Save key"}
-                </Button>
-                {integration?.source === "integrations" && (
-                  <Button disabled={busy} onClick={() => void removeKey()} quietDanger>
-                    Delete
-                  </Button>
-                )}
-              </div>
-            </div>
+            {keyForm}
             <p className="settings-card__note">The key is sent over HTTPS, encrypted on the Worker with AES-GCM, and stored in D1. It is never included in API responses.</p>
           </Card>
         </div>

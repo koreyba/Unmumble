@@ -1,0 +1,227 @@
+/* The complete landing page in the Practice palette. The shorter preview is independent. */
+.home-story {
+  --landing-display-font: var(--app-ui-font);
+  --landing-lime: var(--accent-ink);
+  --landing-blue: var(--play);
+  --chapter-space: clamp(54px, 6vw, 82px);
+  --chapter-gap: clamp(32px, 7vw, 100px);
+  --body-size: clamp(17px, 1.4vw, 19px);
+  margin-top: clamp(32px, 4vw, 56px);
+  .landing-reveal { animation: none; }
+  .landing-section-label, .landing-note-number, .landing-final > p {
+    margin: 0 0 18px;
+    text-transform: none;
+    color: var(--accent-ink);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -.015em;
+  }
+  .landing-problem-grid > div > p, .landing-method-heading > p,
+  .landing-focus-copy > p, .landing-words-note > p {
+    font-size: var(--body-size);
+    line-height: 1.56;
+    letter-spacing: -.014em;
+    color: var(--quiet);
+    text-wrap: pretty;
+  }
+  .landing-final .ui-button {
+    height: 54px;
+    padding: 0 22px 0 16px;
+    border-radius: 17px;
+    font-size: 16px;
+    --ui-bg: #d33a2a;
+    --ui-bg-hover: #bc3022;
+    --ui-fg: white;
+  }
+  .landing-text-link {
+    gap: 5px;
+    margin: 0;
+    padding: 0;
+    min-height: 44px;
+    border: 0;
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 550;
+    letter-spacing: -.018em;
+  }
+  .landing-text-link svg { color: inherit; }
+  .landing-text-link:hover { color: var(--accent-ink); }
+
+  /* Bridge the playable examples and the explanation with the original learning loop. */
+  .landing-sound-card {
+    display: grid;
+    margin-bottom: var(--chapter-space);
+    grid-template-columns: minmax(0, .7fr) minmax(0, 1.3fr);
+    gap: 10px var(--chapter-gap);
+    align-items: center;
+    width: 100%;
+    padding: 32px clamp(28px, 4vw, 56px);
+    border: 0;
+    border-radius: 24px;
+    background: color-mix(in srgb, var(--play) 7%, var(--paper));
+    box-shadow: none;
+    transform: none;
+    animation: none;
+  }
+  .landing-card-topline, .landing-card-steps {
+    font-size: 14px;
+    font-weight: 500;
+    text-transform: none;
+    color: var(--quiet);
+    letter-spacing: -.01em;
+  }
+  .landing-card-status, .landing-card-steps strong { color: var(--accent-ink); }
+  .landing-card-status i { background: var(--play); box-shadow: none; }
+  .landing-waveform { grid-area: 2 / 1; height: 48px; margin: 0; gap: 4px; }
+  .landing-waveform span { flex: 0 1 5px; background: var(--play); box-shadow: none; }
+  .landing-card-message { grid-area: 1 / 2; font-size: clamp(22px, 2.15vw, 28px); font-weight: 600; letter-spacing: -.035em; text-wrap: balance; }
+  .landing-card-steps { margin: 0; gap: 14px; max-width: 440px; font-size: 16px; }
+  .landing-card-steps i { background: color-mix(in srgb, var(--accent-ink) 28%, transparent); }
+
+  .landing-problem, .landing-method, .landing-focus { border: 0; padding: 0 0 var(--chapter-space); }
+  .landing-method, .landing-focus { padding-top: var(--chapter-space); border-top: 1px solid var(--hairline); }
+  .landing-section-label { gap: 10px; }
+  .landing-section-label span, .landing-note-number {
+    width: auto;
+    height: auto;
+    color: var(--accent-ink);
+    border: 0;
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  .landing-section-label span::after { content: ""; height: 1px; width: 24px; background: currentColor; margin-left: 10px; }
+  .landing-section-label span { display: flex; align-items: center; }
+  .landing-problem-grid, .landing-method-heading, .landing-focus-grid, .landing-words-note {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr);
+    align-items: center;
+    gap: 28px var(--chapter-gap);
+  }
+  h2, .landing-method-heading h2 {
+    margin: 0;
+    font-size: clamp(36px, 3.8vw, 50px);
+    font-weight: 650;
+    line-height: 1.09;
+    letter-spacing: -.045em;
+    text-wrap: balance;
+  }
+  h2 em { color: var(--ink); background: linear-gradient(var(--mark), var(--mark)) 0 91% / 100% .23em no-repeat; }
+  .landing-problem-grid { grid-template-rows: auto auto; row-gap: 20px; align-items: start; }
+  .landing-problem-grid > div { display: contents; }
+  .landing-problem-grid > div > p { grid-column: 1; margin: 0; }
+  .landing-clarity-scale { grid-area: 1 / 2 / 3; align-self: center; margin: 0; }
+  .landing-clarity-scale div { display: grid; grid-template-columns: auto 1fr; gap: 12px 18px; align-items: baseline; }
+  .landing-clarity-scale span { text-transform: none; font-size: 15px; font-weight: 500; letter-spacing: -.01em; }
+  .landing-clarity-scale strong { font-family: inherit; font-size: clamp(17px, 1.5vw, 21px); font-weight: 600; letter-spacing: -.02em; }
+  .landing-clarity-scale i { background: var(--hairline); margin: 18px 0; }
+  .landing-clarity-scale svg { grid-column: 1 / -1; width: 100%; height: 42px; color: var(--play); }
+  .landing-clarity-scale div:first-child svg { color: var(--quiet); opacity: .58; }
+
+  .landing-method, .landing-method-inner { color: var(--ink); background: none; }
+  .landing-method-inner { padding: 0; }
+  .landing-method-grid { border: 0; margin-top: 42px; gap: 28px; }
+  .landing-method-grid li:nth-child(n) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-content: start;
+    align-items: center;
+    gap: 8px 14px;
+    border: 0;
+    padding: 0;
+    min-height: auto;
+  }
+  .landing-method-grid svg { color: var(--play); }
+  .landing-method-grid li > span { display: flex; gap: 12px; align-items: center; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--quiet); }
+  .landing-method-grid li > span::after { content: ""; height: 1px; background: var(--hairline); flex: 1; }
+  .landing-method-grid strong { grid-column: 1 / -1; margin: 10px 0 0; font-size: 23px; font-weight: 600; letter-spacing: -.03em; }
+  .landing-method-grid p { grid-column: 1 / -1; max-width: none; margin: 0; font-size: 16px; color: var(--quiet); text-wrap: pretty; }
+
+  .landing-focus-copy > p { margin: 20px 0 14px; }
+  .landing-focus-copy .landing-text-link { color: var(--accent-ink); }
+  .landing-focus-copy .landing-text-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+  .landing-patterns {
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    width: 100%;
+  }
+  .landing-patterns div {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: .3em;
+    padding: 18px 0;
+    min-height: 0;
+    font-size: clamp(21px, 2.1vw, 28px);
+    letter-spacing: -.035em;
+    line-height: 1.28;
+  }
+  .landing-patterns div:last-child { background: none; color: var(--ink); }
+  .landing-patterns div span { font-size: inherit; letter-spacing: inherit; text-transform: none; color: var(--quiet); font-weight: 400; opacity: 1; }
+  .landing-patterns strong { font-size: inherit; letter-spacing: inherit; font-weight: 600; }
+  .landing-patterns div i { font-size: 14px; font-weight: 500; color: var(--accent-ink); opacity: 1; letter-spacing: 0; }
+  .landing-words-note { margin: 58px 0 0; padding: clamp(28px, 4vw, 52px); background: var(--wash); border: 0; border-radius: 24px; }
+  .landing-words-note h2 { font-size: clamp(28px, 3vw, 38px); }
+  .landing-note-number { margin-bottom: 10px; }
+  .landing-final { background: none; padding: 10px 0 calc(var(--chapter-space) - 36px); color: var(--ink); }
+  .landing-final h2 { font-size: clamp(48px, 5vw, 66px); }
+  .landing-final .ui-button { margin-top: 28px; }
+}
+.home-focus + .landing-footer {
+  width: min(1120px, 100% - 88px);
+  margin: 0 auto;
+  padding: 24px 0;
+  min-height: 0;
+  font-size: 14px;
+  color: var(--quiet);
+  font-weight: 400;
+  text-transform: none;
+  letter-spacing: -.01em;
+  background: none;
+  border-color: var(--hairline);
+  a { color: var(--ink); font-size: 19px; font-weight: 650; letter-spacing: -.035em; }
+}
+@media (min-width: 761px) and (max-width: 980px) {
+  .home-story {
+    --body-size: 16px;
+    --chapter-gap: 36px;
+    .landing-text-link { font-size: 14px; gap: 3px; }
+    .landing-method-grid { gap: 20px; }
+  }
+  .home-focus + .landing-footer { width: calc(100% - 56px); }
+}
+@media (max-width: 760px) {
+  .home-story {
+    --body-size: 16px;
+    --chapter-space: 42px;
+    .landing-final .ui-button { height: 48px; font-size: 15px; border-radius: 15px; padding: 0 18px 0 13px; }
+    .landing-text-link { font-size: 15px; }
+    .landing-sound-card { grid-template-columns: minmax(0, 1fr); padding: 20px; gap: 12px; border-radius: 20px; }
+    .landing-card-message { grid-area: auto; margin: 4px 0 0; font-size: 21px; }
+    .landing-card-steps { font-size: 14px; gap: 8px; }
+    .landing-waveform { height: 40px; }
+    .landing-section-label { margin-bottom: 15px; font-size: 14px; }
+    h2, .landing-method-heading h2 { font-size: clamp(29px, 8.6vw, 39px); }
+    .landing-problem-grid, .landing-method-heading, .landing-focus-grid, .landing-words-note {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+    .landing-clarity-scale { grid-area: auto; margin-top: 10px; }
+    .landing-clarity-scale svg { height: 36px; }
+    .landing-method-grid { grid-template-columns: minmax(0, 1fr); gap: 0; margin-top: 8px; }
+    .landing-method-grid li:nth-child(n) { grid-template-columns: 30px 1fr auto; gap: 3px 12px; padding: 16px 0; align-items: center; }
+    .landing-method-grid li + li { box-shadow: inset 0 1px var(--hairline); }
+    .landing-method-grid li:last-child { padding-bottom: 0; }
+    .landing-method-grid svg { grid-area: 1 / 1 / 3; }
+    .landing-method-grid strong { grid-area: 1 / 2; font-size: 19px; margin: 0; }
+    .landing-method-grid p { grid-column: 2 / -1; font-size: 15px; }
+    .landing-method-grid li > span { grid-area: 1 / 3; }
+    .landing-method-grid li > span::after { display: none; }
+    .landing-focus-copy > p { margin: 16px 0 6px; }
+    .landing-patterns div { font-size: clamp(18px, 5.3vw, 24px); padding: 14px 0; }
+    .landing-words-note { margin-top: 28px; padding: 22px; gap: 12px; border-radius: 20px; }
+    .landing-words-note h2 { font-size: 26px; }
+    .landing-final h2 { font-size: clamp(36px, 10.5vw, 50px); }
+    .landing-final > p { margin-bottom: 12px; }
+    .landing-final .ui-button { margin-top: 22px; }
+  }
+  .home-focus + .landing-footer { width: min(520px, 100% - 36px); gap: 4px; padding: 20px 0 12px; }
+}

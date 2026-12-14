@@ -1,7 +1,7 @@
 "use client";
 
-import type { CSSProperties } from "react";
-import { Button, ButtonLink, Card, EmptyState, ListSkeleton, PlayIcon } from "@/app/components/ui";
+import { useState, type CSSProperties } from "react";
+import { BottomSheet, Button, ButtonLink, Card, EmptyState, IconButton, ListSkeleton, MoreIcon, PlayIcon } from "@/app/components/ui";
 import type { SavedVideo } from "@/app/components/use-saved-videos";
 import type { YouTubeProgressEntry } from "@/lib/youtube-progress";
 import { youtubeThumbnailUrl } from "@/lib/youtube-player";
@@ -16,15 +16,21 @@ function formatProgress(secondsValue: number) {
     : `${minutes}:${String(remainder).padStart(2, "0")}`;
 }
 
-export function SavedVideoGrid({ videos, progress, loading, busy, onSelect, onRemove }: {
+type VideoGridProps = {
   videos: SavedVideo[];
   progress: Record<string, YouTubeProgressEntry>;
   loading: boolean;
   busy: boolean;
   onSelect: (video: SavedVideo) => void;
   onRemove: (video: SavedVideo) => Promise<void>;
-}) {
+  focus?: boolean;
+};
+
+export function SavedVideoGrid({ focus, videos, progress, loading, busy, onSelect, onRemove }: VideoGridProps) {
   if (loading) return <ListSkeleton label="Loading videos" rows={2} />;
+  if (focus) {
+    return <WatchHistory videos={videos} progress={progress} busy={busy} onSelect={onSelect} onRemove={onRemove} />;
+  }
   if (videos.length === 0) {
     return (
       <EmptyState
@@ -64,6 +70,70 @@ export function SavedVideoGrid({ videos, progress, loading, busy, onSelect, onRe
           </Card>
         );
       })}
+    </div>
+  );
+}
+
+function WatchHistory({ videos, progress, busy, onSelect, onRemove }: Omit<VideoGridProps, "loading" | "focus">) {
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const selected = videos.find(video => video.id === menuId);
+
+  if (!videos.length) {
+    return (
+      <EmptyState
+        icon={<PlayIcon size={34} />}
+        title="Pick up where you left off"
+        description="Open a full video in Practice and it’ll appear here with your place saved."
+        action={<ButtonLink native href="/practice" variant="primary">Open Practice</ButtonLink>}
+      />
+    );
+  }
+  return (
+    <div className="watch-history">
+      {videos.map(video => {
+        const seconds = progress[video.videoId]?.seconds ?? 0;
+        const title = video.originQuery || "YouTube video";
+        return (
+          <article key={video.id}>
+            <button type="button" className="watch-item" onClick={() => onSelect(video)} aria-label={`Continue ${title}`}>
+              <span className="watch-frame" style={{ backgroundImage: `url(${youtubeThumbnailUrl(video.videoId)})` }}>
+                <span><PlayIcon size={20} /></span>
+              </span>
+              <span className="watch-copy">
+                <strong>{title}</strong>
+                {video.originCaption && video.originCaption !== title && <span>{video.originCaption}</span>}
+                <small>
+                  {seconds > 0 && <b>Resume at {formatProgress(seconds)}</b>}
+                  <time dateTime={video.updatedAt}>
+                    {new Date(video.updatedAt).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" })}
+                  </time>
+                </small>
+              </span>
+            </button>
+            <IconButton
+              aria-haspopup="dialog"
+              label={`Options for ${title}`}
+              onClick={() => setMenuId(video.id)}
+              variant="ghost"
+              pill
+            >
+              <MoreIcon size={22} />
+            </IconButton>
+          </article>
+        );
+      })}
+      <BottomSheet open={Boolean(selected)} onClose={() => setMenuId(null)} title={selected?.originQuery || "YouTube video"} subtitle={selected?.originCaption}>
+        {selected && (
+          <div className="ui-sheet__actions">
+            <Button block variant="primary" onClick={() => onSelect(selected)}>Continue watching</Button>
+            <Button block variant="danger" disabled={busy} onClick={() => {
+              setMenuId(null);
+              void onRemove(selected);
+            }}>Remove from history</Button>
+            <Button block onClick={() => setMenuId(null)}>Cancel</Button>
+          </div>
+        )}
+      </BottomSheet>
     </div>
   );
 }

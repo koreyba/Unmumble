@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
 const pages = [
-  { path: "/library", label: "Library", heading: "Train connected speech." },
-  { path: "/practice", label: "Practice", heading: "Train connected speech." },
-  { path: "/chat", label: "AI Chat", heading: "Turn words into conversation" },
+  { path: "/library", label: "Library", heading: "Library" },
+  { path: "/practice", label: "Practice", heading: "Practice" },
+  { path: "/chat", label: "AI Chat", heading: "AI Chat" },
   { path: "/videos", label: "Videos", heading: "Videos" },
   { path: "/settings", label: "Settings", heading: "Settings" },
 ];
@@ -18,7 +18,6 @@ test.describe("site navigation", () => {
       });
 
       await page.goto(path);
-      // The chat intro is hidden on phones, so assert the heading is in the document rather than visible.
       await expect(page.locator("h1", { hasText: heading })).toBeAttached();
       await expect(page.getByRole("link", { name: label, exact: true })).toHaveAttribute("aria-current", "page");
       expect(errors).toEqual([]);

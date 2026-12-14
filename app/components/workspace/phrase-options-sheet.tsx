@@ -7,15 +7,17 @@ const forwardActions: Partial<Record<PhraseStatus, { label: string; next: Phrase
   learnt: { label: "Learn Again", next: "learning_now" },
 };
 
-/** Row actions for touch screens, where the inline buttons are replaced by a "⋯" menu. */
+/** Row actions on touch screens and in the minimal Practice view. */
 export function PhraseOptionsSheet({
   phrase,
+  focus,
   busy,
   onClose,
   onChangeStatus,
   onRemove,
 }: Readonly<{
   phrase: Phrase | null;
+  focus?: boolean;
   busy: boolean;
   onClose: () => void;
   onChangeStatus: (id: string, status: PhraseStatus) => void;
@@ -27,7 +29,7 @@ export function PhraseOptionsSheet({
     <BottomSheet
       onClose={onClose}
       open={Boolean(phrase)}
-      subtitle={phrase?.translation || phrase?.context || undefined}
+      subtitle={phrase?.translation || phrase?.context || (focus ? phrase?.analysis?.ipa : undefined)}
       title={phrase?.text}
     >
       {phrase && (
@@ -56,7 +58,7 @@ export function PhraseOptionsSheet({
             size="lg"
             variant="danger"
           >
-            Remove from Library
+            {focus ? "Remove from Practice" : "Remove from Library"}
           </Button>
           <Button block onClick={onClose} size="lg">Cancel</Button>
         </div>

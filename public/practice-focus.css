@@ -1,0 +1,396 @@
+@import "./focus-theme.css";
+
+/* Listening player and full-video layout. */
+html { overflow-y: auto; scrollbar-gutter: auto; }
+body { padding: 0; }
+
+.app {
+  width: min(860px, 100% - 48px);
+  padding: clamp(14px, 3svh, 42px) 0 max(12px, env(safe-area-inset-bottom));
+}
+
+.viewer-header {
+  gap: 4px;
+  padding: 0;
+  margin: 0 -10px;
+}
+.viewer-heading {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  padding-right: 22px;
+}
+.viewer-heading > span { display: none; }
+.viewer-phrase {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.28;
+  font-weight: 650;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+#phraseDetailButton {
+  position: absolute;
+  inset: 50% 0 auto 0;
+  width: 100%;
+  transform: translateY(-50%);
+  justify-content: flex-end;
+  background: none;
+  border-radius: 6px;
+  color: var(--quiet);
+}
+#phraseDetailButton .button-icon { width: 17px; }
+#phraseDetail > div { font-size: 19px; line-height: 1.45; overflow-wrap: anywhere; }
+#watchFullVideoBtn { width: auto; padding: 0 12px; border-radius: 12px; }
+#watchFullVideoBtn .button-label { display: block; font-size: 14px; }
+#watchFullVideoBtn .button-icon { width: 18px; }
+
+.trainer-stage { padding: 0; gap: clamp(16px, 3svh, 32px); }
+.learning-workspace { padding: 0; gap: 0; }
+.learning-workspace > * { order: initial; }
+.media-panel { padding: 0; }
+.widget-frame { border: none; border-radius: 18px; }
+.youglish-player, #youglishWidgetHost, #youglishWidgetHost > div, #youglishWidgetHost iframe,
+.widget-frame, #yg-widget-0:empty { min-height: 200px; }
+#youglishWidgetHost > div { line-height: 0; }
+#yg-widget-0:empty { aspect-ratio: 16/9; background: var(--color-media-canvas); animation: none; }
+.tatoeba-sentence { display: none; }
+.tatoeba-player { min-height: 200px; background: var(--wash); color: var(--ink); }
+.widget-frame:has(#tatoebaPlayer:not([hidden])) { background: var(--paper); }
+
+/* Put sentence stepping right next to the sentence. Keep two lines reserved
+   so the play button stays under the pointer between short captions. */
+.caption-box {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  margin-block: clamp(18px, 3.2svh, 40px) clamp(14px, 2.6svh, 32px);
+  border: none;
+  background: none;
+  text-align: center;
+  --caption-line: 1.34em;
+  font-size: clamp(24px, 2.45vw, 33px);
+}
+.caption-text {
+  grid-area: 1 / 1;
+  min-height: calc(2 * var(--caption-line) + .25em);
+  max-height: calc(8 * var(--caption-line) + .25em);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: .125em 52px;
+  display: block;
+  align-content: safe center;
+  font-size: inherit;
+  font-weight: 490;
+  line-height: 1.34;
+  letter-spacing: -.031em;
+  text-wrap: balance;
+  color: var(--ink);
+}
+.caption-text.long-caption {
+  font-size: clamp(17px, min(4.6vw, 2.8svh), 25px);
+  letter-spacing: -.014em;
+  text-wrap: pretty;
+}
+.long-caption mark:has(:nth-child(12)) { background: none; }
+.long-caption mark:has(:nth-child(12)) .query-word { font-weight: 530; }
+.caption-text:not(:has(.caption-word)) {
+  color: var(--quiet);
+  font-size: 17px;
+  font-weight: 450;
+  letter-spacing: -.01em;
+}
+.caption-text.is-entering, .caption-word.query-word { animation: none; }
+.caption-word { border-radius: .2em; }
+mark {
+  border-radius: .22em;
+  background: var(--mark);
+  padding: .025em .13em;
+  margin: 0 -.09em;
+  color: var(--ink);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.caption-word.query-word { margin: 0; padding: 0; font-weight: 650; color: inherit; background: none; }
+.caption-word:is(:hover, :focus-visible) { color: var(--accent-ink); }
+#captionNavigation {
+  position: relative;
+  grid-area: 1 / 1;
+  align-self: center;
+  z-index: 1;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  pointer-events: none;
+}
+#captionNavigation button { pointer-events: auto; }
+#captionNavigation:not([hidden]) ~ .caption-text { padding-inline: 48px; }
+#captionNavigation button:disabled { opacity: .46; }
+#captionNavigation .button-icon { width: 24px; height: 24px; }
+.caption-actions, .translation-box {
+  min-width: 0;
+  width: 100%;
+  margin: 14px auto 0;
+  max-width: 580px;
+  font-size: 14px;
+}
+.translation-box.visible {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 44px;
+  align-items: center;
+  column-gap: 6px;
+  padding: 10px 6px 10px 16px;
+  background: var(--wash);
+  border: none;
+  box-shadow: none;
+  text-align: left;
+}
+.translation-head { display: contents; }
+.translation-result { grid-column: 1; }
+.translation-actions { grid-area: 1 / 2 / span 2; margin: 0; }
+.translation-actions:has(:disabled) { display: none; }
+#translationAddBtn { padding: 0 10px; font-size: 13px; box-shadow: none; }
+#clearTranslationBtn { grid-area: 1 / 3 / span 2; color: var(--quiet); }
+.translation-source { overflow-wrap: anywhere; min-width: 0; }
+/* Let the selected text itself be the preview. Keep the four touch targets
+   together and leave a distinct exit even when the OS selection menu closes. */
+.caption-text::selection, .caption-text ::selection {
+  color: var(--paper);
+  background: var(--ink);
+}
+.caption-actions {
+  max-width: 410px;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0;
+  padding: 3px;
+  border-radius: 15px;
+  background: var(--wash);
+  user-select: none;
+}
+.caption-actions .ui-button {
+  --ui-bg: transparent;
+  --ui-bg-hover: var(--paper);
+  --ui-fg: var(--ink);
+  --ui-shadow: none;
+  --ui-shadow-hover: none;
+  --ui-font-size: 13px;
+  flex: 1 1 auto;
+  border: 0;
+  padding: 0 6px;
+  gap: 5px;
+  font-weight: 600;
+}
+.caption-actions .ui-button .button-icon { width: 17px; height: 17px; }
+#clearSelectionBtn { position: relative; color: var(--quiet); }
+#clearSelectionBtn::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 20px;
+  width: 1px;
+  background: var(--hairline);
+}
+#clearSelectionBtn .button-icon { width: 18px; height: 18px; }
+.selection-message { margin: 8px 0 0; font-size: 13px; font-weight: 500; letter-spacing: normal; }
+.learning-workspace:has(.no-results.visible, .status.error) .caption-box:not(:has(.caption-word)) { display: none; }
+.no-results.visible {
+  flex-direction: column;
+  align-items: center;
+  padding: 20px;
+  border: none;
+  color: var(--quiet);
+  background: var(--wash);
+}
+.no-results button { max-width: 100%; }
+.trainer-stage:has(.no-results.visible) :is(#playerControls, .media-panel) { display: none; }
+.no-results, .no-results button, .status.error, .selection-preview { overflow-wrap: anywhere; min-width: 0; }
+.status.error, .no-results.visible, .example-message:not(:empty) {
+  margin-block: 12px;
+  text-align: center;
+}
+.example-message:not(:empty) { margin: 12px 0 0; }
+
+/* All visible transport actions fit in a single row, including on a phone. */
+#playerControls {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(4px, 1.4vw, 22px);
+}
+#playerControls::before { content: none; }
+
+body .focus-action {
+  --ui-bg-hover: transparent;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  height: 44px;
+  padding: 0;
+  margin: 0;
+  border: none;
+  background: transparent;
+  border-radius: 50%;
+  color: var(--ink);
+  font: 600 15px/1 var(--app-ui-font);
+  cursor: pointer;
+  transition: color .16s, background-color .16s, transform .16s;
+}
+body .focus-action, body .focus-action:hover:not(:disabled) { box-shadow: none; }
+body .focus-action .button-icon { width: 22px; height: 22px; color: inherit; }
+body .focus-action .button-label { display: none; }
+body .focus-action:disabled { opacity: .31; cursor: default; }
+@media (hover: hover) {
+  body .focus-action:hover:not(:disabled) { background: var(--wash); transform: none; }
+}
+body .focus-action:active:not(:disabled) { transform: scale(.93); }
+#saveExampleBtn.saved, #playerControls [aria-pressed="true"] { color: var(--accent-ink); background: var(--wash); }
+#saveExampleBtn.saved svg, #prevVideoBtn svg, #nextVideoBtn svg { fill: currentColor; }
+#prevVideoBtn svg, #nextVideoBtn svg { stroke-width: 2; }
+#playerControls .focus-action { flex: 0 0 44px; order: initial; margin: 0; padding: 0; min-width: 44px; }
+#playerControls #playPauseBtn {
+  --size: 60px;
+  width: var(--size);
+  min-width: var(--size);
+  height: var(--size);
+  background: var(--play);
+  color: white;
+  box-shadow: 0 4px 12px -5px color-mix(in srgb, var(--play) 50%, transparent);
+}
+#playPauseBtn .button-icon { width: 27px; height: 27px; }
+#playPauseBtn [data-icon="pause"] svg { stroke-width: 3.6; }
+@media (hover: hover) {
+  #playerControls #playPauseBtn:hover { background: color-mix(in srgb, var(--play), black 9%); }
+}
+#slowPlaybackBtn { font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+#slowPlaybackBtn .slow-rate { font-size: 12px; }
+#slowPlaybackBtn[aria-pressed="false"] .slow-rate,
+#slowPlaybackBtn[aria-pressed="true"] .normal-rate { display: none; }
+#replayBtn, #repeatCaptionBtn, #saveExampleBtn, #slowPlaybackBtn { color: var(--quiet); }
+#repeatCaptionBtn .button-icon { width: 21px; }
+.full-video-mode :is(#prevVideoBtn, #nextVideoBtn, #saveExampleBtn) { display: none; }
+.full-video-mode .viewer-heading > span { display: block; font-size: 10px; }
+@media (min-width: 761px) and (max-height: 850px) {
+  /* Leave room for the header and controls above a 16:9 video on laptops. */
+  .app {
+    width: min(860px, 100% - 48px, max(640px, (100svh - 292px) * 16 / 9));
+    padding-top: 12px;
+  }
+  .caption-box { font-size: 26px; margin-block: 12px; }
+  .trainer-stage { gap: 16px; }
+}
+.trainer-footer { justify-content: center; margin: 8px 0 0; padding: 0; font-size: 12px; border: 0; }
+.trainer-footer a { color: var(--quiet); text-decoration: none; }
+.trainer-footer a:hover { color: var(--ink); text-decoration: underline; }
+
+/* Source and account settings share the same quiet sheet. */
+body:has(.focus-panel[open]) { overflow: hidden; }
+.focus-panel {
+  width: min(384px, 100% - 24px);
+  padding: 14px 22px 22px;
+  max-height: calc(100svh - 24px);
+  border: 1px solid var(--hairline);
+  border-radius: 22px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 14px 60px #17141124;
+  font-size: 14px;
+  font-weight: 550;
+}
+.focus-panel::backdrop { background: #0c0b0a61; }
+.focus-panel header, .focus-panel .source-row, .focus-panel .control-select, .focus-panel .example-settings {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 0;
+}
+.focus-panel header { margin-right: -10px; padding: 0 0 10px; }
+.focus-panel h2 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.03em; }
+.focus-panel .source-row { border: none; }
+.focus-panel .source-row > span { color: inherit; font: inherit; letter-spacing: inherit; text-transform: none; }
+.focus-panel .example-tools { display: block; }
+.focus-panel .segmented, .focus-panel select.ui-select {
+  width: 60%;
+  background-color: var(--wash);
+  border: 0;
+  border-radius: 12px;
+  color: var(--ink);
+  font-size: 14px;
+}
+.focus-panel .segmented .ui-button {
+  background: transparent;
+  box-shadow: none;
+  border: none;
+  border-radius: 9px;
+  font-weight: 550;
+  padding: 0 6px;
+  min-height: 44px;
+  min-width: 0;
+  gap: 4px;
+}
+.focus-panel .segmented .ui-button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1px 5px #0001;
+}
+.focus-panel .segmented .button-icon { display: none; }
+.focus-panel .example-count { font-size: 12px; padding: 0; font-weight: 550; min-width: auto; background: none; }
+.focus-panel p { margin: 13px 0 0; font-size: 13px; font-weight: 400; line-height: 1.5; color: var(--quiet); }
+.focus-panel .site-account { gap: 4px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--hairline); }
+.focus-panel .site-github-link { display: grid; margin-right: auto; }
+.focus-panel .site-account-link { font-size: 13px; padding-inline: 10px; }
+.focus-panel .feedback-trigger {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  display: flex;
+  width: 100%;
+  margin: 12px 0 -10px;
+  border: none;
+  background: none;
+  box-shadow: none;
+  color: var(--quiet);
+  --ui-bg-hover: var(--wash);
+}
+.focus-panel .feedback-trigger span { display: inline; }
+@media (max-width: 760px) {
+  .app { width: calc(100% - 24px); padding-top: max(8px, env(safe-area-inset-top)); }
+  .viewer-header { gap: 0; margin-inline: -6px; }
+  .viewer-phrase { font-size: 17px; }
+  #watchFullVideoBtn { width: 44px; padding: 0; }
+  #watchFullVideoBtn .button-icon { width: 21px; }
+  #watchFullVideoBtn .button-label { display: none; }
+  .caption-box { font-size: clamp(21px, 5.7vw, 27px); margin-block: 14px 16px; }
+  .caption-text { padding-inline: 12px; }
+  #captionNavigation { width: calc(100% + 16px); left: -8px; }
+  #captionNavigation:not([hidden]) ~ .caption-text { padding-inline: 34px; }
+  #playerControls { gap: clamp(0px, (100vw - 338px) / 6, 12px); }
+  #playerControls #playPauseBtn { --size: 54px; }
+  .widget-frame { border-radius: 13px; }
+  .trainer-stage { gap: 16px; }
+  .focus-panel { margin: auto auto max(12px, env(safe-area-inset-bottom)); }
+  body:has(> .site-primary-links) { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .focus-panel .segmented, .focus-panel select.ui-select { width: 66%; }
+}
+@media (max-width: 360px) {
+  .app { width: calc(100% - 8px); }
+  .viewer-header { margin: 0; }
+  #captionNavigation { width: 100%; left: 0; }
+  #captionNavigation:not([hidden]) ~ .caption-text { padding-inline: 44px; }
+  .focus-panel { padding-inline: 14px; }
+  .focus-panel .segmented .ui-button { font-size: 13px; }
+  .focus-panel .site-account { flex-wrap: wrap; }
+  #playerControls #playPauseBtn { --size: 48px; }
+  .caption-actions .ui-button { padding-inline: 3px; gap: 3px; }
+}

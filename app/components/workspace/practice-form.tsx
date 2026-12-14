@@ -1,5 +1,5 @@
 import type { FormEvent, ReactNode } from "react";
-import { Button, PlusIcon, SearchField, SearchIcon, SelectInput } from "@/app/components/ui";
+import { Button, IconButton, PlusIcon, SearchField, SearchIcon, SelectInput } from "@/app/components/ui";
 import type { PhraseSort } from "./model";
 
 const INPUT_ID = "practice-search-input";
@@ -14,6 +14,7 @@ export function PracticeForm({
   sortOptions,
   onSortChange,
   filterButton,
+  focus,
 }: Readonly<{
   value: string;
   onChange: (value: string) => void;
@@ -23,7 +24,32 @@ export function PracticeForm({
   sortOptions: Array<{ value: PhraseSort; label: string }>;
   onSortChange: (sort: PhraseSort) => void;
   filterButton: ReactNode;
+  focus?: boolean;
 }>) {
+  if (focus) {
+    return (
+      <form className="library-toolbar" onSubmit={onSubmit}>
+        <h1>Practice</h1>
+        <div className="practice-search">
+          <SearchField
+            aria-label="Search or add a phrase"
+            icon={<SearchIcon size={17} />}
+            id={INPUT_ID}
+            maxLength={240}
+            onChange={(event) => onChange(event.target.value)}
+            placeholder="Search or add a phrase"
+            value={value}
+          />
+          {value.trim() && (
+            <IconButton className="practice-search__add" label="Add phrase" loading={busy} type="submit" variant="ghost">
+              <PlusIcon size={19} />
+            </IconButton>
+          )}
+        </div>
+        {filterButton}
+      </form>
+    );
+  }
   return (
     <form className="practice-form" onSubmit={onSubmit}>
       <label className="sr-only" htmlFor={INPUT_ID}>Search your phrases</label>

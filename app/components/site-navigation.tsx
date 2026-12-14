@@ -50,22 +50,25 @@ const primaryLinks: Array<{ href: string; label: string; section: SiteSection; i
 export function SiteNavigation({
   active,
   account,
+  focus,
 }: Readonly<{
+  focus?: boolean;
   active: SiteSection;
   account?: ReactNode;
 }>) {
+  const NavLink = focus ? "a" : Link;
   return (
-    <header className="site-navigation">
+    <header className="site-navigation" data-focus={focus || undefined}>
       <div className="site-navigation-inner">
         <div className="site-brand-context">
-          <Link aria-current={active === "home" ? "page" : undefined} aria-label="Unmumble" className="site-brand" href="/">
+          <NavLink aria-current={active === "home" ? "page" : undefined} aria-label="Unmumble" className="site-brand" href="/">
             <span aria-hidden="true" className="site-brand-logo" />
-          </Link>
+          </NavLink>
           <span className="site-beta-badge">Beta</span>
         </div>
         <nav aria-label="Primary navigation" className="site-primary-links">
           {primaryLinks.map((link) => (
-            <Link
+            <NavLink
               aria-current={active === link.section ? "page" : undefined}
               className="site-primary-link"
               href={link.href}
@@ -73,7 +76,7 @@ export function SiteNavigation({
             >
               <span aria-hidden="true" className="site-primary-link-icon">{link.icon}</span>
               <span className="site-primary-link-label">{link.label}</span>
-            </Link>
+            </NavLink>
           ))}
         </nav>
         <div className="site-account">

@@ -749,6 +749,7 @@
   <link rel="stylesheet" href="/ui.css" />
   <link rel="stylesheet" href="/site-navigation.css" />
   <link rel="stylesheet" href="/feedback-widget.css" />
+  <link rel="stylesheet" href="/practice-focus.css" />
   <script src="/theme-controller.js"></script>
   <script src="/feedback-widget.js" defer></script>
 </head>
@@ -756,7 +757,7 @@
   <header class="site-navigation">
     <div class="site-navigation-inner">
       <div class="site-brand-context">
-        <a class="site-brand" href="/library" aria-label="Unmumble">
+        <a class="site-brand" href="/" aria-label="Unmumble">
           <span class="site-brand-logo" aria-hidden="true"></span>
         </a>
         <span class="site-beta-badge">Beta</span>
@@ -963,10 +964,12 @@
   <script src="/caption-navigation.js"></script>
   <script src="/youglish-video-restore.js"></script>
   <script src="/video-progress-sync.js"></script>
+  <script src="/practice-focus.js"></script>
   <script>
     "use strict";
 
     const initialViewerParams = new URLSearchParams(window.location.search);
+    const practiceView = document.documentElement.dataset.practiceView;
     let YOUTUBE_PROGRESS_STORAGE_KEY = "unmumble-youtube-progress-v1:anonymous";
     let LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS = [
       "listen-to-learn-youtube-progress-v1:anonymous",
@@ -1140,6 +1143,8 @@
     let accountPhraseData = null;
     let accountVideoProgressSync = null;
     let fullVideoMode = initialViewerParams.get("fullVideo") === "1";
+    let phrasePlayPending = Boolean(practiceView && !fullVideoMode && initialViewerParams.get("play") === "1");
+    let phrasePlayTimer = null;
     let fullVideoReturnSource = "youglish";
     let fullVideoResumeVideoVerified = false;
     let fullVideoResumePositionObserved = false;
@@ -1864,6 +1869,7 @@
 
     function setSource(source) {
       if (!["tatoeba", "youglish"].includes(source) || source === state.source) return;
+      cancelPhrasePlay();
       tatoebaAbortController?.abort();
       tatoebaAbortController = null;
       el.tatoebaAudio.pause();
@@ -2919,10 +2925,14 @@
     }
 
     function showNoResults(query) {
+      cancelPhrasePlay();
       const shorter = shorterSuggestion(query);
       el.noResultsText.textContent = state.source === "youglish" && !usingSavedExamples()
         ? `YouGlish found no exact examples for “${query}”.`
         : `${sourceLabel()} found no examples for “${query}”.`;
+      if (practiceView && query === VIEWER_PHRASE) {
+        el.noResultsText.textContent = `${sourceLabel()} found no examples for this phrase.`;
+      }
       el.noResults.classList.add("visible");
 
       if (shorter && shorter !== query) {
@@ -2966,16 +2976,19 @@
     }
 
     function appendCaptionSegment(text, highlighted) {
+      const target = highlighted && practiceView
+        ? el.captionText.appendChild(document.createElement("mark"))
+        : el.captionText;
       const parts = String(text).split(/(\s+)/);
       for (const part of parts) {
         if (!part) continue;
         if (/^\s+$/.test(part)) {
-          el.captionText.appendChild(document.createTextNode(part));
+          target.appendChild(document.createTextNode(part));
           continue;
         }
 
         if (!normalizeWordForTranslation(part)) {
-          el.captionText.appendChild(document.createTextNode(part));
+          target.appendChild(document.createTextNode(part));
           continue;
         }
 
@@ -2985,7 +2998,7 @@
         span.tabIndex = 0;
         span.setAttribute("role", "button");
         span.setAttribute("aria-label", `Translate word ${normalizeWordForTranslation(part)}`);
-        el.captionText.appendChild(span);
+        target.appendChild(span);
       }
     }
 
@@ -2997,6 +3010,10 @@
 
     function renderCaption(raw) {
       el.captionText.textContent = "";
+      if (practiceView) {
+        el.captionText.classList.toggle("long-caption", cleanCaptionText(raw).length > 100);
+        el.captionText.scrollTop = 0;
+      }
       playEnterAnimation(el.captionText);
       hideSelectionActions();
       if (!raw) {
@@ -3040,11 +3057,15 @@
       el.translationAddBtn.disabled = kind !== "ok";
     }
 
+    function translationCacheKey(source, normalizedContext) {
+      return `${source.toLocaleLowerCase("en")}\u0000${normalizedContext}`;
+    }
+
     async function translateText(text, sourceLabel, context = currentCaptionText) {
       const source = String(text || "").trim();
       if (!source) return;
       const normalizedContext = cleanCaptionText(context);
-      const translationKey = `${source.toLocaleLowerCase("en")}\u0000${normalizedContext}`;
+      const translationKey = translationCacheKey(source, normalizedContext);
       if (translationAbortController && activeTranslationKey === translationKey) return;
       translationAbortController?.abort();
       const requestId = ++translationRequest;
@@ -3102,7 +3123,12 @@
       }
     }
 
+    let selectionMessageTimer;
     function showSelectionMessage(message, kind = "") {
+      clearTimeout(selectionMessageTimer);
+      if (practiceView && kind === "ok") {
+        selectionMessageTimer = setTimeout(() => showSelectionMessage(""), 3200);
+      }
       el.selectionMessage.textContent = message;
       el.selectionMessage.className = "selection-message";
       if (kind) el.selectionMessage.classList.add(kind);
@@ -3118,6 +3144,7 @@
     function showSelectionActions(text) {
       const selected = cleanCaptionText(text).slice(0, 500);
       if (!selected) return;
+      if (practiceView && el.translationBox.classList.contains("visible")) hideTranslation();
       selectedCaptionText = selected;
       el.selectionPreview.textContent = `Selected: “${selected}”`;
       el.selectionActions.hidden = false;
@@ -3174,6 +3201,8 @@
       applyFullVideoMode();
       showExampleMessage("");
       renderExampleTools();
+      cancelPhrasePlay();
+      phrasePlayPending = Boolean(practiceView && state.source === "youglish");
       fetchPhrase(query, true);
       void (isAuthenticated ? resolveViewerPhrase() : resolveGuestViewerPhrase());
     }
@@ -3798,6 +3827,7 @@
           }
         }
       }
+      requestPhrasePlay();
       const matchedRestoreQuery = youglishVideoRestore
         ? youglishVideoRestore.extractRestoreQuery(nextCaptionRaw)
         : "";
@@ -3913,6 +3943,23 @@
       armRepeat(target);
     }
 
+    function cancelPhrasePlay() {
+      phrasePlayPending = false;
+      clearTimeout(phrasePlayTimer);
+      phrasePlayTimer = null;
+    }
+
+    // autoStart can leave a newly cued clip idle. Give it a moment to report
+    // PLAYING, then send one play command for the original Listen action.
+    function requestPhrasePlay() {
+      if (!phrasePlayPending || !youglishPlayerReady || !currentYouglishVideoId || phrasePlayTimer !== null) return;
+      phrasePlayTimer = setTimeout(() => {
+        cancelPhrasePlay();
+        if (state.source !== "youglish" || fullVideoMode || playerState === 1 || playerState === 3) return;
+        callWidget("play");
+      }, 250);
+    }
+
     function onPlayerStateChange(event) {
       const nextState = Number(event && event.state);
       if (!Number.isFinite(nextState)) return;
@@ -3936,7 +3983,10 @@
         }
       }
       playerState = nextState;
-      if (nextState === 1) beginCurrentYouglishRestoreAnchorClock();
+      if (nextState === 1) {
+        cancelPhrasePlay();
+        beginCurrentYouglishRestoreAnchorClock();
+      }
       renderPlaybackControl();
       if (fullVideoMode && nextState === 1) advanceFullVideoResume();
       if (fullVideoMode && nextState !== 1) {
@@ -3946,6 +3996,7 @@
     }
 
     function showWidgetError(message) {
+      cancelPhrasePlay();
       clearFullVideoResume();
       el.status.textContent = message;
       el.status.classList.add("error");
@@ -4005,6 +4056,7 @@
         trackNumber: Number.isFinite(Number(event.trackNumber)) ? Number(event.trackNumber) : null
       });
       activateCaptionVideo(nextVideoId);
+      requestPhrasePlay();
       if (previousVideoId && previousVideoId !== nextVideoId) {
         currentYouglishRestoreQuery = "";
         resetCurrentYouglishRestoreAnchor();
@@ -4035,7 +4087,8 @@
     function onPlayerReady() {
       widgetReady = true;
       youglishPlayerReady = true;
-      if (playerState === null) playerState = fullVideoMode ? 2 : 1;
+      if (playerState === null && !phrasePlayPending) playerState = fullVideoMode ? 2 : 1;
+      requestPhrasePlay();
       renderPlaybackControl();
       if (widget && typeof widget.setSpeed === "function") {
         try { widget.setSpeed(state.speed); } catch (_) {}
@@ -4142,6 +4195,49 @@
       if (state.source === "youglish") callWidget("setSpeed", rate);
     }
 
+    function clearCaptionSelection() {
+      const selection = window.getSelection();
+      if (selection && nodeInsideCaption(selection.anchorNode)) selection.removeAllRanges();
+      hideSelectionActions();
+    }
+
+    if (practiceView) {
+      const clearButton = document.getElementById("clearSelectionBtn");
+      clearButton.addEventListener("click", clearCaptionSelection);
+
+      // A press on an action can collapse the native range before its click.
+      // Let the click consume the saved text before changing the layout.
+      let pressing = false;
+      function syncSelection() {
+        if (el.selectionActions.hidden || pressing || el.selectionActions.contains(document.activeElement)) return;
+        const selection = window.getSelection();
+        if (!selection || selection.isCollapsed ||
+            !nodeInsideCaption(selection.anchorNode) || !nodeInsideCaption(selection.focusNode)) {
+          hideSelectionActions();
+        }
+      }
+      document.addEventListener("pointerdown", () => { pressing = true; }, true);
+      const release = () => requestAnimationFrame(() => { pressing = false; syncSelection(); });
+      document.addEventListener("pointerup", release, true);
+      document.addEventListener("pointercancel", release, true);
+      document.addEventListener("selectionchange", syncSelection);
+      document.addEventListener("click", event => {
+        if (el.selectionActions.contains(event.target) || el.translationBox.contains(event.target)) return;
+        if (!el.selectionActions.hidden && !nodeInsideCaption(event.target)) clearCaptionSelection();
+        if (el.translationBox.classList.contains("visible")) hideTranslation();
+      }, true);
+      document.addEventListener("keydown", event => {
+        if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+        if (!el.selectionActions.hidden) clearCaptionSelection();
+        if (el.translationBox.classList.contains("visible")) hideTranslation();
+      });
+      window.addEventListener("blur", () => {
+        setTimeout(() => {
+          if (document.activeElement?.tagName === "IFRAME") clearCaptionSelection();
+        }, 0);
+      });
+    }
+
     el.captionText.addEventListener("click", event => {
       if (captureCaptionSelection()) return;
       const wordElement = event.target.closest(".caption-word");
@@ -4164,19 +4260,32 @@
       const selection = window.getSelection();
       if (selection && !selection.isCollapsed) captureCaptionSelection();
     });
+    function takeCaptionSelection() {
+      const text = selectedCaptionText;
+      if (practiceView) clearCaptionSelection();
+      return text;
+    }
+
     el.translateSelectionBtn.addEventListener("click", () => {
-      if (selectedCaptionText) translateText(selectedCaptionText, translationLabel(selectedCaptionText));
+      const text = takeCaptionSelection();
+      if (text) translateText(text, translationLabel(text));
     });
     el.listenSelectionBtn.addEventListener("click", () => {
-      if (selectedCaptionText) listenToText(selectedCaptionText);
+      const text = takeCaptionSelection();
+      if (text) listenToText(text);
     });
     el.addSelectionBtn.addEventListener("click", () => {
-      if (selectedCaptionText) {
-        const translation = lastTranslation.source.toLocaleLowerCase("en") === selectedCaptionText.toLocaleLowerCase("en")
-          ? lastTranslation.translation
-          : "";
-        addTextToLearn(selectedCaptionText, currentCaptionText, translation);
+      const text = takeCaptionSelection();
+      if (!text) return;
+      let translation = "";
+      if (practiceView) {
+        // Selecting again hides the translation. Keep it when saving the same words.
+        const key = translationCacheKey(text, cleanCaptionText(currentCaptionText));
+        translation = translationCache.get(key) || "";
+      } else if (lastTranslation.source.toLocaleLowerCase("en") === text.toLocaleLowerCase("en")) {
+        translation = lastTranslation.translation;
       }
+      addTextToLearn(text, currentCaptionText, translation);
     });
     el.clearTranslationBtn.addEventListener("click", hideTranslation);
     el.translationAddBtn.addEventListener("click", () => {
@@ -4200,6 +4309,8 @@
       else callWidget("previous");
     });
     el.playPauseBtn.addEventListener("click", () => {
+      if (phrasePlayPending && state.source === "youglish" && !youglishPlayerReady) return;
+      cancelPhrasePlay();
       recordCaptionTrace("ui.play-pause", { source: state.source });
       if (state.source === "tatoeba") {
         if (el.tatoebaAudio.paused) playTatoeba();
@@ -4507,6 +4618,7 @@
       void (isAuthenticated ? resolveViewerPhrase(accountPhraseData) : resolveGuestViewerPhrase());
     }
 
+    if (phrasePlayPending) renderPlaybackControl();
     void initializeTrainer();
   </script>
 </body>

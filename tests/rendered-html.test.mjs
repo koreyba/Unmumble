@@ -573,7 +573,7 @@ test("trainer uses one unbroken toolbar and one stateful play pause control", as
   assert.match(trainer, /const wantsPlayback = playerState !== 1;[\s\S]*?requestedYouglishPlayback = wantsPlayback;[\s\S]*?callWidget\(wantsPlayback \? "play" : "pause"\)/);
   assert.match(
     trainer,
-    /playerState = nextState;\s*if \(nextState === 1\) beginCurrentYouglishRestoreAnchorClock\(\);\s*renderPlaybackControl\(\);/,
+    /playerState = nextState;\s*if \(nextState === 1\) \{\s*cancelPhrasePlay\(\);\s*beginCurrentYouglishRestoreAnchorClock\(\);\s*\}\s*renderPlaybackControl\(\);/,
   );
   assert.match(trainer, /Recording ready — press Play\./);
   assert.doesNotMatch(trainer, /Recording ready — press Listen\./);

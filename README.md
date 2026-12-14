@@ -63,6 +63,35 @@ The hosted beta is intended for testing and feedback. If you prefer to inspect
 the code or control the infrastructure, run it locally or deploy your own
 Cloudflare Worker.
 
+## Connect a chat assistant
+
+After deploying the Worker, add `https://<your-host>/mcp` as a remote
+Streamable HTTP connector. Choose OAuth, sign in with your Unmumble account,
+verify the destination shown on the connection page and select **Connect**.
+Each connection can manage that learner’s entire vocabulary. Configure
+individual tool approvals in the client.
+
+- `list_phrases` and `search_phrases` return phrase IDs and meanings.
+- `add_phrases` accepts 1–100 objects with `text`, optional `translation` and
+  optional `context`. The report lists each input index starting at zero.
+  Existing phrases keep their category. If DeepL is unavailable, the phrase
+  is saved with translation pending.
+- `update_phrases` renames one personal phrase or adds or edits a meaning.
+- `move_phrases` and `delete_phrases` accept up to 10 IDs at a time.
+  Removing a catalog entry keeps it in the shared catalog. Deleting a
+  personal phrase removes it permanently.
+- `start_practice` returns the trainer link for English text or a saved
+  phrase ID. Hosts that support MCP Apps and allow embedded frames can also
+  display the trainer. Video availability and autoplay depend on the host
+  and player.
+
+Use a separate `OAUTH_KV` namespace for each environment. The Wrangler
+configs declare this binding for automatic provisioning. If deploying with
+a workflow that needs explicit namespace IDs, bind the corresponding ID in
+each config before upload. OAuth uses the existing Google sign-in at
+`/login`. Keep discovery, registration, token exchange and `/mcp` reachable
+by remote clients over HTTPS.
+
 ## Run locally
 
 ### Requirements

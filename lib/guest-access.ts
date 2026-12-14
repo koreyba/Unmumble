@@ -16,6 +16,7 @@ const publicAssetPaths = new Set([
 ]);
 
 const publicLoginReturnPaths = new Set([
+  "/oauth/authorize",
   "/",
   "/library",
   "/library/",

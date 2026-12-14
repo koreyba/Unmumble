@@ -3,7 +3,7 @@
   "name": "unmumble-prod",
   "main": "./dist/server/index.js",
   "compatibility_date": "2026-08-23",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "workers_dev": true,
   "preview_urls": false,
   "observability": {
@@ -48,6 +48,7 @@
       "simple": { "limit": 50, "period": 60 }
     }
   ],
+  "kv_namespaces": [{ "binding": "OAUTH_KV" }],
   "d1_databases": [
     {
       "binding": "DB",

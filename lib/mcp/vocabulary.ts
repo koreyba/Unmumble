@@ -1,0 +1,124 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import type { AuthenticatedUser } from "@/lib/user-context";
+import {
+  scopedLegacyMeaningId, VOCABULARY_CATEGORIES, VOCABULARY_LIMITS, vocabularyCategoryFromStatus,
+  type VocabularyCategory, type VocabularyEntry,
+} from "@/lib/vocabulary/contracts";
+import { createVocabularyMutationPlanner, VOCABULARY_BULK_ENTRY_LIMIT } from "@/lib/vocabulary/mutations";
+import { createVocabularyRepository, createVocabularySearchPattern } from "@/lib/vocabulary/repository";
+import { importPhrases, importSchema } from "./import";
+
+const read = { readOnlyHint: true, openWorldHint: false };
+const write = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
+const id = z.string().trim().min(1).max(120);
+const phraseIds = z.array(id).min(1).max(VOCABULARY_BULK_ENTRY_LIMIT);
+const limit = z.number().int().min(1).max(VOCABULARY_LIMITS.readEntries).optional();
+const editSchema = z.strictObject({
+  phraseId: id,
+  text: z.string().trim().min(1).max(VOCABULARY_LIMITS.entryTextCharacters).optional(),
+  meaningId: z.string().min(1).max(140).optional(),
+  translation: z.string().trim().min(1).max(VOCABULARY_LIMITS.meaningCharacters).optional(),
+  context: z.string().trim().max(VOCABULARY_LIMITS.contextCharacters).optional(),
+});
+
+function present({ status, ...entry }: VocabularyEntry) {
+  return { ...entry, category: vocabularyCategoryFromStatus(status) };
+}
+
+function fail(text: string) {
+  return { isError: true, content: [{ type: "text" as const, text }] };
+}
+
+function result(data: Record<string, unknown>) {
+  return { structuredContent: data, content: [{ type: "text" as const, text: JSON.stringify(data) }] };
+}
+
+export function registerVocabulary(server: McpServer, db: D1Database, user: AuthenticatedUser) {
+  const subject = user.subject;
+  const repo = createVocabularyRepository(db);
+  const planner = createVocabularyMutationPlanner(db);
+  server.registerTool("list_phrases", {
+    description: "List your vocabulary newest first. Pass nextCursor as cursor for the next page.",
+    annotations: read,
+    inputSchema: { category: z.enum(VOCABULARY_CATEGORIES).optional(), limit,
+      cursor: z.object({ phraseId: id, addedAt: z.string().max(64) }).optional() },
+  }, async args => {
+    const page = await repo.listPage(subject, args);
+    return result({ ...page, entries: page.entries.map(present) });
+  });
+
+  server.registerTool("search_phrases", {
+    description: "Search the learner’s saved phrases by text or translation. Results include phrase and meaning IDs.",
+    annotations: read, inputSchema: { query: z.string().min(1).max(48), limit },
+  }, async args => {
+    if (!createVocabularySearchPattern(args.query)) return fail("Use a shorter, non-empty search.");
+    return result({ entries: (await repo.search(subject, args.query, args.limit)).map(present) });
+  });
+
+  server.registerTool("add_phrases", {
+    description: "Import 1–100 phrases into To Learn. Keep existing progress. Optional translations and context. Missing translations use DeepL. Check each zero-based row for errors.",
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    inputSchema: importSchema,
+  }, async ({ phrases }) => result(await importPhrases(db, user, phrases)));
+
+  async function change(ids: string[], destination: VocabularyCategory | "removed") {
+    const entries = [];
+    for (const phraseId of new Set(ids)) {
+      const entry = await repo.getEntry(subject, phraseId);
+      if (!entry) return fail("Phrase not found. Refresh your vocabulary.");
+      entries.push({ phraseId, text: entry.text, sourceType: entry.sourceType, expectedStoredStatus: entry.status });
+    }
+    const plan = await planner.planChangeState(subject, { entries, destination });
+    const results = await db.batch(plan.statements);
+    if (results.at(-1)?.meta.changes !== 1) return fail("Vocabulary changed. Refresh before retrying.");
+    return result({ entries: plan.canonicalResult.entries });
+  }
+
+  server.registerTool("move_phrases", {
+    description: "Move up to 10 saved phrases to a learning category.",
+    annotations: write, inputSchema: { phraseIds, category: z.enum(VOCABULARY_CATEGORIES) },
+  }, ({ phraseIds, category }) => change(phraseIds, category));
+
+  server.registerTool("delete_phrases", {
+    description: "Permanently delete up to 10 personal phrases or remove catalog phrases from your list.",
+    annotations: write, inputSchema: { phraseIds },
+  }, ({ phraseIds }) => change(phraseIds, "removed"));
+
+  server.registerTool("update_phrases", {
+    description: "Edit one phrase. Supply text alone to rename a custom phrase. Supply translation to add a meaning, or meaningId with translation and/or context to edit that meaning.",
+    annotations: write, inputSchema: editSchema,
+  }, async ({ phraseId, text, meaningId, translation, context }) => {
+    const entry = await repo.getEntry(subject, phraseId);
+    if (!entry) return fail("Phrase not found.");
+    if (text) {
+      if (entry.sourceType !== "custom" || meaningId || translation || context !== undefined) {
+        return fail("Rename a personal phrase separately from editing its meanings.");
+      }
+      const next = text.normalize("NFC").replace(/\s+/gu, " ");
+      const updated = await db.prepare(`
+        UPDATE OR IGNORE phrases SET text = ?, pattern = ?, updated_at = ?
+        WHERE id = ? AND owner_id = ? AND source_type = 'custom' AND text = ?
+          AND NOT EXISTS (SELECT 1 FROM phrases WHERE source_type = 'preset' AND text = ? COLLATE NOCASE)
+      `).bind(next, next, new Date().toISOString(), phraseId, subject, entry.text, next).run();
+      if (!updated.meta.changes) return fail("Phrase already exists or changed.");
+    } else if (meaningId) {
+      const key = meaningId === "legacy" ? scopedLegacyMeaningId(phraseId) : meaningId;
+      const current = await repo.getEntryForMeaning(subject, key);
+      if (current?.phraseId !== phraseId || (!translation && context === undefined)) {
+        return fail("Select a personal meaning and supply its translation or context.");
+      }
+      const selected = current.selectedMeaning;
+      const plan = await planner.planUpdateMeaning(subject, {
+        phraseId, meaningId: key, translation: translation || selected.translation, context,
+        expectedTranslation: selected.translation, expectedContext: selected.context,
+      });
+      const changes = await db.batch(plan.statements);
+      if (!changes.at(-1)?.meta.changes) return fail("Meaning changed or already exists.");
+    } else if (translation) {
+      await repo.addMeaning(subject, { phraseId, translation, context });
+    } else return fail("Supply text, translation or a meaning to edit.");
+    const saved = await repo.getEntry(subject, phraseId);
+    return saved ? result(present(saved)) : fail("Phrase not found.");
+  });
+}

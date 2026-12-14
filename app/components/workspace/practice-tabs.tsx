@@ -4,20 +4,55 @@ import { practiceTabs, type PhraseStatus } from "./model";
 type TabId = Exclude<PhraseStatus, "pick">;
 
 /**
- * Learning queues. Desktop shows descriptive tab cards, small screens a
- * scrollable row of chips; both drive the same state.
+ * The minimal view uses one tab strip at every width. The default workspace
+ * switches between desktop cards and mobile chips.
  */
 export function PracticeTabs({
   active,
   counts,
   pulseId,
+  focus,
   onChange,
 }: Readonly<{
   active: PhraseStatus;
   counts: Record<PhraseStatus, number>;
   pulseId: string | null;
+  focus?: boolean;
   onChange: (tab: TabId) => void;
 }>) {
+  if (focus) {
+    const hasPhrases = practiceTabs.some(({ id }) => counts[id] > 0);
+    return (
+      <div aria-label="Learning sections" className="library-formats practice-queues" role="tablist">
+        {practiceTabs.map((tab, index) => (
+          <button
+            aria-selected={active === tab.id}
+            className={cx(pulseId === tab.id && "is-pulsing")}
+            key={tab.id}
+            onClick={() => {
+              onChange(tab.id);
+              window.scrollTo(0, 0);
+            }}
+            onKeyDown={(event) => {
+              const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+              if (!step) return;
+              event.preventDefault();
+              const nextIndex = (index + step + practiceTabs.length) % practiceTabs.length;
+              const next = event.currentTarget.parentElement?.querySelectorAll("button")[nextIndex];
+              next?.focus();
+              next?.click();
+            }}
+            role="tab"
+            tabIndex={active === tab.id ? 0 : -1}
+            type="button"
+          >
+            {tab.label}
+            {hasPhrases && <span className="library-format-count">{counts[tab.id]}</span>}
+          </button>
+        ))}
+      </div>
+    );
+  }
   return (
     <>
       <div aria-label="Learning sections" className="practice-chips mobile-only" role="tablist">

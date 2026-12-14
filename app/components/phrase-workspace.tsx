@@ -5,9 +5,9 @@ import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { PracticePhraseGrid } from "@/app/components/practice-phrase-grid";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { SiteNavigation } from "@/app/components/site-navigation";
-import { BottomSheet, Button, ButtonLink, EmptyState, Field, ListSkeleton, Notice, SelectInput } from "@/app/components/ui";
+import { BottomSheet, Button, ButtonLink, ChipButton, CloseIcon, EmptyState, Field, ListSkeleton, Notice, SelectInput } from "@/app/components/ui";
 import { CatalogGroup } from "@/app/components/workspace/catalog-group";
-import { FilterPanel, MechanismHelp, MobileFilterButton } from "@/app/components/workspace/filter-panel";
+import { FilterPanel, FocusFilterButton, MechanismHelp, MobileFilterButton, mechanismChips } from "@/app/components/workspace/filter-panel";
 import { LibraryToolbar } from "@/app/components/workspace/library-toolbar";
 import {
   catalogSortOptions,
@@ -23,6 +23,7 @@ import {
 } from "@/app/components/workspace/model";
 import { PhraseOptionsSheet } from "@/app/components/workspace/phrase-options-sheet";
 import { PhraseRow } from "@/app/components/workspace/phrase-row";
+import { PracticeEmpty } from "@/app/components/workspace/practice-empty";
 import { PracticeForm } from "@/app/components/workspace/practice-form";
 import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
 import { readMigratedStorage, writeMigratedStorage } from "@/lib/browser-storage";
@@ -72,6 +73,8 @@ function plural(count: number, noun: string) {
 }
 
 export function PhraseWorkspace({ surface, focus = false }: { surface: "library" | "practice"; focus?: boolean }) {
+  const returnTo = focus ? `/${surface}?view=focus` : `/${surface}`;
+  const defaultSort = surface === "library" ? "recommended" : "added_desc";
   const [phrases, setPhrases] = useState<Phrase[]>([]);
   const [catalogCards, setCatalogCards] = useState<CatalogCard[]>([]);
   const [mode, setMode] = useState<"guest" | "account">("guest");
@@ -84,7 +87,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [customText, setCustomText] = useState("");
-  const [phraseSort, setPhraseSort] = useState<PhraseSort>(surface === "library" ? "recommended" : "added_desc");
+  const [phraseSort, setPhraseSort] = useState<PhraseSort>(defaultSort);
   const [activeFormat, setActiveFormat] = useState<PracticeFormat>("atom");
   const [selectedMechanisms, setSelectedMechanisms] = useState<Set<ConnectedSpeechMechanism>>(new Set());
   const [openHelpKey, setOpenHelpKey] = useState<string | null>(null);
@@ -209,7 +212,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const signedIn = params.get("signedIn") === "1";
-    if (signedIn) window.history.replaceState(null, "", focus ? "/library?view=focus" : window.location.pathname);
+    if (signedIn) window.history.replaceState(null, "", returnTo);
 
     const timer = window.setTimeout(() => {
       void accountSession().then((sessionUser) => {
@@ -218,7 +221,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       });
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [focus, loadAccount, loadGuestState, surface]);
+  }, [loadAccount, loadGuestState, returnTo]);
 
   useEffect(() => {
     const handleStorage = (event: StorageEvent) => {
@@ -338,7 +341,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   async function changeStatus(id: string, status: PhraseStatus) {
     setBusyId(id);
     setError("");
-    if (surface === "practice") {
+    if (surface === "practice" && status !== "to_learn") {
       setMovingPhraseId(id);
       setPulseTabId(status);
       await new Promise((resolve) => setTimeout(resolve, 260));
@@ -348,7 +351,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       if (surface === "library" && status === "to_learn") {
         setRecentlyAdded(id);
       } else if (status === "to_learn") {
-        setNotice("Added to To Learn. Guest progress is saved in this browser.");
+        setNotice(focus ? "Phrase saved" : "Added to To Learn. Guest progress is saved in this browser.");
       } else if (status === "pick") {
         setRecentlyAdded(null);
         setNotice("Returned to the catalog.");
@@ -377,7 +380,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       if (surface === "library" && status === "to_learn") {
         setRecentlyAdded(id);
       } else if (status === "to_learn") {
-        setNotice("Added to To Learn.");
+        setNotice(focus ? "Phrase saved" : "Added to To Learn.");
       } else if (status === "pick") {
         setRecentlyAdded(null);
         setNotice("Returned to the catalog.");
@@ -401,7 +404,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     setError("");
     if (mode === "guest") {
       persistGuestState(removeGuestPhrase(guestLibrary, phrase.id));
-      setNotice("Phrase removed from the guest library.");
+      setNotice(focus ? "Phrase removed" : "Phrase removed from the guest library.");
       setBusyId(null);
       return;
     }
@@ -409,6 +412,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       const response = await fetch(`/api/phrases?id=${encodeURIComponent(phrase.id)}`, { method: "DELETE" });
       const data = await response.json() as PhraseMutationResponse;
       if (!response.ok) throw new Error(data.error || "Could not remove the phrase.");
+      if (focus) setNotice("Phrase removed");
       setPhrases((currentPhrases) => phrase.sourceType !== "custom"
         ? currentPhrases.map((currentPhrase) => currentPhrase.id === phrase.id
           ? { ...currentPhrase, status: "pick", updated_at: new Date().toISOString() }
@@ -421,10 +425,20 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     }
   }
 
+  function showSavedPhrase(nextStatus: PhraseStatus) {
+    setCustomText("");
+    setPracticeSearch("");
+    setActiveTab(nextStatus);
+    if (focus) {
+      setPracticeSources(new Set(["catalog", "custom"]));
+      setSelectedMechanisms(new Set());
+    }
+  }
+
   async function addCustom(event: FormEvent) {
     event.preventDefault();
     const text = (customText || practiceSearch).trim();
-    if (!text) return;
+    if (!text || (focus && (busyId || loading))) return;
     setBusyId("new");
     setError("");
     setNotice("");
@@ -433,18 +447,16 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       if (existing) {
         const nextStatus = existing.status === "pick" ? "to_learn" : existing.status;
         persistGuestState(setGuestPhraseStatus(guestLibrary, existing.id, nextStatus));
-        setCustomText("");
-        setPracticeSearch("");
-        setActiveTab(nextStatus);
-        setNotice("This phrase was already in the guest library.");
+        showSavedPhrase(nextStatus);
+        setNotice(focus
+          ? existing.status === "pick" ? "Phrase saved" : "Already saved"
+          : "This phrase was already in the guest library.");
       } else {
         const result = addGuestPhrase(guestLibrary, { text });
         if (result.phrase) {
           persistGuestState(result.state);
-          setCustomText("");
-          setPracticeSearch("");
-          setActiveTab("to_learn");
-          setNotice("Phrase added to the guest library. Translation is available after signing in with Google.");
+          showSavedPhrase("to_learn");
+          setNotice(focus ? "Phrase saved" : "Phrase added to the guest library. Translation is available after signing in with Google.");
         }
       }
       setBusyId(null);
@@ -458,9 +470,8 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       });
       const data = await response.json() as PhraseMutationResponse;
       if (!response.ok) throw new Error(data.error || "Could not add the phrase.");
-      setCustomText("");
-      setPracticeSearch("");
       const nextStatus = data.status || "to_learn";
+      showSavedPhrase(nextStatus);
       if (data.created === false && data.id) {
         setPhrases((currentPhrases) => currentPhrases.map((phrase) => phrase.id === data.id
           ? {
@@ -471,11 +482,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
               updated_at: data.updated_at || phrase.updated_at,
             }
           : phrase));
-        setActiveTab(nextStatus);
         const translationNotice = data.translationPending
           ? " Translation is currently unavailable, but the phrase was saved."
           : "";
-        setNotice(`This phrase is already in your library.${translationNotice}`);
+        setNotice(focus && !data.translationPending ? "Already saved" : `This phrase is already in your library.${translationNotice}`);
         return;
       }
       const nextPhrase: Phrase = {
@@ -499,7 +509,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
           ? currentPhrases.map((phrase) => phrase.id === nextPhrase.id ? { ...phrase, ...nextPhrase } : phrase)
           : [...currentPhrases, nextPhrase];
       });
-      setActiveTab(nextStatus);
+      if (focus) {
+        setNotice(data.translationPending ? "Phrase saved. Translation unavailable." : "Phrase saved");
+        return;
+      }
       const translationNotice = data.translationPending ? " Translation is currently unavailable, but the phrase was saved." : "";
       setNotice(data.created === false ? `This phrase is already in your library.${translationNotice}` : `Phrase added to To Learn${data.translationPending ? ". Translation is currently unavailable." : " with a translation."}`);
     } catch (reason) {
@@ -565,13 +578,14 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     setTabResolved(true);
     const firstFilled = practiceTabs.find((tab) => (counts[tab.id] || 0) > 0);
     if (firstFilled && (counts[activeTab] || 0) === 0) setActiveTab(firstFilled.id);
+    else if (focus && !firstFilled) setActiveTab("to_learn");
   }
 
   useEffect(() => {
     if (!notice) return;
-    const timer = window.setTimeout(() => setNotice(""), 7000);
+    const timer = window.setTimeout(() => setNotice(""), focus ? 3000 : 7000);
     return () => window.clearTimeout(timer);
-  }, [notice]);
+  }, [focus, notice]);
 
   const sortOptions = surface === "library" ? catalogSortOptions : practiceSortOptions;
   const activeFiltersCount = surface === "library"
@@ -587,7 +601,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const filterPanelProps = (variant: "sidebar" | "sheet") => ({
     surface,
     variant,
-    formatInToolbar: focus,
+    formatInToolbar: focus && surface === "library",
     activeFormat,
     formatCounts,
     onFormatChange: setActiveFormat,
@@ -604,14 +618,16 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     mechanismExample: getMechanismExample,
     onReset: focus ? () => {
       setSelectedMechanisms(new Set());
-      setPhraseSort("recommended");
+      if (surface === "practice") setPracticeSources(new Set(["catalog", "custom"]));
+      setPhraseSort(defaultSort);
       setOpenHelpKey(null);
     } : resetFilters,
   });
 
   const renderRow = (phrase: Phrase) => (
     <PhraseRow
-      busy={busyId === phrase.id}
+      busy={focus && surface === "practice" ? Boolean(busyId) : busyId === phrase.id}
+      focus={focus}
       key={phrase.id}
       moving={movingPhraseId === phrase.id}
       onChangeStatus={changeStatus}
@@ -619,14 +635,19 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       onOpenMenu={(id) => setOpenMenuPhraseId(openMenuPhraseId === id ? null : id)}
       onRemove={removePhrase}
       phrase={phrase}
-      surface={surface}
+      surface={focus && phrase.status === "pick" ? "library" : surface}
     />
   );
 
-  const filterButton = (
+  const practiceFiltered = surface === "practice" && activeFiltersCount > 0;
+  const filterButton = focus ? (
+    <FocusFilterButton
+      filtered={practiceFiltered || selectedMechanisms.size > 0 || phraseSort !== defaultSort}
+      onClick={() => setMobileFilterOpen(true)}
+    />
+  ) : (
     <MobileFilterButton activeCount={activeFiltersCount} onClick={() => setMobileFilterOpen(true)} />
   );
-  const returnTo = focus ? "/library?view=focus" : surface === "practice" ? "/practice" : "/library";
   const itemNoun = surface === "library" && !focus ? "card" : "phrase";
   const anyPhrases = phrases.some((phrase) => phrase.status !== "pick" || phrase.sourceType === "custom");
 
@@ -634,7 +655,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     <>
       <SiteNavigation
         active={surface}
-        libraryHref={focus ? returnTo : undefined}
+        focus={focus}
         account={mode === "guest" || !viewer ? (
           <GuestSignInLink returnTo={returnTo} />
         ) : (
@@ -642,7 +663,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
         )}
       />
 
-      <main className={focus ? "library-shell library-focus" : "library-shell"}>
+      <main className={focus ? "library-shell library-focus" : "library-shell"} data-surface={surface}>
         {!focus && (
           <header className="library-header sr-only">
             <div>
@@ -693,7 +714,6 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                       setOpenHelpKey(null);
                       window.scrollTo(0, 0);
                     },
-                    onOpenFilters: () => setMobileFilterOpen(true),
                   } : undefined}
                   filterButton={filterButton}
                   format={activeFormat}
@@ -746,7 +766,8 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
             {surface === "practice" && (
               <>
                 <PracticeForm
-                  busy={busyId === "new"}
+                  busy={focus ? loading || Boolean(busyId) : busyId === "new"}
+                  focus={focus}
                   filterButton={filterButton}
                   onChange={setPracticeSearch}
                   onSortChange={setPhraseSort}
@@ -759,12 +780,40 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                 <PracticeTabs
                   active={activeTab}
                   counts={counts}
+                  focus={focus}
                   onChange={setActiveTab}
                   pulseId={pulseTabId}
                 />
 
+                {focus && practiceFiltered && (
+                  <div className="filter-chips">
+                    {practiceSources.size < 2 && (
+                      <ChipButton
+                        active
+                        aria-label="Remove source filter"
+                        onClick={() => setPracticeSources(new Set(["catalog", "custom"]))}
+                      >
+                        {practiceSources.has("custom") ? "Your phrases" : "From catalog"}
+                        <CloseIcon size={12} />
+                      </ChipButton>
+                    )}
+                    {mechanismChips(selectedMechanisms, toggleMechanism)}
+                  </div>
+                )}
+
                 {loading ? (
                   <ListSkeleton label="Loading phrases" rows={4} />
+                ) : focus && !visible.length ? (
+                  <PracticeEmpty
+                    active={activeTab}
+                    counts={counts}
+                    filtered={practiceFiltered}
+                    onReset={resetFilters}
+                    onTabChange={setActiveTab}
+                    phrases={phrases}
+                    renderRow={renderRow}
+                    search={practiceSearch}
+                  />
                 ) : visible.length === 0 ? (
                   <EmptyState
                     action={!anyPhrases ? (
@@ -818,6 +867,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
         <PhraseOptionsSheet
           busy={busyId === openMenuPhraseId}
+          focus={focus}
           onChangeStatus={changeStatus}
           onClose={() => setOpenMenuPhraseId(null)}
           onRemove={removePhrase}

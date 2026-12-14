@@ -3,8 +3,8 @@ import {
   type ConnectedSpeechMechanism,
   type PracticeFormat,
 } from "@/lib/catalog/connected-speech-catalog";
-import { Badge, Button, CheckIcon, FilterIcon, InfoPopover, cx } from "@/app/components/ui";
-import { mechanismChoices, practiceFormatTabs, type PracticeSource, type Surface } from "./model";
+import { Badge, Button, CheckIcon, ChipButton, CloseIcon, FilterIcon, IconButton, InfoPopover, cx } from "@/app/components/ui";
+import { mechanismChoices, practiceFormatTabs, shortMechanismTitle, type PracticeSource, type Surface } from "./model";
 
 /** Explains one connected-speech mechanism in a popover; `example` is a real phrase from the catalog. */
 export function MechanismHelp({
@@ -207,4 +207,39 @@ export function MobileFilterButton({ activeCount, onClick }: Readonly<{ activeCo
       {activeCount > 0 && <Badge className="filter-count-badge" tone="info">{activeCount}</Badge>}
     </Button>
   );
+}
+
+export function FocusFilterButton({ filtered, onClick }: Readonly<{ filtered: boolean; onClick: () => void }>) {
+  return (
+    <IconButton
+      aria-haspopup="dialog"
+      className="library-filter"
+      data-filtered={filtered || undefined}
+      label="Open filters and sorting"
+      onClick={onClick}
+      variant="ghost"
+    >
+      <svg aria-hidden="true" fill="none" height="22" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 24 24" width="22">
+        <path d="M3 7h3m4 0h11M3 17h11m4 0h3" />
+        <circle cx="8" cy="7" r="2" /><circle cx="16" cy="17" r="2" />
+      </svg>
+    </IconButton>
+  );
+}
+
+export function mechanismChips(
+  selectedMechanisms: ReadonlySet<ConnectedSpeechMechanism>,
+  onToggleMechanism: (mechanism: ConnectedSpeechMechanism) => void,
+) {
+  return Array.from(selectedMechanisms).map((mechanism) => (
+    <ChipButton
+      active
+      aria-label={`Remove filter ${shortMechanismTitle(mechanism)}`}
+      key={mechanism}
+      onClick={() => onToggleMechanism(mechanism)}
+    >
+      {shortMechanismTitle(mechanism)}
+      <CloseIcon size={12} />
+    </ChipButton>
+  ));
 }

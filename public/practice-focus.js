@@ -86,8 +86,8 @@
   new MutationObserver(measure).observe(phrase, { childList: true });
   css.addEventListener("load", measure);
 
-  for (const link of document.querySelectorAll('.site-navigation a[href="/library"]')) {
-    link.href = "/library?view=focus";
+  for (const link of document.querySelectorAll('.site-navigation a:is([href="/library"], [href="/practice"])')) {
+    link.search = "view=focus";
   }
   const site = find(".site-navigation");
   const topBar = find(".site-navigation-inner");

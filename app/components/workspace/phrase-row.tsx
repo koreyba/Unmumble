@@ -82,6 +82,7 @@ function screenReaderKind(phrase: Phrase, surface: Surface) {
 type PhraseRowProps = {
   phrase: Phrase;
   surface: Surface;
+  focus?: boolean;
   busy: boolean;
   moving: boolean;
   onOpen: (phrase: Phrase) => void;
@@ -129,16 +130,17 @@ function LibraryActions({
 }
 
 function PracticeActions({
+  focus,
   phrase,
   busy,
   onChangeStatus,
   onRemove,
   onOpenMenu,
-}: Readonly<Pick<PhraseRowProps, "phrase" | "busy" | "onChangeStatus" | "onRemove" | "onOpenMenu">>) {
+}: Readonly<Pick<PhraseRowProps, "focus" | "phrase" | "busy" | "onChangeStatus" | "onRemove" | "onOpenMenu">>) {
   const forward = forwardAction[phrase.status];
   return (
     <>
-      {forward && (
+      {forward && !focus && (
         <Button
           className="desktop-only"
           disabled={busy}
@@ -149,7 +151,7 @@ function PracticeActions({
           {forward.label}
         </Button>
       )}
-      {phrase.status !== "pick" && (
+      {!focus && phrase.status !== "pick" && (
         <Button
           className="desktop-only"
           disabled={busy}
@@ -162,7 +164,9 @@ function PracticeActions({
       )}
       {phrase.status !== "pick" && (
         <IconButton
-          className="mobile-only"
+          aria-haspopup="dialog"
+          className={focus ? undefined : "mobile-only"}
+          disabled={busy}
           label="Options"
           onClick={() => onOpenMenu(phrase.id)}
           size="sm"
@@ -176,9 +180,10 @@ function PracticeActions({
 }
 
 /** One phrase in the catalog (Library) or in a learning queue (Practice). */
-export function PhraseRow({ phrase, surface, busy, moving, onOpen, onChangeStatus, onRemove, onOpenMenu }: Readonly<PhraseRowProps>) {
+export function PhraseRow({ phrase, focus, surface, busy, moving, onOpen, onChangeStatus, onRemove, onOpenMenu }: Readonly<PhraseRowProps>) {
   const isLibrary = surface === "library";
   const isLearningNow = phrase.status === "learning_now";
+  const detail = phrase.translation || phrase.analysis?.ipa || phrase.ipa || phrase.context;
 
   return (
     <article
@@ -197,16 +202,17 @@ export function PhraseRow({ phrase, surface, busy, moving, onOpen, onChangeStatu
           {phrase.analysis ? renderPattern(phrase.analysis.pattern) : phrase.text}
         </span>
         <PracticeAction highlighted={isLearningNow} onClick={() => onOpen(phrase)} />
-        {!isLibrary && <span className="phrase-row__sub">{practiceSubtitle(phrase, isLearningNow)}</span>}
-        {surface === "practice" && phrase.context && <span className="sr-only">{phrase.context}</span>}
+        {!isLibrary && !focus && <span className="phrase-row__sub">{practiceSubtitle(phrase, isLearningNow)}</span>}
+        {surface === "practice" && phrase.context && (!focus || detail !== phrase.context) && <span className="sr-only">{phrase.context}</span>}
       </div>
 
       {isLibrary && <span className="phrase-row__ipa">{phrase.analysis?.ipa}</span>}
+      {focus && !isLibrary && detail && <span className="phrase-row__ipa">{detail}</span>}
 
       <div className="phrase-row__actions">
         {isLibrary
           ? <LibraryActions busy={busy} onChangeStatus={onChangeStatus} phrase={phrase} />
-          : <PracticeActions busy={busy} onChangeStatus={onChangeStatus} onOpenMenu={onOpenMenu} onRemove={onRemove} phrase={phrase} />}
+          : <PracticeActions busy={busy} focus={focus} onChangeStatus={onChangeStatus} onOpenMenu={onOpenMenu} onRemove={onRemove} phrase={phrase} />}
       </div>
     </article>
   );

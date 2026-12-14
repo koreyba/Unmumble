@@ -3052,11 +3052,15 @@
       el.translationAddBtn.disabled = kind !== "ok";
     }
 
+    function translationCacheKey(source, normalizedContext) {
+      return `${source.toLocaleLowerCase("en")}\u0000${normalizedContext}`;
+    }
+
     async function translateText(text, sourceLabel, context = currentCaptionText) {
       const source = String(text || "").trim();
       if (!source) return;
       const normalizedContext = cleanCaptionText(context);
-      const translationKey = `${source.toLocaleLowerCase("en")}\u0000${normalizedContext}`;
+      const translationKey = translationCacheKey(source, normalizedContext);
       if (translationAbortController && activeTranslationKey === translationKey) return;
       translationAbortController?.abort();
       const requestId = ++translationRequest;
@@ -3114,7 +3118,12 @@
       }
     }
 
+    let selectionMessageTimer;
     function showSelectionMessage(message, kind = "") {
+      clearTimeout(selectionMessageTimer);
+      if (practiceView && kind === "ok") {
+        selectionMessageTimer = setTimeout(() => showSelectionMessage(""), 3200);
+      }
       el.selectionMessage.textContent = message;
       el.selectionMessage.className = "selection-message";
       if (kind) el.selectionMessage.classList.add(kind);
@@ -3130,6 +3139,7 @@
     function showSelectionActions(text) {
       const selected = cleanCaptionText(text).slice(0, 500);
       if (!selected) return;
+      if (practiceView && el.translationBox.classList.contains("visible")) hideTranslation();
       selectedCaptionText = selected;
       el.selectionPreview.textContent = `Selected: “${selected}”`;
       el.selectionActions.hidden = false;
@@ -4156,6 +4166,49 @@
       if (state.source === "youglish") callWidget("setSpeed", rate);
     }
 
+    function clearCaptionSelection() {
+      const selection = window.getSelection();
+      if (selection && nodeInsideCaption(selection.anchorNode)) selection.removeAllRanges();
+      hideSelectionActions();
+    }
+
+    if (practiceView) {
+      const clearButton = document.getElementById("clearSelectionBtn");
+      clearButton.addEventListener("click", clearCaptionSelection);
+
+      // A press on an action can collapse the native range before its click.
+      // Let the click consume the saved text before changing the layout.
+      let pressing = false;
+      function syncSelection() {
+        if (el.selectionActions.hidden || pressing || el.selectionActions.contains(document.activeElement)) return;
+        const selection = window.getSelection();
+        if (!selection || selection.isCollapsed ||
+            !nodeInsideCaption(selection.anchorNode) || !nodeInsideCaption(selection.focusNode)) {
+          hideSelectionActions();
+        }
+      }
+      document.addEventListener("pointerdown", () => { pressing = true; }, true);
+      const release = () => requestAnimationFrame(() => { pressing = false; syncSelection(); });
+      document.addEventListener("pointerup", release, true);
+      document.addEventListener("pointercancel", release, true);
+      document.addEventListener("selectionchange", syncSelection);
+      document.addEventListener("click", event => {
+        if (el.selectionActions.contains(event.target) || el.translationBox.contains(event.target)) return;
+        if (!el.selectionActions.hidden && !nodeInsideCaption(event.target)) clearCaptionSelection();
+        if (el.translationBox.classList.contains("visible")) hideTranslation();
+      }, true);
+      document.addEventListener("keydown", event => {
+        if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+        if (!el.selectionActions.hidden) clearCaptionSelection();
+        if (el.translationBox.classList.contains("visible")) hideTranslation();
+      });
+      window.addEventListener("blur", () => {
+        setTimeout(() => {
+          if (document.activeElement?.tagName === "IFRAME") clearCaptionSelection();
+        }, 0);
+      });
+    }
+
     el.captionText.addEventListener("click", event => {
       if (captureCaptionSelection()) return;
       const wordElement = event.target.closest(".caption-word");
@@ -4178,19 +4231,32 @@
       const selection = window.getSelection();
       if (selection && !selection.isCollapsed) captureCaptionSelection();
     });
+    function takeCaptionSelection() {
+      const text = selectedCaptionText;
+      if (practiceView) clearCaptionSelection();
+      return text;
+    }
+
     el.translateSelectionBtn.addEventListener("click", () => {
-      if (selectedCaptionText) translateText(selectedCaptionText, translationLabel(selectedCaptionText));
+      const text = takeCaptionSelection();
+      if (text) translateText(text, translationLabel(text));
     });
     el.listenSelectionBtn.addEventListener("click", () => {
-      if (selectedCaptionText) listenToText(selectedCaptionText);
+      const text = takeCaptionSelection();
+      if (text) listenToText(text);
     });
     el.addSelectionBtn.addEventListener("click", () => {
-      if (selectedCaptionText) {
-        const translation = lastTranslation.source.toLocaleLowerCase("en") === selectedCaptionText.toLocaleLowerCase("en")
-          ? lastTranslation.translation
-          : "";
-        addTextToLearn(selectedCaptionText, currentCaptionText, translation);
+      const text = takeCaptionSelection();
+      if (!text) return;
+      let translation = "";
+      if (practiceView) {
+        // Selecting again hides the translation. Keep it when saving the same words.
+        const key = translationCacheKey(text, cleanCaptionText(currentCaptionText));
+        translation = translationCache.get(key) || "";
+      } else if (lastTranslation.source.toLocaleLowerCase("en") === text.toLocaleLowerCase("en")) {
+        translation = lastTranslation.translation;
       }
+      addTextToLearn(text, currentCaptionText, translation);
     });
     el.clearTranslationBtn.addEventListener("click", hideTranslation);
     el.translationAddBtn.addEventListener("click", () => {

@@ -35,12 +35,55 @@ body { background: var(--paper); color: var(--ink); padding: 0; }
   padding: clamp(14px, 3svh, 42px) 0 max(12px, env(safe-area-inset-bottom));
 }
 
-.app > .site-brand {
-  position: absolute;
-  top: clamp(16px, 3svh + 2px, 44px);
-  left: 3vw;
+/* Let the five sections sit directly on the same canvas as the player. */
+.site-navigation {
+  position: static;
+  background: none;
+  border: 0;
+  backdrop-filter: none;
 }
-.app .site-brand-logo { width: 124px; }
+.site-navigation-inner {
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 3vw 0;
+}
+.site-brand-logo { width: 124px; }
+.site-beta-badge, .site-signin-full { display: none; }
+.site-signin-short { display: inline; }
+.site-navigation .site-primary-links {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.site-navigation .site-primary-link {
+  min-height: 44px;
+  padding: 0 clamp(9px, 1.15vw, 18px);
+  border: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--quiet);
+}
+.site-navigation .site-primary-link:hover { background: var(--wash); color: var(--ink); }
+.site-navigation .site-primary-link[aria-current] {
+  background: none;
+  box-shadow: none;
+  color: var(--accent-ink);
+  font-weight: 650;
+}
+.site-navigation .site-account { gap: 4px; }
+.site-navigation .site-github-link, .site-navigation .theme-toggle { color: var(--quiet); }
+.site-navigation .site-account-link {
+  --ui-bg: var(--wash);
+  --ui-bg-hover: var(--hairline);
+  --ui-fg: var(--ink);
+  --ui-shadow: none;
+  --ui-shadow-hover: none;
+  border: 0;
+  font-size: 13px;
+  font-weight: 600;
+  margin-left: 6px;
+}
 .viewer-header {
   gap: 4px;
   padding: 0;
@@ -162,8 +205,9 @@ mark {
   pointer-events: none;
 }
 #captionNavigation button { pointer-events: auto; }
-#captionNavigation:has(:enabled) ~ .caption-text { padding-inline: 48px; }
-#captionNavigation:not(:has(:enabled)) { visibility: hidden; }
+#captionNavigation:not([hidden]) ~ .caption-text { padding-inline: 48px; }
+#captionNavigation button:disabled { opacity: .46; }
+#captionNavigation .button-icon { width: 24px; height: 24px; }
 .caption-actions, .translation-box {
   min-width: 0;
   width: 100%;
@@ -189,8 +233,47 @@ mark {
 #translationAddBtn { padding: 0 10px; font-size: 13px; box-shadow: none; }
 #clearTranslationBtn { grid-area: 1 / 3 / span 2; color: var(--quiet); }
 .translation-source { overflow-wrap: anywhere; min-width: 0; }
-.caption-actions { justify-content: center; }
-.caption-actions .ui-button { flex: initial; }
+/* Let the selected text itself be the preview. Keep the four touch targets
+   together and leave a distinct exit even when the OS selection menu closes. */
+.caption-text::selection, .caption-text ::selection {
+  color: var(--paper);
+  background: var(--ink);
+}
+.caption-actions {
+  max-width: 410px;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 0;
+  padding: 3px;
+  border-radius: 15px;
+  background: var(--wash);
+  user-select: none;
+}
+.caption-actions .ui-button {
+  --ui-bg: transparent;
+  --ui-bg-hover: var(--paper);
+  --ui-fg: var(--ink);
+  --ui-shadow: none;
+  --ui-shadow-hover: none;
+  --ui-font-size: 13px;
+  flex: 1 1 auto;
+  border: 0;
+  padding: 0 6px;
+  gap: 5px;
+  font-weight: 600;
+}
+.caption-actions .ui-button .button-icon { width: 17px; height: 17px; }
+#clearSelectionBtn { position: relative; color: var(--quiet); }
+#clearSelectionBtn::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 20px;
+  width: 1px;
+  background: var(--hairline);
+}
+#clearSelectionBtn .button-icon { width: 18px; height: 18px; }
+.selection-message { margin: 8px 0 0; font-size: 13px; font-weight: 500; letter-spacing: normal; }
 .learning-workspace:has(.no-results.visible, .status.error) .caption-box:not(:has(.caption-word)) { display: none; }
 .no-results.visible {
   flex-direction: column;
@@ -274,9 +357,13 @@ body .focus-action:active:not(:disabled) { transform: scale(.93); }
 .full-video-mode :is(#prevVideoBtn, #nextVideoBtn, #saveExampleBtn) { display: none; }
 .full-video-mode:has(#practiceMenuButton:not([hidden])) #practiceSettingsButton { display: none; }
 .full-video-mode .viewer-heading > span { display: block; font-size: 10px; }
-@media (min-width: 761px) and (max-height: 780px) {
-  .app { padding-top: 12px; }
-  .app > .site-brand { top: 14px; }
+@media (min-width: 761px) and (max-height: 850px) {
+  /* Leave room for the header and controls above a 16:9 video on laptops. */
+  .app {
+    width: min(860px, 100% - 48px, max(640px, (100svh - 292px) * 16 / 9));
+    padding-top: 12px;
+  }
+  .site-navigation-inner { padding-top: 4px; min-height: 48px; }
   .caption-box { font-size: 26px; margin-block: 12px; }
   .trainer-stage { gap: 16px; }
 }
@@ -380,9 +467,6 @@ body:has(.focus-panel[open]) { overflow: hidden; }
   --ui-bg-hover: var(--wash);
 }
 .focus-panel .feedback-trigger span { display: inline; }
-@media (max-width: 1240px) {
-  .app > .site-brand { display: none; }
-}
 @media (max-width: 760px) {
   .app { width: calc(100% - 24px); padding-top: max(8px, env(safe-area-inset-top)); }
   .viewer-header { gap: 0; margin-inline: -6px; }
@@ -394,7 +478,7 @@ body:has(.focus-panel[open]) { overflow: hidden; }
   .caption-box { font-size: clamp(21px, 5.7vw, 27px); margin-block: 14px 16px; }
   .caption-text { padding-inline: 12px; }
   #captionNavigation { width: calc(100% + 16px); left: -8px; }
-  #captionNavigation:has(:enabled) ~ .caption-text { padding-inline: 34px; }
+  #captionNavigation:not([hidden]) ~ .caption-text { padding-inline: 34px; }
   #playerControls { gap: clamp(0px, (100vw - 338px) / 6, 12px); }
   #playerControls #playPauseBtn { --size: 54px; }
   .widget-frame { border-radius: 13px; }
@@ -416,10 +500,10 @@ body:has(.focus-panel[open]) { overflow: hidden; }
   .app { width: calc(100% - 8px); }
   .viewer-header { margin: 0; }
   #captionNavigation { width: 100%; left: 0; }
-  #captionNavigation:has(:enabled) ~ .caption-text { padding-inline: 44px; }
+  #captionNavigation:not([hidden]) ~ .caption-text { padding-inline: 44px; }
   .focus-panel { padding-inline: 14px; }
   .focus-panel .segmented .ui-button { font-size: 13px; }
   .focus-panel .site-account { flex-wrap: wrap; }
   #playerControls #playPauseBtn { --size: 48px; }
-  .caption-actions .ui-button { padding-inline: 6px; }
+  .caption-actions .ui-button { padding-inline: 3px; gap: 3px; }
 }

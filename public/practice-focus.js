@@ -65,7 +65,6 @@
   find("#prevVideoBtn .button-icon").outerHTML = icon("M5 5v14m14-14L9 12l10 7Z");
   find("#nextVideoBtn .button-icon").outerHTML = icon("M19 5v14M5 5l10 7-10 7Z");
 
-  const brand = find(".site-brand");
   const theme = find(".theme-toggle");
   watch.querySelector(".button-label").textContent = "Full video";
   header.append(watch, options.open, menu.open);
@@ -87,11 +86,10 @@
   new MutationObserver(measure).observe(phrase, { childList: true });
   css.addEventListener("load", measure);
 
-  header.before(brand);
+  const site = find(".site-navigation");
+  const topBar = find(".site-navigation-inner");
   const nav = find(".site-primary-links");
   const account = find(".site-account");
-  menu.dialog.append(nav, account);
-  find(".site-navigation").remove();
 
   find(".source-row > span").textContent = "Source";
   const accent = find("#accentControl");
@@ -106,18 +104,23 @@
   tip.textContent = "Tap a word to translate it. Select a phrase to listen or add it to your vocabulary.";
   options.dialog.append(tip);
 
-  // Compare direct access to the five sections with the compact menu.
+  // Both mobile layouts reuse the same links and share the desktop header.
   const phone = matchMedia("(max-width: 760px)");
   function arrangeNavigation() {
-    const docked = view === "focus" && phone.matches;
-    const target = docked ? options.dialog : menu.dialog;
-    if (docked && menu.dialog.open) menu.dialog.close();
-    menu.open.hidden = docked;
-    if (docked) document.body.prepend(nav);
-    else menu.dialog.append(nav);
-    target.append(account);
+    const compact = phone.matches && view === "compact";
+    site.hidden = phone.matches;
+    menu.open.hidden = !compact;
+    if (!compact && menu.dialog.open) menu.dialog.close();
+    if (!phone.matches) {
+      topBar.append(nav, account);
+    } else if (compact) {
+      menu.dialog.append(nav, account);
+    } else {
+      document.body.prepend(nav);
+      options.dialog.append(account);
+    }
     const feedback = find("[data-feedback-open]");
-    if (feedback) target.append(feedback);
+    if (feedback) (compact ? menu.dialog : options.dialog).append(feedback);
   }
   document.addEventListener("DOMContentLoaded", () => {
     const feedback = find("[data-feedback-open]");
@@ -127,6 +130,20 @@
   phone.addEventListener("change", arrangeNavigation);
 
   const caption = find(".caption-box");
+  // Chromium confines a drag that starts on a focusable word. Restore its
+  // keyboard tab stop as soon as the browser has started the selection.
+  find("#captionText").addEventListener("pointerdown", event => {
+    const word = event.target.closest(".caption-word");
+    if (!word || event.button !== 0) return;
+    word.removeAttribute("tabindex");
+    requestAnimationFrame(() => { word.tabIndex = 0; });
+  });
+  const actions = find("#selectionActions");
+  actions.setAttribute("role", "group");
+  actions.setAttribute("aria-label", "Selected text");
+  actions.setAttribute("aria-describedby", "selectionPreview");
+  find("#selectionPreview").classList.add("ui-visually-hidden");
+  actions.append(button("Clear selection", "m6 6 12 12M6 18 18 6", "clearSelectionBtn"));
   const dismiss = find("#clearTranslationBtn");
   dismiss.classList.add("focus-action");
   dismiss.setAttribute("aria-label", "Hide translation");

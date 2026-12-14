@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { HomeFocus } from "./components/home-focus";
+import type { ViewPageProps } from "./components/focus-view";
 import type { Metadata } from "next";
 import { socialPreviewMetadata } from "@/lib/social-preview";
 import { SiteNavigation } from "@/app/components/site-navigation";
@@ -13,7 +15,8 @@ export async function generateMetadata({
   return socialPreviewMetadata(preview);
 }
 
-export default function Home() {
+export default async function Home({ searchParams }: ViewPageProps) {
+  if ((await searchParams).view === "focus") return <HomeFocus />;
   return (
     <>
       <SiteNavigation active="home" />

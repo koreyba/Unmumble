@@ -11,7 +11,7 @@ export function isMissingPageRequest(request: Request) {
 }
 
 // Self-contained so an error page still works without JS, assets or a database session.
-const html = `<!doctype html>
+const html = (focus: boolean) => `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -34,6 +34,15 @@ const html = `<!doctype html>
     a { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; margin-top: 28px; padding: 12px 24px; border: 1px solid var(--brand); border-radius: 12px; color: var(--brand); font-weight: 650; text-decoration: none; }
     a:hover { text-decoration: underline; }
     a:focus-visible { outline: 3px solid var(--brand); outline-offset: 4px; }
+    ${focus ? `
+    :root { --bg: #fdfcf9; --text: #20201f; --muted: #706f6b; --brand: #ef4936; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #141416; --text: #f7f5f2; --muted: #aca9a6; --brand: #ff604e; } }
+    body { font-family: -apple-system, system-ui, sans-serif; }
+    .code { font-size: clamp(72px, 16vw, 100px); font-weight: 650; letter-spacing: -.07em; }
+    h1 { font-weight: 650; letter-spacing: -.05em; }
+    p { font-size: 16px; }
+    a { border: 0; color: white; font-size: 15px; background: #d33a2a; border-radius: 14px; }
+    ` : ""}
   </style>
 </head>
 <body>
@@ -42,13 +51,13 @@ const html = `<!doctype html>
     <div class="code" aria-hidden="true">404</div>
     <h1>Page not found</h1>
     <p>This page doesn't exist. Head back home to keep learning.</p>
-    <a href="/">Back to home</a>
+    <a href="${focus ? "/?view=focus" : "/"}">Back to home</a>
   </main>
 </body>
 </html>`;
 
 export function pageNotFoundResponse(request: Request) {
-  return new Response(request.method === "HEAD" ? null : html, {
+  return new Response(request.method === "HEAD" ? null : html(new URL(request.url).searchParams.get("view") === "focus"), {
     status: 404,
     headers: {
       "Content-Type": "text/html; charset=utf-8",

@@ -659,7 +659,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
         account={mode === "guest" || !viewer ? (
           <GuestSignInLink returnTo={returnTo} />
         ) : (
-          <SignedInSiteAccount user={viewer} />
+          <SignedInSiteAccount user={viewer} focus={focus} />
         )}
       />
 

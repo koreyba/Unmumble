@@ -1180,7 +1180,8 @@
       && Number.isFinite(fullVideoOrigin.resumeTime)
       && fullVideoOrigin.resumeTime > 0;
     if (!fullVideoMode && !initialViewerParams.get("phrase")?.trim()) {
-      window.location.replace("/practice");
+      if (practiceView) window.location.replace("/practice?view=focus");
+      else window.location.replace("/practice");
     }
 
     const el = {
@@ -4460,7 +4461,7 @@
         }
         el.loginLink.textContent = "Sign out";
         el.loginLink.removeAttribute("aria-label");
-        el.loginLink.href = "/logout";
+        el.loginLink.href = "/logout" + (practiceView ? "?view=focus" : "");
         el.loginLink.onclick = null;
         el.loginLink.classList.add("ui-button--ghost", "ui-button--quiet-danger");
       } else {

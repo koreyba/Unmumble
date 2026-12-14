@@ -36,6 +36,21 @@ test.describe("Videos (guest)", () => {
     }, library);
   });
 
+  test("the focus history menu can undo a removal and resume in the same view", async ({ page }) => {
+    await page.route("https://youglish.com/**", route => route.abort());
+    await page.goto("/videos?view=focus");
+    const rows = page.locator(".watch-history article");
+    await expect(rows).toHaveCount(2);
+    await page.getByRole("button", { name: "Options for gonna wanna" }).click();
+    await page.getByRole("button", { name: "Remove from history" }).click();
+    await expect(rows).toHaveCount(1);
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(rows.first()).toContainText("gonna wanna");
+    await page.getByRole("button", { name: "Continue gonna wanna" }).click();
+    await expect(page).toHaveURL(/trainer\?.*view=focus/);
+    expect(new URL(page.url()).searchParams.get("video")).toBe("dQw4w9WgXcQ");
+  });
+
   test("Remove takes effect at once and Undo puts the video back where it was", async ({ page }) => {
     let dialogs = 0;
     page.on("dialog", (dialog) => { dialogs += 1; void dialog.dismiss(); });

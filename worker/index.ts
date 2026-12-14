@@ -165,7 +165,9 @@ const worker = {
       (request.method === "GET" || request.method === "HEAD")
       && (pathname === "/integrations" || pathname === "/integrations/")
     ) {
-      return Response.redirect(new URL("/settings", requestUrl), 303);
+      const settings = new URL("/settings", requestUrl);
+      if (requestUrl.searchParams.get("view") === "focus") settings.searchParams.set("view", "focus");
+      return Response.redirect(settings, 303);
     }
 
     if (pathname === "/api/logout" && request.method === "POST") {

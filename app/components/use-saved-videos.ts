@@ -26,6 +26,7 @@ import {
   readYouTubeResume,
   type YouTubeProgressEntry,
 } from "@/lib/youtube-progress";
+import { viewHref } from "./focus-view";
 import { buildFullVideoTrainerUrl } from "@/lib/youglish-full-video";
 import { isYouTubeVideoId } from "@/lib/youtube-player";
 
@@ -81,11 +82,11 @@ function openLegacyDirectLink(progress: Record<string, YouTubeProgressEntry>) {
       || restoreAnchorTime === null
       || !Number.isFinite(restoreAnchorTime)) return;
   const resume = readYouTubeResume({ version: 1, videos: progress }, requestedVideo);
-  const fullVideoUrl = buildFullVideoTrainerUrl(directOrigin, resume);
+  const fullVideoUrl = viewHref(buildFullVideoTrainerUrl(directOrigin, resume), searchParams.get("view") === "focus");
   if (fullVideoUrl) window.location.replace(fullVideoUrl);
 }
 
-export function useSavedVideos() {
+export function useSavedVideos(focus = false) {
   const [mode, setMode] = useState<"guest" | "account">("guest");
   const [viewer, setViewer] = useState<AccountSessionUser | null>(null);
   const [guestLibrary, setGuestLibrary] = useState<GuestLibraryState>(() => normalizeGuestLibrary(null));
@@ -197,7 +198,7 @@ export function useSavedVideos() {
 
   function selectVideo(video: SavedVideo) {
     const resume = readYouTubeResume({ version: 1, videos: progress }, video.videoId);
-    const fullVideoUrl = buildFullVideoTrainerUrl(video, resume);
+    const fullVideoUrl = viewHref(buildFullVideoTrainerUrl(video, resume), focus);
     if (fullVideoUrl) window.location.assign(fullVideoUrl);
   }
 
@@ -216,7 +217,7 @@ export function useSavedVideos() {
   // Removal is immediate and reversible: a short-lived notice offers Undo instead of a browser dialog.
   function offerUndo(removal: { video: SavedVideo; index: number; progress?: YouTubeProgressEntry }) {
     setUndoRemoval(removal);
-    setNotice("Video removed from Continue watching. Its phrase clips were not changed.");
+    setNotice(focus ? "Video removed" : "Video removed from Continue watching. Its phrase clips were not changed.");
   }
 
   useEffect(() => {

@@ -20,7 +20,8 @@
 
   function writeStoredTheme(theme) {
     try {
-      window.localStorage.setItem(STORAGE_KEY, theme);
+      if (theme === "system") window.localStorage.removeItem(STORAGE_KEY);
+      else window.localStorage.setItem(STORAGE_KEY, theme);
     } catch {
       // Theme switching remains available when storage is blocked.
     }
@@ -42,8 +43,10 @@
     });
   }
 
-  function applyTheme(theme) {
+  function applyTheme(theme, preference = readStoredTheme() || "system") {
     root.dataset.theme = theme;
+    root.dataset.themePreference = preference;
+    window.dispatchEvent(new Event("unmumble-theme"));
     updateThemeColor(theme);
     updateControls(theme);
   }
@@ -56,12 +59,13 @@
 
   document.addEventListener("click", (event) => {
     const target = event.target instanceof Element
-      ? event.target.closest("[data-theme-toggle]")
+      ? event.target.closest("[data-theme-toggle], [data-theme-choice]")
       : null;
     if (!target) return;
-    const next = root.dataset.theme === "dark" ? "light" : "dark";
-    writeStoredTheme(next);
-    applyTheme(next);
+    const preference = target.dataset.themeChoice || (root.dataset.theme === "dark" ? "light" : "dark");
+    const next = preference === "system" ? (media.matches ? "dark" : "light") : preference;
+    writeStoredTheme(preference);
+    applyTheme(next, preference);
   });
 
   document.addEventListener("DOMContentLoaded", () => updateControls(resolvedTheme()), { once: true });

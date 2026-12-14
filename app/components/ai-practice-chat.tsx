@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import { BookmarkPlusIcon, MessageIcon, TranslateIcon } from "@/app/components/ai-chat-icons";
+import { ChatExamples } from "./chat-examples";
 import { ChatWorkspace } from "@/app/components/ai-chat-workspace";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
@@ -47,7 +48,7 @@ function SignInCard({ returnTo }: Readonly<{ returnTo: string }>) {
   );
 }
 
-export function AiPracticeChat() {
+export function AiPracticeChat({ focus = false }: Readonly<{ focus?: boolean }>) {
   const [viewer, setViewer] = useState<AccountSessionUser | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
   const [returnTo, setReturnTo] = useState("/chat");
@@ -66,7 +67,7 @@ export function AiPracticeChat() {
   }, []);
 
   let account: ReactNode;
-  if (viewer) account = <SignedInSiteAccount user={viewer} />;
+  if (viewer) account = <SignedInSiteAccount user={viewer} focus={focus} />;
   else if (sessionReady) account = <GuestSignInLink returnTo={returnTo} />;
   else account = <span aria-live="polite" className="site-account-name">Checking account…</span>;
 
@@ -85,20 +86,24 @@ export function AiPracticeChat() {
   } else if (viewer) {
     content = <ChatWorkspace />;
   } else {
-    content = <SignInCard returnTo={returnTo} />;
+    content = focus ? <ChatExamples returnTo={returnTo} /> : <SignInCard returnTo={returnTo} />;
   }
 
   return (
     <>
-      <SiteNavigation active="chat" account={account} />
+      <SiteNavigation active="chat" account={account} focus={focus} />
       <main className="ai-chat-shell" data-chat-state={chatState}>
-        <section className="ai-chat-intro" aria-labelledby="ai-chat-title">
-          <div>
-            <p className="ai-chat-kicker">AI vocabulary practice</p>
-            <h1 id="ai-chat-title">Turn words into conversation</h1>
-          </div>
-          <p>Practice in context, then select any useful phrase to translate or add to learning.</p>
-        </section>
+        {focus ? (
+          <h1 className={viewer ? "sr-only" : "chat-heading"}>AI Chat</h1>
+        ) : (
+          <section className="ai-chat-intro" aria-labelledby="ai-chat-title">
+            <div>
+              <p className="ai-chat-kicker">AI vocabulary practice</p>
+              <h1 id="ai-chat-title">Turn words into conversation</h1>
+            </div>
+            <p>Practice in context, then select any useful phrase to translate or add to learning.</p>
+          </section>
+        )}
         {content}
       </main>
     </>

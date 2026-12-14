@@ -104,3 +104,26 @@ test("Removing the only DeepL key clears the available languages", async ({ page
   await expect(search).toBeDisabled();
   await expect(page.getByText("Connect DeepL to choose a language.")).toBeVisible();
 });
+
+test("focus settings keeps an optional key out of the way when changing language", async ({ page }) => {
+  await page.route("**/api/session", route => route.fulfill({ json: {
+    user: { id: "user-1", email: "learner@example.com", name: "Learner" },
+  } }));
+  await page.route("**/api/integrations", route => route.fulfill({ json: {
+    integrations: [{ provider: "deepl", label: "DeepL", configured: true, source: "default" }],
+  } }));
+  await page.route("**/api/settings/native-language", route => route.fulfill({ json: {
+    nativeLanguage: route.request().method() === "PUT" ? route.request().postDataJSON().nativeLanguage : "ru",
+    languages: [{ code: "de", name: "German" }, { code: "ru", name: "Russian" }],
+  } }));
+  await page.goto("/settings?view=focus");
+  const language = page.getByRole("combobox");
+  await expect(language).toHaveValue("Russian");
+  await language.click();
+  await page.getByRole("option", { name: "German DE" }).click();
+  await expect(language).toHaveValue("German");
+  await expect(page.getByText(/Native language saved/)).toBeVisible();
+  await expect(page.locator("#deepl-key")).toBeHidden();
+  await page.getByText("Connect a personal key").click();
+  await expect(page.locator("#deepl-key")).toBeVisible();
+});

@@ -1,5 +1,5 @@
-/* The trainer and the Library preview use the same palette and navigation. */
-:root:is([data-practice-view], :has(.library-focus)) {
+/* Shared palette and navigation across the experimental site and the static trainer. */
+:root:is([data-practice-view], :has(.site-navigation[data-focus])) {
   --paper: #141416;
   --ink: #f7f5f2;
   --quiet: #aca9a6;
@@ -96,4 +96,41 @@
       color: var(--accent-ink);
     }
   }
+
+  :is(.page-shell, .ai-chat-shell, .home-focus, .ui-sheet, .ai-chat-selection-actions, .feedback-dialog) {
+    --color-text-primary: var(--ink);
+    --color-text-secondary: var(--quiet);
+    --color-text-tertiary: var(--quiet);
+    --color-text-inverse: var(--paper);
+    --color-surface: var(--paper);
+    --color-surface-raised: var(--paper);
+    --color-border: var(--hairline);
+    --color-border-strong: var(--hairline);
+    --color-card-background: var(--paper);
+    --color-card-border: var(--hairline);
+    --color-interactive-surface: #d33a2a;
+    --color-interactive-surface-hover: #bc3022;
+    --color-on-interactive: #fff;
+    --color-interactive-soft: var(--wash);
+    --color-interactive-border: var(--hairline);
+    --color-control-border: transparent;
+    --color-control-background: var(--wash);
+    --color-action-secondary-background: var(--wash);
+    --color-action-secondary-text: var(--ink);
+    --color-control-background-hover: var(--hairline);
+    --color-overlay-soft: var(--wash);
+    --shadow-card: none;
+    --shadow-control: none;
+    --shadow-control-hover: none;
+    --shadow-button: none;
+    --shadow-button-hover: none;
+    --shadow-raised: 0 12px 40px #1714111a;
+  }
+  .feedback-heading p { display: none; }
+  .feedback-backdrop { padding: 12px 12px max(12px, env(safe-area-inset-bottom)); background: #0c0b0a61; backdrop-filter: none; }
+  .feedback-dialog { width: min(450px, 100%); border: 0; border-radius: 22px; padding: 20px; }
+  .feedback-dialog label, .feedback-image-field { min-width: 0; }
+  .feedback-image-field input { min-width: 0; }
+  .feedback-heading h2 { font: 650 24px/1.15 var(--app-ui-font); letter-spacing: -.04em; }
+  .feedback-dialog .ui-button { box-shadow: none; border: 0; font-weight: 600; }
 }

@@ -26,7 +26,7 @@ export function PracticeEmpty({
     );
   }
 
-  const browse = <ButtonLink href="/library?view=focus" variant="soft">Browse Library</ButtonLink>;
+  const browse = <ButtonLink native href="/library?view=focus" variant="soft">Browse Library</ButtonLink>;
   if (active === "to_learn") {
     if (!counts.learning_now && !counts.learnt) {
       const suggestions = phrases.filter((phrase) => phrase.analysis?.kind === "stack").slice(0, 4);

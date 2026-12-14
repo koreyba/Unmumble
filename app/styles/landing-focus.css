@@ -1,0 +1,97 @@
+.home-focus {
+  width: min(1120px, 100% - 88px);
+  margin: 0 auto;
+  padding-bottom: 36px;
+  color: var(--ink);
+  .home-opening {
+    display: grid;
+    grid-template-columns: minmax(0, 56%) minmax(0, 1fr);
+    gap: 2%;
+    align-items: center;
+    padding: clamp(44px, 7svh, 90px) 0;
+  }
+  .home-copy { padding: 8px 0; }
+  h1 { font-size: clamp(44px, 5vw, 66px); font-weight: 650; letter-spacing: -.05em; word-spacing: .028em; line-height: 1.055; text-wrap: balance; }
+  h1 span { background: linear-gradient(var(--mark), var(--mark)) 0 90% / 100% .23em no-repeat; }
+  .home-copy p { margin: 24px 0 0; max-width: 485px; font-size: clamp(17px, 1.5vw, 19px); line-height: 1.55; letter-spacing: -.016em; color: var(--quiet); text-wrap: pretty; }
+  .home-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 26px; margin-top: 30px; }
+  .home-actions .ui-button { padding: 0 23px 0 17px; font-size: 16px; height: 54px; border-radius: 17px; }
+  .home-actions a:not(.ui-button) {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 44px;
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 550;
+    letter-spacing: -.018em;
+  }
+  .home-actions a:not(.ui-button):hover { color: var(--accent-ink); }
+  .home-listener { display: block; width: 100%; }
+  .home-phrases {
+    display: grid;
+    grid-template-columns: minmax(0, 34%) minmax(0, 1fr);
+    gap: 3%;
+    border-top: 1px solid var(--hairline);
+    padding: 26px 0 0;
+  }
+  h2 { font-size: 26px; line-height: 1.15; font-weight: 650; letter-spacing: -.04em; margin: 12px 0 6px; }
+  .home-phrases p { color: var(--quiet); font-size: 16px; }
+  .home-example {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) 24px;
+    align-items: center;
+    gap: 16px;
+    width: 100%;
+    padding: 14px 0;
+    border-radius: 0;
+    color: var(--ink);
+    text-align: left;
+    white-space: normal;
+    --ui-bg-hover: transparent;
+  }
+  .home-example + .home-example { box-shadow: inset 0 1px var(--hairline); }
+  .home-example > span:first-child {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    color: var(--play);
+    background: color-mix(in srgb, var(--play) 10%, transparent);
+    transition: background-color .18s, color .18s;
+  }
+  .home-example:is(:hover, :focus-visible) > span:first-child { color: white; background: var(--play); }
+  .home-example strong { display: block; font-size: 19px; line-height: 1.3; font-weight: 600; letter-spacing: -.025em; }
+  .home-example small { display: block; font-weight: 400; font-size: 15px; line-height: 1.4; color: var(--quiet); margin-top: 2px; }
+  .home-example > svg { justify-self: center; color: var(--quiet); }
+  @media (min-width: 761px) and (max-width: 980px) {
+    width: calc(100% - 56px);
+    h1 { font-size: 5.2vw; }
+    .home-actions { gap: 16px; }
+    .home-copy p { font-size: 16px; }
+  }
+  @media (max-width: 760px) {
+    width: min(100% - 36px, 520px);
+    .home-opening { grid-template-columns: 1fr; gap: 16px; padding: 16px 0 34px; }
+    .home-listener { grid-row: 1; width: min(68%, 290px); margin: 0 auto; }
+    .home-copy { text-align: center; padding: 0; }
+    h1 { font-size: min(9.6vw, 54px); }
+    .home-copy p { margin: 16px auto 0; font-size: 16px; line-height: 1.45; text-wrap: balance; }
+    .home-actions { gap: 8px 20px; margin-top: 21px; justify-content: center; }
+    .home-actions .ui-button { font-size: 15px; height: 48px; padding: 0 17px 0 12px; border-radius: 15px; gap: 6px; }
+    .home-actions a:not(.ui-button) { font-size: 15px; }
+    .home-phrases { display: block; padding-top: 24px; }
+    h2 { font-size: 22px; margin: 0 0 5px; }
+    .home-phrases p { margin-bottom: 8px; font-size: 15px; }
+    .home-example { grid-template-columns: 38px minmax(0, 1fr) 18px; gap: 12px; padding: 12px 0; }
+    .home-example > span:first-child { width: 38px; height: 38px; }
+    .home-example strong { font-size: 17px; }
+    .home-example small { font-size: 14px; }
+  }
+  @media (max-width: 360px) {
+    .home-actions { gap: 12px; }
+    .home-actions .ui-button, .home-actions a:not(.ui-button) { font-size: 14px; }
+    .home-copy p { font-size: 15px; }
+  }
+}

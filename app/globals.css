@@ -14,6 +14,9 @@
 @import "./styles/chat.css";
 @import "../public/focus-theme.css";
 @import "./styles/library-focus.css";
+@import "./styles/site-focus.css";
+@import "./styles/chat-focus.css";
+@import "./styles/landing-focus.css";
 
 * { box-sizing: border-box; }
 button, input { font: inherit; }

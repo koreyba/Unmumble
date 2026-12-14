@@ -216,3 +216,20 @@ test("assistant Markdown keeps loose lists compact", async ({ page }) => {
   }));
   expect(Math.max(...itemGaps)).toBeLessThanOrEqual(8);
 });
+
+test("focus chat keeps messages, history and composer accessible on a small phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 670 });
+  await mockAuthenticatedChat(page, () => chatDetail([chatMessage({
+    id: "m1", role: "user", sequence: 1, content: "When would I say this?", status: "complete", clientMessageId: "c1",
+  })]));
+  await page.goto("/chat?view=focus");
+  await expect(page.getByText("When would I say this?")).toBeVisible();
+  const composer = page.locator(".ai-chat-composer");
+  await expect(composer).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const nav = await page.locator(".site-primary-links").boundingBox();
+  const box = await composer.boundingBox();
+  expect(box!.y + box!.height).toBeLessThanOrEqual(nav!.y);
+  await page.locator(".ai-chat-mobile-chats").click();
+  await expect(page.locator(".ai-chat-sidebar.open .ai-chat-list-item")).toContainText("Reliability practice");
+});

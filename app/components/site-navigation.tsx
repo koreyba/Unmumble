@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { viewHref } from "./focus-view";
 import { DefaultAccountWidget } from "./default-account-widget";
 
 export type SiteSection = "home" | "library" | "practice" | "chat" | "videos" | "settings";
@@ -56,26 +57,28 @@ export function SiteNavigation({
   active: SiteSection;
   account?: ReactNode;
 }>) {
+  // Preview routes share navigation with the standalone HTML trainer.
+  const NavLink = focus ? "a" : Link;
   return (
-    <header className="site-navigation">
+    <header className="site-navigation" data-focus={focus || undefined}>
       <div className="site-navigation-inner">
         <div className="site-brand-context">
-          <Link aria-current={active === "home" ? "page" : undefined} aria-label="Unmumble" className="site-brand" href="/">
+          <NavLink aria-current={active === "home" ? "page" : undefined} aria-label="Unmumble" className="site-brand" href={viewHref("/", focus)}>
             <span aria-hidden="true" className="site-brand-logo" />
-          </Link>
+          </NavLink>
           <span className="site-beta-badge">Beta</span>
         </div>
         <nav aria-label="Primary navigation" className="site-primary-links">
           {primaryLinks.map((link) => (
-            <Link
+            <NavLink
               aria-current={active === link.section ? "page" : undefined}
               className="site-primary-link"
-              href={focus && (link.section === "library" || link.section === "practice") ? `${link.href}?view=focus` : link.href}
+              href={viewHref(link.href, focus)}
               key={link.section}
             >
               <span aria-hidden="true" className="site-primary-link-icon">{link.icon}</span>
               <span className="site-primary-link-label">{link.label}</span>
-            </Link>
+            </NavLink>
           ))}
         </nav>
         <div className="site-account">
@@ -106,7 +109,7 @@ export function SiteNavigation({
               <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
             </svg>
           </button>
-          {account !== undefined ? account : <DefaultAccountWidget active={active} />}
+          {account !== undefined ? account : <DefaultAccountWidget active={active} focus={focus} />}
         </div>
       </div>
     </header>

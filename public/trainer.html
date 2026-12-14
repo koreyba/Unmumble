@@ -794,7 +794,6 @@
           <svg aria-hidden="true" class="theme-toggle-sun" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.9" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"></path></svg>
           <svg aria-hidden="true" class="theme-toggle-moon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg>
         </button>
-        <span id="accountEmail" class="site-account-name" hidden></span>
         <a id="loginLink" class="site-account-link ui-button ui-button--sm" href="/login" aria-label="Sign in with Google"><span class="site-signin-full">Sign in with Google</span><span class="site-signin-short" aria-hidden="true">Sign in</span></a>
       </div>
     </div>
@@ -1220,7 +1219,6 @@
       tatoebaAudio: document.getElementById("tatoebaAudio"),
       accentControl: document.getElementById("accentControl"),
       accentSelect: document.getElementById("accentSelect"),
-      accountEmail: document.getElementById("accountEmail"),
       loginLink: document.getElementById("loginLink"),
       playerControls: document.getElementById("playerControls"),
       captionNavigation: document.getElementById("captionNavigation"),
@@ -4481,30 +4479,17 @@
       persistFullVideoProgress({ flush: true, keepalive: true });
     });
 
-    function updateAuthLink(sessionUser) {
-      if (!el.loginLink) return;
+    function updateAuthLink() {
+      const link = el.loginLink;
+      if (!link) return;
       if (isAuthenticated) {
-        if (el.accountEmail) {
-          el.accountEmail.textContent = sessionUser.email;
-          el.accountEmail.title = sessionUser.email;
-          el.accountEmail.hidden = false;
-        }
-        el.loginLink.textContent = "Sign out";
-        el.loginLink.removeAttribute("aria-label");
-        el.loginLink.href = "/logout";
-        el.loginLink.onclick = null;
-        el.loginLink.classList.add("ui-button--ghost", "ui-button--quiet-danger");
+        link.href = "/logout";
+        link.className = "site-signout ui-button ui-button--icon ui-button--ghost ui-button--quiet-danger";
+        link.setAttribute("aria-label", "Sign out");
+        link.title = "Sign out";
+        link.innerHTML = '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m5-13 5 5-5 5M9 12h11"/></svg>';
       } else {
-        if (el.accountEmail) {
-          el.accountEmail.textContent = "";
-          el.accountEmail.title = "";
-          el.accountEmail.hidden = true;
-        }
-        el.loginLink.innerHTML = '<span class="site-signin-full">Sign in with Google</span><span class="site-signin-short" aria-hidden="true">Sign in</span>';
-        el.loginLink.setAttribute("aria-label", "Sign in with Google");
-        el.loginLink.href = "/login?returnTo=" + encodeURIComponent(location.pathname + location.search);
-        el.loginLink.onclick = null;
-        el.loginLink.classList.remove("ui-button--ghost", "ui-button--quiet-danger");
+        link.href = "/login?returnTo=" + encodeURIComponent(location.pathname + location.search);
       }
     }
 
@@ -4598,7 +4583,7 @@
       }
 
       trainerReady = true;
-      updateAuthLink(sessionUser);
+      updateAuthLink();
 
       if (fullVideoMode) {
         fullVideoReturnSource = state.source;

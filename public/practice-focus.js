@@ -100,8 +100,10 @@
     site.hidden = phone.matches;
     if (phone.matches) {
       document.body.prepend(nav);
+      options.open.before(theme);
       options.dialog.append(account);
     } else {
+      find("#loginLink").before(theme);
       topBar.append(nav, account);
     }
     const feedback = find("[data-feedback-open]");

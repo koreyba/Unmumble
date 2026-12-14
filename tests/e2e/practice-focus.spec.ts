@@ -86,7 +86,19 @@ test("a 240-character heading opens in full without displacing playback", async 
   for (const phrase of ["At the end of the day I would ".repeat(8).trim(), "m".repeat(240)]) {
     await page.goto("/trainer?phrase=" + encodeURIComponent(phrase));
     await expect(page.locator("#watchFullVideoBtn")).toBeVisible();
+    const theme = page.locator(isMobile ? ".viewer-header .theme-toggle" : ".site-navigation .theme-toggle");
+    await expect(theme).toBeVisible();
+    await expect(page.locator("[data-theme-toggle]:visible")).toHaveCount(1);
+    const previous = await page.locator("html").getAttribute("data-theme");
+    await theme.click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", previous === "dark" ? "light" : "dark");
     const title = page.locator("h1");
+    const heading = (await title.boundingBox())!;
+    expect(heading.width).toBeGreaterThan(90);
+    if (isMobile) {
+      expect(heading.x + heading.width).toBeLessThanOrEqual((await theme.boundingBox())!.x);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    }
     const rows = await title.evaluate(node => node.clientHeight / parseFloat(getComputedStyle(node).lineHeight));
     expect(rows).toBeLessThan(2.1);
     const play = page.locator("#playPauseBtn");
@@ -176,10 +188,10 @@ test("selection tools dismiss and act on the original words", async ({ page, isM
   expect(new URL(page.url()).searchParams.get("view")).toBeNull();
 });
 
-test("Listen starts a cued phrase once and respects a later pause", async ({ page }) => {
+test("choosing a sample starts the selected phrase and respects a later pause", async ({ page }) => {
   await page.goto("/");
-  await page.locator(".home-actions").getByRole("link", { name: "Start listening" }).click();
-  await expect(page.locator("mark")).toHaveText("you know what I mean");
+  await page.locator(".home-example").nth(1).click();
+  await expect(page.locator("mark")).toHaveText("tell him");
   await expect(page.getByRole("button", { name: "Pause playback" })).toBeVisible();
   await page.getByRole("button", { name: "Pause playback" }).click();
   await expect(page.getByRole("button", { name: "Play playback" })).toBeVisible();

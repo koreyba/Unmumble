@@ -24,7 +24,7 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
         account={mode === "guest" || !viewer ? (
           <GuestSignInLink returnTo="/videos" />
         ) : (
-          <SignedInSiteAccount user={viewer} />
+          <SignedInSiteAccount />
         )}
       />
       <main className="page-shell videos-shell">

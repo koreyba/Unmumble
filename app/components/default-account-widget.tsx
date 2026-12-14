@@ -21,7 +21,7 @@ export function DefaultAccountWidget({ active }: Readonly<{ active: SiteSection 
   }, []);
 
   if (user) {
-    return <SignedInSiteAccount user={user} />;
+    return <SignedInSiteAccount />;
   }
 
   const returnTo = active === "home" ? "/" : `/${active}`;

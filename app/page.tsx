@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { HomeFocus } from "./components/home-focus";
-import { isFocusView, startListeningHref } from "./components/focus-view";
+import { isFocusView } from "./components/focus-view";
 import { SpeechWave, StepIcon } from "./components/landing-art";
 import type { Metadata } from "next";
 import { socialPreviewMetadata } from "@/lib/social-preview";
 import { SiteNavigation } from "@/app/components/site-navigation";
-import { ArrowUpRightIcon, ButtonLink, PlayIcon } from "@/app/components/ui";
+import { ArrowUpRightIcon, ButtonLink } from "@/app/components/ui";
 
 export async function generateMetadata({
   searchParams,
@@ -107,8 +107,8 @@ function LandingDetails({ focus = false }: { focus?: boolean }) {
       <section aria-labelledby="landing-final-title" className="landing-final">
         <p>Ready when you are.</p>
         <h2 id="landing-final-title">Start hearing<br />real English.</h2>
-        <ButtonLink native={focus} href={focus ? startListeningHref : "/practice"} pill={!focus} size="lg" variant="primary">
-          {focus && <PlayIcon size={21} />}Start Listening{!focus && <ArrowUpRightIcon size={18} />}
+        <ButtonLink native={focus} href="/library" pill={!focus} size="lg" variant="primary">
+          Browse Library <ArrowUpRightIcon size={18} />
         </ButtonLink>
       </section>
     </>
@@ -165,11 +165,8 @@ export default async function Home({ searchParams }: {
               In real speech, words can sound different. They join together, become shorter, or lose sounds. Unmumble helps you find a phrase, listen to it, slow it down, and read the captions. Repeat until you can hear the words clearly on your own.
             </p>
             <div className="landing-actions ui-rise" style={{ "--ui-index": 3 } as React.CSSProperties}>
-              <ButtonLink href="/practice" pill size="lg" variant="primary">
-                Start Listening <ArrowUpRightIcon size={18} />
-              </ButtonLink>
-              <ButtonLink href="/library" pill size="lg">
-                Explore Hard-to-Hear Phrases
+              <ButtonLink href="/library" pill size="lg" variant="primary">
+                Browse Library <ArrowUpRightIcon size={18} />
               </ButtonLink>
             </div>
           </div>

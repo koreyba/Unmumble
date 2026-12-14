@@ -4,7 +4,10 @@ test("the new layout is the default across the whole site and opens a phrase in 
   await page.route("https://youglish.com/**", route => route.abort());
   await page.goto("/");
   const menu = page.getByRole("navigation", { name: "Primary navigation" });
-  await expect(page.locator(".home-actions").getByRole("link", { name: "Start listening" })).toHaveAttribute("href", /trainer\?phrase=you/);
+  const browse = page.locator(".home-actions").getByRole("link", { name: "Browse Library" });
+  await expect(browse).toHaveAttribute("href", "/library");
+  await expect(browse).toHaveClass(/ui-button--primary/);
+  await expect(page.getByRole("link", { name: /start listening/i })).toHaveCount(0);
   const position = await menu.evaluate(nav => nav.getBoundingClientRect().top / window.innerHeight);
   if (isMobile) expect(position).toBeGreaterThan(0.75);
   else expect(position).toBeLessThan(0.2);
@@ -85,9 +88,51 @@ test("the public homepage uses the full design with the short opening", async ({
   await expect(story).toHaveText(original);
   await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
   await expect(page.locator(".home-phrases + .home-story")).toBeVisible();
-  await expect(page.locator(".landing-final a")).toHaveAttribute("href", /trainer\?phrase=you.*&play=1/);
+  await expect(page.locator(".landing-final a")).toHaveAttribute("href", "/library");
   await expect(page.locator(".landing-text-link")).toHaveAttribute("href", "/library");
   await expect(page.locator(".site-brand")).toHaveAttribute("href", "/");
   await page.setViewportSize({ width: 320, height: 640 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test("only Settings shows the account email and the exit icon keeps its accessible name", async ({ page, isMobile }) => {
+  const email = "learner.with.a.long.address.for.layout.testing@example.com";
+  const user = { id: "learner", email, name: "Learner" };
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/integrations", route => route.fulfill({ json: { integrations: [] } }));
+  await page.route("**/api/settings/native-language", route => route.fulfill({ json: { languages: [] } }));
+  await page.route("**/api/phrases*", route => route.fulfill({ json: { user, phrases: [] } }));
+  await page.route("https://youglish.com/**", route => route.abort());
+  if (isMobile) await page.setViewportSize({ width: 320, height: 640 });
+  for (const path of ["/", "/settings", "/trainer?phrase=did+you"]) {
+    await page.goto(path);
+    if (isMobile && path.startsWith("/trainer")) await page.getByRole("button", { name: "Practice settings" }).click();
+    const exit = page.getByRole("link", { name: "Sign out", exact: true });
+    await expect(exit).toBeVisible();
+    await expect(exit).toHaveAttribute("href", "/logout");
+    await expect(exit).toHaveText("");
+    await expect(exit.locator("svg")).toBeVisible();
+    await expect(page.locator(".site-account")).not.toContainText(email);
+    await expect(page.getByText(email, { exact: true })).toHaveCount(path === "/settings" ? 1 : 0);
+    if (path === "/settings") {
+      await expect(page.getByRole("region", { name: "Account" })).toContainText(email);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+  }
+});
+
+test("the web app identifies itself on this origin and offers installation only on mobile", async ({ page, isMobile }) => {
+  for (const path of ["/", "/settings"]) {
+    await page.goto(path);
+    await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
+    const install = page.locator("button.install-app");
+    await expect(install).toHaveCount(1);
+    if (isMobile) await expect(install).toHaveAccessibleName("Install on Android");
+    await expect(install).toBeVisible({ visible: isMobile });
+  }
+  const response = await page.request.get("/manifest.webmanifest");
+  expect(response.ok()).toBe(true);
+  expect((await response.json()).related_applications).toEqual([
+    { platform: "webapp", url: "/manifest.webmanifest", id: new URL("/", page.url()).href },
+  ]);
 });

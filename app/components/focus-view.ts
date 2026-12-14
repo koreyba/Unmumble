@@ -11,5 +11,3 @@ export function isFocusView(view?: string) {
 export function listenHref(phrase: string) {
   return `/trainer?phrase=${encodeURIComponent(phrase)}&play=1`;
 }
-
-export const startListeningHref = listenHref("you know what I mean");

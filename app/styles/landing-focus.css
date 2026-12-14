@@ -16,17 +16,6 @@
   .home-copy p { margin: 24px 0 0; max-width: 485px; font-size: clamp(17px, 1.5vw, 19px); line-height: 1.55; letter-spacing: -.016em; color: var(--quiet); text-wrap: pretty; }
   .home-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 26px; margin-top: 30px; }
   .home-actions .ui-button { padding: 0 23px 0 17px; font-size: 16px; height: 54px; border-radius: 17px; }
-  .home-actions a:not(.ui-button) {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    min-height: 44px;
-    color: var(--ink);
-    font-size: 16px;
-    font-weight: 550;
-    letter-spacing: -.018em;
-  }
-  .home-actions a:not(.ui-button):hover { color: var(--accent-ink); }
   .home-listener { display: block; width: 100%; }
   .home-phrases {
     display: grid;
@@ -78,9 +67,8 @@
     .home-copy { text-align: center; padding: 0; }
     h1 { font-size: min(9.6vw, 54px); }
     .home-copy p { margin: 16px auto 0; font-size: 16px; line-height: 1.45; text-wrap: balance; }
-    .home-actions { gap: 8px 20px; margin-top: 21px; justify-content: center; }
-    .home-actions .ui-button { font-size: 15px; height: 48px; padding: 0 17px 0 12px; border-radius: 15px; gap: 6px; }
-    .home-actions a:not(.ui-button) { font-size: 15px; }
+    .home-actions { gap: 10px clamp(12px, 4vw, 22px); margin-top: 21px; justify-content: center; }
+    .home-actions .ui-button { font-size: 15px; height: 48px; padding: 0 14px; border-radius: 15px; gap: 6px; }
     .home-phrases { display: block; padding-top: 24px; }
     h2 { font-size: 22px; margin: 0 0 5px; }
     .home-phrases p { margin-bottom: 8px; font-size: 15px; }
@@ -89,9 +77,15 @@
     .home-example strong { font-size: 17px; }
     .home-example small { font-size: 14px; }
   }
+  @media (max-width: 389px) {
+    .home-actions .ui-button { padding-inline: 12px; font-size: 14px; }
+  }
+  @media (max-width: 359px) {
+    .home-actions { gap: 8px; }
+    .home-actions .ui-button > svg { display: none; }
+    .home-actions .ui-button { padding-inline: 10px; }
+  }
   @media (max-width: 360px) {
-    .home-actions { gap: 12px; }
-    .home-actions .ui-button, .home-actions a:not(.ui-button) { font-size: 14px; }
     .home-copy p { font-size: 15px; }
   }
 }

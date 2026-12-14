@@ -2,7 +2,7 @@
 
 import { use, useCallback, useEffect, useState } from "react";
 import { AppearanceSettings } from "@/app/components/appearance-settings";
-import { type ViewPageProps } from "@/app/components/focus-view";
+import { isFocusView, type ViewPageProps } from "@/app/components/focus-view";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { NativeLanguageCombobox, type NativeLanguageOption } from "@/app/components/native-language-combobox";
@@ -24,7 +24,7 @@ type IntegrationsResponse = { integrations?: Integration[]; error?: string };
 type LanguageResponse = { nativeLanguage?: string; languages?: NativeLanguageOption[]; error?: string };
 
 export default function IntegrationsPage({ searchParams }: ViewPageProps) {
-  const focus = use(searchParams).view === "focus";
+  const focus = isFocusView(use(searchParams).view);
   const [session, setSession] = useState<AccountSessionUser | null>(null);
   const [integration, setIntegration] = useState<Integration | null>(null);
   const [key, setKey] = useState("");
@@ -182,14 +182,14 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
   if (focus && !session) {
     return (
       <>
-        <SiteNavigation active="settings" focus account={<GuestSignInLink returnTo="/settings?view=focus" />} />
+        <SiteNavigation active="settings" focus account={<GuestSignInLink returnTo="/settings" />} />
         <main className="page-shell preferences">
           <header className="page-header"><h1>Settings</h1></header>
           <section className="settings-line" aria-labelledby="guest-account">
             <div><h2 id="guest-account">Guest account</h2><p>Your progress stays in this browser.</p></div>
             <div>
               <p>Sign in to sync your practice, choose a translation language and connect DeepL.</p>
-              <ButtonLink href={signInHref("/settings?view=focus")} native variant="primary">Sign in with Google</ButtonLink>
+              <ButtonLink href={signInHref("/settings")} native variant="primary">Sign in with Google</ButtonLink>
             </div>
           </section>
           <AppearanceSettings />
@@ -278,7 +278,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
   if (focus) {
     return (
       <>
-        <SiteNavigation active="settings" focus account={<SignedInSiteAccount user={session} focus />} />
+        <SiteNavigation active="settings" focus account={<SignedInSiteAccount user={session} />} />
         <main className="page-shell preferences">
           <header className="page-header"><h1>Settings</h1></header>
           <div className="page-notices">

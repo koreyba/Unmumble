@@ -29,9 +29,9 @@ test.beforeEach(async ({ page }) => {
   }));
 });
 
-for (const view of ["focus", "compact"]) {
+for (const view of ["default", "compact"]) {
   test(`${view} keeps the toolbar above the video and the navigation reachable`, async ({ page, isMobile }) => {
-    await page.goto(`/trainer?view=${view}&phrase=tell+me`);
+    await page.goto(view === "default" ? "/trainer?phrase=tell+me" : "/trainer?view=compact&phrase=tell+me");
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await expect(button("Continue in video")).toBeVisible();
     await expect(page.locator("mark")).toHaveText("tell me");
@@ -73,7 +73,7 @@ for (const view of ["focus", "compact"]) {
     await expect(button("Remove current clip from saved")).toBeEnabled();
     await button("Continue in video").click();
     await expect(page).toHaveURL(/fullVideo=1/);
-    expect(new URL(page.url()).searchParams.get("view")).toBe("focus");
+    expect(new URL(page.url()).searchParams.get("view")).toBeNull();
     await expect(button("Next video")).toBeHidden();
     await expect(button("Play playback")).toBeVisible();
     await button("Back").click();
@@ -84,7 +84,7 @@ for (const view of ["focus", "compact"]) {
 test("a 240-character heading opens in full without displacing playback", async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 320, height: 568 });
   for (const phrase of ["At the end of the day I would ".repeat(8).trim(), "m".repeat(240)]) {
-    await page.goto("/trainer?view=focus&phrase=" + encodeURIComponent(phrase));
+    await page.goto("/trainer?phrase=" + encodeURIComponent(phrase));
     await expect(page.locator("#watchFullVideoBtn")).toBeVisible();
     const title = page.locator("h1");
     const rows = await title.evaluate(node => node.clientHeight / parseFloat(getComputedStyle(node).lineHeight));
@@ -116,7 +116,7 @@ test("a 240-character heading opens in full without displacing playback", async 
 
 test("selection tools dismiss and act on the original words", async ({ page, isMobile }) => {
   await page.route("**/api/translate", route => route.fulfill({ json: { translation: "Можешь" } }));
-  await page.goto("/trainer?view=focus&phrase=tell+me");
+  await page.goto("/trainer?phrase=tell+me");
   const tools = page.getByRole("group", { name: "Selected text" });
   const selectWords = async () => {
     await page.locator("#captionText").evaluate(node => {
@@ -173,11 +173,11 @@ test("selection tools dismiss and act on the original words", async ({ page, isM
   await press("Listen");
   await expect(page.locator("h1")).toHaveText("Can you");
   await expect(page.getByRole("button", { name: "Pause playback" })).toBeVisible();
-  expect(new URL(page.url()).searchParams.get("view")).toBe("focus");
+  expect(new URL(page.url()).searchParams.get("view")).toBeNull();
 });
 
 test("Listen starts a cued phrase once and respects a later pause", async ({ page }) => {
-  await page.goto("/?view=focus&landing=full");
+  await page.goto("/");
   await page.locator(".home-actions").getByRole("link", { name: "Start listening" }).click();
   await expect(page.locator("mark")).toHaveText("you know what I mean");
   await expect(page.getByRole("button", { name: "Pause playback" })).toBeVisible();
@@ -210,7 +210,7 @@ test("a native start followed by a pause cancels any pending play command", asyn
     `,
   }));
   await page.clock.install();
-  await page.goto("/trainer?view=focus&phrase=tell+me&play=1");
+  await page.goto("/trainer?phrase=tell+me&play=1");
   await expect(page.locator("body")).toHaveAttribute("data-native-paused", "true");
   await page.clock.fastForward(2_000);
   await expect(page.locator("#playPauseBtn")).toHaveAttribute("aria-label", "Play playback");

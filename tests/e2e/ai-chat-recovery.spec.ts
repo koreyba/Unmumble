@@ -222,7 +222,7 @@ test("focus chat keeps messages, history and composer accessible on a small phon
   await mockAuthenticatedChat(page, () => chatDetail([chatMessage({
     id: "m1", role: "user", sequence: 1, content: "When would I say this?", status: "complete", clientMessageId: "c1",
   })]));
-  await page.goto("/chat?view=focus");
+  await page.goto("/chat");
   await expect(page.getByText("When would I say this?")).toBeVisible();
   const composer = page.locator(".ai-chat-composer");
   await expect(composer).toBeVisible();

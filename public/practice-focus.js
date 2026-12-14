@@ -1,17 +1,8 @@
-// Alternate presentation for /trainer?view=focus. Move the original controls
-// before the trainer starts so there is only one player and one set of handlers.
+// Prepare the existing controls before the trainer attaches its handlers.
 (() => {
-  const view = new URLSearchParams(location.search).get("view");
-  if (view !== "focus" && view !== "compact") return;
-  // Older compact preview links now use the same bottom navigation.
   document.documentElement.dataset.practiceView = "focus";
 
   const find = selector => document.querySelector(selector);
-  const css = document.createElement("link");
-  css.rel = "stylesheet";
-  css.href = "/practice-focus.css";
-  document.head.append(css);
-
   const icon = path => `<span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="${path}"/></svg></span>`;
   const button = (label, path, id) => {
     const node = document.createElement("button");
@@ -84,12 +75,7 @@
   };
   new ResizeObserver(measure).observe(phrase);
   new MutationObserver(measure).observe(phrase, { childList: true });
-  css.addEventListener("load", measure);
 
-  for (const link of document.querySelectorAll('.site-navigation .site-primary-link')) {
-    link.search = "view=focus";
-  }
-  find(".site-navigation .site-brand").href = "/?view=focus";
   const site = find(".site-navigation");
   const topBar = find(".site-navigation-inner");
   const nav = find(".site-primary-links");

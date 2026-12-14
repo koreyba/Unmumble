@@ -4,10 +4,9 @@ import { useEffect, useState } from "react";
 import { accountSession, signInHref, type AccountSessionUser } from "@/lib/client-session";
 import { ButtonLink } from "@/app/components/ui";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
-import { viewHref } from "./focus-view";
 import type { SiteSection } from "@/app/components/site-navigation";
 
-export function DefaultAccountWidget({ active, focus, homeHref }: Readonly<{ active: SiteSection; focus?: boolean; homeHref: string }>) {
+export function DefaultAccountWidget({ active }: Readonly<{ active: SiteSection }>) {
   const [user, setUser] = useState<AccountSessionUser | null>(null);
 
   useEffect(() => {
@@ -22,10 +21,10 @@ export function DefaultAccountWidget({ active, focus, homeHref }: Readonly<{ act
   }, []);
 
   if (user) {
-    return <SignedInSiteAccount user={user} focus={focus} />;
+    return <SignedInSiteAccount user={user} />;
   }
 
-  const returnTo = active === "home" ? homeHref : viewHref(`/${active}`, focus);
+  const returnTo = active === "home" ? "/" : `/${active}`;
   return <GuestSignInLink returnTo={returnTo} />;
 }
 

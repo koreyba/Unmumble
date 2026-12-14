@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { HomeFocus } from "./components/home-focus";
-import { startListeningHref } from "./components/focus-view";
+import { isFocusView, startListeningHref } from "./components/focus-view";
 import { SpeechWave, StepIcon } from "./components/landing-art";
 import type { Metadata } from "next";
 import { socialPreviewMetadata } from "@/lib/social-preview";
@@ -85,7 +85,7 @@ function LandingDetails({ focus = false }: { focus?: boolean }) {
           <div className="landing-focus-copy">
             <h2 id="landing-focus-title">The hardest English is often made of the <em>easiest words.</em></h2>
             <p>Long words are often easier to hear. Short, common words can join together. Their sounds can change or disappear. Unmumble groups these changes, so you can practice the phrases that are hard to hear.</p>
-            <LibraryLink className="landing-text-link" href={focus ? "/library?view=focus" : "/library"}>Explore Hard-to-Hear Phrases <ArrowUpRightIcon size={18} /></LibraryLink>
+            <LibraryLink className="landing-text-link" href="/library">Explore Hard-to-Hear Phrases <ArrowUpRightIcon size={18} /></LibraryLink>
           </div>
           <div aria-label="Common changes in real speech" className="landing-patterns">
             <div><span>Words</span><strong>join together</strong><i aria-hidden="true">01</i></div>
@@ -119,14 +119,15 @@ export default async function Home({ searchParams }: {
   searchParams: Promise<{ view?: string; landing?: string }>;
 }) {
   const { view, landing } = await searchParams;
-  const focus = view === "focus";
-  if (focus && landing !== "full") return <HomeFocus />;
+  const focus = isFocusView(view);
+  if (process.env.NODE_ENV !== "production" && view === "focus" && landing !== "full") {
+    return <HomeFocus />;
+  }
 
-  const homeHref = focus ? "/?view=focus&landing=full" : "/";
   const HomeLink = focus ? "a" : Link;
   const footer = (
     <footer className="landing-footer">
-      <HomeLink href={homeHref}>Unmumble</HomeLink>
+      <HomeLink href="/">Unmumble</HomeLink>
       <span>Connected speech trainer</span>
       <span>Listen. Check. Repeat. Hear.</span>
     </footer>
@@ -135,7 +136,7 @@ export default async function Home({ searchParams }: {
   if (focus) {
     return (
       <>
-        <HomeFocus homeHref={homeHref}>
+        <HomeFocus>
           <div className="home-story">
             <LearningLoop />
             <LandingDetails focus />

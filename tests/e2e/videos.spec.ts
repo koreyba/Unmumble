@@ -1,4 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function removeFirstVideo(page: Page) {
+  await page.getByRole("button", { name: /^Options for / }).first().click();
+  await page.getByRole("button", { name: "Remove from history" }).click();
+}
 
 function savedVideo(id: string, videoId: string, query: string) {
   const now = new Date().toISOString();
@@ -36,9 +41,9 @@ test.describe("Videos (guest)", () => {
     }, library);
   });
 
-  test("the focus history menu can undo a removal and resume in the same view", async ({ page }) => {
+  test("the history menu can undo a removal and resume with the trainer", async ({ page }) => {
     await page.route("https://youglish.com/**", route => route.abort());
-    await page.goto("/videos?view=focus");
+    await page.goto("/videos");
     const rows = page.locator(".watch-history article");
     await expect(rows).toHaveCount(2);
     await page.getByRole("button", { name: "Options for gonna wanna" }).click();
@@ -47,7 +52,7 @@ test.describe("Videos (guest)", () => {
     await page.getByRole("button", { name: "Undo" }).click();
     await expect(rows.first()).toContainText("gonna wanna");
     await page.getByRole("button", { name: "Continue gonna wanna" }).click();
-    await expect(page).toHaveURL(/trainer\?.*view=focus/);
+    await expect(page).toHaveURL(/trainer\?.*fullVideo=1/);
     expect(new URL(page.url()).searchParams.get("video")).toBe("dQw4w9WgXcQ");
   });
 
@@ -56,11 +61,11 @@ test.describe("Videos (guest)", () => {
     page.on("dialog", (dialog) => { dialogs += 1; void dialog.dismiss(); });
 
     await page.goto("/videos");
-    const cards = page.locator(".video-card");
+    const cards = page.locator(".watch-history article");
     await expect(cards).toHaveCount(2);
     await expect(cards.first()).toContainText("gonna wanna");
 
-    await cards.first().getByRole("button", { name: "Remove" }).click();
+    await removeFirstVideo(page);
     await expect(cards).toHaveCount(1);
     await expect(page.getByRole("status").filter({ hasText: "Video removed" })).toBeVisible();
 
@@ -75,12 +80,12 @@ test.describe("Videos (guest)", () => {
 
   test("each guest removal gets a full Undo window, then expires", async ({ page }) => {
     await page.goto("/videos");
-    const cards = page.locator(".video-card");
+    const cards = page.locator(".watch-history article");
     await expect(cards).toHaveCount(2);
     await page.clock.install();
-    await cards.first().getByRole("button", { name: "Remove" }).click();
+    await removeFirstVideo(page);
     await page.clock.fastForward(6_000);
-    await cards.first().getByRole("button", { name: "Remove" }).click();
+    await removeFirstVideo(page);
     await page.clock.fastForward(3_000);
     await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
     await page.clock.fastForward(5_001);
@@ -122,10 +127,10 @@ test.describe("Videos (signed in, stubbed API)", () => {
     });
 
     await page.goto("/videos");
-    const cards = page.locator(".video-card");
+    const cards = page.locator(".watch-history article");
     await expect(cards).toHaveCount(2);
 
-    await cards.first().getByRole("button", { name: "Remove" }).click();
+    await removeFirstVideo(page);
     await expect(cards).toHaveCount(1);
     await page.getByRole("button", { name: "Undo" }).click();
 
@@ -158,8 +163,8 @@ test.describe("Videos (signed in, stubbed API)", () => {
     });
 
     await page.goto("/videos");
-    await page.getByRole("button", { name: "Remove", exact: true }).click();
-    await expect(page.locator(".video-card")).toHaveCount(0);
+    await removeFirstVideo(page);
+    await expect(page.locator(".watch-history article")).toHaveCount(0);
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("Please retry");
     await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeEnabled();
@@ -169,8 +174,8 @@ test.describe("Videos (signed in, stubbed API)", () => {
     expect(localProgress.videos.dQw4w9WgXcQ).toBeUndefined();
 
     await page.getByRole("button", { name: "Undo", exact: true }).click();
-    await expect(page.locator(".video-card")).toHaveCount(1);
-    await expect(page.locator(".video-card")).toContainText("Resume at 0:42");
+    await expect(page.locator(".watch-history article")).toHaveCount(1);
+    await expect(page.locator(".watch-history article")).toContainText("Resume at 0:42");
     await expect(page.getByRole("alert")).toHaveCount(0);
     expect(attempts).toBe(2);
     expect(reads).toBe(1);
@@ -192,19 +197,21 @@ test.describe("Videos (signed in, stubbed API)", () => {
     });
 
     await page.goto("/videos");
-    await expect(page.locator(".video-card")).toHaveCount(2);
+    await expect(page.locator(".watch-history article")).toHaveCount(2);
     await page.clock.install();
-    await page.locator(".video-card").first().getByRole("button", { name: "Remove" }).click();
+    await removeFirstVideo(page);
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await expect.poll(() => Boolean(finishRestore)).toBe(true);
     try {
-      await expect(page.getByRole("button", { name: "Remove", exact: true })).toBeDisabled();
+      await page.getByRole("button", { name: /^Options for / }).click();
+      await expect(page.getByRole("button", { name: "Remove from history" })).toBeDisabled();
+      await page.keyboard.press("Escape");
       await page.clock.fastForward(9_000);
       await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeDisabled();
     } finally {
       finishRestore?.();
     }
-    await expect(page.locator(".video-card")).toHaveCount(2);
+    await expect(page.locator(".watch-history article")).toHaveCount(2);
     await expect(page.getByText("Video restored.", { exact: true })).toBeVisible();
   });
 });

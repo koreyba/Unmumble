@@ -3,24 +3,21 @@
 import { use, useEffect, useRef, useState } from "react";
 import { SiteNavigation } from "@/app/components/site-navigation";
 import { Button, ButtonLink, Spinner } from "@/app/components/ui";
-import { viewHref, type ViewPageProps } from "@/app/components/focus-view";
+import { isFocusView, type ViewPageProps } from "@/app/components/focus-view";
 import { completeSignOut } from "@/lib/client-session";
 
 export default function LogoutPage({ searchParams }: ViewPageProps) {
-  const focus = use(searchParams).view === "focus";
+  const focus = isFocusView(use(searchParams).view);
   const started = useRef(false);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const signOut = focus
-      ? completeSignOut(fetch, (target) => window.location.replace(viewHref(target, true)))
-      : completeSignOut();
-    void signOut.then((completed) => {
+    void completeSignOut().then((completed) => {
       if (!completed) setFailed(true);
     });
-  }, [focus]);
+  }, []);
 
   return (
     <>
@@ -38,7 +35,7 @@ export default function LogoutPage({ searchParams }: ViewPageProps) {
         {failed && (
           <div className="page-actions">
             <Button onClick={() => window.location.reload()} variant="primary">Retry</Button>
-            <ButtonLink native={focus} href={viewHref("/library", focus)}>Return to Library</ButtonLink>
+            <ButtonLink native={focus} href="/library">Return to Library</ButtonLink>
           </div>
         )}
       </main>

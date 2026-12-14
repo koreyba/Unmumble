@@ -26,7 +26,6 @@ import {
   readYouTubeResume,
   type YouTubeProgressEntry,
 } from "@/lib/youtube-progress";
-import { viewHref } from "./focus-view";
 import { buildFullVideoTrainerUrl } from "@/lib/youglish-full-video";
 import { isYouTubeVideoId } from "@/lib/youtube-player";
 
@@ -82,7 +81,7 @@ function openLegacyDirectLink(progress: Record<string, YouTubeProgressEntry>) {
       || restoreAnchorTime === null
       || !Number.isFinite(restoreAnchorTime)) return;
   const resume = readYouTubeResume({ version: 1, videos: progress }, requestedVideo);
-  const fullVideoUrl = viewHref(buildFullVideoTrainerUrl(directOrigin, resume), searchParams.get("view") === "focus");
+  const fullVideoUrl = buildFullVideoTrainerUrl(directOrigin, resume);
   if (fullVideoUrl) window.location.replace(fullVideoUrl);
 }
 
@@ -198,7 +197,7 @@ export function useSavedVideos(focus = false) {
 
   function selectVideo(video: SavedVideo) {
     const resume = readYouTubeResume({ version: 1, videos: progress }, video.videoId);
-    const fullVideoUrl = viewHref(buildFullVideoTrainerUrl(video, resume), focus);
+    const fullVideoUrl = buildFullVideoTrainerUrl(video, resume);
     if (fullVideoUrl) window.location.assign(fullVideoUrl);
   }
 

@@ -789,7 +789,7 @@ test("Save clip works for a phrase outside the library and Back falls back to th
   assert.doesNotMatch(trainer, /learningPhrase|To save examples, first add the phrase to To Learn/);
   assert.match(trainer, /async function addViewerPhraseToLearn\(\)/);
   assert.match(trainer, /if \(!VIEWER_PHRASE_ID\) \{\s*showExampleMessage\(`Adding phrase to To Learn and saving \$\{itemLabel\}…`\);/);
-  assert.match(trainer, /el\.backBtn\.addEventListener\("click", \(\) => \{\s*if \(history\.length > 1\) history\.back\(\);\s*else window\.location\.href = practiceView \? "\/library\?view=focus" : "\/library";/);
+  assert.match(trainer, /el\.backBtn\.addEventListener\("click", \(\) => \{\s*if \(history\.length > 1\) history\.back\(\);\s*else window\.location\.href = "\/library";/);
 });
 
 test("trainer renders a prominent non-blocking restoring banner inside the video", async () => {

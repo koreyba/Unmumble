@@ -67,7 +67,7 @@ export function AiPracticeChat({ focus = false }: Readonly<{ focus?: boolean }>)
   }, []);
 
   let account: ReactNode;
-  if (viewer) account = <SignedInSiteAccount user={viewer} focus={focus} />;
+  if (viewer) account = <SignedInSiteAccount user={viewer} />;
   else if (sessionReady) account = <GuestSignInLink returnTo={returnTo} />;
   else account = <span aria-live="polite" className="site-account-name">Checking account…</span>;
 

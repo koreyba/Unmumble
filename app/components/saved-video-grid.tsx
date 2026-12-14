@@ -84,7 +84,7 @@ function WatchHistory({ videos, progress, busy, onSelect, onRemove }: Omit<Video
         icon={<PlayIcon size={34} />}
         title="Pick up where you left off"
         description="Open a full video in Practice and it’ll appear here with your place saved."
-        action={<ButtonLink native href="/practice?view=focus" variant="primary">Open Practice</ButtonLink>}
+        action={<ButtonLink native href="/practice" variant="primary">Open Practice</ButtonLink>}
       />
     );
   }

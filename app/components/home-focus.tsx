@@ -9,10 +9,10 @@ const samples = [
   { phrase: "I was gonna say", prompt: "Hear how “going to” becomes “gonna”." },
 ];
 
-export function HomeFocus({ homeHref, children }: { homeHref?: string; children?: React.ReactNode }) {
+export function HomeFocus({ children }: { children?: React.ReactNode }) {
   return (
     <>
-      <SiteNavigation active="home" focus homeHref={homeHref} />
+      <SiteNavigation active="home" focus />
       <main className="home-focus">
         <section className="home-opening" aria-labelledby="home-headline">
           <div className="home-copy">
@@ -22,7 +22,7 @@ export function HomeFocus({ homeHref, children }: { homeHref?: string; children?
               <ButtonLink native href={startListeningHref} variant="primary" icon={<PlayIcon size={21} />}>
                 Start listening
               </ButtonLink>
-              <a href="/library?view=focus">Browse Library <ArrowUpRightIcon size={18} /></a>
+              <a href="/library">Browse Library <ArrowUpRightIcon size={18} /></a>
             </div>
           </div>
           <Listener />

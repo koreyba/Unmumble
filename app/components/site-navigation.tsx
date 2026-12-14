@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { viewHref } from "./focus-view";
 import { DefaultAccountWidget } from "./default-account-widget";
 
 export type SiteSection = "home" | "library" | "practice" | "chat" | "videos" | "settings";
@@ -52,20 +51,17 @@ export function SiteNavigation({
   active,
   account,
   focus,
-  homeHref = viewHref("/", focus),
 }: Readonly<{
   focus?: boolean;
   active: SiteSection;
   account?: ReactNode;
-  homeHref?: string;
 }>) {
-  // Preview routes share navigation with the standalone HTML trainer.
   const NavLink = focus ? "a" : Link;
   return (
     <header className="site-navigation" data-focus={focus || undefined}>
       <div className="site-navigation-inner">
         <div className="site-brand-context">
-          <NavLink aria-current={active === "home" ? "page" : undefined} aria-label="Unmumble" className="site-brand" href={homeHref}>
+          <NavLink aria-current={active === "home" ? "page" : undefined} aria-label="Unmumble" className="site-brand" href="/">
             <span aria-hidden="true" className="site-brand-logo" />
           </NavLink>
           <span className="site-beta-badge">Beta</span>
@@ -75,7 +71,7 @@ export function SiteNavigation({
             <NavLink
               aria-current={active === link.section ? "page" : undefined}
               className="site-primary-link"
-              href={viewHref(link.href, focus)}
+              href={link.href}
               key={link.section}
             >
               <span aria-hidden="true" className="site-primary-link-icon">{link.icon}</span>
@@ -111,7 +107,7 @@ export function SiteNavigation({
               <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
             </svg>
           </button>
-          {account !== undefined ? account : <DefaultAccountWidget active={active} focus={focus} homeHref={homeHref} />}
+          {account !== undefined ? account : <DefaultAccountWidget active={active} />}
         </div>
       </div>
     </header>

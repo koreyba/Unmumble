@@ -1,7 +1,7 @@
 "use client";
 
 import { use } from "react";
-import { viewHref, type ViewPageProps } from "@/app/components/focus-view";
+import { isFocusView, type ViewPageProps } from "@/app/components/focus-view";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { SiteNavigation } from "@/app/components/site-navigation";
@@ -10,7 +10,7 @@ import { useSavedVideos } from "@/app/components/use-saved-videos";
 import { Button, Notice } from "@/app/components/ui";
 
 export default function VideosPage({ searchParams }: ViewPageProps) {
-  const focus = use(searchParams).view === "focus";
+  const focus = isFocusView(use(searchParams).view);
   const {
     mode, viewer, videos, progress, loading, busy, error, notice,
     canUndo, selectVideo, removeVideo, undoRemove,
@@ -22,9 +22,9 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
         active="videos"
         focus={focus}
         account={mode === "guest" || !viewer ? (
-          <GuestSignInLink returnTo={viewHref("/videos", focus)} />
+          <GuestSignInLink returnTo="/videos" />
         ) : (
-          <SignedInSiteAccount user={viewer} focus={focus} />
+          <SignedInSiteAccount user={viewer} />
         )}
       />
       <main className="page-shell videos-shell">

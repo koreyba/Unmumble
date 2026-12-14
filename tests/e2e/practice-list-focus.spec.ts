@@ -10,7 +10,7 @@ test("the first visit suggests real phrases without saving them, then keeps the 
   await page.route("https://youglish.com/public/emb/widget.js", route => route.fulfill({
     contentType: "application/javascript", body: "",
   }));
-  await page.goto("/practice?view=focus");
+  await page.goto("/practice");
   await expect(page.getByText("Pick your first phrase")).toBeVisible();
   await expect(page.getByRole("tab", { selected: true })).toContainText("To Learn");
   await expect(page.locator(".phrase-row--practice")).toHaveCount(0);
@@ -23,19 +23,19 @@ test("the first visit suggests real phrases without saving them, then keeps the 
   await page.getByRole("button", { name: "Add to Learn" }).click();
   await expect(page.locator(".phrase-row--practice")).toHaveCount(1);
   await page.getByRole("button", { name: "Open in trainer" }).click();
-  await expect(page).toHaveURL(/\/trainer\?.*view=focus&play=1/);
+  await expect(page).toHaveURL(/\/trainer\?.*play=1/);
   await nav.getByRole("link", { name: "Practice" }).click();
-  await expect(page).toHaveURL(/\/practice\?view=focus/);
+  await expect(page).toHaveURL(/\/practice/);
   await expect(page.locator(".phrase-row--practice")).toHaveCount(1);
   await nav.getByRole("link", { name: "Library" }).click();
-  await expect(page).toHaveURL(/\/library\?view=focus/);
+  await expect(page).toHaveURL(/\/library/);
   await nav.getByRole("link", { name: "Practice" }).click();
-  await expect(page).toHaveURL(/\/practice\?view=focus/);
+  await expect(page).toHaveURL(/\/practice/);
 });
 
 test("actions move a long phrase through all three lists and remove it", async ({ page }) => {
   await stubCatalog(page);
-  await page.goto("/practice?view=focus");
+  await page.goto("/practice");
   await page.getByRole("link", { name: "Browse Library" }).waitFor();
   const search = page.getByRole("searchbox", { name: "Search or add a phrase" });
   const phrase = "I was just about to call you when " + "something unexpected happened ".repeat(5).trim();
@@ -69,7 +69,7 @@ test("actions move a long phrase through all three lists and remove it", async (
 
 test("search, source filters and sort work on saved and custom phrases", async ({ page }) => {
   await stubCatalog(page);
-  await page.goto("/practice?view=focus");
+  await page.goto("/practice");
   await page.getByRole("link", { name: "Browse Library" }).waitFor();
   const search = page.getByRole("searchbox");
   for (const phrase of ["tell him", "a new phrase"]) {
@@ -107,8 +107,8 @@ test("signed-in lists keep translations, long rows and keyboard navigation at na
   await page.route("**/api/session", route => route.fulfill({ json: { user } }));
   await page.route("**/api/phrases", route => route.fulfill({ json: { user, phrases } }));
   await page.setViewportSize({ width: isMobile ? 320 : 761, height: 740 });
-  await page.goto("/practice?view=focus&signedIn=1");
-  await expect(page).toHaveURL(/\/practice\?view=focus$/);
+  await page.goto("/practice?signedIn=1");
+  await expect(page).toHaveURL(/\/practice$/);
   await expect(page.getByText("Translation 0", { exact: true })).toBeVisible();
   expect(await page.locator("body").evaluate(b => b.scrollWidth <= b.clientWidth)).toBe(true);
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));

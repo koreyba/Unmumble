@@ -749,6 +749,7 @@
   <link rel="stylesheet" href="/ui.css" />
   <link rel="stylesheet" href="/site-navigation.css" />
   <link rel="stylesheet" href="/feedback-widget.css" />
+  <link rel="stylesheet" href="/practice-focus.css" />
   <script src="/theme-controller.js"></script>
   <script src="/feedback-widget.js" defer></script>
 </head>
@@ -756,7 +757,7 @@
   <header class="site-navigation">
     <div class="site-navigation-inner">
       <div class="site-brand-context">
-        <a class="site-brand" href="/library" aria-label="Unmumble">
+        <a class="site-brand" href="/" aria-label="Unmumble">
           <span class="site-brand-logo" aria-hidden="true"></span>
         </a>
         <span class="site-beta-badge">Beta</span>
@@ -1182,8 +1183,7 @@
       && Number.isFinite(fullVideoOrigin.resumeTime)
       && fullVideoOrigin.resumeTime > 0;
     if (!fullVideoMode && !initialViewerParams.get("phrase")?.trim()) {
-      if (practiceView) window.location.replace("/practice?view=focus");
-      else window.location.replace("/practice");
+      window.location.replace("/practice");
     }
 
     const el = {
@@ -3195,7 +3195,6 @@
       const url = new URL(window.location.href);
       url.search = "";
       url.searchParams.set("phrase", query);
-      if (practiceView) url.searchParams.set("view", practiceView);
       url.searchParams.delete("phraseId");
       if (fromFullVideo) history.pushState({ listenFromFullVideo: true }, "", url);
       else history.replaceState(null, "", url);
@@ -3528,7 +3527,6 @@
         restoreQuery: origin.restoreQuery,
         language: origin.language || "english"
       });
-      if (practiceView) query.set("view", practiceView);
       if (origin.originPhraseId) query.set("phraseId", origin.originPhraseId);
       if (origin.originCaption) query.set("caption", origin.originCaption);
       if (origin.accent) query.set("accent", origin.accent);
@@ -4425,7 +4423,7 @@
     document.title = `${VIEWER_PHRASE} · Unmumble`;
     el.backBtn.addEventListener("click", () => {
       if (history.length > 1) history.back();
-      else window.location.href = practiceView ? "/library?view=focus" : "/library";
+      else window.location.href = "/library";
     });
 
     window.addEventListener("popstate", event => {
@@ -4493,7 +4491,7 @@
         }
         el.loginLink.textContent = "Sign out";
         el.loginLink.removeAttribute("aria-label");
-        el.loginLink.href = "/logout" + (practiceView ? "?view=focus" : "");
+        el.loginLink.href = "/logout";
         el.loginLink.onclick = null;
         el.loginLink.classList.add("ui-button--ghost", "ui-button--quiet-danger");
       } else {

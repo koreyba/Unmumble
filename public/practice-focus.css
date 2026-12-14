@@ -1,6 +1,6 @@
 @import "./focus-theme.css";
 
-/* Only loaded by the experimental listening view. */
+/* Listening player and full-video layout. */
 html { overflow-y: auto; scrollbar-gutter: auto; }
 body { padding: 0; }
 

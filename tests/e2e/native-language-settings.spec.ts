@@ -100,6 +100,7 @@ test("Removing the only DeepL key clears the available languages", async ({ page
   await page.goto("/settings");
   const search = page.getByRole("combobox", { name: "Native Language" });
   await expect(search).toBeEnabled();
+  await page.getByText("Manage personal key").click();
   await page.getByRole("button", { name: "Delete" }).click();
   await expect(search).toBeDisabled();
   await expect(page.getByText("Connect DeepL to choose a language.")).toBeVisible();
@@ -116,7 +117,7 @@ test("focus settings keeps an optional key out of the way when changing language
     nativeLanguage: route.request().method() === "PUT" ? route.request().postDataJSON().nativeLanguage : "ru",
     languages: [{ code: "de", name: "German" }, { code: "ru", name: "Russian" }],
   } }));
-  await page.goto("/settings?view=focus");
+  await page.goto("/settings");
   const language = page.getByRole("combobox");
   await expect(language).toHaveValue("Russian");
   await language.click();

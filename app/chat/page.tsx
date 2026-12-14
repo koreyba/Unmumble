@@ -1,7 +1,7 @@
 import { AiPracticeChat } from "@/app/components/ai-practice-chat";
-import type { ViewPageProps } from "@/app/components/focus-view";
+import { isFocusView, type ViewPageProps } from "@/app/components/focus-view";
 
 export default async function ChatPage({ searchParams }: ViewPageProps) {
-  if ((await searchParams).view === "focus") return <AiPracticeChat focus />;
+  if (isFocusView((await searchParams).view)) return <AiPracticeChat focus />;
   return <AiPracticeChat />;
 }

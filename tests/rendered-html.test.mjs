@@ -961,7 +961,7 @@ test("library and integration surfaces use English UI labels", async () => {
   assert.ok(english["library.tagline"].includes("Train connected speech."));
   assert.ok(surfaces[1].includes('"settings.translationHint"'));
   assert.match(english["settings.translationHint"], /Translate English phrases into your native language\./);
-  assert.match(surfaces[2], /<html lang="en" suppressHydrationWarning>/);
+  assert.match(surfaces[2], /<html lang=\{lang\} suppressHydrationWarning>/);
 });
 
 test("phrase controls use timing-aware caption events and expose repeat state", async () => {

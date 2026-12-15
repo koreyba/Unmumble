@@ -211,7 +211,7 @@ test("the theme controller loads before content and every navigation exposes its
   assert.match(layout, /import Script from "next\/script"/);
   assert.match(layout, /<head>[\s\S]*?<Script src="\/theme-controller\.js" strategy="beforeInteractive" \/>[\s\S]*?<\/head>/);
   assert.match(layout, /<meta name="theme-color" content="#0d1116" \/>/);
-  assert.match(layout, /<html lang="en" suppressHydrationWarning>/);
+  assert.match(layout, /<html lang=\{lang\} suppressHydrationWarning>/);
   assert.match(navigation, /data-theme-toggle/);
   assert.match(navigation, /suppressHydrationWarning/);
   assert.match(trainer, /data-theme-toggle/);

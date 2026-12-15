@@ -69,31 +69,73 @@
     return messages;
   }
 
-  async function apply(preference) {
+  // The React layout already sent this catalog with the page. Reuse it for
+  // the live translator and for controls outside React (such as feedback).
+  function hydrate(lang, catalog, source) {
+    english = source;
+    if (catalog && state.awaitingCatalog && state.requested === lang) {
+      publish(state.preference, state.detected, lang, localizedMessages(source, catalog));
+    }
+  }
+
+  const trainer = window.unmumbleTrainerLabels;
+  delete window.unmumbleTrainerLabels;
+  let revision = 0;
+  async function apply(preference, initial = false) {
+    const current = ++revision;
     const detected = detect();
     const requested = preference === "auto" ? detected : preference;
-    publish(preference, detected, requested, new Map());
     const path = catalogs.get(requested);
-    if (!path) return;
+    if (!path) {
+      publish(preference, detected, requested, new Map());
+      return;
+    }
+    if (initial && requested === trainer?.lang) {
+      publish(preference, detected, requested, new Map(trainer.entries));
+      return;
+    }
+    if (initial && requested === document.documentElement.lang) {
+      state = { preference, detected, requested, lang: requested, languages, awaitingCatalog: true, t: message => message };
+      return;
+    }
 
-    const pending = state;
+    // Keep the previous translation while switching between two languages.
+    if (!state) publish(preference, detected, requested, new Map());
+    else state = { ...state, preference, detected, requested, awaitingCatalog: false };
+    let messages = new Map();
     try {
       const response = await fetch(path);
-      if (!response.ok) return;
-      const catalog = await response.json();
-      if (pending !== state || !catalog || typeof catalog !== "object" || Array.isArray(catalog)) return;
-      if (!Object.keys(catalog).length) return;
-      const source = await loadEnglish();
-      if (pending !== state) return;
-      const messages = localizedMessages(source, catalog);
-      if (messages.size) publish(preference, detected, requested, messages);
+      const catalog = response.ok ? await response.json() : null;
+      if (current !== revision) return;
+      if (catalog && typeof catalog === "object" && !Array.isArray(catalog) && Object.keys(catalog).length) {
+        messages = localizedMessages(await loadEnglish(), catalog);
+      }
     } catch {
       // A missing catalog or offline request leaves the English interface intact.
+    }
+    if (current === revision) publish(preference, detected, requested, messages);
+  }
+
+  function savedCookie() {
+    try {
+      return preferenceFor(document.cookie.match(/(?:^|;\s*)unmumble_ui=([^;]+)/)?.[1]);
+    } catch {
+      return "auto";
+    }
+  }
+
+  function saveCookie(preference) {
+    try {
+      const age = preference === "auto" ? 0 : 31536000;
+      document.cookie = "unmumble_ui=" + preference + "; Path=/; Max-Age=" + age + "; SameSite=Lax" + (location.protocol === "https:" ? "; Secure" : "");
+    } catch {
+      // Language changes still work when cookies are disabled.
     }
   }
 
   function choose(value) {
     const preference = preferenceFor(value);
+    saveCookie(preference);
     try {
       if (preference === "auto") localStorage.removeItem(key);
       else localStorage.setItem(key, preference);
@@ -103,8 +145,9 @@
     void apply(preference);
   }
 
-  // Bind only fixed controls in the standalone HTML and feedback widget, before
-  // any dynamic content is inserted. Keep icons, listeners and form values intact.
+  // The trainer binds the menu and main controls as they are parsed, then
+  // binds controls added by practice-focus.js. Keep each original label once.
+  const bound = new WeakSet();
   function bindStatic(root) {
     const nodes = [];
     for (const element of root.querySelectorAll("[data-i18n]")) {
@@ -115,7 +158,10 @@
     for (const name of ["aria-label", "title", "placeholder"]) {
       for (const element of root.querySelectorAll("[" + name + "]")) nodes.push(element.getAttributeNode(name));
     }
-    const bindings = nodes.map(node => ({ node, source: node.nodeValue, last: node.nodeValue }));
+    const bindings = nodes.filter(node => !bound.has(node)).map(node => {
+      bound.add(node);
+      return { node, source: node.nodeValue, last: node.nodeValue };
+    });
     function update() {
       for (const binding of bindings) {
         const { node, source, last } = binding;
@@ -126,19 +172,33 @@
     }
     update();
     window.addEventListener("unmumble-language", update);
-    return () => window.removeEventListener("unmumble-language", update);
+    return () => {
+      window.removeEventListener("unmumble-language", update);
+      for (const { node } of bindings) bound.delete(node);
+    };
   }
 
-  window.unmumbleLanguage = { get state() { return state; }, choose, bindStatic };
+  window.unmumbleLanguage = { get state() { return state; }, choose, bindStatic, hydrate };
   window.addEventListener("storage", event => {
     if (event.key === key || event.key === null) void apply(preferenceFor(event.newValue));
   });
   window.addEventListener("languagechange", () => void apply(state.preference));
-  let initial = "auto";
-  try {
-    initial = preferenceFor(localStorage.getItem(key));
-  } catch {
-    // Use browser preferences when storage is disabled.
+  let initial = savedCookie();
+  if (initial === "auto") {
+    try {
+      initial = preferenceFor(localStorage.getItem(key));
+    } catch {
+      // Use browser preferences when storage is disabled.
+    }
+    // Migrate the pre-cookie preference once, before the document body is parsed.
+    if (initial !== "auto") {
+      saveCookie(initial);
+      const rendered = trainer?.lang ?? document.documentElement.lang;
+      if (rendered !== initial && savedCookie() === initial && document.currentScript) {
+        location.reload();
+        return;
+      }
+    }
   }
-  void apply(initial);
+  void apply(initial, true);
 })();

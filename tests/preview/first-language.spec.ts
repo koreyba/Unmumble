@@ -1,0 +1,98 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const settings = ".site-primary-link[href='/settings'] .site-primary-link-label";
+const picker = 'select[aria-labelledby="interface-language-heading"]';
+
+// Record the labels seen before paint, not just the final hydrated DOM.
+async function recordLabels(page: Page) {
+  await page.addInitScript(selector => {
+    const labels = new Set<string>();
+    const frame = () => {
+      const label = document.querySelector(selector)?.textContent?.trim();
+      if (label && !labels.has(label)) {
+        labels.add(label);
+        document.documentElement.dataset.seenLabels = Array.from(labels).join("|");
+      }
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }, settings);
+}
+
+async function expectOnly(page: Page, label: string) {
+  await expect(page.locator(settings)).toHaveText(label);
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+  await expect(page.locator("html")).toHaveAttribute("data-seen-labels", label);
+}
+
+test("the first document uses this request's language and is never shared between visitors", async ({ request }) => {
+  for (const [accept, cookie, lang, label] of [
+    ["en", "unmumble_ui=ru", "ru", "Настройки"],
+    ["ru-RU, en;q=0.5", "unmumble_ui=en", "en", "Settings"],
+    ["de;q=0.3, fr-CA;q=0.9", "unmumble_ui=unsupported", "fr", "Réglages"],
+    ["pt-PT, en;q=0.2", "", "pt-BR", "Ajustes"],
+    ["ru;q=0, ja", "", "en", "Settings"],
+  ]) {
+    const response = await request.get("/library", { headers: { "Accept-Language": accept, Cookie: cookie } });
+    expect(response.status()).toBe(200);
+    const html = await response.text();
+    expect(html.match(/<html lang="([^"]+)"/)?.[1]).toBe(lang);
+    expect(html).toContain('class="site-primary-link-label">' + label + '</span>');
+    expect(response.headers()["cache-control"]).toMatch(/private|no-store/);
+  }
+});
+
+test("Settings to Library renders the selected language on every frame without catalog requests", async ({ page }) => {
+  await recordLabels(page);
+  await page.goto("/settings");
+  await page.locator(picker).selectOption("ru");
+  await expect(page.locator(settings)).toHaveText("Настройки");
+  await page.route("**/locales/*.json", route => route.abort());
+  await page.locator(".site-primary-link[href='/library']").click();
+  await expect(page.locator(".library-toolbar")).toBeVisible();
+  await expectOnly(page, "Настройки");
+  await page.locator(settings).click();
+  await expect(page.locator(picker)).toHaveValue("ru");
+  await expectOnly(page, "Настройки");
+  await page.locator(picker).selectOption("auto");
+  await page.reload();
+  await expect(page.locator(picker)).toHaveValue("auto");
+  await expectOnly(page, "Settings");
+});
+
+for (const entry of ["/settings", "/trainer?phrase=tell+me"]) {
+  test(`an existing local preference is migrated once when entering via ${entry}`, async ({ page, context }) => {
+    await page.addInitScript(() => localStorage.setItem("unmumble:interface-language", "de"));
+    await recordLabels(page);
+    await page.route("https://youglish.com/**", route => route.abort());
+    await page.route("**/locales/*.json", route => route.abort());
+    let documents = 0;
+    page.on("request", request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents++; });
+    await page.goto(entry, { waitUntil: "commit" });
+    if (entry === "/settings") await expect(page.locator(picker)).toHaveValue("de");
+    await expectOnly(page, "Einstellungen");
+    expect((await context.cookies()).find(c => c.name === "unmumble_ui")?.value).toBe("de");
+    const previous = documents;
+    expect(previous).toBeLessThanOrEqual(2);
+    await page.locator(".site-primary-link[href='/videos']").click();
+    await expect(page).toHaveURL("/videos");
+    await expectOnly(page, "Einstellungen");
+    expect(documents).toBe(previous + 1);
+  });
+}
+
+test.describe("automatic language", () => {
+  test.use({ locale: "ru-RU" });
+
+  test("the static trainer shows the same localized navigation before playback starts", async ({ page }) => {
+    await recordLabels(page);
+    await page.route("https://youglish.com/**", route => route.abort());
+    await page.route("**/locales/*.json", route => route.abort());
+    await page.goto("/trainer?phrase=tell+me");
+    await expect(page.locator("#viewerPhrase")).toHaveText("tell me");
+    await expectOnly(page, "Настройки");
+    await page.locator(settings).click();
+    await expect(page.locator(picker)).toHaveValue("auto");
+    await expectOnly(page, "Настройки");
+  });
+});

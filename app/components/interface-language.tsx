@@ -1,10 +1,13 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import englishCatalog from "@/locales/en.json";
 import { SelectInput } from "./ui/field";
 
+type Catalog = Record<string, string>;
+
 type InterfaceLanguage = {
+  awaitingCatalog?: boolean;
   preference: string;
   detected: string;
   requested: string;
@@ -17,6 +20,7 @@ declare global {
   interface Window {
     unmumbleLanguage?: {
       readonly state: InterfaceLanguage;
+      hydrate: (lang: string, catalog: Catalog | null, source: Catalog) => void;
       choose: (value: string) => void;
     };
   }
@@ -33,8 +37,27 @@ type MessageId = keyof typeof englishCatalog;
 const english = (message: string) => Object.hasOwn(englishCatalog, message)
   ? englishCatalog[message as MessageId] : message;
 
-function translator(state: InterfaceLanguage | null) {
-  return state && state.lang !== "en" ? state.t : english;
+const InitialTranslation = createContext(english);
+
+export function InterfaceLanguageProvider({ lang, catalog, children }: Readonly<{
+  lang: string;
+  catalog: Catalog | null;
+  children: ReactNode;
+}>) {
+  const translate = useMemo(() => {
+    if (!catalog) return english;
+    return (id: string) => Object.hasOwn(catalog, id) ? catalog[id] : english(id);
+  }, [catalog]);
+  useEffect(() => {
+    window.unmumbleLanguage?.hydrate?.(lang, catalog, englishCatalog);
+  }, [lang, catalog]);
+  return <InitialTranslation.Provider value={translate}>{children}</InitialTranslation.Provider>;
+}
+
+function useTranslator(state: InterfaceLanguage | null) {
+  const initial = useContext(InitialTranslation);
+  if (!state || state.awaitingCatalog) return initial;
+  return state.lang === "en" ? english : state.t;
 }
 
 function useInterfaceLanguage() {
@@ -44,7 +67,7 @@ function useInterfaceLanguage() {
 export type Translate = (id: string, values?: Record<string, string | number>) => string;
 
 export function useTranslate(): Translate {
-  const translate = translator(useInterfaceLanguage());
+  const translate = useTranslator(useInterfaceLanguage());
   return useCallback((id, values) => {
     const text = translate(id);
     return values ? text.replace(/\{(\w+)\}/g, (token, key) => String(values[key] ?? token)) : text;
@@ -58,7 +81,7 @@ export function Message({ id }: { id: MessageId }) {
 
 export function InterfaceLanguageSettings() {
   const state = useInterfaceLanguage();
-  const t = translator(state);
+  const t = useTranslator(state);
   return (
     <section className="settings-line" aria-labelledby="interface-language-heading">
       <div>

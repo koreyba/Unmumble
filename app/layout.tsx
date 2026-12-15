@@ -1,4 +1,7 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
+import { interfaceLocale } from "@/lib/interface-locale";
+import { InterfaceLanguageProvider } from "./components/interface-language";
 import Script from "next/script";
 import { socialPreviewMetadata } from "@/lib/social-preview";
 import "./globals.css";
@@ -11,9 +14,10 @@ export const metadata: Metadata = {
   ...socialPreviewMetadata(),
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const { lang, catalog } = interfaceLocale(await headers());
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={lang} suppressHydrationWarning>
       <head>
         <link rel="icon" href="/favicon.svg?v=9" type="image/svg+xml" />
         <link rel="manifest" href="/manifest.webmanifest" />
@@ -25,7 +29,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <Script src="/theme-controller.js" strategy="beforeInteractive" />
       </head>
       <body>
-        {children}
+        <InterfaceLanguageProvider lang={lang} catalog={catalog}>
+          {children}
+        </InterfaceLanguageProvider>
         <Script src="/feedback-widget.js" strategy="afterInteractive" />
       </body>
     </html>

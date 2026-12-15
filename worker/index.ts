@@ -36,6 +36,10 @@ const PUBLIC_DOCUMENT_PATHS = new Set([
   "/videos/",
   "/settings",
   "/settings/",
+  "/integrations",
+  "/integrations/",
+]);
+const PUBLIC_DISCOVERY_PATHS = new Set([
   "/robots.txt",
   "/sitemap.xml",
   "/llms.txt",
@@ -120,7 +124,10 @@ function sanitizedHeaders(request: Request) {
 function publicCacheControl(pathname: string) {
   if (pathname.startsWith("/_next/")) return "public, max-age=31536000, immutable";
   if (PUBLIC_LONG_CACHE_PATHS.has(pathname)) return "public, max-age=86400, stale-while-revalidate=604800";
-  if (PUBLIC_DOCUMENT_PATHS.has(pathname)) return "public, max-age=300, stale-while-revalidate=86400";
+  // HTML references a particular build's modules. Validate it before use so
+  // a navigation after a deployment never starts from yesterday's manifest.
+  if (PUBLIC_DOCUMENT_PATHS.has(pathname)) return "no-cache, must-revalidate";
+  if (PUBLIC_DISCOVERY_PATHS.has(pathname)) return "public, max-age=300, stale-while-revalidate=86400";
   return "";
 }
 

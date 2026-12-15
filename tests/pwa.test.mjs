@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { JSDOM } from "jsdom";
 import { GET } from "../app/manifest.webmanifest/route.ts";
 
@@ -195,4 +196,36 @@ test("accepting a prompt only shows Installed when the browser confirms this PWA
     assert.equal(window.localStorage.length, 0);
     window.close();
   }
+});
+
+test("the service worker revalidates page loads and preserves the offline fallback", async () => {
+  const origin = "https://preview.example.org";
+  const listeners = {};
+  const self = {
+    location: { origin },
+    addEventListener(name, callback) { listeners[name] = callback; },
+    skipWaiting: async () => "activated",
+  };
+  const fetch = async (request, options) => {
+    if (request.url.endsWith("/chat")) throw new Error("offline");
+    return new Response(options.cache);
+  };
+  runInNewContext(asset("sw.js").toString(), { self, URL, fetch, Response });
+  function dispatch(type, request) {
+    let result;
+    const capture = promise => { result = promise; };
+    listeners[type]({ request, respondWith: capture, waitUntil: capture });
+    return result;
+  }
+
+  assert.equal(await dispatch("install"), "activated");
+  const navigation = { url: origin + "/settings?tab=language", method: "GET", mode: "navigate" };
+  const page = await dispatch("fetch", navigation);
+  assert.equal(await page.text(), "no-cache");
+  for (const change of [{ method: "POST" }, { mode: "cors" }, { url: origin + "/api/session" }, { url: "https://other.example/" }]) {
+    assert.equal(dispatch("fetch", { ...navigation, ...change }), undefined);
+  }
+  const offline = await dispatch("fetch", { ...navigation, url: origin + "/chat" });
+  assert.equal(offline.headers.get("cache-control"), "no-store");
+  assert.match(await offline.text(), /offline/);
 });

@@ -12,9 +12,10 @@ const manifest = {
   "theme_color": "#fdfcf9",
   "background_color": "#fdfcf9",
   "icons": [
-    { "src": "/brand/app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/brand/app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/brand/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/brand/app-192.png?v=2", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/app-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/maskable-512.png?v=2", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/brand/listener-monochrome.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "monochrome" }
   ]
 };
 

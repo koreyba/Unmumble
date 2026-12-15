@@ -132,5 +132,5 @@ test("both the React app and the static Trainer load the kit after the theme", a
 
   assert.ok(globals.indexOf('@import "../public/app-theme.css"') < globals.indexOf('@import "../public/ui.css"'));
   assert.ok(trainer.indexOf('href="/app-theme.css"') < trainer.indexOf('href="/ui.css"'));
-  assert.ok(trainer.indexOf('href="/ui.css"') < trainer.indexOf('href="/site-navigation.css"'));
+  assert.ok(trainer.indexOf('href="/ui.css"') < trainer.indexOf('href="/site-navigation.css?v=2"'));
 });

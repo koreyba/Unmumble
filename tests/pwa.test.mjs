@@ -16,13 +16,17 @@ test("web app launches on the current stage origin and includes install icons", 
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.start_url, "/");
   assert.equal(manifest.scope, "/");
-  for (const size of [192, 512]) {
-    const icon = manifest.icons.find(i => i.sizes === size + "x" + size && i.purpose === "any");
-    const png = asset(icon.src.slice(1));
+  for (const [size, purpose] of [[192, "any"], [512, "any"], [512, "maskable"]]) {
+    const icon = manifest.icons.find(i => i.sizes === size + "x" + size && i.purpose === purpose);
+    const url = new URL(icon.src, "https://preview.example.org");
+    assert.equal(url.searchParams.get("v"), "2");
+    const png = asset(url.pathname.slice(1));
     assert.equal(png.readUInt32BE(16), size);
     assert.equal(png.readUInt32BE(20), size);
   }
-  assert.ok(manifest.icons.some(i => i.purpose === "maskable"));
+  const mono = manifest.icons.find(i => i.purpose === "monochrome");
+  assert.equal(mono.type, "image/svg+xml");
+  assert.match(asset(mono.src.slice(1)).toString(), /<svg /);
 });
 
 function setup(userAgent = "Android Mobile", standalone = false, dismissed = false, lookup) {

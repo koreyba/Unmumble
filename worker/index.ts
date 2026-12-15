@@ -45,11 +45,14 @@ const PUBLIC_LONG_CACHE_PATHS = new Set([
   "/feedback-widget.css",
   "/feedback-widget.js",
   "/video-progress-sync.js",
+  "/favicon.ico",
   "/favicon.svg",
   "/file.svg",
   "/globe.svg",
   "/og.png",
   "/og-dark.png",
+  "/x.png",
+  "/x-dark.png",
   "/window.svg",
 ]);
 

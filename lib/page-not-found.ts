@@ -19,7 +19,7 @@ const html = `<!doctype html>
   <meta name="robots" content="noindex">
   <meta name="color-scheme" content="light dark">
   <title>Page not found — Unmumble</title>
-  <link rel="icon" href="/favicon.svg?v=8" type="image/svg+xml">
+  <link rel="icon" href="/favicon.svg?v=9" type="image/svg+xml">
   <style>
     :root { color-scheme: light dark; --bg: #fdfcf9; --text: #20201f; --muted: #706f6b; --brand: #ef4936; }
     @media (prefers-color-scheme: dark) { :root { --bg: #141416; --text: #f7f5f2; --muted: #aca9a6; --brand: #ff604e; } }

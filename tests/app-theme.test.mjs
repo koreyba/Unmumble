@@ -249,8 +249,8 @@ test("site navigation serves matching transparent wordmarks for both color theme
     assert.match(source, /aria-label="Unmumble"/);
     assert.match(source, /class(?:Name)?="site-brand-logo"/);
   }
-  assert.match(navigationStyles, /\.site-brand-logo \{[^}]*background-image: url\("\/brand\/unmumble-logo-dark\.png"\)/s);
-  assert.match(navigationStyles, /:root\[data-theme="light"\] \.site-brand-logo \{[^}]*background-image: url\("\/brand\/unmumble-logo-light\.png"\)/s);
+  assert.match(navigationStyles, /\.site-brand-logo \{[^}]*background-image: url\("\/brand\/unmumble-logo-dark\.png\?v=2"\)/s);
+  assert.match(navigationStyles, /:root\[data-theme="light"\] \.site-brand-logo \{[^}]*background-image: url\("\/brand\/unmumble-logo-light\.png\?v=2"\)/s);
   assert.deepEqual(lightLogo.subarray(0, 8), darkLogo.subarray(0, 8));
   assert.deepEqual([...lightLogo.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
 });

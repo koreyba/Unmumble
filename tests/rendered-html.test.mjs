@@ -109,7 +109,7 @@ test("unified navigation stays on top for desktop and moves to the bottom on mob
 
   assert.match(globalStyles, /@import "\.\.\/public\/site-navigation\.css";/);
   assert.doesNotMatch(layout, /href="\/site-navigation\.css"/);
-  assert.match(trainer, /href="\/site-navigation\.css"/);
+  assert.match(trainer, /href="\/site-navigation\.css\?v=2"/);
   assert.match(styles, /\.site-navigation \{[\s\S]*?position: sticky;[\s\S]*?top: 0;/);
   assert.match(styles, /@media \(max-width: 760px\)[\s\S]*?\.site-primary-links \{[\s\S]*?position: fixed;[\s\S]*?bottom: 0;/);
   assert.match(styles, /@media \(max-width: 760px\)[\s\S]*?\.site-navigation \{[\s\S]*?backdrop-filter: none;/);

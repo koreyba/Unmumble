@@ -13,7 +13,6 @@ async function read(file) {
   return catalog;
 }
 const variables = text => (text.match(/\{[a-zA-Z]\w*\}/g) ?? []).sort();
-const pending = new Set(["de", "es", "fr", "it", "pl", "pt-BR", "tr", "uk"]);
 
 function checkCatalog(english, catalog) {
   assert.ok(catalog && typeof catalog === "object" && !Array.isArray(catalog));
@@ -34,17 +33,26 @@ test("equal counts cannot hide a missing label, blank value or lost variable", (
 test("each released catalog matches the English source", async t => {
   const english = await read("en.json");
   assert.ok(Object.keys(english).length);
+  // These labels have identical spelling in the corresponding languages.
+  const identical = {
+    de: ["chat.chats", "nav.beta", "nav.videos", "feedback.open", "feedback.screenshot", "theme.system"],
+    es: ["chat.chats", "nav.beta"],
+    fr: ["filters.source", "phrase.options", "trainer.accent", "chat.message", "chat.messages"],
+    it: ["nav.beta", "settings.account"],
+    pl: ["nav.beta"],
+    "pt-BR": ["nav.beta"],
+    tr: ["nav.beta"],
+  };
   const files = await readdir(directory);
   assert.ok(files.includes("ru.json"));
   for (const file of files.filter(name => name.endsWith(".json"))) {
     const locale = await read(file);
-    if (pending.has(file.slice(0, -5)) && !Object.keys(locale).length) continue;
     await t.test(file, () => {
       checkCatalog(english, locale);
-      if (file === "ru.json") {
-        for (const [id, text] of Object.entries(locale)) {
-          assert.notEqual(text.trim(), english[id].trim(), "Untranslated Russian label: " + id);
-        }
+      if (file === "en.json") return;
+      const allowed = identical[file.slice(0, -5)] ?? [];
+      for (const [id, text] of Object.entries(locale)) {
+        if (!allowed.includes(id)) assert.notEqual(text.trim(), english[id].trim(), "Untranslated label: " + id);
       }
     });
   }
@@ -52,6 +60,7 @@ test("each released catalog matches the English source", async t => {
 
 test("React copy uses English catalog IDs, including accessible names", async () => {
   const english = await read("en.json");
+  const originals = new Set(Object.values(english));
   const root = new URL("../app/", import.meta.url);
   const violations = [];
   for (const path of await readdir(root, { recursive: true })) {
@@ -88,7 +97,13 @@ test("React copy uses English catalog IDs, including accessible names", async ()
           && !ts.isJsxAttribute(node.parent)) {
         checkText(node, node.expression.text);
       }
-      if (ts.isJsxText(node)) checkText(node, node.text.trim());
+      if (ts.isJsxText(node)) {
+        const text = node.text.trim();
+        const bound = ts.isJsxElement(node.parent) && node.parent.openingElement.attributes.properties.some(
+          attr => ts.isJsxAttribute(attr) && attr.name.getText() === "data-i18n");
+        if (!bound) checkText(node, text);
+        else if (text && !originals.has(text)) report(node, text);
+      }
       if (ts.isJsxAttribute(node) && node.initializer && ts.isStringLiteral(node.initializer)
         && ["aria-label", "title", "label", "placeholder", "alt", "hint", "description"].includes(node.name.getText())) {
         checkText(node, node.initializer.text);

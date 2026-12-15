@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 
@@ -79,15 +79,25 @@ test("blocked storage and missing or malformed dictionaries keep English usable"
   }
 });
 
-test("every registered language has a flat JSON catalog", async t => {
-  const w = await browser(t, ["en"]);
-  for (const code of Object.keys(w.unmumbleLanguage.state.languages)) {
-    const url = new URL("../locales/" + code + ".json", import.meta.url);
-    const catalog = JSON.parse(await readFile(url, "utf8"));
-    assert.ok(catalog && typeof catalog === "object" && !Array.isArray(catalog), code);
-    for (const [source, value] of Object.entries(catalog)) {
-      assert.ok(source.trim() && typeof value === "string" && value.trim(), code + " / " + source);
-    }
+test("all shipped catalogs are registered and load through browser detection", async t => {
+  const directory = new URL("../locales/", import.meta.url);
+  const files = (await readdir(directory)).filter(file => file.endsWith(".json")).sort();
+  const catalogs = new Map(await Promise.all(files.map(async file =>
+    ["/locales/" + file, JSON.parse(await readFile(new URL(file, directory), "utf8"))])));
+  const languages = ["en"];
+  const w = await browser(t, languages, path => Response.json(catalogs.get(path)));
+  const ui = w.unmumbleLanguage;
+  const codes = Object.keys(ui.state.languages);
+  assert.deepEqual(codes.map(code => code + ".json").sort(), files);
+  for (const code of codes) {
+    languages[0] = code;
+    w.dispatchEvent(new w.Event("languagechange"));
+    await settle();
+    const catalog = catalogs.get("/locales/" + code + ".json");
+    assert.equal(ui.state.lang, code);
+    assert.equal(w.document.documentElement.lang, code);
+    assert.equal(ui.state.t("Settings"), catalog["nav.settings"], code);
+    assert.equal(ui.state.t("Practice settings"), catalog["trainer.options"], code);
   }
 });
 

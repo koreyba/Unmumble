@@ -27,8 +27,8 @@ back to English and a late response cannot replace a newer choice.
    Match the English source exactly. Reuse an existing ID for identical copy.
 3. For a new language, add its BCP 47 code and native name to `languages` in
    `public/interface-language.js` and create `locales/<code>.json` with the full
-   set of IDs. The eight pending languages may remain empty until their first
-   translation. Remove each released code from `pending` in `tests/locales.test.mjs`.
+   set of IDs. If a translation is naturally identical to the English original,
+   allow that ID for that locale in `tests/locales.test.mjs`.
 4. Run `npm run i18n:check` and the [browser tests](../testing/2026-12-15-feature-interface-language.md).
 
 Only translate interface copy. English phrases, captions, exercises, saved

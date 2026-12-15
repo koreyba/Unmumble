@@ -126,6 +126,7 @@
     }
     update();
     window.addEventListener("unmumble-language", update);
+    return () => window.removeEventListener("unmumble-language", update);
   }
 
   window.unmumbleLanguage = { get state() { return state; }, choose, bindStatic };

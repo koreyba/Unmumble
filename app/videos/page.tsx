@@ -54,7 +54,7 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
             <h2 id="continue-watching-heading">{t("videos.continueWatching")}</h2>
             {focus
               ? videos.length > 0 && <span>{videos.length}</span>
-              : <p>{videos.length} {t("videos.watched")} {videos.length === 1 ? "video" : "videos"}</p>}
+              : <p>{t(videos.length === 1 ? "videos.watchedOne" : "videos.watched", { count: videos.length })}</p>}
           </div>
 
           <SavedVideoGrid

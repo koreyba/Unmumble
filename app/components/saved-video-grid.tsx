@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
 import { useState, type CSSProperties } from "react";
 import { BottomSheet, Button, ButtonLink, Card, EmptyState, IconButton, ListSkeleton, MoreIcon, PlayIcon } from "@/app/components/ui";
 import type { SavedVideo } from "@/app/components/use-saved-videos";
@@ -27,16 +28,17 @@ type VideoGridProps = {
 };
 
 export function SavedVideoGrid({ focus, videos, progress, loading, busy, onSelect, onRemove }: VideoGridProps) {
-  if (loading) return <ListSkeleton label="Loading videos" rows={2} />;
+  const t = useTranslate();
+  if (loading) return <ListSkeleton label={t("Loading videos")} rows={2} />;
   if (focus) {
     return <WatchHistory videos={videos} progress={progress} busy={busy} onSelect={onSelect} onRemove={onRemove} />;
   }
   if (videos.length === 0) {
     return (
       <EmptyState
-        action={<ButtonLink href="/practice" variant="primary">Open Practice</ButtonLink>}
-        description="Choose Watch full video on a YouGlish result to add the first one."
-        title="No videos watched yet"
+        action={<ButtonLink href="/practice" variant="primary">{t("Open Practice")}</ButtonLink>}
+        description={t("Choose Watch full video on a YouGlish result to add the first one.")}
+        title={t("No videos watched yet")}
       />
     );
   }
@@ -59,12 +61,12 @@ export function SavedVideoGrid({ focus, videos, progress, loading, busy, onSelec
               <h3>{video.originQuery || "YouTube video"}</h3>
               {video.originCaption && <p>{video.originCaption}</p>}
               <div className="video-card-meta">
-                <span>{savedProgress > 0 ? `Resume at ${formatProgress(savedProgress)}` : "Not started"}</span>
-                <span>Last opened {new Date(video.updatedAt).toLocaleDateString()}</span>
+                <span>{savedProgress > 0 ? `Resume at ${formatProgress(savedProgress)}` : t("Not started")}</span>
+                <span>{t("Last opened")} {new Date(video.updatedAt).toLocaleDateString()}</span>
               </div>
               <div className="video-card-actions">
-                <Button onClick={() => onSelect(video)} variant="primary">Continue</Button>
-                <Button disabled={busy} onClick={() => void onRemove(video)} quietDanger>Remove</Button>
+                <Button onClick={() => onSelect(video)} variant="primary">{t("Continue")}</Button>
+                <Button disabled={busy} onClick={() => void onRemove(video)} quietDanger>{t("Remove")}</Button>
               </div>
             </div>
           </Card>
@@ -75,6 +77,7 @@ export function SavedVideoGrid({ focus, videos, progress, loading, busy, onSelec
 }
 
 function WatchHistory({ videos, progress, busy, onSelect, onRemove }: Omit<VideoGridProps, "loading" | "focus">) {
+  const t = useTranslate();
   const [menuId, setMenuId] = useState<string | null>(null);
   const selected = videos.find(video => video.id === menuId);
 
@@ -82,9 +85,9 @@ function WatchHistory({ videos, progress, busy, onSelect, onRemove }: Omit<Video
     return (
       <EmptyState
         icon={<PlayIcon size={34} />}
-        title="Pick up where you left off"
-        description="Open a full video in Practice and it’ll appear here with your place saved."
-        action={<ButtonLink native href="/practice" variant="primary">Open Practice</ButtonLink>}
+        title={t("Pick up where you left off")}
+        description={t("Open a full video in Practice and it’ll appear here with your place saved.")}
+        action={<ButtonLink native href="/practice" variant="primary">{t("Open Practice")}</ButtonLink>}
       />
     );
   }
@@ -103,7 +106,7 @@ function WatchHistory({ videos, progress, busy, onSelect, onRemove }: Omit<Video
                 <strong>{title}</strong>
                 {video.originCaption && video.originCaption !== title && <span>{video.originCaption}</span>}
                 <small>
-                  {seconds > 0 && <b>Resume at {formatProgress(seconds)}</b>}
+                  {seconds > 0 && <b>{t("Resume at")} {formatProgress(seconds)}</b>}
                   <time dateTime={video.updatedAt}>
                     {new Date(video.updatedAt).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" })}
                   </time>
@@ -125,12 +128,12 @@ function WatchHistory({ videos, progress, busy, onSelect, onRemove }: Omit<Video
       <BottomSheet open={Boolean(selected)} onClose={() => setMenuId(null)} title={selected?.originQuery || "YouTube video"} subtitle={selected?.originCaption}>
         {selected && (
           <div className="ui-sheet__actions">
-            <Button block variant="primary" onClick={() => onSelect(selected)}>Continue watching</Button>
+            <Button block variant="primary" onClick={() => onSelect(selected)}>{t("Continue watching")}</Button>
             <Button block variant="danger" disabled={busy} onClick={() => {
               setMenuId(null);
               void onRemove(selected);
-            }}>Remove from history</Button>
-            <Button block onClick={() => setMenuId(null)}>Cancel</Button>
+            }}>{t("Remove from history")}</Button>
+            <Button block onClick={() => setMenuId(null)}>{t("Cancel")}</Button>
           </div>
         )}
       </BottomSheet>

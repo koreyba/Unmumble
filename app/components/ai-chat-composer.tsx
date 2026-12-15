@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
 import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -58,6 +59,7 @@ export function AiChatComposer({
   turnControlError,
   turnRecoveryNotice,
 }: AiChatComposerProps) {
+  const t = useTranslate();
   const [expanded, setExpanded] = useState(false);
   // The expand control only earns its space once the draft wraps onto a second line.
   const [multiline, setMultiline] = useState(false);
@@ -174,7 +176,7 @@ export function AiChatComposer({
         <div className="ai-chat-composer-notices">
           {!generationConfigured && (
             <Notice className="ai-chat-inline-error" role="status" tone="warning">
-              AI generation is not configured on the server.
+              {t("AI generation is not configured on the server.")}
             </Notice>
           )}
           {turnControlError && (
@@ -189,18 +191,18 @@ export function AiChatComposer({
                 <Button
                   disabled={turnBusy || !generationConfigured}
                   onClick={onRetryRecoverable}
-                >Retry message</Button>
+                >{t("Retry message")}</Button>
               )}
               className="ai-chat-outbound-recovery"
               tone="danger"
             >
-              Your previous message is available to retry safely. Your current draft is unchanged.
+              {t("Your previous message is available to retry safely. Your current draft is unchanged.")}
             </Notice>
           )}
         </div>
         <form className="ai-chat-composer" onSubmit={submit}>
           <label className="ai-chat-visually-hidden" htmlFor={`ai-chat-message-${chatId}`}>
-            Your practice request
+            {t("Your practice request")}
           </label>
           <div className={`ai-chat-composer-field ${draft ? "has-draft" : ""} ${showExpand ? "is-multiline" : ""}`}>
             <textarea
@@ -209,7 +211,7 @@ export function AiChatComposer({
               maxLength={4_000}
               onChange={(event) => onDraftChange(event.target.value)}
               onKeyDown={handleComposerKeyDown}
-              placeholder="Message Unmumble…"
+              placeholder={t("Message Unmumble…")}
               ref={compactComposer}
               rows={1}
               value={draft}
@@ -219,7 +221,7 @@ export function AiChatComposer({
                 aria-expanded={expanded}
                 aria-haspopup="dialog"
                 className="ai-chat-composer-expand"
-                label="Expand composer"
+                label={t("Expand composer")}
                 onClick={() => {
                   composerSelection.current = readComposerSelection(compactComposer.current);
                   onExpand();
@@ -235,7 +237,7 @@ export function AiChatComposer({
             <IconButton
               className="ai-chat-stop"
               disabled={cancelling}
-              label={cancelling ? "Stopping response" : "Stop response"}
+              label={cancelling ? t("Stopping response") : t("Stop response")}
               loading={cancelling}
               onClick={onStop}
               pill
@@ -247,7 +249,7 @@ export function AiChatComposer({
             <IconButton
               className="ai-chat-send"
               disabled={!draft.trim() || !generationConfigured}
-              label="Send message"
+              label={t("Send message")}
               pill
               type="submit"
               variant="primary"
@@ -256,7 +258,7 @@ export function AiChatComposer({
             </IconButton>
           )}
         </form>
-        <p className="ai-chat-composer-hint">Enter to send · Shift+Enter for a new line</p>
+        <p className="ai-chat-composer-hint">{t("Enter to send · Shift+Enter for a new line")}</p>
       </div>
 
       {expanded && (
@@ -269,11 +271,11 @@ export function AiChatComposer({
         >
           <header>
             <div>
-              <span>AI vocabulary practice</span>
-              <h2 id={`ai-chat-composer-dialog-title-${chatId}`}>Compose message</h2>
+              <span>{t("AI vocabulary practice")}</span>
+              <h2 id={`ai-chat-composer-dialog-title-${chatId}`}>{t("Compose message")}</h2>
             </div>
             <IconButton
-              label="Close expanded composer"
+              label={t("Close expanded composer")}
               onClick={() => {
                 composerSelection.current = readComposerSelection(expandedComposer.current);
                 setExpanded(false);
@@ -284,20 +286,20 @@ export function AiChatComposer({
           </header>
           <form className="ai-chat-composer-dialog-editor" onSubmit={submitExpanded}>
             <label className="ai-chat-visually-hidden" htmlFor={`ai-chat-expanded-message-${chatId}`}>
-              Expanded practice request
+              {t("Expanded practice request")}
             </label>
             <textarea
               id={`ai-chat-expanded-message-${chatId}`}
               maxLength={4_000}
               onChange={(event) => onDraftChange(event.target.value)}
               onKeyDown={handleExpandedComposerKeyDown}
-              placeholder="Ask for an example, change the context, or write a longer answer…"
+              placeholder={t("Ask for an example, change the context, or write a longer answer…")}
               ref={expandedComposer}
               value={draft}
             />
             <footer>
               <span>{draft.length.toLocaleString()} / 4,000</span>
-              <span>{sendShortcut} to send</span>
+              <span>{sendShortcut} {t("to send")}</span>
               <Button
                 aria-keyshortcuts="Control+Enter Meta+Enter"
                 disabled={!draft.trim() || turnBusy || !generationConfigured}
@@ -306,7 +308,7 @@ export function AiChatComposer({
                 type="submit"
                 variant="primary"
               >
-                Send message
+                {t("Send message")}
                 <SendIcon />
               </Button>
             </footer>

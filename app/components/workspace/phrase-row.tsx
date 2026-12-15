@@ -1,3 +1,4 @@
+import { useTranslate } from "@/app/components/interface-language";
 import {
   CONNECTED_SPEECH_MECHANISMS,
   PRACTICE_FORMATS,
@@ -36,10 +37,11 @@ function renderPattern(pattern: string) {
 }
 
 function PracticeAction({ onClick, highlighted }: Readonly<{ onClick: () => void; highlighted: boolean }>) {
+  const t = useTranslate();
   return (
     <IconButton
       className="phrase-row__play"
-      label="Open in trainer"
+      label={t("Open in trainer")}
       onClick={onClick}
       pill
       size="sm"
@@ -107,24 +109,25 @@ function LibraryActions({
   busy,
   onChangeStatus,
 }: Readonly<{ phrase: Phrase; busy: boolean; onChangeStatus: (id: string, status: PhraseStatus) => void }>) {
+  const t = useTranslate();
   if (phrase.status !== "pick") {
     return (
-      <Badge className="phrase-row__added" title="Added to your list" tone="success">
+      <Badge className="phrase-row__added" title={t("Added to your list")} tone="success">
         <CheckIcon size={14} />
-        <span className="phrase-row__added-label">Added</span>
+        <span className="phrase-row__added-label">{t("Added")}</span>
       </Badge>
     );
   }
   return (
     <Button
       collapse
-      title="Add to Learn"
+      title={t("Add to Learn")}
       disabled={busy}
       icon={<PlusIcon size={16} />}
       onClick={() => onChangeStatus(phrase.id, "to_learn")}
       size="sm"
     >
-      Add to Learn
+      {t("Add to Learn")}
     </Button>
   );
 }
@@ -137,6 +140,7 @@ function PracticeActions({
   onRemove,
   onOpenMenu,
 }: Readonly<Pick<PhraseRowProps, "focus" | "phrase" | "busy" | "onChangeStatus" | "onRemove" | "onOpenMenu">>) {
+  const t = useTranslate();
   const forward = forwardAction[phrase.status];
   return (
     <>
@@ -148,7 +152,7 @@ function PracticeActions({
           size="sm"
           variant="soft"
         >
-          {forward.label}
+          {t(forward.label)}
         </Button>
       )}
       {!focus && phrase.status !== "pick" && (
@@ -159,7 +163,7 @@ function PracticeActions({
           quietDanger
           size="sm"
         >
-          Remove
+          {t("Remove")}
         </Button>
       )}
       {phrase.status !== "pick" && (
@@ -167,7 +171,7 @@ function PracticeActions({
           aria-haspopup="dialog"
           className={focus ? undefined : "mobile-only"}
           disabled={busy}
-          label="Options"
+          label={t("Options")}
           onClick={() => onOpenMenu(phrase.id)}
           size="sm"
           variant="ghost"
@@ -198,7 +202,7 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, onOpen, onChan
 
       <div className="phrase-row__main">
         <span className="sr-only">{screenReaderKind(phrase, surface)}</span>
-        <span className="phrase-row__text phrase-arc-text">
+        <span className="phrase-row__text phrase-arc-text" lang="en">
           {phrase.analysis ? renderPattern(phrase.analysis.pattern) : phrase.text}
         </span>
         <PracticeAction highlighted={isLearningNow} onClick={() => onOpen(phrase)} />

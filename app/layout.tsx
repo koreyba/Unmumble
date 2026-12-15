@@ -18,6 +18,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <link rel="icon" href="/favicon.svg?v=9" type="image/svg+xml" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <link rel="apple-touch-icon" href="/brand/apple-180.png?v=2" />
+        <Script src="/interface-language.js" strategy="beforeInteractive" />
         <Script src="/install.js" strategy="beforeInteractive" />
         <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content="#0d1116" />

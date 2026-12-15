@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
 import { useId, useState } from "react";
 import { BookmarkPlusIcon } from "@/app/components/ai-chat-icons";
 import { Button, Notice } from "@/app/components/ui";
@@ -250,18 +251,19 @@ function ProposalActions({ busy, isChangeSet, proposalId, onCancel, onConfirm }:
   onCancel?: (proposalId: string) => void;
   onConfirm?: (proposalId: string) => void;
 }>) {
+  const t = useTranslate();
   return (
     <div className="ai-chat-write-proposal-actions">
       <Button
         disabled={busy}
         onClick={() => onCancel?.(proposalId)}
-      >Cancel</Button>
+      >{t("Cancel")}</Button>
       <Button
         disabled={busy}
         loading={busy}
         onClick={() => onConfirm?.(proposalId)}
         variant="primary"
-      >{confirmLabel(busy, isChangeSet)}</Button>
+      >{t(confirmLabel(busy, isChangeSet))}</Button>
     </div>
   );
 }
@@ -277,6 +279,7 @@ export function AiChatWriteProposal({
   result,
   status,
 }: AiWriteProposalProps) {
+  const t = useTranslate();
   const titleId = useId();
   const listId = useId();
   const [expanded, setExpanded] = useState(false);
@@ -308,7 +311,7 @@ export function AiChatWriteProposal({
       <header className="ai-chat-write-proposal-heading">
         <span aria-hidden="true" className="ai-chat-write-proposal-icon"><BookmarkPlusIcon /></span>
         <div>
-          <h3 id={titleId}>{proposalTitle(operation, removal)}</h3>
+          <h3 id={titleId}>{t(proposalTitle(operation, removal))}</h3>
           <p className="ai-chat-write-proposal-count">
             {isChangeSet ? changeCountLabel(count) : entryCountLabel(count)}
           </p>
@@ -324,7 +327,7 @@ export function AiChatWriteProposal({
               key={group.actionType}
             >
               <h4>
-                <span>{group.label}</span>
+                <span>{t(group.label)}</span>
                 <span>{changeCountLabel(group.items.length)}</span>
               </h4>
               <ol className="ai-chat-write-proposal-items">
@@ -350,10 +353,10 @@ export function AiChatWriteProposal({
           className="ai-chat-write-proposal-toggle"
           onClick={() => setExpanded((value) => !value)}
           variant="ghost"
-        >{expanded ? "Show fewer" : `Show ${count - visibleItemCount} more`}</Button>
+        >{expanded ? t("Show fewer") : `Show ${count - visibleItemCount} more`}</Button>
       )}
 
-      <ProposalStatus message={statusMessage} status={status} />
+      <ProposalStatus message={t(statusMessage)} status={status} />
 
       {showActions && errorMessage && (
         <Notice

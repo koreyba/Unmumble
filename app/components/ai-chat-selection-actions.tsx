@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { BookmarkPlusIcon, CloseIcon, TranslateIcon } from "@/app/components/ai-chat-icons";
 import { Button, IconButton } from "@/app/components/ui";
@@ -66,6 +67,7 @@ function ChatSelectionActionPanel({
   selection: ChatTextSelection;
   onDismiss: () => void;
 }>) {
+  const t = useTranslate();
   const [translation, setTranslation] = useState("");
   const [translationError, setTranslationError] = useState("");
   const [translating, setTranslating] = useState(false);
@@ -170,17 +172,17 @@ function ChatSelectionActionPanel({
 
   return (
     <aside
-      aria-label="Selected text actions"
+      aria-label={t("Selected text actions")}
       className={`ai-chat-selection-actions ${placeAbove ? "above" : "below"}`}
       role="toolbar"
       style={style}
     >
       <div className="ai-chat-selection-heading">
-        <span>{selectionLabel}</span>
+        <span>{t(selectionLabel)}</span>
         <IconButton
           className="ai-chat-selection-close"
           disabled={saving}
-          label="Close selected text actions"
+          label={t("Close selected text actions")}
           onClick={onDismiss}
           variant="ghost"
         >
@@ -189,7 +191,7 @@ function ChatSelectionActionPanel({
       </div>
       <blockquote>{selection.text}</blockquote>
       {composition === "mixed" && (
-        <p className="ai-chat-selection-note">Mixed-language text will be saved as one phrase.</p>
+        <p className="ai-chat-selection-note">{t("Mixed-language text will be saved as one phrase.")}</p>
       )}
       {translation && (
         <p className="ai-chat-selection-translation" role="status">
@@ -208,7 +210,7 @@ function ChatSelectionActionPanel({
           loading={translating}
           onClick={() => void translate()}
         >
-          {translating ? "Translating…" : "Translate"}
+          {translating ? t("Translating…") : t("Translate")}
         </Button>
         <Button
           aria-describedby={addLimitMessage ? "ai-chat-add-limit" : undefined}
@@ -217,7 +219,7 @@ function ChatSelectionActionPanel({
           loading={saving}
           onClick={() => void addToLearning()}
           variant="primary"
-        >{saving ? "Adding…" : "Add to learning"}</Button>
+        >{saving ? t("Adding…") : t("Add to learning")}</Button>
       </div>
     </aside>
   );

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslate } from "./interface-language";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { DefaultAccountWidget } from "./default-account-widget";
@@ -56,6 +57,7 @@ export function SiteNavigation({
   active: SiteSection;
   account?: ReactNode;
 }>) {
+  const t = useTranslate();
   const NavLink = focus ? "a" : Link;
   return (
     <header className="site-navigation" data-focus={focus || undefined}>
@@ -64,9 +66,9 @@ export function SiteNavigation({
           <NavLink aria-current={active === "home" ? "page" : undefined} aria-label="Unmumble" className="site-brand" href="/">
             <span aria-hidden="true" className="site-brand-logo" />
           </NavLink>
-          <span className="site-beta-badge">Beta</span>
+          <span className="site-beta-badge">{t("Beta")}</span>
         </div>
-        <nav aria-label="Primary navigation" className="site-primary-links">
+        <nav aria-label={t("Primary navigation")} className="site-primary-links">
           {primaryLinks.map((link) => (
             <NavLink
               aria-current={active === link.section ? "page" : undefined}
@@ -75,13 +77,13 @@ export function SiteNavigation({
               key={link.section}
             >
               <span aria-hidden="true" className="site-primary-link-icon">{link.icon}</span>
-              <span className="site-primary-link-label">{link.label}</span>
+              <span className="site-primary-link-label">{t(link.label)}</span>
             </NavLink>
           ))}
         </nav>
         <div className="site-account">
           <a
-            aria-label="Open source on GitHub"
+            aria-label={t("Open source on GitHub")}
             className="site-github-link"
             href="https://github.com/koreyba/Unmumble"
             rel="noreferrer"
@@ -92,7 +94,7 @@ export function SiteNavigation({
             </svg>
           </a>
           <button
-            aria-label="Change color theme"
+            aria-label={t("Change color theme")}
             aria-pressed="false"
             className="theme-toggle ui-button ui-button--ghost ui-button--icon"
             data-theme-toggle

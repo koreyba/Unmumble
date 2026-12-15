@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
 import { useState } from "react";
 import { listenHref } from "./focus-view";
 import { SparkleIcon } from "./ai-chat-icons";
@@ -28,12 +29,13 @@ const examples = [
 ];
 
 export function ChatExamples({ returnTo }: Readonly<{ returnTo: string }>) {
+  const t = useTranslate();
   const [example, setExample] = useState(examples[0]);
 
   return (
     <div className="chat-samples">
       <section aria-labelledby="sample-phrases">
-        <h2 id="sample-phrases">Example chats</h2>
+        <h2 id="sample-phrases">{t("Example chats")}</h2>
         <div className="sample-choices">
           {examples.map(item => (
             <button type="button" key={item.phrase} aria-pressed={item === example} onClick={() => setExample(item)}>
@@ -42,7 +44,7 @@ export function ChatExamples({ returnTo }: Readonly<{ returnTo: string }>) {
           ))}
         </div>
       </section>
-      <section className="sample-thread" aria-live="polite" aria-label="Example conversation">
+      <section className="sample-thread" aria-live="polite" aria-label={t("Example conversation")}>
         <div className="ai-chat-message user">{example.question}</div>
         <div className="sample-reply">
           <SparkleIcon size={22} />
@@ -50,14 +52,14 @@ export function ChatExamples({ returnTo }: Readonly<{ returnTo: string }>) {
             <p>{example.answer}</p>
             <p>{example.before}<mark>{example.match}</mark>{example.after}</p>
             <ButtonLink native variant="ghost" href={listenHref(example.phrase)}>
-              <PlayIcon />Listen in Practice
+              <PlayIcon />{t("Listen in Practice")}
             </ButtonLink>
           </div>
         </div>
       </section>
       <div className="sample-account">
-        <p>Sign in to ask your own questions and save your chats.</p>
-        <ButtonLink native href={signInHref(returnTo)} variant="primary">Sign in with Google</ButtonLink>
+        <p>{t("Sign in to ask your own questions and save your chats.")}</p>
+        <ButtonLink native href={signInHref(returnTo)} variant="primary">{t("Sign in with Google")}</ButtonLink>
       </div>
     </div>
   );

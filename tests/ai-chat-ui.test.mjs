@@ -125,7 +125,7 @@ test("stopping blocks a second send and rejected outbound text remains recoverab
   assert.match(source, /const \[cancelling, setCancelling\] = useState\(false\)/);
   assert.match(source, /isAiChatTurnBlocked\(\{/);
   assert.match(source, /cancelling,/);
-  assert.match(source, /label=\{cancelling \? "Stopping response" : "Stop response"\}/);
+  assert.match(source, /label=\{cancelling \? t\("Stopping response"\) : t\("Stop response"\)\}/);
   assert.match(source, /disabled=\{cancelling\}/);
   assert.match(source, /reconcileAiChatOutboundTurn\(\{/);
   assert.match(source, /preserveUnverifiedAiChatOutboundTurn\(\{/);
@@ -138,11 +138,11 @@ test("stopping blocks a second send and rejected outbound text remains recoverab
 
 test("chat UI exposes separate list/dialog panes and contextual selection actions", async () => {
   const source = await readChatSource();
-  assert.match(source, /<nav[^>]+aria-label="Practice chats"/s);
+  assert.match(source, /<nav[^>]+aria-label=\{t\("Practice chats"\)\}/s);
   assert.match(source, /id="ai-chat-sidebar"/);
   assert.match(source, /aria-controls="ai-chat-sidebar"/);
   assert.match(source, /aria-expanded=\{sidebarOpen\}/);
-  assert.match(source, />New Chat<\/Button>/);
+  assert.match(source, />\{t\("New Chat"\)\}<\/Button>/);
   assert.match(source, /role="log"/);
   assert.match(source, /aria-relevant="additions text"/);
   assert.match(source, /className="ai-chat-composer"/);
@@ -176,7 +176,7 @@ test("chat selection actions reuse DeepL and vocabulary APIs without a new provi
   const source = await readFile(selectionActionsUrl, "utf8");
   assert.match(source, /role="toolbar"/);
   assert.match(source, /"Translate"/);
-  assert.match(source, /"Add to learning"/);
+  assert.match(source, /t\("Add to learning"\)/);
   assert.match(source, /Selected phrase/);
   assert.match(source, /"Word"/);
   assert.match(source, /"\/api\/translate"/);
@@ -192,9 +192,9 @@ test("new chat and add-to-learning actions share the primary button treatment", 
   ]);
 
   // Every chat action is the shared kit Button: primary for the main call to action.
-  assert.match(chatSource, /<Button[^>]*className="ai-chat-new"[\s\S]*?variant="primary"[\s\S]*?>New Chat<\/Button>/);
-  assert.match(chatSource, /<Button[\s\S]*?size="lg"[\s\S]*?variant="primary"[\s\S]*?>New Chat<\/Button>/);
-  assert.match(selectionSource, /<Button[\s\S]*?variant="primary"[\s\S]*?>\{saving \? "Adding…" : "Add to learning"\}<\/Button>/);
+  assert.match(chatSource, /<Button[^>]*className="ai-chat-new"[\s\S]*?variant="primary"[\s\S]*?>\{t\("New Chat"\)\}<\/Button>/);
+  assert.match(chatSource, /<Button[\s\S]*?size="lg"[\s\S]*?variant="primary"[\s\S]*?>\{t\("New Chat"\)\}<\/Button>/);
+  assert.match(selectionSource, /<Button[\s\S]*?variant="primary"[\s\S]*?>\{saving \? t\("Adding…"\) : t\("Add to learning"\)\}<\/Button>/);
   assert.match(composerSource, /<IconButton[\s\S]*?className="ai-chat-send"[\s\S]*?variant="primary"/);
   assert.match(composerSource, /<IconButton[\s\S]*?className="ai-chat-stop"[\s\S]*?variant="danger"/);
   assert.doesNotMatch(chatSource + selectionSource, /ai-chat-primary-action/);
@@ -294,8 +294,8 @@ test("compact composer has no internal scrollbar and expands into a full-screen 
     readGlobalStyles(),
   ]);
 
-  assert.match(source, /label="Expand composer"/);
-  assert.match(source, /label="Close expanded composer"/);
+  assert.match(source, /label=\{t\("Expand composer"\)\}/);
+  assert.match(source, /label=\{t\("Close expanded composer"\)\}/);
   assert.match(source, /aria-modal="true"/);
   assert.match(source, /role="dialog"/);
   assert.match(source, /Compose message/);
@@ -373,7 +373,7 @@ test("a failed reply is reported once, on the message, with its own Retry", asyn
   assert.doesNotMatch(composerSource, /Retry it below|showRetryFailure/);
   assert.doesNotMatch(conversationSource, /showRetryFailure/);
   assert.match(conversationSource, /className="ai-chat-message-failure"/);
-  assert.match(conversationSource, />Retry<\/Button>/);
+  assert.match(conversationSource, />\{t\("Retry"\)\}<\/Button>/);
 });
 
 test("the expanded editor names the platform's send shortcut and sends with it", async () => {
@@ -381,7 +381,7 @@ test("the expanded editor names the platform's send shortcut and sends with it",
 
   assert.match(source, /function sendShortcutLabel\(\)/);
   assert.match(source, /"⌘\+Enter" : "Ctrl\+Enter"/);
-  assert.match(source, /<span>\{sendShortcut\} to send<\/span>/);
+  assert.match(source, /<span>\{sendShortcut\} \{t\("to send"\)\}<\/span>/);
   assert.match(source, /aria-keyshortcuts="Control\+Enter Meta\+Enter"/);
   assert.match(source, /\(!event\.metaKey && !event\.ctrlKey\)/);
   // The compact composer keeps its own Enter / Shift+Enter hint.

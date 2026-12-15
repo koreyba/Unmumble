@@ -1,3 +1,4 @@
+import { useTranslate } from "@/app/components/interface-language";
 import type { ReactNode } from "react";
 import { PRACTICE_FORMATS, type ConnectedSpeechMechanism, type PracticeFormat } from "@/lib/catalog/connected-speech-catalog";
 import { Button, Chip, SearchField, SearchIcon, SelectInput } from "@/app/components/ui";
@@ -39,12 +40,13 @@ export function LibraryToolbar({
   onToggleMechanism: (mechanism: ConnectedSpeechMechanism) => void;
   onClearAll: () => void;
 }>) {
+  const t = useTranslate();
   const searchField = (
     <SearchField
-      aria-label="Search the catalog"
+      aria-label={t("Search the catalog")}
       icon={<SearchIcon size={17} />}
       onChange={(event) => onSearchChange(event.target.value)}
-      placeholder="Search phrase or sound"
+      placeholder={t("Search phrase or sound")}
       value={search}
       wrapperClassName="library-toolbar__search"
     />
@@ -54,21 +56,21 @@ export function LibraryToolbar({
     return (
       <>
         <header className="library-toolbar">
-          <h1>Library</h1>
+          <h1>{t("Library")}</h1>
           {searchField}
           {filterButton}
         </header>
-        <div aria-label="Practice format" className="library-formats" role="group">
+        <div aria-label={t("Practice format")} className="library-formats" role="group">
           {practiceFormatTabs.map(([kind, definition]) => (
             <button
               aria-pressed={kind === format}
               key={kind}
               onClick={() => focus.onFormatChange(kind)}
-              title={definition.hint}
+              title={t(definition.hint)}
               type="button"
             >
-              <span className="desktop-only">{definition.title}</span>
-              <span className="mobile-only">{shortFormat[kind]}</span>
+              <span className="desktop-only">{t(definition.title)}</span>
+              <span className="mobile-only">{t(shortFormat[kind])}</span>
               <span className="library-format-count">{focus.counts[kind]}</span>
             </button>
           ))}
@@ -83,22 +85,22 @@ export function LibraryToolbar({
         {searchField}
         {filterButton}
         <SelectInput
-          aria-label="Sort catalog"
+          aria-label={t("Sort catalog")}
           className="phrase-sort desktop-only"
           onChange={(event) => onSortChange(event.target.value as PhraseSort)}
           value={sort}
         >
           {sortOptions.map((option) => (
-            <option key={option.value} value={option.value}>{option.label}</option>
+            <option key={option.value} value={option.value}>{t(option.label)}</option>
           ))}
         </SelectInput>
       </div>
 
       <div className="filter-chips mobile-only">
-        <Chip>{PRACTICE_FORMATS[format].title}</Chip>
+        <Chip>{t(PRACTICE_FORMATS[format].title)}</Chip>
         {chips}
         {(selectedMechanisms.size > 0 || search) && (
-          <Button onClick={onClearAll} size="sm" variant="ghost">Clear all</Button>
+          <Button onClick={onClearAll} size="sm" variant="ghost">{t("Clear all")}</Button>
         )}
       </div>
     </>

@@ -79,7 +79,7 @@ test("dedicated Library exposes formats, mechanisms, search and Add with Undo", 
   assert.match(workspace, /PRACTICE_FORMATS/);
   assert.match(workspace, /Search the catalog/);
   assert.match(workspace, /Add to Learn/);
-  assert.match(workspace, />Undo</);
+  assert.match(workspace, />\{t\("Undo"\)\}</);
 });
 
 test("Library and Practice cards reuse one compact Practice action", async () => {
@@ -87,7 +87,7 @@ test("Library and Practice cards reuse one compact Practice action", async () =>
 
   assert.match(row, /function PracticeAction\(\{ onClick, highlighted \}: Readonly<\{ onClick: \(\) => void; highlighted: boolean \}>\)/);
   assert.equal((row.match(/<PracticeAction highlighted=\{isLearningNow\} onClick=\{\(\) => onOpen\(phrase\)\} \/>/g) ?? []).length, 1);
-  assert.match(row, /label="Open in trainer"/);
+  assert.match(row, /label=\{t\("Open in trainer"\)\}/);
   assert.doesNotMatch(row, /practice-action/);
 });
 
@@ -101,7 +101,7 @@ test("To Learn cards move to Learning Now and remain removable", async () => {
     assert.match(source, /to_learn: \{ label: "Move to Learning Now", next: "learning_now" \}/);
     assert.doesNotMatch(source, />Start Learning<\/button>/);
   }
-  assert.match(row, /phrase\.status !== "pick" && \(\s*<Button[\s\S]*?quietDanger[\s\S]*?>\s*Remove\s*<\/Button>/);
+  assert.match(row, /phrase\.status !== "pick" && \(\s*<Button[\s\S]*?quietDanger[\s\S]*?>\s*\{t\("Remove"\)\}\s*<\/Button>/);
 });
 
 test("custom phrases are added from every Practice tab into To Learn", async () => {
@@ -186,7 +186,7 @@ test("Practice toolbar is one field plus Add and the filter trigger, with Add co
   // Search is live as you type, so there is no separate Search button.
   assert.doesNotMatch(form, />\s*Search\s*<\/Button>/);
   assert.doesNotMatch(form, /focusField/);
-  assert.match(form, /<Button[\s\S]*?collapse[\s\S]*?type="submit"[\s\S]*?variant="primary"[\s\S]*?>\s*To Learn\s*<\/Button>/);
+  assert.match(form, /<Button[\s\S]*?collapse[\s\S]*?type="submit"[\s\S]*?variant="primary"[\s\S]*?>\s*\{t\("To Learn"\)\}\s*<\/Button>/);
   assert.match(form, /\{filterButton\}/);
   assert.match(kit, /@media \(max-width: 768px\) \{\s*\.ui-button--collapse \{ width: var\(--ui-height\); padding: 0; \}/);
 });

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { PracticePhraseGrid } from "@/app/components/practice-phrase-grid";
@@ -73,6 +74,7 @@ function plural(count: number, noun: string) {
 }
 
 export function PhraseWorkspace({ surface, focus = false }: { surface: "library" | "practice"; focus?: boolean }) {
+  const t = useTranslate();
   const returnTo = `/${surface}`;
   const defaultSort = surface === "library" ? "recommended" : "added_desc";
   const [phrases, setPhrases] = useState<Phrase[]>([]);
@@ -668,26 +670,26 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
           <header className="library-header sr-only">
             <div>
               <p className="eyebrow">Unmumble</p>
-              <h1>Train connected speech.</h1>
+              <h1>{t("Train connected speech.")}</h1>
             </div>
           </header>
         )}
 
         <div className="workspace-notices">
-          {error && <Notice tone="danger">{error}</Notice>}
+          {error && <Notice tone="danger">{t(error)}</Notice>}
           {notice && surface !== "library" && (
             <Notice
-              action={recentlyAdded ? <Button onClick={undoAdded} size="sm" variant="ghost">Undo</Button> : undefined}
+              action={recentlyAdded ? <Button onClick={undoAdded} size="sm" variant="ghost">{t("Undo")}</Button> : undefined}
               tone="success"
             >
-              {notice}
+              {t(notice)}
             </Notice>
           )}
         </div>
 
         <div className="workspace-layout">
           {!focus && (
-            <aside aria-label="Filters" className="workspace-sidebar desktop-only">
+            <aside aria-label={t("Filters")} className="workspace-sidebar desktop-only">
               <FilterPanel {...filterPanelProps("sidebar")} />
             </aside>
           )}
@@ -695,7 +697,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
           <section className="workspace-main">
             {!focus && (
               <div className="workspace-top-heading">
-                <h2>{surface === "library" ? "Catalog" : "Practice"}</h2>
+                <h2>{surface === "library" ? t("Catalog") : t("Practice")}</h2>
                 <span className="workspace-top-heading__meta">
                   {surface === "library"
                     ? `${plural(visible.length, "card")} · ${PRACTICE_FORMATS[activeFormat].title.toLowerCase()} · ▶ opens the trainer`
@@ -729,12 +731,12 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
                 <div className="catalog-groups">
                   {loading ? (
-                    <ListSkeleton label="Loading catalog" rows={5} />
+                    <ListSkeleton label={t("Loading catalog")} rows={5} />
                   ) : libraryGroups.length === 0 ? (
                     <EmptyState
-                      action={<Button onClick={resetFilters} variant="soft">Reset filters</Button>}
-                      description="Try adjusting your filters or search term."
-                      title={focus ? "No matching phrases" : "No matching cards found"}
+                      action={<Button onClick={resetFilters} variant="soft">{t("Reset filters")}</Button>}
+                      description={t("Try adjusting your filters or search term.")}
+                      title={focus ? t("No matching phrases") : t("No matching cards found")}
                     />
                   ) : (
                     libraryGroups.map((group) => (
@@ -744,16 +746,16 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                           <MechanismHelp
                             example={getMechanismExample(group.mechanismKey)}
                             helpKey={`group:${group.key}`}
-                            label={group.title}
+                            label={t(group.title)}
                             mechanism={group.mechanismKey}
                             onOpenChange={setOpenHelpKey}
                             openKey={openHelpKey}
                           />
                         ) : null}
                         helpOpen={openHelpKey === `group:${group.key}`}
-                        hint={group.hint}
+                        hint={t(group.hint)}
                         key={group.key}
-                        title={group.title}
+                        title={t(group.title)}
                       >
                         {group.rows.map(renderRow)}
                       </CatalogGroup>
@@ -790,10 +792,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                     {practiceSources.size < 2 && (
                       <ChipButton
                         active
-                        aria-label="Remove source filter"
+                        aria-label={t("Remove source filter")}
                         onClick={() => setPracticeSources(new Set(["catalog", "custom"]))}
                       >
-                        {practiceSources.has("custom") ? "Your phrases" : "From catalog"}
+                        {practiceSources.has("custom") ? t("Your phrases") : t("From catalog")}
                         <CloseIcon size={12} />
                       </ChipButton>
                     )}
@@ -802,7 +804,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                 )}
 
                 {loading ? (
-                  <ListSkeleton label="Loading phrases" rows={4} />
+                  <ListSkeleton label={t("Loading phrases")} rows={4} />
                 ) : focus && !visible.length ? (
                   <PracticeEmpty
                     active={activeTab}
@@ -817,14 +819,14 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                 ) : visible.length === 0 ? (
                   <EmptyState
                     action={!anyPhrases ? (
-                      <ButtonLink href="/library" variant="primary">Browse the catalog</ButtonLink>
+                      <ButtonLink href="/library" variant="primary">{t("Browse the catalog")}</ButtonLink>
                     ) : undefined}
                     description={activeTab === "learning_now"
-                      ? "Start a phrase from To Learn or add one above."
+                      ? t("Start a phrase from To Learn or add one above.")
                       : activeTab === "to_learn"
-                      ? "Save phrases from the catalog or type your own above."
-                      : "Phrases you complete in the trainer will appear here."}
-                    title="Nothing here yet"
+                      ? t("Save phrases from the catalog or type your own above.")
+                      : t("Phrases you complete in the trainer will appear here.")}
+                    title={t("Nothing here yet")}
                   />
                 ) : (
                   <PracticePhraseGrid items={visible} renderItem={renderRow} />
@@ -834,7 +836,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
             {mode === "guest" && !focus && (
               <aside className="guest-card mobile-only">
-                <span>Progress is saved in this browser.</span>
+                <span>{t("Progress is saved in this browser.")}</span>
                 <GuestSignInLink abbreviate={false} returnTo={returnTo} />
               </aside>
             )}
@@ -844,22 +846,22 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
         <BottomSheet
           footer={(
             <Button block onClick={closeFilters} size="lg" variant="primary">
-              Show {plural(visible.length, itemNoun)}
+              {t("Show")} {plural(visible.length, itemNoun)}
             </Button>
           )}
-          label="Filters"
+          label={t("Filters")}
           onClose={closeFilters}
           open={mobileFilterOpen}
         >
           <FilterPanel {...filterPanelProps("sheet")} />
-          <Field htmlFor="filter-sheet-sort" label="Sort by">
+          <Field htmlFor="filter-sheet-sort" label={t("Sort by")}>
             <SelectInput
               id="filter-sheet-sort"
               onChange={(event) => setPhraseSort(event.target.value as PhraseSort)}
               value={phraseSort}
             >
               {sortOptions.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
+                <option key={option.value} value={option.value}>{t(option.label)}</option>
               ))}
             </SelectInput>
           </Field>

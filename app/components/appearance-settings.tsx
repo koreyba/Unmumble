@@ -1,11 +1,13 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
 import { useEffect, useState } from "react";
 
 const themes = ["light", "dark", "system"] as const;
 
 /** The same preference as the icon in the header, with an explicit OS default. */
 export function AppearanceSettings() {
+  const t = useTranslate();
   const [selected, setSelected] = useState("system");
   useEffect(() => {
     const sync = () => setSelected(document.documentElement.dataset.themePreference || "system");
@@ -17,8 +19,8 @@ export function AppearanceSettings() {
   return (
     <section className="settings-line" aria-labelledby="appearance-heading">
       <div>
-        <h2 id="appearance-heading">Appearance</h2>
-        <p>Choose a theme for this browser.</p>
+        <h2 id="appearance-heading">{t("Appearance")}</h2>
+        <p>{t("Choose a theme for this browser.")}</p>
       </div>
       <div className="theme-choices" role="group" aria-labelledby="appearance-heading">
         {themes.map(theme => (
@@ -31,7 +33,7 @@ export function AppearanceSettings() {
                 <path d="M42 32h24" stroke="currentColor" strokeOpacity=".4" strokeWidth="4" strokeLinecap="round" />
               </svg>
             </span>
-            {theme[0].toUpperCase() + theme.slice(1)}
+            {t(theme[0].toUpperCase() + theme.slice(1))}
           </button>
         ))}
       </div>

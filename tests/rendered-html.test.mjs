@@ -86,9 +86,13 @@ test("every navigation keeps Beta with the brand and places a GitHub icon in the
 
     assert.ok(brandIndex < betaIndex && betaIndex < accountIndex);
     assert.ok(accountIndex < githubIndex);
-    assert.match(source, /class(?:Name)?="site-beta-badge"[^>]*>Beta</);
+    assert.match(source, source === navigation
+      ? /className="site-beta-badge">\{t\("Beta"\)\}</
+      : /class="site-beta-badge">Beta</);
     assert.match(source, /class(?:Name)?="site-github-link"/);
-    assert.match(source, /aria-label="Open source on GitHub"/);
+    assert.match(source, source === navigation
+      ? /aria-label=\{t\("Open source on GitHub"\)\}/
+      : /aria-label="Open source on GitHub"/);
     assert.match(source, /href="https:\/\/github\.com\/koreyba\/Unmumble"/);
     assert.match(source, /class(?:Name)?="site-github-icon"/);
     assert.doesNotMatch(source, />Open source on GitHub/);
@@ -140,7 +144,7 @@ test("Library catalogs new phrases while Practice owns the learning queues", asy
   assert.match(workspace, /phrases\.filter\(\(phrase\) => phrase\.analysis\?\.kind === kind\)\.length/);
   assert.match(workspace, /const formatPhrases = phrases\.filter\(\(p\) => p\.analysis\?\.kind === activeFormat\)/);
   assert.doesNotMatch(workspace, /phrase\.status === "pick" && phrase\.analysis\?\.kind === kind/);
-  assert.match(workspace, /surface === "practice" && \([\s\S]*?aria-label="Learning sections"/);
+  assert.match(workspace, /surface === "practice" && \([\s\S]*?aria-label=\{t\("Learning sections"\)\}/);
   assert.match(workspace, /<PracticeAction highlighted=\{isLearningNow\} onClick=\{\(\) => onOpen\(phrase\)\} \/>/);
   assert.match(workspace, /onOpen=\{openPhrase\}/);
   assert.match(workspace, /window\.location\.assign\(`\/trainer\?\$\{query\.toString\(\)\}`\)/);
@@ -321,7 +325,7 @@ test("legacy owner migration carries saved videos into the authenticated account
 test("Continue watching opens viewed videos in the shared YouGlish trainer", async () => {
   const page = await readVideosSource();
 
-  assert.match(page, /<h1>Videos<\/h1>/);
+  assert.match(page, /<h1>\{t\("Videos"\)\}<\/h1>/);
   assert.match(page, /Continue watching/);
   assert.match(page, /No videos watched yet/);
   assert.doesNotMatch(page, /Saved videos|Watch later|No videos saved yet/i);
@@ -528,13 +532,13 @@ test("trainer uses one full-width media layout without redundant expand state", 
   assert.doesNotMatch(trainer, /id="mediaOverlay"/);
 });
 
-test("trainer interface labels are consistently English", async () => {
+test("trainer has English fallbacks for localizable interface labels", async () => {
   const trainer = await readFile(
     new URL("../public/trainer.html", import.meta.url),
     "utf8",
   );
 
-  assert.match(trainer, /<span>Phrase example<\/span>/);
+  assert.match(trainer, /<span data-i18n>Phrase example<\/span>/);
   assert.match(trainer, /aria-label="Phrase example"/);
   assert.match(trainer, /class="button-label">Previous<\/span>/);
   assert.match(trainer, /class="button-label">Continue in video<\/span>/);
@@ -752,7 +756,7 @@ test("the hidden phrase-list panel is gone and provider terms stay visible in a 
   assert.doesNotMatch(trainer, /full-video-mode footer/, "the footer must stay visible in Full Video mode");
   assert.match(
     trainer,
-    /<footer class="trainer-footer">\s*<a href="https:\/\/www\.youtube\.com\/t\/terms"[^>]*>YouTube Terms of Service<\/a>\s*<a href="https:\/\/policies\.google\.com\/privacy"[^>]*>Google Privacy Policy<\/a>\s*<\/footer>/,
+    /<footer class="trainer-footer">\s*<a data-i18n href="https:\/\/www\.youtube\.com\/t\/terms"[^>]*>YouTube Terms of Service<\/a>\s*<a data-i18n href="https:\/\/policies\.google\.com\/privacy"[^>]*>Google Privacy Policy<\/a>\s*<\/footer>/,
   );
   assert.match(trainer, /\.trainer-footer a \{[\s\S]*?min-height: var\(--control-md\);[\s\S]*?color: var\(--color-text-secondary\);/);
 });
@@ -770,7 +774,7 @@ test("trainer copy says clip for videos and example for Tatoeba, and captions ar
   assert.match(trainer, /`Saved example \$\{savedExampleIndex \+ 1\}/);
   assert.match(trainer, /`Saved clip \$\{savedExampleIndex \+ 1\}/);
   assert.doesNotMatch(trainer, /Saved track|Track saved|Saving video|Video saved|Save current example"[^>]*disabled/);
-  assert.match(trainer, /<span>Tap or click a word, or select a phrase<\/span>/);
+  assert.match(trainer, /<span data-i18n>Tap or click a word, or select a phrase<\/span>/);
   assert.doesNotMatch(trainer, /click a word or select a phrase/);
   // Every caption change would be announced; only status/message regions are live.
   assert.match(trainer, /<div class="caption-box">/);
@@ -809,10 +813,10 @@ test("trainer renders a prominent non-blocking restoring banner inside the video
     /\.video-restore-banner \{[^}]*position: absolute;[^}]*pointer-events: none;[^}]*font-size: clamp\(/,
   );
   assert.match(trainer, /\.video-restore-banner\[hidden\] \{ display: none; \}/);
-  assert.match(trainer, /<output id="status" class="status" aria-live="polite">/);
+  assert.match(trainer, /<output data-i18n id="status" class="status" aria-live="polite">/);
   assert.match(
     trainer,
-    /id="widgetFrame"[\s\S]*?<output id="fullVideoRestoreStatus" class="video-restore-banner" aria-live="polite" hidden>/,
+    /id="widgetFrame"[\s\S]*?<output data-i18n id="fullVideoRestoreStatus" class="video-restore-banner" aria-live="polite" hidden>/,
   );
   assert.doesNotMatch(trainer, /class="media-label">Media<\/div>/);
 });
@@ -923,7 +927,7 @@ test("trainer owns a compact YouGlish accent selector and slow toggle", async ()
   const slow = trainer.indexOf('id="slowPlaybackBtn"');
   assert.ok(controls < accent && accent < slow);
   assert.match(trainer, /id="accentSelect"[^>]*aria-label="Accent"/);
-  assert.match(trainer, /<option value="">All<\/option>/);
+  assert.match(trainer, /<option data-i18n value="">All<\/option>/);
   assert.match(trainer, /<option value="us">US<\/option>/);
   assert.match(trainer, /<option value="uk">UK<\/option>/);
   assert.match(trainer, /<option value="aus">AUS<\/option>/);

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
 import { useEffect, useState } from "react";
 import { accountSession, signInHref, type AccountSessionUser } from "@/lib/client-session";
 import { ButtonLink } from "@/app/components/ui";
@@ -33,9 +34,10 @@ export function DefaultAccountWidget({ active }: Readonly<{ active: SiteSection 
  * (the accessible name stays "Sign in with Google"); pass `abbreviate={false}` where there is room.
  */
 export function GuestSignInLink({ returnTo, abbreviate = true }: Readonly<{ returnTo: string; abbreviate?: boolean }>) {
+  const t = useTranslate();
   return (
     <ButtonLink
-      aria-label={abbreviate ? "Sign in with Google" : undefined}
+      aria-label={abbreviate ? t("Sign in with Google") : undefined}
       className="site-account-link"
       href={signInHref(returnTo)}
       native
@@ -43,10 +45,10 @@ export function GuestSignInLink({ returnTo, abbreviate = true }: Readonly<{ retu
     >
       {abbreviate ? (
         <>
-          <span className="site-signin-full">Sign in with Google</span>
-          <span aria-hidden="true" className="site-signin-short">Sign in</span>
+          <span className="site-signin-full">{t("Sign in with Google")}</span>
+          <span aria-hidden="true" className="site-signin-short">{t("Sign in")}</span>
         </>
-      ) : "Sign in with Google"}
+      ) : t("Sign in with Google")}
     </ButtonLink>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
 import {
   type ReactNode,
   type UIEvent as ReactUIEvent,
@@ -34,10 +35,11 @@ function generationStatusLabel(cancelling: boolean, status: string, waiting: boo
 }
 
 function ThinkingIndicator() {
+  const t = useTranslate();
   return (
     <span className="ai-chat-thinking">
       <span aria-hidden="true" className="ai-chat-typing"><i /><i /><i /></span>
-      <span className="ai-chat-visually-hidden">Preparing a response…</span>
+      <span className="ai-chat-visually-hidden">{t("Preparing a response…")}</span>
     </span>
   );
 }
@@ -67,6 +69,7 @@ export function ChatConversation({
   refresh: (signal?: AbortSignal, options?: AiChatRefreshOptions) => Promise<AiChatClientDetail | null>;
   sidebarOpen: boolean;
 }>) {
+  const t = useTranslate();
   const [selection, setSelection] = useState<ChatTextSelection | null>(null);
   const [following, setFollowing] = useState(true);
   const [proposalDecision, setProposalDecision] = useState<{
@@ -165,10 +168,10 @@ export function ChatConversation({
           icon={<MenuIcon />}
           onClick={onOpenSidebar}
         >
-          Chats
+          {t("Chats")}
         </Button>
         <div className="ai-chat-conversation-title">
-          <span className="ai-chat-conversation-label">Vocabulary practice</span>
+          <span className="ai-chat-conversation-label">{t("Vocabulary practice")}</span>
           <h2>{chat.title}</h2>
         </div>
         <Badge
@@ -177,7 +180,7 @@ export function ChatConversation({
           role="status"
           tone={turnBusy ? "warning" : "success"}
         >
-          {generationStatusLabel(cancelling, status, waitingForResponse)}
+          {t(generationStatusLabel(cancelling, status, waitingForResponse))}
         </Badge>
       </header>
 
@@ -192,9 +195,9 @@ export function ChatConversation({
           {messages.length === 0 ? (
             <EmptyState
               className="ai-chat-empty"
-              description="Ask for examples, another context, an explanation, or a translation exercise."
+              description={t("Ask for examples, another context, an explanation, or a translation exercise.")}
               icon={<SparkleIcon />}
-              title="You lead the practice"
+              title={t("You lead the practice")}
             />
           ) : messages.map((message) => {
             const text = aiChatUiMessageText(message);
@@ -233,7 +236,7 @@ export function ChatConversation({
                 className={`ai-chat-message ${message.role}${openingMessageIds.has(message.id) ? "" : " ai-chat-message-enter"}`}
                 key={message.id}
               >
-                <span className="ai-chat-message-role">{message.role === "user" ? "You" : "Unmumble AI"}</span>
+                <span className="ai-chat-message-role">{message.role === "user" ? t("You") : "Unmumble AI"}</span>
                 {body}
                 {failed && (
                   <Notice
@@ -242,7 +245,7 @@ export function ChatConversation({
                         disabled={turnBusy || !generationConfigured}
                         icon={<RetryIcon />}
                         onClick={() => void retry(message.metadata!.clientMessageId)}
-                      >Retry</Button>
+                      >{t("Retry")}</Button>
                     )}
                     className="ai-chat-message-failure"
                     tone="danger"
@@ -300,7 +303,7 @@ export function ChatConversation({
             }}
             pill
             size="sm"
-          >Jump to latest</Button>
+          >{t("Jump to latest")}</Button>
         )}
       </div>
 

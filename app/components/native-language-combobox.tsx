@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
 import { useEffect, useId, useRef, useState } from "react";
 import { GlobeIcon } from "@/app/components/ui";
 
@@ -13,6 +14,7 @@ type Props = Readonly<{
 }>;
 
 export function NativeLanguageCombobox({ languages, value, onSelect, disabled = false }: Props) {
+  const t = useTranslate();
   const listId = useId();
   const inputId = `${listId}-input`;
   const root = useRef<HTMLDivElement>(null);
@@ -60,7 +62,7 @@ export function NativeLanguageCombobox({ languages, value, onSelect, disabled = 
       }}
       ref={root}
     >
-      <label htmlFor={inputId}>Native Language</label>
+      <label htmlFor={inputId}>{t("Native Language")}</label>
       <div className="native-language-control">
         <span className="native-language-control-icon" aria-hidden="true"><GlobeIcon size={18} /></span>
         <input
@@ -72,7 +74,7 @@ export function NativeLanguageCombobox({ languages, value, onSelect, disabled = 
           aria-activedescendant={open && results[activeIndex] ? `${listId}-${activeIndex}` : undefined}
           autoComplete="off"
           disabled={disabled}
-          placeholder={disabled ? "Connect DeepL to choose a language" : "Search languages…"}
+          placeholder={disabled ? t("Connect DeepL to choose a language") : t("Search languages…")}
           value={open ? query : (selected?.name || value)}
           onFocus={openOptions}
           onClick={() => { if (!open) openOptions(); }}
@@ -100,7 +102,7 @@ export function NativeLanguageCombobox({ languages, value, onSelect, disabled = 
         </span>
       </div>
       {open && (
-        <div className="native-language-options" id={listId} role="listbox" aria-label="DeepL target languages">
+        <div className="native-language-options" id={listId} role="listbox" aria-label={t("DeepL target languages")}>
           {results.length ? results.map((language, index) => (
             <button
               aria-selected={language.code === value}
@@ -118,7 +120,7 @@ export function NativeLanguageCombobox({ languages, value, onSelect, disabled = 
               <span>{language.name}</span>
               <small>{language.code.toUpperCase()}</small>
             </button>
-          )) : <p className="native-language-empty">No matching languages</p>}
+          )) : <p className="native-language-empty">{t("No matching languages")}</p>}
         </div>
       )}
     </div>

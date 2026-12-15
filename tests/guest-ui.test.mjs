@@ -51,7 +51,7 @@ test("React learning surfaces use optional session discovery instead of a local 
     assert.doesNotMatch(source, />Log out</);
     assert.match(source, /SignedInSiteAccount/);
   }
-  assert.match(account, /aria-label="Sign out"/);
+  assert.match(account, /aria-label=\{t\("Sign out"\)\}/);
 });
 
 test("every account surface routes sign out through the branded app flow", async () => {
@@ -79,9 +79,9 @@ test("the account email belongs to Settings and both navigation variants use an 
   for (const source of [workspace, videos, settings]) assert.match(source, /<SignedInSiteAccount \/>/);
   assert.match(settings, /\{session\.email\}/);
   assert.doesNotMatch(account, /\.email|>Sign out</);
-  assert.match(account, /aria-label="Sign out"/);
+  assert.match(account, /aria-label=\{t\("Sign out"\)\}/);
   assert.doesNotMatch(trainer, /accountEmail|sessionUser\.email|textContent = "Sign out"/);
-  assert.match(trainer, /setAttribute\("aria-label", "Sign out"\)/);
+  assert.match(trainer, /setAttribute\("aria-label", uiText\("Sign out"\)\)/);
 });
 
 test("Settings stays guest after logout until the learner explicitly signs in", async () => {
@@ -157,7 +157,7 @@ test("all pages consistently use 'Sign in with Google' and SiteNavigation provid
 
   // AI chat uses 'Sign in with Google' in header instead of bare 'Sign in'
   assert.match(chat, /GuestSignInLink/);
-  assert.match(chat, /<ButtonLink[\s\S]*?>\s*Sign in with Google\s*<\/ButtonLink>/);
+  assert.match(chat, /<ButtonLink[\s\S]*?>\s*\{t\("Sign in with Google"\)\}\s*<\/ButtonLink>/);
   assert.doesNotMatch(chat, />Sign in<\/(?:a|ButtonLink)>/);
 
   // Phrase workspace mobile guest card uses 'Sign in with Google'

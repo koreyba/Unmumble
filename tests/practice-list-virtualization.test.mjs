@@ -52,7 +52,7 @@ test("Practice exposes synchronous search over the filtered phrase collection", 
 
   assert.match(workspace, /const \[practiceSearch, setPracticeSearch\] = useState\(""\)/);
   assert.match(workspace, /filterPracticePhrases\(sortedForSurface, practiceSearch\)/);
-  assert.match(form, />Search your phrases</);
+  assert.match(form, />\{t\("Search your phrases"\)\}</);
   assert.match(workspace, /onChange=\{setPracticeSearch\}/);
   assert.match(form, /onChange=\{\(event\) => onChange\(event\.target\.value\)\}/);
 });

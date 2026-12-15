@@ -1,3 +1,4 @@
+import { useTranslate } from "@/app/components/interface-language";
 import { BottomSheet, Button } from "@/app/components/ui";
 import type { Phrase, PhraseStatus } from "./model";
 
@@ -23,6 +24,7 @@ export function PhraseOptionsSheet({
   onChangeStatus: (id: string, status: PhraseStatus) => void;
   onRemove: (phrase: Phrase) => Promise<void> | void;
 }>) {
+  const t = useTranslate();
   const forward = phrase ? forwardActions[phrase.status] : undefined;
 
   return (
@@ -45,7 +47,7 @@ export function PhraseOptionsSheet({
               size="lg"
               variant="primary"
             >
-              {forward.label}
+              {t(forward.label)}
             </Button>
           )}
           <Button
@@ -58,9 +60,9 @@ export function PhraseOptionsSheet({
             size="lg"
             variant="danger"
           >
-            {focus ? "Remove from Practice" : "Remove from Library"}
+            {focus ? t("Remove from Practice") : t("Remove from Library")}
           </Button>
-          <Button block onClick={onClose} size="lg">Cancel</Button>
+          <Button block onClick={onClose} size="lg">{t("Cancel")}</Button>
         </div>
       )}
     </BottomSheet>

@@ -42,5 +42,7 @@ jobs:
         run: npm run test:worker
       - name: Install browser for chat journeys
         run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Check navigation against the built Worker
+        run: npm run test:preview
       - name: Run chat browser journeys
         run: npm run test:e2e

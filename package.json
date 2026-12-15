@@ -18,6 +18,7 @@
     "test": "npm run build && node --test tests/*.test.mjs && npm run test:worker",
     "test:ci": "node --test --test-reporter=spec --test-reporter=./scripts/github-actions-test-reporter.mjs --test-reporter-destination=stdout --test-reporter-destination=stdout tests/*.test.mjs",
     "test:worker": "vitest run --config vitest.worker.config.ts",
+    "test:preview": "playwright test --config playwright.preview.config.ts",
     "test:e2e": "playwright test",
     "preview:chat": "node scripts/preview-chat.mjs",
     "lint": "bash scripts/sites-env.sh -- eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern .wrangler --ignore-pattern playwright-report --ignore-pattern test-results",

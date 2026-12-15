@@ -1,4 +1,4 @@
-import type { AiChatUiMetadata } from "./client.ts";
+import type { AiChatClientDetail, AiChatClientSummary, AiChatUiMetadata } from "./client.ts";
 
 type ApiError = { error?: string | { code?: string } };
 
@@ -65,9 +65,40 @@ export async function requestAiChatJson<T>(
       ? { "Content-Type": "application/json", ...init.headers }
       : init?.headers,
   });
-  const body = await response.json().catch(() => ({})) as T & ApiError;
-  if (!response.ok) {
-    throw new Error(aiChatApiError(body, "The request could not be completed."));
+  const body = await response.json().catch(() => null) as (T & ApiError) | null;
+  if (!response.ok || !body || body.error) {
+    throw new Error(aiChatApiError(body ?? {}, "The request could not be completed."));
   }
   return body;
+}
+
+// Validate the fields used for rendering before scheduling any state updates.
+// An exception inside the next React render would escape the request's catch.
+function hasChatHeader(chat: AiChatClientSummary) {
+  return typeof chat?.id === "string" && typeof chat.title === "string"
+    && (chat.preview == null || typeof chat.preview === "string");
+}
+
+export async function loadChatList(signal?: AbortSignal) {
+  const list = await requestAiChatJson<{
+    chats: AiChatClientSummary[];
+    generationConfigured: boolean;
+  }>("/api/ai/chats", { signal });
+  if (!Array.isArray(list.chats) || !list.chats.every(hasChatHeader)) {
+    throw new Error("Could not load practice chats.");
+  }
+  return list;
+}
+
+export async function requestChatDetail(input: string, init?: RequestInit) {
+  const result = await requestAiChatJson<{ chat: AiChatClientDetail }>(input, init);
+  const { chat } = result;
+  if (!hasChatHeader(chat)
+      || !Array.isArray(chat.messages)
+      || !chat.messages.every(message => typeof message?.id === "string" && typeof message.content === "string")
+      || !Array.isArray(chat.targets)
+      || (chat.writeProposals != null && !Array.isArray(chat.writeProposals))) {
+    throw new Error("Could not open this chat.");
+  }
+  return result;
 }

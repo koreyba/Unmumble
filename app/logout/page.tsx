@@ -21,6 +21,7 @@ export default function LogoutPage({ searchParams }: ViewPageProps) {
     });
   }, []);
 
+  const destination = focus ? t("Returning to the home page…") : t("You will return to the library in a moment.");
   return (
     <>
       {focus ? <SiteNavigation active="home" account={null} focus /> : <SiteNavigation active="library" account={null} />}
@@ -31,7 +32,7 @@ export default function LogoutPage({ searchParams }: ViewPageProps) {
           <p>
             {failed
               ? t("Your Unmumble session could not be revoked. Retry, or return to the site without signing out.")
-              : focus ? t("Returning to the home page…") : t("You will return to the library in a moment.")}
+              : destination}
           </p>
         </header>
         {failed && (

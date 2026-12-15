@@ -2,7 +2,7 @@
 // message key and fallback. Never pass learner text or media through this API.
 (() => {
   const key = "unmumble:interface-language";
-  const languages = {
+  const languages = Object.freeze({
     en: "English",
     de: "Deutsch",
     es: "Español",
@@ -13,9 +13,10 @@
     ru: "Русский",
     tr: "Türkçe",
     uk: "Українська",
-  };
+  });
   const codes = Object.keys(languages);
-  const preferenceFor = value => Object.hasOwn(languages, value) ? value : "auto";
+  const catalogs = new Map(codes.filter(code => code !== "en").map(code => [code, "/locales/" + code + ".json"]));
+  const preferenceFor = value => codes.find(code => code === value) ?? "auto";
 
   function detect() {
     for (const tag of navigator.languages?.length ? navigator.languages : [navigator.language]) {
@@ -42,11 +43,12 @@
     const detected = detect();
     const requested = preference === "auto" ? detected : preference;
     publish(preference, detected, requested, new Map());
-    if (requested === "en") return;
+    const path = catalogs.get(requested);
+    if (!path) return;
 
     const pending = state;
     try {
-      const response = await fetch("/locales/" + requested + ".json");
+      const response = await fetch(path);
       if (!response.ok) return;
       const catalog = await response.json();
       if (pending !== state || !catalog || typeof catalog !== "object" || Array.isArray(catalog)) return;

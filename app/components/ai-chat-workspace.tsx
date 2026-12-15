@@ -398,11 +398,11 @@ export function ChatWorkspace() {
           </Notice>
         )}
         {initialLoading ? (
-          <div aria-label={t("Loading conversation")} className="ai-chat-conversation-loading" role="status">
+          <output aria-label={t("Loading conversation")} className="ai-chat-conversation-loading">
             <Skeleton className="ai-chat-skeleton-bubble" />
             <Skeleton className="ai-chat-skeleton-bubble" />
             <Skeleton className="ai-chat-skeleton-bubble" />
-          </div>
+          </output>
         ) : !chat ? (
           <EmptyState
             action={(

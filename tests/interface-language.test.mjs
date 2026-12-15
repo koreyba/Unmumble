@@ -88,3 +88,14 @@ test("every registered language has a flat JSON catalog or the built-in English 
     }
   }
 });
+
+test("only registered language codes select a catalog", async t => {
+  const calls = [];
+  const w = await browser(t, ["en"], async path => {
+    calls.push(path);
+    return Response.json({});
+  });
+  for (const invalid of ["zz", "toString", ["de"]]) w.unmumbleLanguage.choose(invalid);
+  assert.deepEqual(calls, []);
+  assert.equal(w.unmumbleLanguage.state.preference, "auto");
+});

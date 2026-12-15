@@ -60,7 +60,7 @@ export function LibraryToolbar({
           {searchField}
           {filterButton}
         </header>
-        <div aria-label={t("Practice format")} className="library-formats" role="group">
+        <fieldset aria-label={t("Practice format")} className="library-formats">
           {practiceFormatTabs.map(([kind, definition]) => (
             <button
               aria-pressed={kind === format}
@@ -74,7 +74,7 @@ export function LibraryToolbar({
               <span className="library-format-count">{focus.counts[kind]}</span>
             </button>
           ))}
-        </div>
+        </fieldset>
         {chips.length > 0 && <div className="filter-chips">{chips}</div>}
       </>
     );

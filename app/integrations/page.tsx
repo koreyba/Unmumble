@@ -174,7 +174,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           <header className="page-header">
             <p className="eyebrow">Unmumble</p>
             <h1>{t("Settings")}</h1>
-            <p role="status">{t("Checking your account…")}</p>
+            <output>{t("Checking your account…")}</output>
           </header>
           <Skeleton className="settings-skeleton" />
         </main>
@@ -321,6 +321,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
     );
   }
 
+  const connectedLabel = integration?.source === "default" ? t("Connected (Beta)") : t("Connected");
   return (
     <>
       <SiteNavigation
@@ -357,7 +358,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
                 <p className="settings-card__text">{t("Translate English phrases into your native language.")}</p>
               </div>
               <Badge tone={integration?.configured ? "success" : "neutral"}>
-                {loading ? t("Checking…") : integration?.configured ? (integration?.source === "default" ? t("Connected (Beta)") : t("Connected")) : t("Not connected")}
+                {integration?.configured ? connectedLabel : t("Not connected")}
               </Badge>
             </div>
 

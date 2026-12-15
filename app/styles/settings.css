@@ -94,4 +94,4 @@
 .native-language-error { margin: 0; color: var(--color-danger); font-size: 13px; }
 
 .settings-line .ui-select { width: 100%; min-height: 48px; font-size: 16px; }
-.settings-line #interface-language-status:not(:empty) { margin-top: 8px; font-size: 14px; }
+.settings-line #interface-language-status:not(:empty) { display: block; margin-top: 8px; color: var(--quiet); font-size: 14px; line-height: 1.45; }

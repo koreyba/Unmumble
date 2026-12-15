@@ -65,9 +65,9 @@ export function InterfaceLanguageSettings() {
             <option key={code} value={code} lang={code}>{name}</option>
           ))}
         </SelectInput>
-        <p id="interface-language-status" role="status">
+        <output id="interface-language-status">
           {state && state.requested !== state.lang && t("English is shown until this translation is available.")}
-        </p>
+        </output>
       </div>
     </section>
   );

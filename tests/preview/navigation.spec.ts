@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+// Exercise the page boundary independently of service worker recovery.
+test.use({ serviceWorkers: "block" });
+
 test("navigation always checks for the current HTML build", async ({ request }) => {
   for (const path of ["/", "/settings", "/library", "/chat", "/practice", "/videos"]) {
     const response = await request.get(path);

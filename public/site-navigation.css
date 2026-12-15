@@ -347,8 +347,11 @@
   .theme-toggle-moon { transition: none; }
 }
 
-/* Keep longer translated labels within the five equal touch targets. */
-@media (max-width: 390px) {
+/* Allow a longer label to borrow space from its neighbours on narrow phones. */
+@media (max-width: 480px) {
+  .site-primary-links { grid-template-columns: repeat(5, minmax(max-content, 1fr)); }
+  .site-primary-link { padding-inline: 1px; }
+
   .site-primary-link-label {
     font-size: clamp(9px, 2.85vw, 11px);
     letter-spacing: -.025em;

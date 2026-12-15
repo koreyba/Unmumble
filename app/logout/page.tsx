@@ -21,24 +21,24 @@ export default function LogoutPage({ searchParams }: ViewPageProps) {
     });
   }, []);
 
-  const destination = focus ? t("Returning to the home page…") : t("You will return to the library in a moment.");
+  const destination = focus ? t("auth.redirectHome") : t("auth.redirectLibrary");
   return (
     <>
       {focus ? <SiteNavigation active="home" account={null} focus /> : <SiteNavigation active="library" account={null} />}
       <main className="page-shell page-shell--narrow logout-page">
         <header className="page-header" role="status">
-          <p className="eyebrow">{t("Account")}</p>
-          <h1>{failed ? t("Could not sign out") : <>{t("Signing you out")} <Spinner /></>}</h1>
+          <p className="eyebrow">{t("settings.account")}</p>
+          <h1>{failed ? t("auth.signOutError") : <>{t("auth.signingOut")} <Spinner /></>}</h1>
           <p>
             {failed
-              ? t("Your Unmumble session could not be revoked. Retry, or return to the site without signing out.")
+              ? t("auth.sessionError")
               : destination}
           </p>
         </header>
         {failed && (
           <div className="page-actions">
-            <Button onClick={() => window.location.reload()} variant="primary">{t("Retry")}</Button>
-            <ButtonLink native={focus} href="/library">{t("Return to Library")}</ButtonLink>
+            <Button onClick={() => window.location.reload()} variant="primary">{t("chat.retry")}</Button>
+            <ButtonLink native={focus} href="/library">{t("auth.returnLibrary")}</ButtonLink>
           </div>
         )}
       </main>

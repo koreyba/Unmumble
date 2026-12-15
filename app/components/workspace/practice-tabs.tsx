@@ -25,7 +25,7 @@ export function PracticeTabs({
   if (focus) {
     const hasPhrases = practiceTabs.some(({ id }) => counts[id] > 0);
     return (
-      <div aria-label={t("Learning sections")} className="library-formats practice-queues" role="tablist">
+      <div aria-label={t("practice.tabs")} className="library-formats practice-queues" role="tablist">
         {practiceTabs.map((tab, index) => (
           <button
             aria-selected={active === tab.id}
@@ -57,7 +57,7 @@ export function PracticeTabs({
   }
   return (
     <>
-      <div aria-label={t("Learning sections")} className="practice-chips mobile-only" role="tablist">
+      <div aria-label={t("practice.tabs")} className="practice-chips mobile-only" role="tablist">
         {practiceTabs.map((tab) => (
           <ChipButton
             active={active === tab.id}
@@ -72,7 +72,7 @@ export function PracticeTabs({
         ))}
       </div>
 
-      <div aria-label={t("Learning sections")} className="practice-tabs desktop-only" role="tablist">
+      <div aria-label={t("practice.tabs")} className="practice-tabs desktop-only" role="tablist">
         {practiceTabs.map((tab) => (
           <button
             aria-selected={active === tab.id}

@@ -39,7 +39,7 @@ function ThinkingIndicator() {
   return (
     <span className="ai-chat-thinking">
       <span aria-hidden="true" className="ai-chat-typing"><i /><i /><i /></span>
-      <span className="ai-chat-visually-hidden">{t("Preparing a response…")}</span>
+      <span className="ai-chat-visually-hidden">{t("chat.preparing")}</span>
     </span>
   );
 }
@@ -159,7 +159,7 @@ export function ChatConversation({
   }
 
   return (
-    <section className="ai-chat-conversation" aria-label={`Conversation: ${chat.title}`}>
+    <section className="ai-chat-conversation" aria-label={t("chat.conversation", { title: chat.title })}>
       <header className="ai-chat-conversation-header">
         <Button
           aria-controls="ai-chat-sidebar"
@@ -168,10 +168,10 @@ export function ChatConversation({
           icon={<MenuIcon />}
           onClick={onOpenSidebar}
         >
-          {t("Chats")}
+          {t("chat.chats")}
         </Button>
         <div className="ai-chat-conversation-title">
-          <span className="ai-chat-conversation-label">{t("Vocabulary practice")}</span>
+          <span className="ai-chat-conversation-label">{t("chat.vocabulary")}</span>
           <h2>{chat.title}</h2>
         </div>
         <Badge
@@ -195,9 +195,9 @@ export function ChatConversation({
           {messages.length === 0 ? (
             <EmptyState
               className="ai-chat-empty"
-              description={t("Ask for examples, another context, an explanation, or a translation exercise.")}
+              description={t("chat.suggestions")}
               icon={<SparkleIcon />}
-              title={t("You lead the practice")}
+              title={t("chat.lead")}
             />
           ) : messages.map((message) => {
             const text = aiChatUiMessageText(message);
@@ -236,7 +236,7 @@ export function ChatConversation({
                 className={`ai-chat-message ${message.role}${openingMessageIds.has(message.id) ? "" : " ai-chat-message-enter"}`}
                 key={message.id}
               >
-                <span className="ai-chat-message-role">{message.role === "user" ? t("You") : "Unmumble AI"}</span>
+                <span className="ai-chat-message-role">{message.role === "user" ? t("chat.you") : "Unmumble AI"}</span>
                 {body}
                 {failed && (
                   <Notice
@@ -245,12 +245,12 @@ export function ChatConversation({
                         disabled={turnBusy || !generationConfigured}
                         icon={<RetryIcon />}
                         onClick={() => void retry(message.metadata!.clientMessageId)}
-                      >{t("Retry")}</Button>
+                      >{t("chat.retry")}</Button>
                     )}
                     className="ai-chat-message-failure"
                     tone="danger"
                   >
-                    {generationFailureMessage(message.metadata)}
+                    {t(generationFailureMessage(message.metadata))}
                   </Notice>
                 )}
                 {writeProposals.map((proposal) => {
@@ -303,7 +303,7 @@ export function ChatConversation({
             }}
             pill
             size="sm"
-          >{t("Jump to latest")}</Button>
+          >{t("chat.jump")}</Button>
         )}
       </div>
 

@@ -57,25 +57,25 @@ export function ChatActionsSheet({
       <BottomSheet
         footer={(
           <div className="ui-sheet__actions ai-chat-sheet-actions">
-            <Button disabled={busy} onClick={() => onModeChange("menu")}>{t("Cancel")}</Button>
+            <Button disabled={busy} onClick={() => onModeChange("menu")}>{t("chat.cancel")}</Button>
             <Button
               disabled={!trimmed}
               form={renameFormId}
               loading={busy}
               type="submit"
               variant="primary"
-            >{t("Save name")}</Button>
+            >{t("chat.saveName")}</Button>
           </div>
         )}
         onClose={onClose}
         open
-        title={t("Rename chat")}
+        title={t("chat.renameChat")}
       >
         <form className="ai-chat-sheet-form" id={renameFormId} onSubmit={submitRename}>
           <Field
-            hint={`Up to ${AI_CHAT_TITLE_MAX_CHARACTERS} characters.`}
+            hint={t("chat.nameLimit", { count: AI_CHAT_TITLE_MAX_CHARACTERS })}
             htmlFor={`${renameFormId}-title`}
-            label={t("Chat name")}
+            label={t("chat.name")}
           >
             <TextInput
               autoComplete="off"
@@ -98,24 +98,23 @@ export function ChatActionsSheet({
       <BottomSheet
         footer={(
           <div className="ui-sheet__actions ai-chat-sheet-actions">
-            <Button disabled={busy} onClick={() => onModeChange("menu")}>{t("Keep chat")}</Button>
+            <Button disabled={busy} onClick={() => onModeChange("menu")}>{t("chat.keep")}</Button>
             <Button
               icon={<TrashIcon />}
               loading={busy}
               onClick={onDelete}
               variant="danger"
-            >{t("Delete chat")}</Button>
+            >{t("chat.delete")}</Button>
           </div>
         )}
         onClose={onClose}
         open
         subtitle={(
           <>
-            <strong className="ai-chat-sheet-chat-name">{chat.title}</strong> {t("and its")}{" "}
-            {chat.messageCount} {chat.messageCount === 1 ? "message" : "messages"} {t("will be removed for good. Words you already added to learning stay in your library.")}
+            <strong className="ai-chat-sheet-chat-name">{chat.title}</strong> {t(chat.messageCount === 1 ? "chat.deleteCount" : "chat.deleteWarning", { count: chat.messageCount })}
           </>
         )}
-        title={t("Delete this chat?")}
+        title={t("chat.confirmDelete")}
       >
         {errorNotice}
       </BottomSheet>
@@ -123,7 +122,7 @@ export function ChatActionsSheet({
   }
 
   return (
-    <BottomSheet onClose={onClose} open subtitle={t("Chat actions")} title={chat.title}>
+    <BottomSheet onClose={onClose} open subtitle={t("chat.actions")} title={chat.title}>
       <div className="ai-chat-sheet-menu">
         <Button
           block
@@ -132,9 +131,9 @@ export function ChatActionsSheet({
             setTitle(chat.title);
             onModeChange("rename");
           }}
-        >{t("Rename")}</Button>
+        >{t("chat.rename")}</Button>
         <Button block icon={<TrashIcon />} onClick={() => onModeChange("delete")} quietDanger>
-          {t("Delete chat")}
+          {t("chat.delete")}
         </Button>
       </div>
     </BottomSheet>

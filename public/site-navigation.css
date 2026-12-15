@@ -346,3 +346,11 @@
   .theme-toggle-sun,
   .theme-toggle-moon { transition: none; }
 }
+
+/* Keep longer translated labels within the five equal touch targets. */
+@media (max-width: 390px) {
+  .site-primary-link-label {
+    font-size: clamp(9px, 2.85vw, 11px);
+    letter-spacing: -.025em;
+  }
+}

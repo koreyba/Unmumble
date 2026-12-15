@@ -62,7 +62,7 @@ export function NativeLanguageCombobox({ languages, value, onSelect, disabled = 
       }}
       ref={root}
     >
-      <label htmlFor={inputId}>{t("Native Language")}</label>
+      <label htmlFor={inputId}>{t("settings.nativeLabel")}</label>
       <div className="native-language-control">
         <span className="native-language-control-icon" aria-hidden="true"><GlobeIcon size={18} /></span>
         <input
@@ -74,7 +74,7 @@ export function NativeLanguageCombobox({ languages, value, onSelect, disabled = 
           aria-activedescendant={open && results[activeIndex] ? `${listId}-${activeIndex}` : undefined}
           autoComplete="off"
           disabled={disabled}
-          placeholder={disabled ? t("Connect DeepL to choose a language") : t("Search languages…")}
+          placeholder={disabled ? t("settings.connectToChoose") : t("settings.searchLanguages")}
           value={open ? query : (selected?.name || value)}
           onFocus={openOptions}
           onClick={() => { if (!open) openOptions(); }}
@@ -102,7 +102,7 @@ export function NativeLanguageCombobox({ languages, value, onSelect, disabled = 
         </span>
       </div>
       {open && (
-        <div className="native-language-options" id={listId} role="listbox" aria-label={t("DeepL target languages")}>
+        <div className="native-language-options" id={listId} role="listbox" aria-label={t("settings.targetLanguages")}>
           {results.length ? results.map((language, index) => (
             <button
               aria-selected={language.code === value}
@@ -120,7 +120,7 @@ export function NativeLanguageCombobox({ languages, value, onSelect, disabled = 
               <span>{language.name}</span>
               <small>{language.code.toUpperCase()}</small>
             </button>
-          )) : <p className="native-language-empty">{t("No matching languages")}</p>}
+          )) : <p className="native-language-empty">{t("settings.noLanguages")}</p>}
         </div>
       )}
     </div>

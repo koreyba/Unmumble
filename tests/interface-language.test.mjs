@@ -9,7 +9,8 @@ async function browser(t, languages, fetch, saved) {
   });
   t.after(() => window.close());
   Object.defineProperty(window.navigator, "languages", { get: () => languages });
-  window.fetch = fetch;
+  const english = await readFile(new URL("../locales/en.json", import.meta.url), "utf8");
+  window.fetch = path => path === "/locales/en.json" ? new Response(english) : fetch(path);
   if (saved) window.localStorage.setItem("unmumble:interface-language", saved);
   const layout = await readFile(new URL("../app/layout.tsx", import.meta.url), "utf8");
   assert.ok(layout.includes('/interface-language.js'), "The site must load the language controller");
@@ -46,14 +47,16 @@ test("partial catalogs fall back by message and late responses cannot overwrite 
   let finish;
   const slow = new Promise(resolve => { finish = resolve; });
   const w = await browser(t, ["en"], url => url.endsWith("fr.json") ? slow :
-    Response.json({ Library: "[library]", Empty: " ", Bad: 2 }), "fr");
+    Response.json({ "nav.library": "[library]", Empty: " ", Bad: 2 }), "fr");
   const ui = w.unmumbleLanguage;
   assert.equal(ui.state.requested, "fr");
   ui.choose("uk");
   await settle();
-  finish(Response.json({ Library: "[late]" }));
+  finish(Response.json({ "nav.library": "[late]" }));
   await settle();
   assert.equal(ui.state.t("Library"), "[library]");
+  assert.equal(ui.state.t("nav.library"), "[library]");
+  assert.equal(ui.state.t("nav.settings"), "Settings");
   for (const message of ["Missing", "Empty", "Bad", "constructor"]) assert.equal(ui.state.t(message), message);
   assert.equal(w.document.documentElement.lang, "uk");
   w.dispatchEvent(new w.StorageEvent("storage", { key: "unmumble:interface-language", newValue: "en" }));
@@ -76,11 +79,10 @@ test("blocked storage and missing or malformed dictionaries keep English usable"
   }
 });
 
-test("every registered language has a flat JSON catalog or the built-in English copy", async t => {
+test("every registered language has a flat JSON catalog", async t => {
   const w = await browser(t, ["en"]);
   for (const code of Object.keys(w.unmumbleLanguage.state.languages)) {
-    if (code === "en") continue;
-    const url = new URL("../public/locales/" + code + ".json", import.meta.url);
+    const url = new URL("../locales/" + code + ".json", import.meta.url);
     const catalog = JSON.parse(await readFile(url, "utf8"));
     assert.ok(catalog && typeof catalog === "object" && !Array.isArray(catalog), code);
     for (const [source, value] of Object.entries(catalog)) {

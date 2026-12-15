@@ -31,17 +31,17 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
       />
       <main className="page-shell videos-shell">
         <header className="page-header">
-          {!focus && <p className="eyebrow">{t("Long-form listening")}</p>}
-          <h1>{t("Videos")}</h1>
-          {!focus && <p>{t("Continue a YouGlish video with the trainer's captions and learning controls. Signed-in resume syncs with your account.")}</p>}
+          {!focus && <p className="eyebrow">{t("videos.longForm")}</p>}
+          <h1>{t("nav.videos")}</h1>
+          {!focus && <p>{t("videos.description")}</p>}
         </header>
 
         <div className="page-notices">
-          {!focus && mode === "guest" && <Notice>{t("Guest mode: viewing history and resume position stay only in this browser.")}</Notice>}
+          {!focus && mode === "guest" && <Notice>{t("videos.guest")}</Notice>}
           {error && <Notice tone="danger">{t(error)}</Notice>}
           {notice && (
             <Notice
-              action={canUndo ? <Button loading={busy} onClick={() => void undoRemove()} size="sm" variant="ghost">{t("Undo")}</Button> : undefined}
+              action={canUndo ? <Button loading={busy} onClick={() => void undoRemove()} size="sm" variant="ghost">{t("library.undo")}</Button> : undefined}
               tone="success"
             >
               {t(notice)}
@@ -51,10 +51,10 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
 
         <section aria-labelledby="continue-watching-heading" className="saved-videos-section">
           <div className="section-heading">
-            <h2 id="continue-watching-heading">{t("Continue watching")}</h2>
+            <h2 id="continue-watching-heading">{t("videos.continueWatching")}</h2>
             {focus
               ? videos.length > 0 && <span>{videos.length}</span>
-              : <p>{videos.length} {t("watched")} {videos.length === 1 ? "video" : "videos"}</p>}
+              : <p>{videos.length} {t("videos.watched")} {videos.length === 1 ? "video" : "videos"}</p>}
           </div>
 
           <SavedVideoGrid
@@ -68,7 +68,7 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
           />
         </section>
         {focus && !loading && videos.length > 0 && mode === "guest" && (
-          <p className="video-history-note">{t("Watch history is saved in this browser.")}</p>
+          <p className="video-history-note">{t("videos.guestHistory")}</p>
         )}
       </main>
     </>

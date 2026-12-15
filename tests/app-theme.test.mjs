@@ -88,8 +88,8 @@ test("Library keeps Practice compact and Add to Learn secondary", async () => {
   const row = await readFile(new URL("../app/components/workspace/phrase-row.tsx", import.meta.url), "utf8");
 
   // The trainer shortcut is a small round icon button; adding is the neutral secondary button.
-  assert.match(row, /<IconButton[\s\S]*?label=\{t\("Open in trainer"\)\}[\s\S]*?pill[\s\S]*?size="sm"/);
-  const addButton = row.match(/<Button\s+collapse[\s\S]*?>\s*\{t\("Add to Learn"\)\}\s*<\/Button>/)?.[0] ?? "";
+  assert.match(row, /<IconButton[\s\S]*?label=\{t\("phrase\.open"\)\}[\s\S]*?pill[\s\S]*?size="sm"/);
+  const addButton = row.match(/<Button\s+collapse[\s\S]*?>\s*\{t\("phrase\.add"\)\}\s*<\/Button>/)?.[0] ?? "";
   assert.ok(addButton, "Add to Learn button must exist");
   assert.doesNotMatch(addButton, /variant=/, "Add to Learn stays the default secondary style");
   assert.match(addButton, /size="sm"/);

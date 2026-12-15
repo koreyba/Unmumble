@@ -80,21 +80,21 @@ export function FilterPanel(props: Readonly<FilterPanelProps>) {
     onClearMechanisms, openHelpKey, onHelpChange, mechanismExample, onReset,
   } = props;
   const sourceRows: Array<{ id: PracticeSource; label: string }> = [
-    { id: "catalog", label: "From catalog" },
-    { id: "custom", label: "Your phrases" },
+    { id: "catalog", label: "library.fromCatalog" },
+    { id: "custom", label: "library.yourPhrases" },
   ];
 
   return (
     <>
       <div className="filter-panel__header">
-        <strong>{t("Filters")}</strong>
-        <button className="filter-panel__reset" onClick={onReset} type="button">{t("Reset")}</button>
+        <strong>{t("library.filters")}</strong>
+        <button className="filter-panel__reset" onClick={onReset} type="button">{t("filters.reset")}</button>
       </div>
 
       {props.formatInToolbar ? null : surface === "library" ? (
         <div className="filter-group">
-          <span className="filter-group__title">{t("Practice format")}</span>
-          <div className="filter-options" role="radiogroup" aria-label={t("Practice format")}>
+          <span className="filter-group__title">{t("filters.format")}</span>
+          <div className="filter-options" role="radiogroup" aria-label={t("filters.format")}>
             {practiceFormatTabs.map(([kind, definition]) => {
               const active = activeFormat === kind;
               return (
@@ -116,7 +116,7 @@ export function FilterPanel(props: Readonly<FilterPanelProps>) {
         </div>
       ) : (
         <div className="filter-group">
-          <span className="filter-group__title">{t("Source")}</span>
+          <span className="filter-group__title">{t("filters.source")}</span>
           <div className="filter-options">
             {sourceRows.map((row) => {
               const checked = practiceSources.has(row.id);
@@ -141,8 +141,8 @@ export function FilterPanel(props: Readonly<FilterPanelProps>) {
 
       <div className="filter-group">
         <div className="filter-group__heading">
-          <span className="filter-group__title">{t("Mechanism")}</span>
-          <span className="filter-group__hint">{t("? explains it")}</span>
+          <span className="filter-group__title">{t("filters.mechanism")}</span>
+          <span className="filter-group__hint">{t("filters.explain")}</span>
         </div>
 
         <div className="filter-options">
@@ -155,7 +155,7 @@ export function FilterPanel(props: Readonly<FilterPanelProps>) {
               type="button"
             >
               <OptionCheck checked={selectedMechanisms.size === 0} />
-              <span className="filter-option__title">{t("All mechanisms")}</span>
+              <span className="filter-option__title">{t("filters.all")}</span>
               <span className="filter-option__count">{allMechanismsCount}</span>
             </button>
           )}
@@ -202,7 +202,7 @@ export function MobileFilterButton({ activeCount, onClick }: Readonly<{ activeCo
   const t = useTranslate();
   return (
     <Button
-      aria-label={activeCount > 0 ? `Open filters (${activeCount} active)` : t("Open filters")}
+      aria-label={activeCount > 0 ? t("filters.active", { count: activeCount }) : t("filters.open")}
       className="mobile-filter-trigger mobile-only"
       icon={<FilterIcon size={17} />}
       onClick={onClick}
@@ -220,7 +220,7 @@ export function FocusFilterButton({ filtered, onClick }: Readonly<{ filtered: bo
       aria-haspopup="dialog"
       className="library-filter"
       data-filtered={filtered || undefined}
-      label={t("Open filters and sorting")}
+      label={t("filters.openAndSort")}
       onClick={onClick}
       variant="ghost"
     >
@@ -233,17 +233,18 @@ export function FocusFilterButton({ filtered, onClick }: Readonly<{ filtered: bo
 }
 
 export function mechanismChips(
+  t: ReturnType<typeof useTranslate>,
   selectedMechanisms: ReadonlySet<ConnectedSpeechMechanism>,
   onToggleMechanism: (mechanism: ConnectedSpeechMechanism) => void,
 ) {
   return Array.from(selectedMechanisms).map((mechanism) => (
     <ChipButton
       active
-      aria-label={`Remove filter ${shortMechanismTitle(mechanism)}`}
+      aria-label={t("filters.remove", { label: t(shortMechanismTitle(mechanism)) })}
       key={mechanism}
       onClick={() => onToggleMechanism(mechanism)}
     >
-      {shortMechanismTitle(mechanism)}
+      {t(shortMechanismTitle(mechanism))}
       <CloseIcon size={12} />
     </ChipButton>
   ));

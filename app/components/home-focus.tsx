@@ -8,9 +8,9 @@ import { Listener } from "./listener";
 import { SiteNavigation } from "./site-navigation";
 
 const samples = [
-  { phrase: "did you", prompt: "Hear “d” and “y” blend into a “j” sound." },
-  { phrase: "tell him", prompt: "Listen for the missing “h” in “him”." },
-  { phrase: "I was gonna say", prompt: "Hear how “going to” becomes “gonna”." },
+  { phrase: "did you", prompt: "home.blend" },
+  { phrase: "tell him", prompt: "home.elision" },
+  { phrase: "I was gonna say", prompt: "home.reduction" },
 ];
 
 export function HomeFocus({ children }: { children?: React.ReactNode }) {
@@ -21,14 +21,14 @@ export function HomeFocus({ children }: { children?: React.ReactNode }) {
       <main className="home-focus">
         <section className="home-opening" aria-labelledby="home-headline">
           <div className="home-copy">
-            <h1 id="home-headline">{t("You know the words.")}<br />{t("Learn to")} <span>{t("hear them.")}</span></h1>
-            <p>{t("Listen to real English in short video clips. Slow down the tricky parts, check the captions and try again.")}</p>
+            <h1 id="home-headline">{t("home.headline")}<br />{t("home.learn")} <span>{t("home.hear")}</span></h1>
+            <p>{t("home.intro")}</p>
             <div className="home-actions">
               <ButtonLink native href="/library" variant="primary">
                 <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
                   <path d="M3 5.5A1.5 1.5 0 0 1 4.5 4H11v16H4.5A1.5 1.5 0 0 1 3 18.5zM21 5.5A1.5 1.5 0 0 0 19.5 4H13v16h6.5a1.5 1.5 0 0 0 1.5-1.5z" />
                 </svg>
-                {t("Browse Library")}
+                {t("home.browse")}
               </ButtonLink>
               <InstallApp />
             </div>
@@ -38,8 +38,8 @@ export function HomeFocus({ children }: { children?: React.ReactNode }) {
 
         <section className="home-phrases" aria-labelledby="home-try">
           <div>
-            <h2 id="home-try">{t("Try a phrase")}</h2>
-            <p>{t("Pick one to hear it in a video.")}</p>
+            <h2 id="home-try">{t("home.try")}</h2>
+            <p>{t("home.pick")}</p>
           </div>
           <div>
             {samples.map(({ phrase, prompt }) => (

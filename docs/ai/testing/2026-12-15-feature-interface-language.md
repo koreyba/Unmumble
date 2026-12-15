@@ -1,15 +1,19 @@
 # Interface language checks
 
-- `node --test tests/interface-language.test.mjs tests/guest-access.test.mjs`
-  checks browser priority, regional fallback, changes across tabs, reset,
-  unavailable storage, catalog format, incomplete catalogs, stale requests
-  and public access to the controller and catalogs.
+- `npm run i18n:check` runs the same catalog and controller tests as the Node CI
+  suite. It checks exact key sets, duplicate keys, blank values, named variables,
+  English text copied unchanged into Russian, static React labels and bindings
+  in the standalone trainer and feedback widget. It also checks browser priority,
+  regional fallback, reset, storage failures, cross-tab changes and stale requests.
 - `npm run test:e2e -- tests/e2e/interface-language.spec.ts tests/e2e/native-language-settings.spec.ts`
-  runs on desktop and mobile Chromium. Test-only dictionaries exercise all
-  primary screens, the player and feedback while preserving English phrases.
-  The signed-in case mocks the account and checks for unwanted writes to
-  the native-language API.
+  exercises desktop and mobile Chromium. It loads the shipped Russian catalog,
+  preserves English exercises and uses test-only translations for partial and
+  empty catalogs. Signed-in tests mock the account and check the native language
+  independently.
 
-For a manual preview check, open Settings and choose a language other than
-English. Reload and verify the saved choice, then return to Automatic. Until
-translations ship, the fallback notice and English text are expected.
+On preview open Settings, choose Русский under Interface language and reload.
+Check the Library filters and player controls, then switch to English or Automatic.
+With a Russian browser, Automatic selects Russian. A pending catalog shows English
+and an explanatory notice. Inspect dynamic messages and narrow layouts manually
+when adding a language. Static checks do not exercise every runtime branch or
+assess translation quality.

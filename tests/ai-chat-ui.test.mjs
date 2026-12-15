@@ -125,11 +125,11 @@ test("stopping blocks a second send and rejected outbound text remains recoverab
   assert.match(source, /const \[cancelling, setCancelling\] = useState\(false\)/);
   assert.match(source, /isAiChatTurnBlocked\(\{/);
   assert.match(source, /cancelling,/);
-  assert.match(source, /label=\{cancelling \? t\("Stopping response"\) : t\("Stop response"\)\}/);
+  assert.match(source, /label=\{cancelling \? t\("chat\.stoppingResponse"\) : t\("chat\.stop"\)\}/);
   assert.match(source, /disabled=\{cancelling\}/);
   assert.match(source, /reconcileAiChatOutboundTurn\(\{/);
   assert.match(source, /preserveUnverifiedAiChatOutboundTurn\(\{/);
-  assert.match(source, /Retry message/);
+  assert.match(source, /chat\.retryMessage/);
   assert.match(source, /Promise<AiChatClientDetail \| null>/);
   assert.match(styles, /\.ai-chat-outbound-recovery \{[^}]*display:\s*flex;/s);
   assert.match(styles, /\.ai-chat-outbound-recovery button \{[^}]*min-height:\s*44px;/s);
@@ -138,11 +138,11 @@ test("stopping blocks a second send and rejected outbound text remains recoverab
 
 test("chat UI exposes separate list/dialog panes and contextual selection actions", async () => {
   const source = await readChatSource();
-  assert.match(source, /<nav[^>]+aria-label=\{t\("Practice chats"\)\}/s);
+  assert.match(source, /<nav[^>]+aria-label=\{t\("chat\.list"\)\}/s);
   assert.match(source, /id="ai-chat-sidebar"/);
   assert.match(source, /aria-controls="ai-chat-sidebar"/);
   assert.match(source, /aria-expanded=\{sidebarOpen\}/);
-  assert.match(source, />\{t\("New Chat"\)\}<\/Button>/);
+  assert.match(source, />\{t\("chat\.new"\)\}<\/Button>/);
   assert.match(source, /role="log"/);
   assert.match(source, /aria-relevant="additions text"/);
   assert.match(source, /className="ai-chat-composer"/);
@@ -175,8 +175,8 @@ test("agent writes render as inline proposal cards and confirm without another c
 test("chat selection actions reuse DeepL and vocabulary APIs without a new provider path", async () => {
   const source = await readFile(selectionActionsUrl, "utf8");
   assert.match(source, /role="toolbar"/);
-  assert.match(source, /"Translate"/);
-  assert.match(source, /t\("Add to learning"\)/);
+  assert.match(source, /"chat\.translate"/);
+  assert.match(source, /t\("chat\.addLearning"\)/);
   assert.match(source, /Selected phrase/);
   assert.match(source, /"Word"/);
   assert.match(source, /"\/api\/translate"/);
@@ -192,9 +192,9 @@ test("new chat and add-to-learning actions share the primary button treatment", 
   ]);
 
   // Every chat action is the shared kit Button: primary for the main call to action.
-  assert.match(chatSource, /<Button[^>]*className="ai-chat-new"[\s\S]*?variant="primary"[\s\S]*?>\{t\("New Chat"\)\}<\/Button>/);
-  assert.match(chatSource, /<Button[\s\S]*?size="lg"[\s\S]*?variant="primary"[\s\S]*?>\{t\("New Chat"\)\}<\/Button>/);
-  assert.match(selectionSource, /<Button[\s\S]*?variant="primary"[\s\S]*?>\{saving \? t\("Adding…"\) : t\("Add to learning"\)\}<\/Button>/);
+  assert.match(chatSource, /<Button[^>]*className="ai-chat-new"[\s\S]*?variant="primary"[\s\S]*?>\{t\("chat\.new"\)\}<\/Button>/);
+  assert.match(chatSource, /<Button[\s\S]*?size="lg"[\s\S]*?variant="primary"[\s\S]*?>\{t\("chat\.new"\)\}<\/Button>/);
+  assert.match(selectionSource, /<Button[\s\S]*?variant="primary"[\s\S]*?>\{saving \? t\("chat\.adding"\) : t\("chat\.addLearning"\)\}<\/Button>/);
   assert.match(composerSource, /<IconButton[\s\S]*?className="ai-chat-send"[\s\S]*?variant="primary"/);
   assert.match(composerSource, /<IconButton[\s\S]*?className="ai-chat-stop"[\s\S]*?variant="danger"/);
   assert.doesNotMatch(chatSource + selectionSource, /ai-chat-primary-action/);
@@ -294,11 +294,11 @@ test("compact composer has no internal scrollbar and expands into a full-screen 
     readGlobalStyles(),
   ]);
 
-  assert.match(source, /label=\{t\("Expand composer"\)\}/);
-  assert.match(source, /label=\{t\("Close expanded composer"\)\}/);
+  assert.match(source, /label=\{t\("chat\.expand"\)\}/);
+  assert.match(source, /label=\{t\("chat\.closeExpanded"\)\}/);
   assert.match(source, /aria-modal="true"/);
   assert.match(source, /role="dialog"/);
-  assert.match(source, /Compose message/);
+  assert.match(source, /chat\.compose/);
   assert.match(source, /event\.key === "Escape"/);
   assert.match(source, /useLayoutEffect/);
   assert.match(source, /readComposerSelection\(compactComposer\.current\)/);
@@ -373,7 +373,7 @@ test("a failed reply is reported once, on the message, with its own Retry", asyn
   assert.doesNotMatch(composerSource, /Retry it below|showRetryFailure/);
   assert.doesNotMatch(conversationSource, /showRetryFailure/);
   assert.match(conversationSource, /className="ai-chat-message-failure"/);
-  assert.match(conversationSource, />\{t\("Retry"\)\}<\/Button>/);
+  assert.match(conversationSource, />\{t\("chat\.retry"\)\}<\/Button>/);
 });
 
 test("the expanded editor names the platform's send shortcut and sends with it", async () => {
@@ -381,11 +381,11 @@ test("the expanded editor names the platform's send shortcut and sends with it",
 
   assert.match(source, /function sendShortcutLabel\(\)/);
   assert.match(source, /"⌘\+Enter" : "Ctrl\+Enter"/);
-  assert.match(source, /<span>\{sendShortcut\} \{t\("to send"\)\}<\/span>/);
+  assert.match(source, /<span>\{sendShortcut\} \{t\("chat\.sendHint"\)\}<\/span>/);
   assert.match(source, /aria-keyshortcuts="Control\+Enter Meta\+Enter"/);
   assert.match(source, /\(!event\.metaKey && !event\.ctrlKey\)/);
   // The compact composer keeps its own Enter / Shift+Enter hint.
-  assert.match(source, /Enter to send · Shift\+Enter for a new line/);
+  assert.match(source, /chat\.keyboardHint/);
 });
 
 test("chat rows show a preview and open rename and delete in the shared bottom sheet", async () => {
@@ -396,7 +396,7 @@ test("chat rows show a preview and open rename and delete in the shared bottom s
   ]);
 
   assert.match(workspaceSource, /className="ai-chat-list-preview"/);
-  assert.match(workspaceSource, /label=\{`Actions for \$\{item\.title\}`\}/);
+  assert.match(workspaceSource, /label=\{t\("chat\.actionsFor", \{ title: item\.title \}\)\}/);
   assert.match(workspaceSource, /method: "PATCH", body: JSON\.stringify\(\{ title \}\)/);
   assert.match(workspaceSource, /\{ method: "DELETE" \}/);
   assert.match(workspaceSource, /await openChat\(next\.id, "replace"\)/);
@@ -404,7 +404,7 @@ test("chat rows show a preview and open rename and delete in the shared bottom s
   assert.doesNotMatch(workspaceSource + actionsSource, /window\.confirm|\bconfirm\(/);
   assert.match(actionsSource, /<BottomSheet/);
   assert.match(actionsSource, /variant="danger"/);
-  assert.match(actionsSource, /Delete this chat\?/);
+  assert.match(actionsSource, /chat\.confirmDelete/);
   assert.match(actionsSource, /maxLength=\{AI_CHAT_TITLE_MAX_CHARACTERS\}/);
   assert.match(styles, /\.ai-chat-list-row \.ai-chat-list-menu \{[^}]*position:\s*absolute;/s);
   assert.match(styles, /\.ai-chat-list-row \.ai-chat-list-item \{[^}]*padding-right:\s*52px;/s);

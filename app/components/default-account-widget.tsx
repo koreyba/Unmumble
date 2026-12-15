@@ -37,7 +37,7 @@ export function GuestSignInLink({ returnTo, abbreviate = true }: Readonly<{ retu
   const t = useTranslate();
   return (
     <ButtonLink
-      aria-label={abbreviate ? t("Sign in with Google") : undefined}
+      aria-label={abbreviate ? t("auth.google") : undefined}
       className="site-account-link"
       href={signInHref(returnTo)}
       native
@@ -45,10 +45,10 @@ export function GuestSignInLink({ returnTo, abbreviate = true }: Readonly<{ retu
     >
       {abbreviate ? (
         <>
-          <span className="site-signin-full">{t("Sign in with Google")}</span>
-          <span aria-hidden="true" className="site-signin-short">{t("Sign in")}</span>
+          <span className="site-signin-full">{t("auth.google")}</span>
+          <span aria-hidden="true" className="site-signin-short">{t("chat.signIn")}</span>
         </>
-      ) : t("Sign in with Google")}
+      ) : t("auth.google")}
     </ButtonLink>
   );
 }

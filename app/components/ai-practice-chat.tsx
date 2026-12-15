@@ -17,8 +17,8 @@ function SignInCard({ returnTo }: Readonly<{ returnTo: string }>) {
     <section aria-labelledby="ai-chat-sign-in-title" className="ai-chat-sign-in">
       <div className="ai-chat-sign-in-copy">
         <span aria-hidden="true" className="ai-chat-sign-in-icon"><MessageIcon /></span>
-        <h2 id="ai-chat-sign-in-title">{t("Keep the words and the conversation together")}</h2>
-        <p>{t("Sign in with Google to start and keep your practice chats.")}</p>
+        <h2 id="ai-chat-sign-in-title">{t("auth.keepProgress")}</h2>
+        <p>{t("auth.signInHint")}</p>
         <ButtonLink
           className="ai-chat-sign-in-action"
           href={signInHref(returnTo)}
@@ -27,23 +27,23 @@ function SignInCard({ returnTo }: Readonly<{ returnTo: string }>) {
           size="lg"
           variant="primary"
         >
-          {t("Sign in with Google")}
+          {t("auth.google")}
         </ButtonLink>
       </div>
       <div aria-hidden="true" className="ai-chat-sign-in-preview">
         <div className="ai-chat-message user">
-          <span className="ai-chat-message-role">{t("You")}</span>
-          <span>Teach me <b>resilient</b> with an example.</span>
+          <span className="ai-chat-message-role">{t("chat.you")}</span>
+          <span lang="en">Teach me <b>resilient</b> with an example.</span>
         </div>
         <div className="ai-chat-message assistant">
           <span className="ai-chat-message-role">Unmumble AI</span>
-          <span>
+          <span lang="en">
             She is a <b>resilient</b> leader: she bounces back after every setback.
           </span>
         </div>
         <div className="ai-chat-sign-in-preview-actions">
-          <span className={buttonClassName({ size: "sm" })}><TranslateIcon /> {t("Translate")}</span>
-          <span className={buttonClassName({ size: "sm", variant: "primary" })}><BookmarkPlusIcon /> {t("Add to learning")}</span>
+          <span className={buttonClassName({ size: "sm" })}><TranslateIcon /> {t("chat.translate")}</span>
+          <span className={buttonClassName({ size: "sm", variant: "primary" })}><BookmarkPlusIcon /> {t("chat.addLearning")}</span>
         </div>
       </div>
     </section>
@@ -72,7 +72,7 @@ export function AiPracticeChat({ focus = false }: Readonly<{ focus?: boolean }>)
   let account: ReactNode;
   if (viewer) account = <SignedInSiteAccount />;
   else if (sessionReady) account = <GuestSignInLink returnTo={returnTo} />;
-  else account = <span aria-live="polite" className="site-account-name">{t("Checking account…")}</span>;
+  else account = <span aria-live="polite" className="site-account-name">{t("auth.checking")}</span>;
 
   let chatState = "guest";
   if (!sessionReady) chatState = "checking";
@@ -83,7 +83,7 @@ export function AiPracticeChat({ focus = false }: Readonly<{ focus?: boolean }>)
     content = (
       <div aria-live="polite" className="ai-chat-account-state" role="status">
         <Spinner />
-        <span>{t("Checking your account…")}</span>
+        <span>{t("auth.checkingHint")}</span>
       </div>
     );
   } else if (viewer) {
@@ -97,14 +97,14 @@ export function AiPracticeChat({ focus = false }: Readonly<{ focus?: boolean }>)
       <SiteNavigation active="chat" account={account} focus={focus} />
       <main className="ai-chat-shell" data-chat-state={chatState}>
         {focus ? (
-          <h1 className={viewer ? "sr-only" : "chat-heading"}>{t("AI Chat")}</h1>
+          <h1 className={viewer ? "sr-only" : "chat-heading"}>{t("chat.title")}</h1>
         ) : (
           <section className="ai-chat-intro" aria-labelledby="ai-chat-title">
             <div>
-              <p className="ai-chat-kicker">{t("AI vocabulary practice")}</p>
-              <h1 id="ai-chat-title">{t("Turn words into conversation")}</h1>
+              <p className="ai-chat-kicker">{t("chat.practice")}</p>
+              <h1 id="ai-chat-title">{t("chat.intro")}</h1>
             </div>
-            <p>{t("Practice in context, then select any useful phrase to translate or add to learning.")}</p>
+            <p>{t("chat.introHint")}</p>
           </section>
         )}
         {content}

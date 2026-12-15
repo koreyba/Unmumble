@@ -1,5 +1,5 @@
-// Shared by the React app and the standalone trainer. English UI copy is the
-// message key and fallback. Never pass learner text or media through this API.
+// Shared by the React app and the standalone trainer. Resolve stable IDs and
+// original labels on static controls. Never pass learner text or media through this API.
 (() => {
   const key = "unmumble:interface-language";
   const languages = Object.freeze({
@@ -31,12 +31,42 @@
     return "en";
   }
 
+  // Share the English lookup between language changes. The standalone
+  // trainer has no React bundle and starts with its English HTML intact.
+  let english;
+  async function loadEnglish() {
+    if (!english) {
+      const response = await fetch("/locales/en.json");
+      if (!response.ok) throw new Error("Missing English catalog");
+      const source = await response.json();
+      if (!source || typeof source !== "object" || Array.isArray(source)) throw new Error("Invalid English catalog");
+      english = source;
+    }
+    return english;
+  }
+
   let state;
   function publish(preference, detected, requested, messages) {
     const lang = messages.size ? requested : "en";
-    state = { preference, detected, requested, lang, languages, t: message => messages.get(message) ?? message };
+    function t(message) {
+      const fallback = english && Object.hasOwn(english, message) ? english[message] : message;
+      return messages.get(message) ?? fallback;
+    }
+    state = { preference, detected, requested, lang, languages, t };
     document.documentElement.lang = lang;
     window.dispatchEvent(new Event("unmumble-language"));
+  }
+
+  function localizedMessages(source, catalog) {
+    const messages = new Map();
+    for (const [id, original] of Object.entries(source)) {
+      const translated = catalog[id];
+      if (typeof translated === "string" && translated.trim()) {
+        messages.set(id, translated);
+        messages.set(original, translated);
+      }
+    }
+    return messages;
   }
 
   async function apply(preference) {
@@ -52,7 +82,10 @@
       if (!response.ok) return;
       const catalog = await response.json();
       if (pending !== state || !catalog || typeof catalog !== "object" || Array.isArray(catalog)) return;
-      const messages = new Map(Object.entries(catalog).filter(([, text]) => typeof text === "string" && text.trim()));
+      if (!Object.keys(catalog).length) return;
+      const source = await loadEnglish();
+      if (pending !== state) return;
+      const messages = localizedMessages(source, catalog);
       if (messages.size) publish(preference, detected, requested, messages);
     } catch {
       // A missing catalog or offline request leaves the English interface intact.

@@ -1,3 +1,4 @@
+import english from "../locales/en.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
@@ -35,15 +36,19 @@ test("unified site navigation exposes every primary section", async () => {
     ["/settings", "Settings"],
   ]) {
     assert.match(navigation, new RegExp(`href: "${href.replaceAll("/", "\\/")}"`));
-    assert.match(navigation, new RegExp(`label: "${label}"`));
+    const id = Object.keys(english).find(key => english[key] === label);
+    assert.ok(id && navigation.includes(`label: "${id}"`));
     assert.match(trainer, new RegExp(`href="${href}"[^>]*>[\\s\\S]*?site-primary-link-label">${label}<`));
   }
 
   assert.match(library, /<PhraseWorkspace surface="library"/);
   assert.match(home, /<SiteNavigation active="home"/);
-  assert.match(home, /You know the words\./);
-  assert.match(home, /Learn to hear them\./);
-  assert.match(home, /Progress begins when you connect the sounds with the actual words—and repeat until the phrase becomes recognizable without captions\./);
+  assert.ok(home.includes('"home.headline"'));
+  assert.ok(english["home.headline"].includes("You know the words."));
+  assert.ok(home.includes('"home.learnToHear"'));
+  assert.match(english["home.learnToHear"], /Learn to hear them\./);
+  assert.ok(home.includes('"home.problem"'));
+  assert.match(english["home.problem"], /Progress begins when you connect the sounds with the actual words—and repeat until the phrase becomes recognizable without captions\./);
   assert.doesNotMatch(home, /<PhraseWorkspace/);
   assert.match(practice, /<PhraseWorkspace surface="practice"/);
   assert.match(workspace, /<SiteNavigation\s+active=\{surface\}/);
@@ -64,9 +69,12 @@ test("AI Chat has a public shell with an explicit account boundary", async () =>
   assert.match(chat, /accountSession\(\)/);
   assert.match(chat, /setReturnTo\(`\$\{window\.location\.pathname\}\$\{window\.location\.search\}`\)/);
   assert.match(chat, /signInHref\(returnTo\)/);
-  assert.match(chat, /Turn words into conversation/);
-  assert.match(chat, /select any useful phrase to translate or add to learning/i);
-  assert.match(chat, /Sign in with Google to start and keep your practice chats/);
+  assert.ok(chat.includes('"chat.intro"'));
+  assert.ok(english["chat.intro"].includes("Turn words into conversation"));
+  assert.ok(chat.includes('"chat.introHint"'));
+  assert.match(english["chat.introHint"], /select any useful phrase to translate or add to learning/i);
+  assert.ok(chat.includes('"auth.signInHint"'));
+  assert.match(english["auth.signInHint"], /Sign in with Google to start and keep your practice chats/);
   assert.match(styles, /\.ai-chat-shell \{/);
   assert.match(styles, /@media \(max-width: 760px\)[\s\S]*?\.ai-chat-shell \{/);
 });
@@ -87,11 +95,11 @@ test("every navigation keeps Beta with the brand and places a GitHub icon in the
     assert.ok(brandIndex < betaIndex && betaIndex < accountIndex);
     assert.ok(accountIndex < githubIndex);
     assert.match(source, source === navigation
-      ? /className="site-beta-badge">\{t\("Beta"\)\}</
+      ? /className="site-beta-badge">\{t\("nav\.beta"\)\}</
       : /class="site-beta-badge">Beta</);
     assert.match(source, /class(?:Name)?="site-github-link"/);
     assert.match(source, source === navigation
-      ? /aria-label=\{t\("Open source on GitHub"\)\}/
+      ? /aria-label=\{t\("nav\.github"\)\}/
       : /aria-label="Open source on GitHub"/);
     assert.match(source, /href="https:\/\/github\.com\/koreyba\/Unmumble"/);
     assert.match(source, /class(?:Name)?="site-github-icon"/);
@@ -137,18 +145,18 @@ test("Library catalogs new phrases while Practice owns the learning queues", asy
 
   assert.match(library, /<PhraseWorkspace surface="library"\s*\/>/);
   assert.match(practice, /<PhraseWorkspace surface="practice"\s*\/>/);
-  assert.match(workspace, /const practiceTabs[^=]*=\s*\[[\s\S]*?To Learn[\s\S]*?Learning Now[\s\S]*?Learned[\s\S]*?\];/);
+  assert.match(workspace, /const practiceTabs[^=]*=\s*\[[\s\S]*?practice\.toLearn[\s\S]*?practice\.learning[\s\S]*?practice\.learned[\s\S]*?\];/);
   assert.doesNotMatch(workspace.match(/const practiceTabs[^=]*=\s*\[([\s\S]*?)\];/)?.[1] || "", /Pick/);
   assert.match(workspace, /surface === "practice" \? "learning_now" : "pick"/);
   // Filter counts describe the catalog the list shows, so a phrase you already added still counts.
   assert.match(workspace, /phrases\.filter\(\(phrase\) => phrase\.analysis\?\.kind === kind\)\.length/);
   assert.match(workspace, /const formatPhrases = phrases\.filter\(\(p\) => p\.analysis\?\.kind === activeFormat\)/);
   assert.doesNotMatch(workspace, /phrase\.status === "pick" && phrase\.analysis\?\.kind === kind/);
-  assert.match(workspace, /surface === "practice" && \([\s\S]*?aria-label=\{t\("Learning sections"\)\}/);
+  assert.match(workspace, /surface === "practice" && \([\s\S]*?aria-label=\{t\("practice\.tabs"\)\}/);
   assert.match(workspace, /<PracticeAction highlighted=\{isLearningNow\} onClick=\{\(\) => onOpen\(phrase\)\} \/>/);
   assert.match(workspace, /onOpen=\{openPhrase\}/);
   assert.match(workspace, /window\.location\.assign\(`\/trainer\?\$\{query\.toString\(\)\}`\)/);
-  assert.match(workspace, /Mark as Learned/);
+  assert.match(workspace, /phrase\.markLearned/);
   assert.match(styles, /\.practice-tabs \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
   assert.match(styles, /\.phrase-row \{[^}]*display: grid;/);
   assert.match(worker, /PUBLIC_DOCUMENT_PATHS[^;]*"\/practice"/);
@@ -325,9 +333,9 @@ test("legacy owner migration carries saved videos into the authenticated account
 test("Continue watching opens viewed videos in the shared YouGlish trainer", async () => {
   const page = await readVideosSource();
 
-  assert.match(page, /<h1>\{t\("Videos"\)\}<\/h1>/);
+  assert.match(page, /<h1>\{t\("nav\.videos"\)\}<\/h1>/);
   assert.match(page, /Continue watching/);
-  assert.match(page, /No videos watched yet/);
+  assert.match(page, /videos\.empty/);
   assert.doesNotMatch(page, /Saved videos|Watch later|No videos saved yet/i);
   assert.match(page, /fetch\("\/api\/videos"/);
   assert.match(page, /GUEST_LIBRARY_STORAGE_KEY/);
@@ -464,7 +472,7 @@ test("learning phrases persist and render their translation", async () => {
   assert.match(route, /COALESCE\(progress\.status, 'pick'\) != 'pick'/);
   assert.match(route, /p\.translation = ''/);
   assert.match(route, /phrase_progress/);
-  assert.match(page, /phrase\.translation \? `Your phrase · \$\{phrase\.translation\}`/);
+  assert.match(page, /phrase\.translation \? `\$\{t\("practice\.yours"\)\} · \$\{phrase\.translation\}`/);
 });
 
 test("MVP UX persists phrase context and exposes global library sorting", async () => {
@@ -771,8 +779,8 @@ test("trainer copy says clip for videos and example for Tatoeba, and captions ar
   assert.match(trainer, /`\$\{mediaLabel\} saved; phrase added to To Learn\.`/);
   assert.match(trainer, /`Adding phrase to To Learn and saving \$\{itemLabel\}…`/);
   assert.match(trainer, /`Saving \$\{itemLabel\}…`/);
-  assert.match(trainer, /`Saved example \$\{savedExampleIndex \+ 1\}/);
-  assert.match(trainer, /`Saved clip \$\{savedExampleIndex \+ 1\}/);
+  assert.match(trainer, /Saved example \{current\}.*current: savedExampleIndex \+ 1/);
+  assert.match(trainer, /Saved clip \{current\}[\s\S]*?current: savedExampleIndex \+ 1/);
   assert.doesNotMatch(trainer, /Saved track|Track saved|Saving video|Video saved|Save current example"[^>]*disabled/);
   assert.match(trainer, /<span data-i18n>Tap or click a word, or select a phrase<\/span>/);
   assert.doesNotMatch(trainer, /click a word or select a phrase/);
@@ -949,8 +957,10 @@ test("library and integration surfaces use English UI labels", async () => {
   ]);
 
   for (const surface of surfaces) assert.doesNotMatch(surface, /[\u0400-\u04FF]/);
-  assert.match(surfaces[0], /Train connected speech\./);
-  assert.match(surfaces[1], /Translate English phrases into your native language\./);
+  assert.ok(surfaces[0].includes('"library.tagline"'));
+  assert.ok(english["library.tagline"].includes("Train connected speech."));
+  assert.ok(surfaces[1].includes('"settings.translationHint"'));
+  assert.match(english["settings.translationHint"], /Translate English phrases into your native language\./);
   assert.match(surfaces[2], /<html lang="en" suppressHydrationWarning>/);
 });
 

@@ -982,7 +982,25 @@
     "use strict";
 
     window.unmumbleLanguage?.bindStatic(document.body);
-    const uiText = message => window.unmumbleLanguage?.state.t(message) ?? message;
+    function uiText(message, values) {
+      const text = window.unmumbleLanguage?.state.t(message) ?? message;
+      return values ? text.replace(/\{(\w+)\}/g, (token, key) => values[key] ?? token) : text;
+    }
+
+    // Remember pending UI messages while the dictionary loads. Never translate
+    // media captions, a user's selection or the result returned by DeepL.
+    const trainerLabels = new Map();
+    function setTrainerLabel(element, message, values) {
+      const label = { message, values };
+      trainerLabels.set(element, label);
+      renderTrainerLabel(element, label);
+    }
+
+    function renderTrainerLabel(element, label) {
+      const example = label.example ? " · " + uiText("example {count}", { count: label.example }) : "";
+      label.text = uiText(label.message, label.values) + example;
+      element.textContent = label.text;
+    }
 
     const initialViewerParams = new URLSearchParams(window.location.search);
     const practiceView = document.documentElement.dataset.practiceView;
@@ -1707,7 +1725,7 @@
     }
 
     function showExampleMessage(message, kind = "") {
-      el.exampleMessage.textContent = uiText(message);
+      setTrainerLabel(el.exampleMessage, message);
       el.exampleMessage.classList.toggle("error", kind === "error");
     }
 
@@ -2048,7 +2066,7 @@
           controlledCaptionTargetId = "";
           controlledCaptionRestorePaused = false;
           if (restorePaused) callWidget("pause");
-          el.status.textContent = "Could not confirm the next caption; try again.";
+          setTrainerLabel(el.status, "Could not confirm the next caption; try again.");
         }
         renderCaptionNavigation();
       }, timeoutMs);
@@ -2200,7 +2218,7 @@
         return action;
       } catch (error) {
         recordCaptionTrace("widget.command-rejected", { command: action.command, reason: "provider-error" });
-        el.status.textContent = "Repeat could not seek back; it will try again at the next caption.";
+        setTrainerLabel(el.status, "Repeat could not seek back; it will try again at the next caption.");
         console.error(error);
         return false;
       }
@@ -2540,7 +2558,7 @@
           ? "Exact caption navigation is not supported by the current API; five-second seeking is disabled here."
           : (!current || !timingAvailable
             ? "Waiting for a current YouGlish caption timestamp; approximate navigation is disabled."
-            : `Observed captions: ${captionHistory.length}`)));
+            : "Observed captions: {count}")), { count: captionHistory.length });
       el.prevCaptionBtn.title = uiText(previousAvailable ? "Go to previous caption" : unavailable);
       el.nextCaptionBtn.title = uiText(nextAvailable ? "Go to next caption" : unavailable);
     }
@@ -2704,13 +2722,13 @@
         if (!reached) {
           clearCaptionNavigationPending();
           captionNavigationBlocked[direction] = true;
-          el.status.textContent = "Could not confirm the next caption; try again.";
+          setTrainerLabel(el.status, "Could not confirm the next caption; try again.");
           return;
         }
         hideTranslation();
       } catch (error) {
         clearCaptionNavigationPending();
-        el.status.textContent = "Caption navigation is temporarily unavailable.";
+        setTrainerLabel(el.status, "Caption navigation is temporarily unavailable.");
         console.error(error);
       } finally {
         captionNavigationBusy = false;
@@ -2722,7 +2740,7 @@
       repeatCaptionEnabled = !repeatCaptionEnabled;
       clearRepeatCycle();
       renderCaptionNavigation();
-      el.status.textContent = repeatCaptionEnabled ? "Repeat current caption enabled." : "Caption repeat disabled.";
+      setTrainerLabel(el.status, repeatCaptionEnabled ? "Repeat current caption enabled." : "Caption repeat disabled.");
     }
 
     async function playTatoeba() {
@@ -2730,7 +2748,7 @@
         await el.tatoebaAudio.play();
       } catch (error) {
         renderPlaybackControl();
-        el.status.textContent = "Recording ready — press Play.";
+        setTrainerLabel(el.status, "Recording ready — press Play.");
         console.info("Autoplay was blocked:", error);
       }
     }
@@ -2739,9 +2757,11 @@
       if (!tatoebaTracks.length) return;
       tatoebaIndex = (index + tatoebaTracks.length) % tatoebaTracks.length;
       const track = tatoebaTracks[tatoebaIndex];
+      trainerLabels.delete(el.tatoebaSentence);
+      trainerLabels.delete(el.captionText);
       el.tatoebaSentence.textContent = track.text;
       playEnterAnimation(el.tatoebaSentence);
-      el.tatoebaAttribution.textContent = `Voice: ${track.author} · ${track.license} · Tatoeba`;
+      setTrainerLabel(el.tatoebaAttribution, "Voice: {author} · {license} · Tatoeba", track);
       el.tatoebaAttribution.href = track.attributionUrl || `https://tatoeba.org/en/sentences/show/${track.sentenceId}`;
       el.tatoebaAudio.src = `https://api.tatoeba.org/v1/audios/${encodeURIComponent(track.audioId)}/file`;
       el.tatoebaAudio.playbackRate = state.speed;
@@ -2754,9 +2774,11 @@
       hideNoResults();
       el.status.classList.remove("error");
       const providerExamples = examplesForCurrentSource();
-      el.status.textContent = usingSavedExamples()
-        ? `Saved example ${savedExampleIndex + 1}/${providerExamples.length} · Tatoeba`
-        : `Audio examples found: ${tatoebaTracks.length} · random order · example ${tatoebaIndex + 1}/${tatoebaTracks.length} · Tatoeba`;
+      if (usingSavedExamples()) {
+        setTrainerLabel(el.status, "Saved example {current}/{count} · Tatoeba", { current: savedExampleIndex + 1, count: providerExamples.length });
+      } else {
+        setTrainerLabel(el.status, "Audio examples found: {count} · random order · example {current}/{count} · Tatoeba", { current: tatoebaIndex + 1, count: tatoebaTracks.length });
+      }
       renderExampleTools();
       if (autoplay) playTatoeba();
     }
@@ -2786,17 +2808,19 @@
       el.tatoebaAudio.load();
       tatoebaTracks = [];
       tatoebaIndex = 0;
-      el.captionText.textContent = el.tatoebaSentence.textContent = "Finding a matching recording…";
+      setTrainerLabel(el.captionText, "Finding a matching recording…");
+      setTrainerLabel(el.tatoebaSentence, "Finding a matching recording…");
       el.tatoebaAttribution.textContent = "Tatoeba";
       el.tatoebaAttribution.href = "https://tatoeba.org/";
       updateTatoebaProgress();
       el.status.classList.remove("error");
-      el.status.textContent = `Finding audio examples: “${query}” · Tatoeba…`;
+      setTrainerLabel(el.status, "Finding audio examples: “{query}” · Tatoeba…", { query });
 
       const slowSearch = setTimeout(() => {
         if (requestId !== tatoebaRequest || state.source !== "tatoeba") return;
-        el.captionText.textContent = el.tatoebaSentence.textContent = "Still searching for a recording…";
-        el.status.textContent = "Tatoeba is still searching. You can switch sources at any time.";
+        setTrainerLabel(el.captionText, "Still searching for a recording…");
+        setTrainerLabel(el.tatoebaSentence, "Still searching for a recording…");
+        setTrainerLabel(el.status, "Tatoeba is still searching. You can switch sources at any time.");
       }, 8_000);
       const timeout = setTimeout(() => controller.abort(new DOMException("Tatoeba took too long to respond. Try again later or switch to YouGlish.", "TimeoutError")), 45_000);
       try {
@@ -2813,8 +2837,8 @@
         if (requestId !== tatoebaRequest || state.source !== "tatoeba") return;
         tatoebaTracks = orderProviderItems(data.data.flatMap(tatoebaTrack));
         if (!tatoebaTracks.length) {
-          el.tatoebaSentence.textContent = "No recordings found.";
-          el.status.textContent = "No examples found.";
+          setTrainerLabel(el.tatoebaSentence, "No recordings found.");
+          setTrainerLabel(el.status, "No examples found.");
           showNoResults(query);
           return;
         }
@@ -2822,7 +2846,7 @@
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
         if (requestId !== tatoebaRequest || state.source !== "tatoeba") return;
-        el.tatoebaSentence.textContent = "Could not load recordings.";
+        setTrainerLabel(el.tatoebaSentence, "Could not load recordings.");
         showWidgetError(error.message || "Tatoeba is temporarily unavailable.");
         console.error(error);
       } finally {
@@ -2854,16 +2878,17 @@
       ensureYouglishApi();
       if (!widgetReady || !widget) {
         if (!showFullVideoRestoreStatus()) {
-          el.status.textContent = "YouGlish is still loading. The phrase will start when it is ready.";
+          setTrainerLabel(el.status, "YouGlish is still loading. The phrase will start when it is ready.");
         }
         return false;
       }
 
       el.status.classList.remove("error");
       if (!showFullVideoRestoreStatus()) {
-        el.status.textContent = savedLabel
-          ? `Finding “${displayQuery}” in ${savedLabel}…`
-          : `Finding exact examples: “${displayQuery}” · accent: ${accentLabel()}…`;
+        setTrainerLabel(el.status, savedLabel
+          ? "Finding “{query}” in {source}…"
+          : "Finding exact examples: “{query}” · accent: {accent}…",
+          { query: displayQuery, source: savedLabel, accent: accentLabel() });
       }
 
       try {
@@ -2972,17 +2997,17 @@
     function showNoResults(query) {
       cancelPhrasePlay();
       const shorter = shorterSuggestion(query);
-      el.noResultsText.textContent = state.source === "youglish" && !usingSavedExamples()
-        ? `YouGlish found no exact examples for “${query}”.`
-        : `${sourceLabel()} found no examples for “${query}”.`;
+      setTrainerLabel(el.noResultsText, state.source === "youglish" && !usingSavedExamples()
+        ? "YouGlish found no exact examples for “{query}”."
+        : "{source} found no examples for “{query}”.", { query, source: sourceLabel() });
       if (practiceView && query === VIEWER_PHRASE) {
-        el.noResultsText.textContent = `${sourceLabel()} found no examples for this phrase.`;
+        setTrainerLabel(el.noResultsText, "{source} found no examples for this phrase.", { source: sourceLabel() });
       }
       el.noResults.classList.add("visible");
 
       if (shorter && shorter !== query) {
         el.shorterBtn.hidden = false;
-        el.shorterBtn.textContent = `Try a shorter search: “${shorter}”`;
+        setTrainerLabel(el.shorterBtn, "Try a shorter search: “{query}”", { query: shorter });
         el.shorterBtn.onclick = () => fetchPhrase(shorter, true);
       } else {
         el.shorterBtn.hidden = true;
@@ -3042,7 +3067,7 @@
         span.textContent = part;
         span.tabIndex = 0;
         span.setAttribute("role", "button");
-        span.setAttribute("aria-label", `Translate word ${normalizeWordForTranslation(part)}`);
+        span.setAttribute("aria-label", uiText("Translate word {word}", { word: normalizeWordForTranslation(part) }));
         target.appendChild(span);
       }
     }
@@ -3054,6 +3079,7 @@
     }
 
     function renderCaption(raw) {
+      trainerLabels.delete(el.captionText);
       el.captionText.textContent = "";
       if (practiceView) {
         el.captionText.classList.toggle("long-caption", cleanCaptionText(raw).length > 100);
@@ -3062,7 +3088,7 @@
       playEnterAnimation(el.captionText);
       hideSelectionActions();
       if (!raw) {
-        el.captionText.textContent = "Captions will appear during playback.";
+        setTrainerLabel(el.captionText, "Captions will appear during playback.");
         return;
       }
 
@@ -3115,7 +3141,7 @@
       translationAbortController?.abort();
       const requestId = ++translationRequest;
       if (!trainerReady) {
-        showTranslation(sourceLabel, "Checking Google sign-in…", "loading");
+        showTranslation(sourceLabel, uiText("Checking Google sign-in…"), "loading");
         return;
       }
 
@@ -3130,7 +3156,7 @@
       const controller = new AbortController();
       translationAbortController = controller;
       activeTranslationKey = translationKey;
-      showTranslation(sourceLabel, "Translating…", "loading");
+      showTranslation(sourceLabel, uiText("Translating…"), "loading");
 
       try {
         const response = await fetch("/api/translate", {
@@ -3159,7 +3185,7 @@
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (requestId !== translationRequest) return;
         console.error(err);
-        showTranslation(sourceLabel, `Translation failed: ${err.message || err}`, "error");
+        showTranslation(sourceLabel, uiText("Translation failed: {error}", { error: err.message || err }), "error");
       } finally {
         if (translationAbortController === controller) {
           translationAbortController = null;
@@ -3174,7 +3200,7 @@
       if (practiceView && kind === "ok") {
         selectionMessageTimer = setTimeout(() => showSelectionMessage(""), 3200);
       }
-      el.selectionMessage.textContent = uiText(message);
+      setTrainerLabel(el.selectionMessage, message);
       el.selectionMessage.className = "selection-message";
       if (kind) el.selectionMessage.classList.add(kind);
     }
@@ -3191,7 +3217,7 @@
       if (!selected) return;
       if (practiceView && el.translationBox.classList.contains("visible")) hideTranslation();
       selectedCaptionText = selected;
-      el.selectionPreview.textContent = `Selected: “${selected}”`;
+      setTrainerLabel(el.selectionPreview, "Selected: “{text}”", { text: selected });
       el.selectionActions.hidden = false;
       showSelectionMessage("");
     }
@@ -3271,8 +3297,8 @@
           const labels = { to_learn: "To Learn", learning_now: "Learning Now", learnt: "Learnt" };
           const statusLabel = labels[result.status] || "To Learn";
           const message = result.created
-            ? `Added to ${statusLabel}. In guest mode, translation is saved only if it was already available.`
-            : `Phrase is already in ${statusLabel}.`;
+            ? uiText("Added to {category}. In guest mode, translation is saved only if it was already available.", { category: uiText(statusLabel) })
+            : uiText("Phrase is already in {category}.", { category: uiText(statusLabel) });
           showSelectionMessage(message, "ok");
           if (phrase.toLocaleLowerCase("en") === VIEWER_PHRASE.toLocaleLowerCase("en")) {
             VIEWER_PHRASE_ID = result.id;
@@ -3299,12 +3325,12 @@
           learnt: "Learnt"
         };
         const statusLabel = labels[data.status] || "To Learn";
-        const translationMessage = data.translationPending ? " Translation is not available yet." : "";
+        const translationMessage = data.translationPending ? " " + uiText("Translation is not available yet.") : "";
         const message = data.created === false && data.status !== "to_learn"
-          ? `Phrase is already in ${statusLabel}.`
+          ? uiText("Phrase is already in {category}.", { category: uiText(statusLabel) })
           : data.created === false
-          ? `Phrase was already in To Learn.${translationMessage}`
-          : `Added to To Learn.${translationMessage}`;
+          ? uiText("Phrase was already in To Learn.") + translationMessage
+          : uiText("Added to To Learn.") + translationMessage;
         showSelectionMessage(message, "ok");
         if (phrase.toLocaleLowerCase("en") === VIEWER_PHRASE.toLocaleLowerCase("en")) {
           VIEWER_PHRASE_ID = data.id || VIEWER_PHRASE_ID;
@@ -3317,7 +3343,7 @@
         }
       } catch (err) {
         console.error(err);
-        showSelectionMessage(`Could not add phrase: ${err.message || err}`, "error");
+        showSelectionMessage(uiText("Could not add phrase: {error}", { error: err.message || err }), "error");
       } finally {
         el.addSelectionBtn.disabled = false;
       }
@@ -3389,7 +3415,7 @@
             addedPhrase = await addViewerPhraseToLearn();
           } catch (error) {
             console.error(error);
-            showExampleMessage(`Could not add the phrase to To Learn: ${error.message || error}`, "error");
+            showExampleMessage(uiText("Could not add the phrase to To Learn: {error}", { error: error.message || error }), "error");
             return;
           }
           if (!addedPhrase) return;
@@ -3471,7 +3497,7 @@
       } catch (error) {
         const reason = error.message || "Could not update saved examples.";
         showExampleMessage(
-          addedPhrase ? `Phrase added to To Learn, but the ${itemLabel} could not be saved: ${reason}` : reason,
+          addedPhrase ? uiText(`Phrase added to To Learn, but the ${itemLabel} could not be saved: {error}`, { error: reason }) : reason,
           "error"
         );
         console.error(error);
@@ -3741,14 +3767,14 @@
       el.fullVideoRestoreStatus.hidden = !restoring;
       if (!restoring) return false;
       el.status.classList.remove("error");
-      el.fullVideoRestoreStatus.textContent = `Restoring to ${formatAudioTime(fullVideoOrigin.resumeTime)}…`;
+      setTrainerLabel(el.fullVideoRestoreStatus, "Restoring to {time}…", { time: formatAudioTime(fullVideoOrigin.resumeTime) });
       return true;
     }
 
     function completeFullVideoRestore() {
       clearFullVideoResume();
       el.status.classList.remove("error");
-      el.status.textContent = `Full video ready at ${formatAudioTime(fullVideoOrigin.resumeTime)}.`;
+      setTrainerLabel(el.status, "Full video ready at {time}.", { time: formatAudioTime(fullVideoOrigin.resumeTime) });
     }
 
     function clearFullVideoResume() {
@@ -3862,12 +3888,12 @@
             if (lastCandidate) {
               if (exactSearchValidResultCount === 0) showNoResults(searchedPhrase);
               if (callWidget("pause")) {
-                el.status.textContent = exactSearchValidResultCount === 0
+                setTrainerLabel(el.status, exactSearchValidResultCount === 0
                   ? "No exact examples found."
-                  : "No more exact examples.";
+                  : "No more exact examples.");
               }
             } else {
-              el.status.textContent = "Skipping a clip without the exact phrase…";
+              setTrainerLabel(el.status, "Skipping a clip without the exact phrase…");
               callWidget("next");
             }
             return;
@@ -4047,7 +4073,7 @@
     function showWidgetError(message) {
       cancelPhrasePlay();
       clearFullVideoResume();
-      el.status.textContent = message;
+      setTrainerLabel(el.status, message);
       el.status.classList.add("error");
     }
 
@@ -4063,7 +4089,7 @@
           clearFullVideoResume();
           showWidgetError("YouGlish could not restore the saved video.");
         } else {
-          el.status.textContent = "No examples found.";
+          setTrainerLabel(el.status, "No examples found.");
         }
         return;
       }
@@ -4072,14 +4098,15 @@
       el.status.classList.remove("error");
       if (fullVideoMode) {
         if (!showFullVideoRestoreStatus()) {
-          el.status.textContent = "Full video ready at the saved caption.";
+          setTrainerLabel(el.status, "Full video ready at the saved caption.");
         }
         return;
       }
       const providerExamples = examplesForCurrentSource();
-      el.status.textContent = usingSavedExamples()
-        ? `Saved clip ${savedExampleIndex + 1}/${providerExamples.length} · clips found: ${event.totalResult}`
-        : `Phrase search results: ${event.totalResult} · accent: ${accentLabel()}`;
+      setTrainerLabel(el.status, usingSavedExamples()
+        ? "Saved clip {current}/{count} · clips found: {total}"
+        : "Phrase search results: {total} · accent: {accent}",
+        { current: savedExampleIndex + 1, count: providerExamples.length, total: event.totalResult, accent: accentLabel() });
     }
 
     function onVideoChange(event) {
@@ -4123,8 +4150,11 @@
         advanceFullVideoResume();
         showFullVideoRestoreStatus();
       } else if (Number.isFinite(n)) {
-        const existing = el.status.textContent;
-        el.status.textContent = existing.replace(/\s·\sexample\s\d+$/i, "") + ` · example ${n + 1}`;
+        const status = trainerLabels.get(el.status);
+        if (status) {
+          status.example = n + 1;
+          renderTrainerLabel(el.status, status);
+        }
       }
       renderExampleTools();
       renderCaptionNavigation();
@@ -4145,7 +4175,7 @@
       if (state.source !== "youglish") return;
       advanceFullVideoResume();
       el.status.classList.remove("error");
-      if (!showFullVideoRestoreStatus()) el.status.textContent = "Player ready.";
+      if (!showFullVideoRestoreStatus()) setTrainerLabel(el.status, "Player ready.");
       if (!youglishHasFetched) {
         fetchPhrase(currentQueryOverride || VIEWER_PHRASE, Boolean(currentQueryOverride));
       }
@@ -4165,7 +4195,7 @@
     function onError(event) {
       if (state.source !== "youglish") return;
       const code = event && event.code != null ? ` Code: ${event.code}.` : "";
-      showWidgetError(`YouGlish player error.${code}`);
+      showWidgetError(uiText("YouGlish player error.") + code);
     }
 
     function createYouglishWidget({ autoStart = fullVideoMode ? 0 : 1 } = {}) {
@@ -4204,7 +4234,7 @@
       try {
         if (!createYouglishWidget()) throw new Error("Widget could not be created.");
         if (state.source === "youglish") {
-          el.status.textContent = "YouGlish API loaded.";
+          setTrainerLabel(el.status, "YouGlish API loaded.");
           fetchPhrase(currentQueryOverride || VIEWER_PHRASE, Boolean(currentQueryOverride));
         }
       } catch (err) {
@@ -4216,7 +4246,7 @@
     function callWidget(method, ...args) {
       if (!widgetReady || !widget || typeof widget[method] !== "function") {
         recordCaptionTrace("widget.command-rejected", { command: method, reason: "not-ready" });
-        el.status.textContent = "Player is not ready yet.";
+        setTrainerLabel(el.status, "Player is not ready yet.");
         return false;
       }
       try {
@@ -4228,7 +4258,7 @@
         return true;
       } catch (err) {
         recordCaptionTrace("widget.command-rejected", { command: method, reason: "provider-error" });
-        showWidgetError(`Command “${method}” failed.`);
+        showWidgetError(uiText("Command “{command}” failed.", { command: method }));
         console.error(err);
         return false;
       }
@@ -4564,6 +4594,10 @@
     });
 
     window.addEventListener("unmumble-language", () => {
+      for (const [element, label] of trainerLabels) {
+        if (element.textContent === label.text) renderTrainerLabel(element, label);
+        else trainerLabels.delete(element);
+      }
       if (!trainerReady) return;
       renderViewerLabel();
       renderSource();

@@ -19,8 +19,8 @@ export function AppearanceSettings() {
   return (
     <section className="settings-line" aria-labelledby="appearance-heading">
       <div>
-        <h2 id="appearance-heading">{t("Appearance")}</h2>
-        <p>{t("Choose a theme for this browser.")}</p>
+        <h2 id="appearance-heading">{t("settings.appearance")}</h2>
+        <p>{t("settings.themeHint")}</p>
       </div>
       <div className="theme-choices" role="group" aria-labelledby="appearance-heading">
         {themes.map(theme => (
@@ -33,7 +33,7 @@ export function AppearanceSettings() {
                 <path d="M42 32h24" stroke="currentColor" strokeOpacity=".4" strokeWidth="4" strokeLinecap="round" />
               </svg>
             </span>
-            {t(theme[0].toUpperCase() + theme.slice(1))}
+            {t(`theme.${theme}`)}
           </button>
         ))}
       </div>

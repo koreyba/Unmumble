@@ -51,7 +51,7 @@ test("React learning surfaces use optional session discovery instead of a local 
     assert.doesNotMatch(source, />Log out</);
     assert.match(source, /SignedInSiteAccount/);
   }
-  assert.match(account, /aria-label=\{t\("Sign out"\)\}/);
+  assert.match(account, /aria-label=\{t\("nav\.signOut"\)\}/);
 });
 
 test("every account surface routes sign out through the branded app flow", async () => {
@@ -79,7 +79,7 @@ test("the account email belongs to Settings and both navigation variants use an 
   for (const source of [workspace, videos, settings]) assert.match(source, /<SignedInSiteAccount \/>/);
   assert.match(settings, /\{session\.email\}/);
   assert.doesNotMatch(account, /\.email|>Sign out</);
-  assert.match(account, /aria-label=\{t\("Sign out"\)\}/);
+  assert.match(account, /aria-label=\{t\("nav\.signOut"\)\}/);
   assert.doesNotMatch(trainer, /accountEmail|sessionUser\.email|textContent = "Sign out"/);
   assert.match(trainer, /setAttribute\("aria-label", uiText\("Sign out"\)\)/);
 });
@@ -101,7 +101,7 @@ test("Settings stays guest after logout until the learner explicitly signs in", 
     loadingBranch >= 0 && loadingBranch < guestBranch,
     "Settings must not expose account controls before session discovery finishes",
   );
-  assert.match(navigation, /href: "\/settings",\s*label: "Settings"/);
+  assert.match(navigation, /href: "\/settings",\s*label: "nav\.settings"/);
   assert.match(trainer, /href="\/settings"[^>]*>[\s\S]*?site-primary-link-label">Settings</);
   assert.match(worker, /new URL\("\/settings", requestUrl\)/);
   assert.doesNotMatch(worker, /loginUrl\.searchParams\.set\("returnTo", pathname\)/);
@@ -157,7 +157,7 @@ test("all pages consistently use 'Sign in with Google' and SiteNavigation provid
 
   // AI chat uses 'Sign in with Google' in header instead of bare 'Sign in'
   assert.match(chat, /GuestSignInLink/);
-  assert.match(chat, /<ButtonLink[\s\S]*?>\s*\{t\("Sign in with Google"\)\}\s*<\/ButtonLink>/);
+  assert.match(chat, /<ButtonLink[\s\S]*?>\s*\{t\("auth\.google"\)\}\s*<\/ButtonLink>/);
   assert.doesNotMatch(chat, />Sign in<\/(?:a|ButtonLink)>/);
 
   // Phrase workspace mobile guest card uses 'Sign in with Google'

@@ -6,9 +6,9 @@ import { mechanismChips } from "./filter-panel";
 import { practiceFormatTabs, type PhraseSort } from "./model";
 
 const shortFormat: Record<PracticeFormat, string> = {
-  atom: "One change",
-  lexicon: "Spoken forms",
-  stack: "Real phrases",
+  atom: "format.shortOne",
+  lexicon: "format.shortCommon",
+  stack: "format.real",
 };
 
 /** Library search and filters. The preview keeps formats visible at every width. */
@@ -43,24 +43,24 @@ export function LibraryToolbar({
   const t = useTranslate();
   const searchField = (
     <SearchField
-      aria-label={t("Search the catalog")}
+      aria-label={t("filters.search")}
       icon={<SearchIcon size={17} />}
       onChange={(event) => onSearchChange(event.target.value)}
-      placeholder={t("Search phrase or sound")}
+      placeholder={t("filters.placeholder")}
       value={search}
       wrapperClassName="library-toolbar__search"
     />
   );
-  const chips = mechanismChips(selectedMechanisms, onToggleMechanism);
+  const chips = mechanismChips(t, selectedMechanisms, onToggleMechanism);
   if (focus) {
     return (
       <>
         <header className="library-toolbar">
-          <h1>{t("Library")}</h1>
+          <h1>{t("nav.library")}</h1>
           {searchField}
           {filterButton}
         </header>
-        <fieldset aria-label={t("Practice format")} className="library-formats">
+        <fieldset aria-label={t("filters.format")} className="library-formats">
           {practiceFormatTabs.map(([kind, definition]) => (
             <button
               aria-pressed={kind === format}
@@ -85,7 +85,7 @@ export function LibraryToolbar({
         {searchField}
         {filterButton}
         <SelectInput
-          aria-label={t("Sort catalog")}
+          aria-label={t("filters.sort")}
           className="phrase-sort desktop-only"
           onChange={(event) => onSortChange(event.target.value as PhraseSort)}
           value={sort}
@@ -100,7 +100,7 @@ export function LibraryToolbar({
         <Chip>{t(PRACTICE_FORMATS[format].title)}</Chip>
         {chips}
         {(selectedMechanisms.size > 0 || search) && (
-          <Button onClick={onClearAll} size="sm" variant="ghost">{t("Clear all")}</Button>
+          <Button onClick={onClearAll} size="sm" variant="ghost">{t("filters.clear")}</Button>
         )}
       </div>
     </>

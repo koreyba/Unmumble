@@ -6,29 +6,30 @@ and then its base language. It falls back to English. Choosing Automatic removes
 `unmumble:interface-language` from local storage. A manual selection wins across
 reloads and tabs. If storage is blocked it lasts for the current page.
 
-The app renders English on the server. After hydration, React reads the same
-snapshot as the standalone trainer. Only the requested non-English catalog is
-fetched. A missing, empty or invalid catalog leaves the document in English.
-Partial catalogs fall back to the exact English message per key. A late fetch
-cannot replace a newer choice. There are no language redirects or translated
-SEO pages in this change.
+React renders English on the server from `locales/en.json`. The app and standalone
+trainer use the same controller in `public/interface-language.js`. It loads the
+requested translation and, for nonempty translations, reads the English catalog
+once to match fixed controls in the original HTML. The directory link at
+`public/locales` lets Vite serve and package the same files at `/locales/`.
+Missing or invalid catalogs leave the document in English. A missing key falls
+back to English and a late response cannot replace a newer choice.
 
 ## Adding translations
 
-1. For an existing language, fill in `public/locales/<code>.json`. For a new
-   language, also add its BCP 47 code and endonym to `languages` in
-   `public/interface-language.js`. For regional variants the first registered
-   variant is the fallback when the base language has no catalog.
-2. Use a flat object of English UI messages mapped to localized plain strings.
-   For instance, the key for the language selector is `Interface language`.
-   Match capitalization and punctuation. Omit unfinished keys. English is
-   built into the UI, so no English file is fetched.
-3. For new UI use `const t = useTranslate()` and `t("Settings")` in client
-   components or `<Message>Settings</Message>` on a server page. For the
-   trainer and feedback widget, mark static text with `data-i18n`. The
-   controller binds labels, titles and placeholders when the controls mount.
-   Use `uiText` when redrawing a trainer control. Keep markup out of catalogs.
-4. Run the [interface language tests](../testing/2026-12-15-feature-interface-language.md).
+1. Add each new label to `locales/en.json` under a stable ID such as
+   `settings.interfaceLanguage`. Add the same ID in Russian and each other
+   released catalog. Keep plain text and named placeholders such as `{title}`.
+2. In React use `const t = useTranslate()` and `t("nav.settings")`, or
+   `t("chat.actionsFor", { title })`. Server pages use `<Message id="nav.settings" />`.
+   In the trainer and feedback widget, mark the element owning the English text
+   with `data-i18n`. The controller binds that text, accessible labels, titles and
+   placeholders at mount. Use `setTrainerLabel` for changing player status.
+   Match the English source exactly. Reuse an existing ID for identical copy.
+3. For a new language, add its BCP 47 code and native name to `languages` in
+   `public/interface-language.js` and create `locales/<code>.json` with the full
+   set of IDs. The eight pending languages may remain empty until their first
+   translation. Remove each released code from `pending` in `tests/locales.test.mjs`.
+4. Run `npm run i18n:check` and the [browser tests](../testing/2026-12-15-feature-interface-language.md).
 
 Only translate interface copy. English phrases, captions, exercises, saved
 translations, user text and AI messages retain their original content.

@@ -18,31 +18,31 @@ function NavIcon({ children }: Readonly<{ children: ReactNode }>) {
 const primaryLinks: Array<{ href: string; label: string; section: SiteSection; icon: ReactNode }> = [
   {
     href: "/library",
-    label: "Library",
+    label: "nav.library",
     section: "library",
     icon: <NavIcon><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z" /><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z" /></NavIcon>,
   },
   {
     href: "/practice",
-    label: "Practice",
+    label: "library.practice",
     section: "practice",
     icon: <NavIcon><path d="M4 14v-2a8 8 0 0 1 16 0v2" /><rect height="6" rx="1.5" width="4" x="3" y="14" /><rect height="6" rx="1.5" width="4" x="17" y="14" /></NavIcon>,
   },
   {
     href: "/chat",
-    label: "AI Chat",
+    label: "chat.title",
     section: "chat",
     icon: <NavIcon><path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4 20l1.4-4.3A7.5 7.5 0 1 1 20 11.5z" /></NavIcon>,
   },
   {
     href: "/videos",
-    label: "Videos",
+    label: "nav.videos",
     section: "videos",
     icon: <NavIcon><rect height="14" rx="3" width="18" x="3" y="5" /><path d="m10 9.5 5 2.5-5 2.5z" /></NavIcon>,
   },
   {
     href: "/settings",
-    label: "Settings",
+    label: "nav.settings",
     section: "settings",
     icon: <NavIcon><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></NavIcon>,
   },
@@ -66,9 +66,9 @@ export function SiteNavigation({
           <NavLink aria-current={active === "home" ? "page" : undefined} aria-label="Unmumble" className="site-brand" href="/">
             <span aria-hidden="true" className="site-brand-logo" />
           </NavLink>
-          <span className="site-beta-badge">{t("Beta")}</span>
+          <span className="site-beta-badge">{t("nav.beta")}</span>
         </div>
-        <nav aria-label={t("Primary navigation")} className="site-primary-links">
+        <nav aria-label={t("nav.primary")} className="site-primary-links">
           {primaryLinks.map((link) => (
             <NavLink
               aria-current={active === link.section ? "page" : undefined}
@@ -83,7 +83,7 @@ export function SiteNavigation({
         </nav>
         <div className="site-account">
           <a
-            aria-label={t("Open source on GitHub")}
+            aria-label={t("nav.github")}
             className="site-github-link"
             href="https://github.com/koreyba/Unmumble"
             rel="noreferrer"
@@ -94,7 +94,7 @@ export function SiteNavigation({
             </svg>
           </a>
           <button
-            aria-label={t("Change color theme")}
+            aria-label={t("nav.theme")}
             aria-pressed="false"
             className="theme-toggle ui-button ui-button--ghost ui-button--icon"
             data-theme-toggle

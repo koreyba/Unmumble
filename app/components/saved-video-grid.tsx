@@ -29,16 +29,16 @@ type VideoGridProps = {
 
 export function SavedVideoGrid({ focus, videos, progress, loading, busy, onSelect, onRemove }: VideoGridProps) {
   const t = useTranslate();
-  if (loading) return <ListSkeleton label={t("Loading videos")} rows={2} />;
+  if (loading) return <ListSkeleton label={t("videos.loading")} rows={2} />;
   if (focus) {
     return <WatchHistory videos={videos} progress={progress} busy={busy} onSelect={onSelect} onRemove={onRemove} />;
   }
   if (videos.length === 0) {
     return (
       <EmptyState
-        action={<ButtonLink href="/practice" variant="primary">{t("Open Practice")}</ButtonLink>}
-        description={t("Choose Watch full video on a YouGlish result to add the first one.")}
-        title={t("No videos watched yet")}
+        action={<ButtonLink href="/practice" variant="primary">{t("videos.practice")}</ButtonLink>}
+        description={t("videos.howToStart")}
+        title={t("videos.empty")}
       />
     );
   }
@@ -49,7 +49,7 @@ export function SavedVideoGrid({ focus, videos, progress, loading, busy, onSelec
         return (
           <Card as="article" className="video-card ui-rise" interactive key={video.id} style={{ "--ui-index": Math.min(index, 6) } as CSSProperties}>
             <button
-              aria-label={`Continue ${video.originQuery || "YouTube video"}`}
+              aria-label={t("videos.continueTitle", { title: video.originQuery || t("videos.untitled") })}
               className="video-thumbnail"
               onClick={() => onSelect(video)}
               style={{ backgroundImage: `url(${youtubeThumbnailUrl(video.videoId)})` }}
@@ -58,15 +58,15 @@ export function SavedVideoGrid({ focus, videos, progress, loading, busy, onSelec
               <span aria-hidden="true" className="video-thumbnail__play"><PlayIcon size={22} /></span>
             </button>
             <div className="video-card-body">
-              <h3>{video.originQuery || "YouTube video"}</h3>
+              <h3>{video.originQuery || t("videos.untitled")}</h3>
               {video.originCaption && <p>{video.originCaption}</p>}
               <div className="video-card-meta">
-                <span>{savedProgress > 0 ? `Resume at ${formatProgress(savedProgress)}` : t("Not started")}</span>
-                <span>{t("Last opened")} {new Date(video.updatedAt).toLocaleDateString()}</span>
+                <span>{savedProgress > 0 ? `${t("videos.resumeAt")} ${formatProgress(savedProgress)}` : t("videos.notStarted")}</span>
+                <span>{t("videos.lastOpened")} {new Date(video.updatedAt).toLocaleDateString()}</span>
               </div>
               <div className="video-card-actions">
-                <Button onClick={() => onSelect(video)} variant="primary">{t("Continue")}</Button>
-                <Button disabled={busy} onClick={() => void onRemove(video)} quietDanger>{t("Remove")}</Button>
+                <Button onClick={() => onSelect(video)} variant="primary">{t("videos.continue")}</Button>
+                <Button disabled={busy} onClick={() => void onRemove(video)} quietDanger>{t("videos.remove")}</Button>
               </div>
             </div>
           </Card>
@@ -85,9 +85,9 @@ function WatchHistory({ videos, progress, busy, onSelect, onRemove }: Omit<Video
     return (
       <EmptyState
         icon={<PlayIcon size={34} />}
-        title={t("Pick up where you left off")}
-        description={t("Open a full video in Practice and it’ll appear here with your place saved.")}
-        action={<ButtonLink native href="/practice" variant="primary">{t("Open Practice")}</ButtonLink>}
+        title={t("videos.titleHint")}
+        description={t("videos.intro")}
+        action={<ButtonLink native href="/practice" variant="primary">{t("videos.practice")}</ButtonLink>}
       />
     );
   }
@@ -95,10 +95,10 @@ function WatchHistory({ videos, progress, busy, onSelect, onRemove }: Omit<Video
     <div className="watch-history">
       {videos.map(video => {
         const seconds = progress[video.videoId]?.seconds ?? 0;
-        const title = video.originQuery || "YouTube video";
+        const title = video.originQuery || t("videos.untitled");
         return (
           <article key={video.id}>
-            <button type="button" className="watch-item" onClick={() => onSelect(video)} aria-label={`Continue ${title}`}>
+            <button type="button" className="watch-item" onClick={() => onSelect(video)} aria-label={t("videos.continueTitle", { title })}>
               <span className="watch-frame" style={{ backgroundImage: `url(${youtubeThumbnailUrl(video.videoId)})` }}>
                 <span><PlayIcon size={20} /></span>
               </span>
@@ -106,7 +106,7 @@ function WatchHistory({ videos, progress, busy, onSelect, onRemove }: Omit<Video
                 <strong>{title}</strong>
                 {video.originCaption && video.originCaption !== title && <span>{video.originCaption}</span>}
                 <small>
-                  {seconds > 0 && <b>{t("Resume at")} {formatProgress(seconds)}</b>}
+                  {seconds > 0 && <b>{t("videos.resumeAt")} {formatProgress(seconds)}</b>}
                   <time dateTime={video.updatedAt}>
                     {new Date(video.updatedAt).toLocaleDateString("en", { day: "numeric", month: "short", year: "numeric" })}
                   </time>
@@ -115,7 +115,7 @@ function WatchHistory({ videos, progress, busy, onSelect, onRemove }: Omit<Video
             </button>
             <IconButton
               aria-haspopup="dialog"
-              label={`Options for ${title}`}
+              label={t("videos.options", { title })}
               onClick={() => setMenuId(video.id)}
               variant="ghost"
               pill
@@ -125,15 +125,15 @@ function WatchHistory({ videos, progress, busy, onSelect, onRemove }: Omit<Video
           </article>
         );
       })}
-      <BottomSheet open={Boolean(selected)} onClose={() => setMenuId(null)} title={selected?.originQuery || "YouTube video"} subtitle={selected?.originCaption}>
+      <BottomSheet open={Boolean(selected)} onClose={() => setMenuId(null)} title={selected?.originQuery || t("videos.untitled")} subtitle={selected?.originCaption}>
         {selected && (
           <div className="ui-sheet__actions">
-            <Button block variant="primary" onClick={() => onSelect(selected)}>{t("Continue watching")}</Button>
+            <Button block variant="primary" onClick={() => onSelect(selected)}>{t("videos.continueWatching")}</Button>
             <Button block variant="danger" disabled={busy} onClick={() => {
               setMenuId(null);
               void onRemove(selected);
-            }}>{t("Remove from history")}</Button>
-            <Button block onClick={() => setMenuId(null)}>{t("Cancel")}</Button>
+            }}>{t("videos.removeHistory")}</Button>
+            <Button block onClick={() => setMenuId(null)}>{t("chat.cancel")}</Button>
           </div>
         )}
       </BottomSheet>

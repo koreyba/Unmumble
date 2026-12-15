@@ -9,12 +9,12 @@ export function InstallApp() {
     <button className="install-app" type="button" data-install aria-labelledby="install-action" aria-describedby="install-app-name">
       <span aria-hidden="true" className="install-illustration" />
       <span>
-        <strong id="install-app-name">Unmumble app</strong>
+        <strong id="install-app-name">{t("install.app")}</strong>
         <span id="install-action">
-          <span data-platform="android">{t("Install on Android")}</span>
-          <span data-platform="ios">{t("Add to Home Screen")}</span>
+          <span data-platform="android">{t("install.android")}</span>
+          <span data-platform="ios">{t("install.homeScreen")}</span>
           <ArrowUpRightIcon size={16} />
-          <span className="install-complete">{t("Installed")} <CheckIcon size={15} /></span>
+          <span className="install-complete">{t("install.installed")} <CheckIcon size={15} /></span>
         </span>
       </span>
     </button>

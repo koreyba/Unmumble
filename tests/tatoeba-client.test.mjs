@@ -5,14 +5,15 @@ import vm from "node:vm";
 
 const trainer = readFileSync(new URL("../public/trainer.html", import.meta.url), "utf8");
 test("Tatoeba searches the public endpoint directly and plays the matching audio file", async () => {
-  const source = trainer.slice(trainer.indexOf("function loadTatoebaTrack("), trainer.indexOf("function ensureYouglishApi("));
+  const labels = trainer.slice(trainer.indexOf("function uiText("), trainer.indexOf("const initialViewerParams"));
+  const source = labels + trainer.slice(trainer.indexOf("function loadTatoebaTrack("), trainer.indexOf("function ensureYouglishApi("));
   const el = new Proxy({}, { get: (target, key) => target[key] ??= {
     pause() {}, load() {}, removeAttribute() {}, classList: { remove() {} },
   } });
   let requested;
   const timers = new Map();
   const context = {
-    URL, URLSearchParams, AbortController, DOMException, el,
+    window: {}, URL, URLSearchParams, AbortController, DOMException, el,
     setTimeout(callback, ms) { timers.set(ms, callback); return ms; },
     clearTimeout(id) { timers.delete(id); },
     tatoebaAbortController: null, tatoebaRequest: 0, state: { source: "tatoeba", speed: 1 },

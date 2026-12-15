@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
+
 import { useEffect, useRef, type ReactNode } from "react";
 import { cx } from "./cx";
 
@@ -25,6 +27,7 @@ export function InfoPopover({
   align?: "start" | "end";
   children: ReactNode;
 }>) {
+  const t = useTranslate();
   const rootRef = useRef<HTMLDivElement>(null);
   const onOpenChangeRef = useRef(onOpenChange);
 
@@ -54,7 +57,7 @@ export function InfoPopover({
     <div className="ui-help" ref={rootRef}>
       <button
         aria-expanded={open}
-        aria-label={`Explain ${label}`}
+        aria-label={t("common.explain", { label })}
         className="ui-help__trigger"
         onClick={(event) => {
           event.stopPropagation();
@@ -73,7 +76,7 @@ export function InfoPopover({
           <div className="ui-help__header">
             <strong className="ui-help__title">{title}</strong>
             <button
-              aria-label="Close explanation"
+              aria-label={t("common.closeExplanation")}
               className="ui-button ui-button--ghost ui-button--icon ui-button--sm"
               onClick={() => {
                 onOpenChange(false);

@@ -31,19 +31,19 @@ export function PracticeForm({
   if (focus) {
     return (
       <form className="library-toolbar" onSubmit={onSubmit}>
-        <h1>{t("Practice")}</h1>
+        <h1>{t("library.practice")}</h1>
         <div className="practice-search">
           <SearchField
-            aria-label={t("Search or add a phrase")}
+            aria-label={t("practice.searchAdd")}
             icon={<SearchIcon size={17} />}
             id={INPUT_ID}
             maxLength={240}
             onChange={(event) => onChange(event.target.value)}
-            placeholder={t("Search or add a phrase")}
+            placeholder={t("practice.searchAdd")}
             value={value}
           />
           {value.trim() && (
-            <IconButton className="practice-search__add" label={t("Add phrase")} loading={busy} type="submit" variant="ghost">
+            <IconButton className="practice-search__add" label={t("practice.addPhrase")} loading={busy} type="submit" variant="ghost">
               <PlusIcon size={19} />
             </IconButton>
           )}
@@ -54,13 +54,13 @@ export function PracticeForm({
   }
   return (
     <form className="practice-form" onSubmit={onSubmit}>
-      <label className="sr-only" htmlFor={INPUT_ID}>{t("Search your phrases")}</label>
+      <label className="sr-only" htmlFor={INPUT_ID}>{t("practice.search")}</label>
       <div className="practice-form__row">
         <SearchField
           icon={<SearchIcon size={17} />}
           id={INPUT_ID}
           onChange={(event) => onChange(event.target.value)}
-          placeholder={t("Search or add a new word")}
+          placeholder={t("practice.searchWord")}
           type="text"
           value={value}
           wrapperClassName="practice-form__field"
@@ -72,15 +72,15 @@ export function PracticeForm({
           type="submit"
           variant="primary"
         >
-          {t("To Learn")}
+          {t("practice.toLearn")}
         </Button>
         {filterButton}
       </div>
 
       <div className="practice-form__helper">
-        <span>{t("One field: search what you have, or add what you just heard. Text is enough — phonetics are optional.")}</span>
+        <span>{t("practice.searchHint")}</span>
         <SelectInput
-          aria-label={t("Sort phrases")}
+          aria-label={t("practice.sort")}
           className="phrase-sort desktop-only"
           onChange={(event) => onSortChange(event.target.value as PhraseSort)}
           value={sort}

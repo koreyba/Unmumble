@@ -21,14 +21,14 @@ export function PracticeEmpty({
     const queue = practiceTabs.find((tab) => tab.id === active);
     return (
       <EmptyState
-        title={`No matches in ${queue?.label}`}
-        description={search.trim() ? t("Use + to save a new phrase.") : undefined}
-        action={filtered ? <Button onClick={onReset} variant="soft">{t("Reset filters")}</Button> : undefined}
+        title={t("practice.noMatches", { queue: t(queue?.label ?? "") })}
+        description={search.trim() ? t("practice.saveHint") : undefined}
+        action={filtered ? <Button onClick={onReset} variant="soft">{t("library.reset")}</Button> : undefined}
       />
     );
   }
 
-  const browse = <ButtonLink native href="/library" variant="soft">{t("Browse Library")}</ButtonLink>;
+  const browse = <ButtonLink native href="/library" variant="soft">{t("home.browse")}</ButtonLink>;
   if (active === "to_learn") {
     if (!counts.learning_now && !counts.learnt) {
       const suggestions = phrases.filter((phrase) => phrase.analysis?.kind === "stack").slice(0, 4);
@@ -38,27 +38,27 @@ export function PracticeEmpty({
             count={suggestions.length}
             help={null}
             helpOpen={false}
-            hint={t("Press play to listen or + to save.")}
-            title={t("Pick your first phrase")}
+            hint={t("practice.playHint")}
+            title={t("practice.first")}
           >
             {suggestions.map(renderRow)}
           </CatalogGroup>
         );
       }
     }
-    return <EmptyState title={t("Add a phrase to practice")} description={t("Type one above or pick one from the Library.")} action={browse} />;
+    return <EmptyState title={t("practice.add")} description={t("practice.typeHint")} action={browse} />;
   }
 
   if (active === "learning_now") {
     return (
       <EmptyState
-        title={t("Ready to practice?")}
+        title={t("practice.ready")}
         action={counts.to_learn
-          ? <Button onClick={() => onTabChange("to_learn")} variant="soft">{t("Choose from To Learn")}</Button>
+          ? <Button onClick={() => onTabChange("to_learn")} variant="soft">{t("practice.choose")}</Button>
           : browse}
       />
     );
   }
 
-  return <EmptyState title={t("No learned phrases yet")} description={t("Mark a phrase as learned in Learning Now to see it here.")} />;
+  return <EmptyState title={t("practice.noLearned")} description={t("practice.markHint")} />;
 }

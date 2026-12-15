@@ -4109,6 +4109,13 @@
         { current: savedExampleIndex + 1, count: providerExamples.length, total: event.totalResult, accent: accentLabel() });
     }
 
+    function showExampleNumber(number) {
+      const status = trainerLabels.get(el.status);
+      if (!status) return;
+      status.example = number;
+      renderTrainerLabel(el.status, status);
+    }
+
     function onVideoChange(event) {
       if (state.source !== "youglish") return;
       const previousVideoId = currentYouglishVideoId;
@@ -4150,11 +4157,7 @@
         advanceFullVideoResume();
         showFullVideoRestoreStatus();
       } else if (Number.isFinite(n)) {
-        const status = trainerLabels.get(el.status);
-        if (status) {
-          status.example = n + 1;
-          renderTrainerLabel(el.status, status);
-        }
+        showExampleNumber(n + 1);
       }
       renderExampleTools();
       renderCaptionNavigation();

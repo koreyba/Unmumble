@@ -49,6 +49,10 @@ export type AiWriteProposalProps = Readonly<{
   onCancel?: (proposalId: string) => void;
 }>;
 
+function changeCount(t: Translate, count: number) {
+  return t(count === 1 ? "vocabulary.change" : "vocabulary.changes", { count });
+}
+
 const changeSetGroups = [
   { actionType: "add_entry", label: "vocabulary.add" },
   { actionType: "add_meaning", label: "vocabulary.addMeaning" },
@@ -291,6 +295,7 @@ export function AiChatWriteProposal({
     : visibleItems.length;
   const busy = status === "busy";
   const showActions = status === "pending" || busy;
+  const entries = t(count === 1 ? "vocabulary.entry" : "vocabulary.entries", { count });
   const statusMessage = proposalStatusMessage(t, operation, status, count, errorMessage, result, removal);
 
   return (
@@ -306,9 +311,7 @@ export function AiChatWriteProposal({
         <div>
           <h3 id={titleId}>{t(proposalTitle(operation, removal))}</h3>
           <p className="ai-chat-write-proposal-count">
-            {isChangeSet
-              ? t(count === 1 ? "vocabulary.change" : "vocabulary.changes", { count })
-              : t(count === 1 ? "vocabulary.entry" : "vocabulary.entries", { count })}
+            {isChangeSet ? changeCount(t, count) : entries}
           </p>
         </div>
       </header>
@@ -323,7 +326,7 @@ export function AiChatWriteProposal({
             >
               <h4>
                 <span>{t(group.label)}</span>
-                <span>{t(group.items.length === 1 ? "vocabulary.change" : "vocabulary.changes", { count: group.items.length })}</span>
+                <span>{changeCount(t, group.items.length)}</span>
               </h4>
               <ol className="ai-chat-write-proposal-items">
                 {group.visibleItems.map((item) => (

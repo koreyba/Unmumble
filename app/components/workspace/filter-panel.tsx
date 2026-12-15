@@ -1,4 +1,4 @@
-import { useTranslate } from "@/app/components/interface-language";
+import { type Translate, useTranslate } from "@/app/components/interface-language";
 import {
   CONNECTED_SPEECH_MECHANISMS,
   type ConnectedSpeechMechanism,
@@ -233,7 +233,7 @@ export function FocusFilterButton({ filtered, onClick }: Readonly<{ filtered: bo
 }
 
 export function mechanismChips(
-  t: ReturnType<typeof useTranslate>,
+  t: Translate,
   selectedMechanisms: ReadonlySet<ConnectedSpeechMechanism>,
   onToggleMechanism: (mechanism: ConnectedSpeechMechanism) => void,
 ) {

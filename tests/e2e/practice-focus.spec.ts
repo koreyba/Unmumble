@@ -227,3 +227,23 @@ test("a native start followed by a pause cancels any pending play command", asyn
   await page.clock.fastForward(2_000);
   await expect(page.locator("#playPauseBtn")).toHaveAttribute("aria-label", "Play playback");
 });
+
+test("changing the interface in another tab preserves playback and English captions", async ({ page, context }) => {
+  await page.goto("/trainer?phrase=tell+me");
+  await expect(page.locator("mark")).toHaveText("tell me");
+  const caption = page.locator("#captionText");
+  const original = await caption.innerText();
+  const play = page.locator("#playPauseBtn");
+  await play.click();
+  await expect(play).toHaveAccessibleName("Pause playback");
+
+  const settings = await context.newPage();
+  await settings.goto("/settings");
+  await settings.getByRole("combobox", { name: "Interface language" }).selectOption("ru");
+  await expect(play).toHaveAccessibleName("Пауза");
+  await expect(page.locator("#practiceSettingsButton")).toHaveAccessibleName("Настройки тренажёра");
+  await expect(caption).toHaveText(original);
+  await settings.getByRole("combobox", { name: "Язык интерфейса" }).selectOption("en");
+  await expect(play).toHaveAccessibleName("Pause playback");
+  await expect(caption).toHaveText(original);
+});

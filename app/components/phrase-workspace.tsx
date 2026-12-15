@@ -70,9 +70,13 @@ const PHRASE_SORT_STORAGE_KEY = "unmumble-library-sort-v1";
 const LEGACY_PHRASE_SORT_STORAGE_KEYS = ["listen-to-learn-library-sort-v1"] as const;
 
 function resultCount(t: Translate, count: number, noun: "phrase" | "card") {
-  return noun === "card"
-    ? t(count === 1 ? "library.card" : "library.cards", { count })
-    : t(count === 1 ? "practice.one" : "practice.count", { count });
+  if (noun === "card") return t(count === 1 ? "library.card" : "library.cards", { count });
+  return t(count === 1 ? "practice.one" : "practice.count", { count });
+}
+
+function showResults(t: Translate, count: number, cards: boolean) {
+  if (cards) return t(count === 1 ? "library.showCard" : "library.showCards", { count });
+  return t(count === 1 ? "library.showPhrase" : "library.showPhrases", { count });
 }
 
 export function PhraseWorkspace({ surface, focus = false }: { surface: "library" | "practice"; focus?: boolean }) {
@@ -317,15 +321,14 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       }];
     }
     if (catalogSearch.trim() || selectedMechanisms.size > 0) {
+      const mechanismKey = selectedMechanisms.size === 1 ? Array.from(selectedMechanisms)[0] : null;
+      const mechanism = mechanismKey && CONNECTED_SPEECH_MECHANISMS[mechanismKey];
+      const count = focus ? resultCount(t, visible.length, "phrase") : t("library.found", { count: visible.length });
       return [{
         key: "filtered",
-        title: selectedMechanisms.size === 1
-          ? CONNECTED_SPEECH_MECHANISMS[Array.from(selectedMechanisms)[0]].title
-          : "Matching phrases",
-        hint: selectedMechanisms.size === 1
-          ? CONNECTED_SPEECH_MECHANISMS[Array.from(selectedMechanisms)[0]].hint
-          : focus ? resultCount(t, visible.length, "phrase") : t("library.found", { count: visible.length }),
-        mechanismKey: selectedMechanisms.size === 1 ? Array.from(selectedMechanisms)[0] : null,
+        title: mechanism?.title ?? t("library.matches"),
+        hint: mechanism?.hint ?? count,
+        mechanismKey,
         rows: visible,
       }];
     }
@@ -652,7 +655,6 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   ) : (
     <MobileFilterButton activeCount={activeFiltersCount} onClick={() => setMobileFilterOpen(true)} />
   );
-  const itemNoun = surface === "library" && !focus ? "card" : "phrase";
   const anyPhrases = phrases.some((phrase) => phrase.status !== "pick" || phrase.sourceType === "custom");
 
   return (
@@ -848,7 +850,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
         <BottomSheet
           footer={(
             <Button block onClick={closeFilters} size="lg" variant="primary">
-              {t("library.show")} {resultCount(t, visible.length, itemNoun)}
+              {showResults(t, visible.length, surface === "library" && !focus)}
             </Button>
           )}
           label={t("library.filters")}

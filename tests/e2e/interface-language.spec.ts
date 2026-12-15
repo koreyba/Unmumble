@@ -136,6 +136,9 @@ test.describe("Russian browser", () => {
     await page.goto("/library");
     await expect(page.locator("h1")).toHaveText("Библиотека");
     await expect(page.getByPlaceholder("Поиск по фразе или звуку")).toBeVisible();
+    await page.getByRole("button", { name: "Открыть фильтры и сортировку" }).click();
+    const sheet = page.getByRole("dialog", { name: "Фильтры" });
+    await expect(sheet.getByRole("button", { name: /^Показать фраз[уы] \(\d+\)$/ })).toBeVisible();
     await page.goto("/practice");
     await expect(page.getByRole("tab").first()).toContainText("К изучению");
     await page.goto("/chat");

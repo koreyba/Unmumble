@@ -5,6 +5,10 @@
   unexpected English copies in any translation, static React labels and bindings
   in the standalone trainer and feedback widget. It also checks browser priority,
   regional fallback, reset, storage failures, cross-tab changes and stale requests.
+- `npm run build && npm run test:preview -- first-language.spec.ts` checks
+  request-specific HTML, language priorities, upgrading existing preferences
+  and the first visible menu labels on React pages and the static trainer.
+  The browser checks record labels on each frame with catalog fetches blocked.
 - `npm run test:e2e -- tests/e2e/interface-language.spec.ts tests/e2e/native-language-settings.spec.ts`
   exercises desktop and mobile Chromium. It loads all ten shipped catalogs,
   preserves English exercises and uses test-only translations for partial and

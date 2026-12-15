@@ -1,18 +1,26 @@
 # Interface language
 
 Settings lets guests and account holders choose a language for the current browser.
-Automatic follows the browser's ordered language list, matching a regional tag first
-and then its base language. It falls back to English. Choosing Automatic removes
-`unmumble:interface-language` from local storage. A manual selection wins across
-reloads and tabs. If storage is blocked it lasts for the current page.
+Automatic follows the browser language preferences, including regional matches,
+with English as the fallback. A manual choice writes a site-wide `unmumble_ui`
+cookie for one year and mirrors it to `unmumble:interface-language` in local
+storage for cross-tab updates. Automatic clears both. When upgrading an existing
+browser, the controller migrates its local preference before the body is parsed.
+It reloads once if the previously selected language differs from the HTML and
+the new cookie was accepted. Browsers that block cookies can still switch locally,
+but the server cannot see their choice on the next request.
 
-React renders English on the server from `locales/en.json`. The app and standalone
-trainer use the same controller in `public/interface-language.js`. It loads the
-requested translation and, for nonempty translations, reads the English catalog
-once to match fixed controls in the original HTML. The directory link at
-`public/locales` lets Vite serve and package the same files at `/locales/`.
-Missing or invalid catalogs leave the document in English. A missing key falls
-back to English and a late response cannot replace a newer choice.
+The server reads the cookie or the weighted `Accept-Language` header and selects
+a catalog in `lib/interface-locale.ts`. HTML is private and revalidated on every
+navigation. The React layout supplies the selected messages for both initial
+rendering and hydration. The shared controller in `public/interface-language.js`
+reuses that catalog for static controls. The standalone trainer loads matching
+labels through `/trainer-labels.js` before rendering its navigation.
+
+A live switch keeps the previous labels while loading the next catalog from
+`/locales/`. The directory link `public/locales` points to the same source files.
+Missing or invalid catalogs fall back to English. A missing key falls back to
+English and a late response cannot replace a newer choice.
 
 ## Adding translations
 

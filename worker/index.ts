@@ -126,7 +126,7 @@ function publicCacheControl(pathname: string) {
   if (PUBLIC_LONG_CACHE_PATHS.has(pathname)) return "public, max-age=86400, stale-while-revalidate=604800";
   // HTML references a particular build's modules. Validate it before use so
   // a navigation after a deployment never starts from yesterday's manifest.
-  if (PUBLIC_DOCUMENT_PATHS.has(pathname)) return "no-cache, must-revalidate";
+  if (PUBLIC_DOCUMENT_PATHS.has(pathname)) return "private, no-cache, must-revalidate";
   if (PUBLIC_DISCOVERY_PATHS.has(pathname)) return "public, max-age=300, stale-while-revalidate=86400";
   return "";
 }

@@ -111,3 +111,47 @@ test("only registered language codes select a catalog", async t => {
   assert.deepEqual(calls, []);
   assert.equal(w.unmumbleLanguage.state.preference, "auto");
 });
+
+test("manual choices are mirrored to the request cookie and automatic language removes it", async t => {
+  const w = await browser(t, ["en-US"], async () => Response.json({ "nav.settings": "Настройки" }), "ru");
+  await settle();
+  assert.equal(w.document.cookie, "unmumble_ui=ru");
+  const ui = w.unmumbleLanguage;
+  ui.choose("en");
+  assert.equal(w.document.cookie, "unmumble_ui=en");
+  ui.choose("auto");
+  assert.equal(w.document.cookie, "");
+  assert.equal(w.localStorage.getItem("unmumble:interface-language"), null);
+});
+
+test("a blocked cookie cannot prevent switching or clearing a stored language", async t => {
+  const w = await browser(t, ["en"], async () => Response.json({ "nav.settings": "Настройки" }));
+  Object.defineProperty(w.document, "cookie", {
+    get() { throw Error("cookies blocked"); },
+    set() { throw Error("cookies blocked"); },
+  });
+  const ui = w.unmumbleLanguage;
+  ui.choose("ru");
+  await settle();
+  assert.equal(ui.state.t("Settings"), "Настройки");
+  assert.equal(w.localStorage.getItem("unmumble:interface-language"), "ru");
+  ui.choose("auto");
+  assert.equal(ui.state.t("Settings"), "Settings");
+  assert.equal(w.localStorage.getItem("unmumble:interface-language"), null);
+});
+
+test("an in-flight language switch keeps the previous translation until the next one is available", async t => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  const w = await browser(t, ["ru"], url => url.endsWith("de.json") ? pending :
+    Response.json({ "nav.settings": "Настройки" }));
+  await settle();
+  const ui = w.unmumbleLanguage;
+  ui.choose("de");
+  assert.equal(ui.state.t("Settings"), "Настройки");
+  assert.equal(w.document.documentElement.lang, "ru");
+  finish(Response.json({ "nav.settings": "Einstellungen" }));
+  await settle();
+  assert.equal(ui.state.t("Settings"), "Einstellungen");
+  assert.equal(w.document.documentElement.lang, "de");
+});

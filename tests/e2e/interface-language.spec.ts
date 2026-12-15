@@ -1,5 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { stubCatalog } from "./helpers/catalog";
 
 test.use({ locale: "es-MX" });
 
@@ -8,12 +9,15 @@ test("guests can override browser language and return to automatic across pages"
   // Model an empty catalog and a partially translated one, regardless of shipped translations.
   await page.route("**/locales/es.json", route => route.fulfill({ json: {} }));
   await page.route("**/locales/de.json", route => route.fulfill({ json: {
-    "nav.settings": "[settings]", "nav.library": "[library]", "home.try": "[try]", "trainer.back": "[back]",
-    "trainer.play": "[play]", "trainer.pause": "[pause]", "trainer.now": "[now]",
+    "nav.settings": "[settings]", "nav.library": "[library]",
     "feedback.open": "[feedback]", "did you": "[never translate a phrase]",
   } }));
   await page.goto("/settings");
-  const picker = page.getByRole("combobox", { name: "Interface language" });
+  const picker = page.locator('select[aria-labelledby="interface-language-heading"]');
+  await expect(page.locator("h1")).toHaveText("Ajustes");
+  // Initial SSR uses the shipped catalog. Only a live switch needs the mock.
+  await picker.selectOption("en");
+  await picker.selectOption("auto");
   await expect(picker).toHaveValue("auto");
   await expect(picker.locator("option:checked")).toContainText("Español");
   expect(await picker.locator("option").evaluateAll(items => items.map(item => (item as HTMLOptionElement).value)))
@@ -22,26 +26,27 @@ test("guests can override browser language and return to automatic across pages"
   await expect(page.getByText(/English is shown/)).toBeVisible();
   await picker.selectOption("de");
   await expect(page.locator("h1")).toHaveText("[settings]");
+  await expect(page.locator(".site-primary-link[href='/library']")).toHaveText("[library]");
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
   await expect(page.getByRole("button", { name: "[feedback]" })).toBeVisible();
   await page.reload();
   await expect(picker).toHaveValue("de");
   await page.goto("/");
-  await expect(page.locator("#home-try")).toHaveText("[try]");
+  await expect(page.locator("#home-try")).toHaveText("Probier einen Ausdruck aus");
   await expect(page.locator(".home-example strong").first()).toHaveText("did you");
   await page.locator(".home-example").first().click();
-  await expect(page.locator("#backBtn")).toHaveText("[back]");
+  await expect(page.locator("#backBtn")).toHaveText("Zurück");
   await expect(page.locator("#viewerPhrase")).toHaveText("did you");
-  await expect(page.locator(".viewer-heading > span")).toHaveText("[now]");
-  await expect(page.locator("#playPauseBtn")).toHaveAccessibleName(/\[(play|pause)\]/);
-  await expect(page.locator(".site-primary-link[href='/library']")).toHaveText("[library]");
+  await expect(page.locator(".viewer-heading > span")).toHaveText("Du hörst gerade");
+  await expect(page.locator("#playPauseBtn")).toHaveAccessibleName(/Abspielen|Wiedergabe pausieren/);
+  await expect(page.locator(".site-primary-link[href='/library']")).toHaveText("Bibliothek");
   await page.goto("/settings");
   await picker.selectOption("auto");
   await page.reload();
   await expect(picker).toHaveValue("auto");
   await expect(picker.locator("option:checked")).toContainText("Español");
-  await expect(page.locator("h1")).toHaveText("Settings");
-  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.locator("h1")).toHaveText("Ajustes");
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
 });
 
 test("signed-in interface language never writes the native translation target", async ({ page }) => {
@@ -64,25 +69,29 @@ test("signed-in interface language never writes the native translation target", 
   expect(writes).toBe(0);
 });
 
-test("the detected locale supplies UI messages on each main screen, with English per-key fallback", async ({ page }) => {
+test("a partial live catalog supplies UI messages on each main screen, with English per-key fallback", async ({ page }) => {
   await page.route("**/locales/es.json", route => route.fulfill({ json: {
     "home.browse": "[browse]", "home.why": "[why]", "filters.placeholder": "[search]",
     "practice.toLearn": "[later]", "videos.continueWatching": "[watch]", "chat.examples": "[examples]",
     "settings.appearance": "[appearance]", "settings.guestAccount": "[guest]", "by the way": "[never translate an exercise]",
   } }));
-  await page.goto("/");
+  async function visit(path: string) {
+    await page.goto(path);
+    await page.evaluate(() => window.dispatchEvent(new Event("languagechange")));
+  }
+  await visit("/");
   await expect(page.locator(".home-actions a")).toHaveText("[browse]");
   await expect(page.locator(".landing-problem .landing-section-label")).toContainText("[why]");
-  await page.goto("/library");
+  await visit("/library");
   await expect(page.getByPlaceholder("[search]")).toBeVisible();
-  await page.goto("/practice");
+  await visit("/practice");
   await expect(page.getByRole("tab").first()).toContainText("[later]");
-  await page.goto("/videos");
+  await visit("/videos");
   await expect(page.getByRole("region", { name: "[watch]" })).toBeVisible();
-  await page.goto("/chat");
+  await visit("/chat");
   await expect(page.getByRole("heading", { name: "[examples]" })).toBeVisible();
   await expect(page.getByRole("button", { name: "by the way" })).toBeVisible();
-  await page.goto("/settings");
+  await visit("/settings");
   await expect(page.locator("#appearance-heading")).toHaveText("[appearance]");
   await expect(page.locator("#guest-account")).toHaveText("[guest]");
   await expect(page.locator("h1")).toHaveText("Settings");
@@ -136,7 +145,9 @@ test.describe("Russian browser", () => {
     await page.locator("#practiceSettingsButton").click();
     await expect(page.locator("#practiceSettings")).toContainText("Примеры");
     await expect(page.locator("#practiceSettings")).toContainText("Акцент");
+    await stubCatalog(page);
     await page.goto("/library");
+    await expect(page.locator(".phrase-row").first()).toBeVisible();
     await expect(page.locator("h1")).toHaveText("Библиотека");
     await expect(page.getByPlaceholder("Поиск по фразе или звуку")).toBeVisible();
     await page.getByRole("button", { name: "Открыть фильтры и сортировку" }).click();

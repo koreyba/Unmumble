@@ -1,5 +1,6 @@
 const publicAssetPaths = new Set([
   "/caption-navigation.js",
+  "/trainer-labels.js",
   "/interface-language.js",
   "/feedback-widget.css",
   "/feedback-widget.js",

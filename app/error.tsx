@@ -30,12 +30,17 @@ export default function PageError({ error }: Readonly<{ error: Error }>) {
   useEffect(() => retryModuleLoad(error), [error]);
 
   return (
-    <main ref={bindCopy} className="page-shell page-shell--narrow" role="alert">
-      <h1>Unmumble</h1>
-      <p data-i18n>Could not load this page.</p>
-      <button data-i18n className="ui-button ui-button--primary" type="button" onClick={() => location.reload()}>
-        Retry
-      </button>
+    <main ref={bindCopy} className="page-shell page-shell--narrow recovery-page">
+      <header className="page-header">
+        <h1>Unmumble</h1>
+        <p data-i18n role="alert">Could not load this page.</p>
+      </header>
+      <div className="page-actions">
+        <button data-i18n className="ui-button ui-button--primary" type="button" onClick={() => location.reload()}>
+          Retry
+        </button>
+        <a data-i18n className="ui-button" href="/library">Return to Library</a>
+      </div>
     </main>
   );
 }

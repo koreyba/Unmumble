@@ -54,6 +54,9 @@ test("a render error shows a fallback without automatically retrying the page", 
   await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
   await expect(page.getByRole("alert")).not.toContainText("test initialization failure");
   expect(loads).toBe(1);
+  await page.unroute("**/assets/site-navigation-*.js");
+  await page.getByRole("link", { name: "Return to Library" }).click();
+  await expect(page.locator(".library-toolbar")).toBeVisible();
 });
 
 for (const scenario of [

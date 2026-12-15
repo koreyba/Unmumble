@@ -1,5 +1,6 @@
 "use client";
 
+import { type Translate, useTranslate } from "@/app/components/interface-language";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { PracticePhraseGrid } from "@/app/components/practice-phrase-grid";
@@ -68,11 +69,18 @@ type Viewer = AccountSessionUser;
 const PHRASE_SORT_STORAGE_KEY = "unmumble-library-sort-v1";
 const LEGACY_PHRASE_SORT_STORAGE_KEYS = ["listen-to-learn-library-sort-v1"] as const;
 
-function plural(count: number, noun: string) {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+function resultCount(t: Translate, count: number, noun: "phrase" | "card") {
+  if (noun === "card") return t(count === 1 ? "library.card" : "library.cards", { count });
+  return t(count === 1 ? "practice.one" : "practice.count", { count });
+}
+
+function showResults(t: Translate, count: number, cards: boolean) {
+  if (cards) return t(count === 1 ? "library.showCard" : "library.showCards", { count });
+  return t(count === 1 ? "library.showPhrase" : "library.showPhrases", { count });
 }
 
 export function PhraseWorkspace({ surface, focus = false }: { surface: "library" | "practice"; focus?: boolean }) {
+  const t = useTranslate();
   const returnTo = `/${surface}`;
   const defaultSort = surface === "library" ? "recommended" : "added_desc";
   const [phrases, setPhrases] = useState<Phrase[]>([]);
@@ -313,15 +321,14 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       }];
     }
     if (catalogSearch.trim() || selectedMechanisms.size > 0) {
+      const mechanismKey = selectedMechanisms.size === 1 ? Array.from(selectedMechanisms)[0] : null;
+      const mechanism = mechanismKey && CONNECTED_SPEECH_MECHANISMS[mechanismKey];
+      const count = focus ? resultCount(t, visible.length, "phrase") : t("library.found", { count: visible.length });
       return [{
         key: "filtered",
-        title: selectedMechanisms.size === 1
-          ? CONNECTED_SPEECH_MECHANISMS[Array.from(selectedMechanisms)[0]].title
-          : "Matching phrases",
-        hint: selectedMechanisms.size === 1
-          ? CONNECTED_SPEECH_MECHANISMS[Array.from(selectedMechanisms)[0]].hint
-          : focus ? plural(visible.length, "phrase") : `${visible.length} cards found`,
-        mechanismKey: selectedMechanisms.size === 1 ? Array.from(selectedMechanisms)[0] : null,
+        title: mechanism?.title ?? t("library.matches"),
+        hint: mechanism?.hint ?? count,
+        mechanismKey,
         rows: visible,
       }];
     }
@@ -336,7 +343,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
         rows,
       };
     }).filter((group) => group.rows.length > 0);
-  }, [activeFormat, catalogSearch, focus, selectedMechanisms, sortedForSurface, surface, visible]);
+  }, [activeFormat, catalogSearch, focus, selectedMechanisms, sortedForSurface, surface, t, visible]);
 
   async function changeStatus(id: string, status: PhraseStatus) {
     setBusyId(id);
@@ -648,7 +655,6 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   ) : (
     <MobileFilterButton activeCount={activeFiltersCount} onClick={() => setMobileFilterOpen(true)} />
   );
-  const itemNoun = surface === "library" && !focus ? "card" : "phrase";
   const anyPhrases = phrases.some((phrase) => phrase.status !== "pick" || phrase.sourceType === "custom");
 
   return (
@@ -668,26 +674,26 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
           <header className="library-header sr-only">
             <div>
               <p className="eyebrow">Unmumble</p>
-              <h1>Train connected speech.</h1>
+              <h1>{t("library.tagline")}</h1>
             </div>
           </header>
         )}
 
         <div className="workspace-notices">
-          {error && <Notice tone="danger">{error}</Notice>}
+          {error && <Notice tone="danger">{t(error)}</Notice>}
           {notice && surface !== "library" && (
             <Notice
-              action={recentlyAdded ? <Button onClick={undoAdded} size="sm" variant="ghost">Undo</Button> : undefined}
+              action={recentlyAdded ? <Button onClick={undoAdded} size="sm" variant="ghost">{t("library.undo")}</Button> : undefined}
               tone="success"
             >
-              {notice}
+              {t(notice)}
             </Notice>
           )}
         </div>
 
         <div className="workspace-layout">
           {!focus && (
-            <aside aria-label="Filters" className="workspace-sidebar desktop-only">
+            <aside aria-label={t("library.filters")} className="workspace-sidebar desktop-only">
               <FilterPanel {...filterPanelProps("sidebar")} />
             </aside>
           )}
@@ -695,11 +701,11 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
           <section className="workspace-main">
             {!focus && (
               <div className="workspace-top-heading">
-                <h2>{surface === "library" ? "Catalog" : "Practice"}</h2>
+                <h2>{surface === "library" ? t("library.catalog") : t("library.practice")}</h2>
                 <span className="workspace-top-heading__meta">
                   {surface === "library"
-                    ? `${plural(visible.length, "card")} · ${PRACTICE_FORMATS[activeFormat].title.toLowerCase()} · ▶ opens the trainer`
-                    : `${plural(visible.length, "phrase")} · ${counts.learning_now || 0} in progress`}
+                    ? `${resultCount(t, visible.length, "card")} · ${t(PRACTICE_FORMATS[activeFormat].title).toLowerCase()} · ${t("library.openHint")}`
+                    : `${resultCount(t, visible.length, "phrase")} · ${t("practice.inProgress", { count: counts.learning_now || 0 })}`}
                 </span>
               </div>
             )}
@@ -729,12 +735,12 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
                 <div className="catalog-groups">
                   {loading ? (
-                    <ListSkeleton label="Loading catalog" rows={5} />
+                    <ListSkeleton label={t("library.loading")} rows={5} />
                   ) : libraryGroups.length === 0 ? (
                     <EmptyState
-                      action={<Button onClick={resetFilters} variant="soft">Reset filters</Button>}
-                      description="Try adjusting your filters or search term."
-                      title={focus ? "No matching phrases" : "No matching cards found"}
+                      action={<Button onClick={resetFilters} variant="soft">{t("library.reset")}</Button>}
+                      description={t("library.adjust")}
+                      title={focus ? t("library.noPhrases") : t("library.noCards")}
                     />
                   ) : (
                     libraryGroups.map((group) => (
@@ -744,16 +750,16 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                           <MechanismHelp
                             example={getMechanismExample(group.mechanismKey)}
                             helpKey={`group:${group.key}`}
-                            label={group.title}
+                            label={t(group.title)}
                             mechanism={group.mechanismKey}
                             onOpenChange={setOpenHelpKey}
                             openKey={openHelpKey}
                           />
                         ) : null}
                         helpOpen={openHelpKey === `group:${group.key}`}
-                        hint={group.hint}
+                        hint={t(group.hint)}
                         key={group.key}
-                        title={group.title}
+                        title={t(group.title)}
                       >
                         {group.rows.map(renderRow)}
                       </CatalogGroup>
@@ -790,19 +796,19 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                     {practiceSources.size < 2 && (
                       <ChipButton
                         active
-                        aria-label="Remove source filter"
+                        aria-label={t("library.removeSource")}
                         onClick={() => setPracticeSources(new Set(["catalog", "custom"]))}
                       >
-                        {practiceSources.has("custom") ? "Your phrases" : "From catalog"}
+                        {practiceSources.has("custom") ? t("library.yourPhrases") : t("library.fromCatalog")}
                         <CloseIcon size={12} />
                       </ChipButton>
                     )}
-                    {mechanismChips(selectedMechanisms, toggleMechanism)}
+                    {mechanismChips(t, selectedMechanisms, toggleMechanism)}
                   </div>
                 )}
 
                 {loading ? (
-                  <ListSkeleton label="Loading phrases" rows={4} />
+                  <ListSkeleton label={t("library.loadingPhrases")} rows={4} />
                 ) : focus && !visible.length ? (
                   <PracticeEmpty
                     active={activeTab}
@@ -817,14 +823,14 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                 ) : visible.length === 0 ? (
                   <EmptyState
                     action={!anyPhrases ? (
-                      <ButtonLink href="/library" variant="primary">Browse the catalog</ButtonLink>
+                      <ButtonLink href="/library" variant="primary">{t("library.browse")}</ButtonLink>
                     ) : undefined}
                     description={activeTab === "learning_now"
-                      ? "Start a phrase from To Learn or add one above."
+                      ? t("library.startHint")
                       : activeTab === "to_learn"
-                      ? "Save phrases from the catalog or type your own above."
-                      : "Phrases you complete in the trainer will appear here."}
-                    title="Nothing here yet"
+                      ? t("library.saveHint")
+                      : t("library.completedHint")}
+                    title={t("library.empty")}
                   />
                 ) : (
                   <PracticePhraseGrid items={visible} renderItem={renderRow} />
@@ -834,7 +840,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
             {mode === "guest" && !focus && (
               <aside className="guest-card mobile-only">
-                <span>Progress is saved in this browser.</span>
+                <span>{t("library.guest")}</span>
                 <GuestSignInLink abbreviate={false} returnTo={returnTo} />
               </aside>
             )}
@@ -844,22 +850,22 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
         <BottomSheet
           footer={(
             <Button block onClick={closeFilters} size="lg" variant="primary">
-              Show {plural(visible.length, itemNoun)}
+              {showResults(t, visible.length, surface === "library" && !focus)}
             </Button>
           )}
-          label="Filters"
+          label={t("library.filters")}
           onClose={closeFilters}
           open={mobileFilterOpen}
         >
           <FilterPanel {...filterPanelProps("sheet")} />
-          <Field htmlFor="filter-sheet-sort" label="Sort by">
+          <Field htmlFor="filter-sheet-sort" label={t("library.sort")}>
             <SelectInput
               id="filter-sheet-sort"
               onChange={(event) => setPhraseSort(event.target.value as PhraseSort)}
               value={phraseSort}
             >
               {sortOptions.map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
+                <option key={option.value} value={option.value}>{t(option.label)}</option>
               ))}
             </SelectInput>
           </Field>

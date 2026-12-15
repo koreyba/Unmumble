@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { BookmarkPlusIcon, CloseIcon, TranslateIcon } from "@/app/components/ai-chat-icons";
 import { Button, IconButton } from "@/app/components/ui";
@@ -66,6 +67,7 @@ function ChatSelectionActionPanel({
   selection: ChatTextSelection;
   onDismiss: () => void;
 }>) {
+  const t = useTranslate();
   const [translation, setTranslation] = useState("");
   const [translationError, setTranslationError] = useState("");
   const [translating, setTranslating] = useState(false);
@@ -152,10 +154,8 @@ function ChatSelectionActionPanel({
         chatPhrasePayload(snapshot, translation),
       );
       if (!mounted.current) return;
-      const category = chatVocabularyStatusLabel(result.status);
-      setSaveMessage(result.translationPending
-        ? `Saved in ${category}. A translation is not available yet.`
-        : `Saved in ${category}.`);
+      const category = t(chatVocabularyStatusLabel(result.status));
+      setSaveMessage(t(result.translationPending ? "chat.savedPending" : "chat.saved", { category }));
     } catch (error) {
       if (!mounted.current) return;
       setSaveError(error instanceof Error ? error.message : "Could not save this selection.");
@@ -170,17 +170,17 @@ function ChatSelectionActionPanel({
 
   return (
     <aside
-      aria-label="Selected text actions"
+      aria-label={t("chat.selection")}
       className={`ai-chat-selection-actions ${placeAbove ? "above" : "below"}`}
       role="toolbar"
       style={style}
     >
       <div className="ai-chat-selection-heading">
-        <span>{selectionLabel}</span>
+        <span>{t(selectionLabel)}</span>
         <IconButton
           className="ai-chat-selection-close"
           disabled={saving}
-          label="Close selected text actions"
+          label={t("chat.closeSelection")}
           onClick={onDismiss}
           variant="ghost"
         >
@@ -189,7 +189,7 @@ function ChatSelectionActionPanel({
       </div>
       <blockquote>{selection.text}</blockquote>
       {composition === "mixed" && (
-        <p className="ai-chat-selection-note">Mixed-language text will be saved as one phrase.</p>
+        <p className="ai-chat-selection-note">{t("chat.mixed")}</p>
       )}
       {translation && (
         <p className="ai-chat-selection-translation" role="status">
@@ -197,9 +197,9 @@ function ChatSelectionActionPanel({
           <strong>{translation}</strong>
         </p>
       )}
-      {translationError && <p className="ai-chat-selection-error" role="alert">{translationError}</p>}
-      {addLimitMessage && <p className="ai-chat-selection-note" id="ai-chat-add-limit">{addLimitMessage}</p>}
-      {saveError && <p className="ai-chat-selection-error" role="alert">{saveError}</p>}
+      {translationError && <p className="ai-chat-selection-error" role="alert">{t(translationError)}</p>}
+      {addLimitMessage && <p className="ai-chat-selection-note" id="ai-chat-add-limit">{t(addLimitMessage)}</p>}
+      {saveError && <p className="ai-chat-selection-error" role="alert">{t(saveError)}</p>}
       {saveMessage && <p className="ai-chat-selection-status" role="status">{saveMessage}</p>}
       <div className="ai-chat-selection-buttons">
         <Button
@@ -208,7 +208,7 @@ function ChatSelectionActionPanel({
           loading={translating}
           onClick={() => void translate()}
         >
-          {translating ? "Translating…" : "Translate"}
+          {translating ? t("chat.translating") : t("chat.translate")}
         </Button>
         <Button
           aria-describedby={addLimitMessage ? "ai-chat-add-limit" : undefined}
@@ -217,7 +217,7 @@ function ChatSelectionActionPanel({
           loading={saving}
           onClick={() => void addToLearning()}
           variant="primary"
-        >{saving ? "Adding…" : "Add to learning"}</Button>
+        >{saving ? t("chat.adding") : t("chat.addLearning")}</Button>
       </div>
     </aside>
   );

@@ -56,7 +56,7 @@ test("Settings searches DeepL languages and saves the native language", async ({
   await expect(search).toHaveValue("Russian");
   await search.click();
   await search.fill("uk");
-  await expect(page.getByRole("option")).toHaveCount(1);
+  await expect(page.getByRole("listbox", { name: "DeepL target languages" }).getByRole("option")).toHaveCount(1);
   await page.getByRole("option", { name: "Ukrainian UK" }).click();
   await expect(search).toHaveValue("Ukrainian");
   await expect(page.getByText("Native language saved. New translations will use it.")).toBeVisible();
@@ -118,7 +118,7 @@ test("focus settings keeps an optional key out of the way when changing language
     languages: [{ code: "de", name: "German" }, { code: "ru", name: "Russian" }],
   } }));
   await page.goto("/settings");
-  const language = page.getByRole("combobox");
+  const language = page.getByRole("combobox", { name: "Native Language" });
   await expect(language).toHaveValue("Russian");
   await language.click();
   await page.getByRole("option", { name: "German DE" }).click();

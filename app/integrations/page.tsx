@@ -2,6 +2,7 @@
 
 import { use, useCallback, useEffect, useState } from "react";
 import { InstallSettings } from "@/app/components/install-app";
+import { InterfaceLanguageSettings, useTranslate } from "@/app/components/interface-language";
 import { AppearanceSettings } from "@/app/components/appearance-settings";
 import { isFocusView, type ViewPageProps } from "@/app/components/focus-view";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
@@ -25,6 +26,7 @@ type IntegrationsResponse = { integrations?: Integration[]; error?: string };
 type LanguageResponse = { nativeLanguage?: string; languages?: NativeLanguageOption[]; error?: string };
 
 export default function IntegrationsPage({ searchParams }: ViewPageProps) {
+  const t = useTranslate();
   const focus = isFocusView(use(searchParams).view);
   const [session, setSession] = useState<AccountSessionUser | null>(null);
   const [integration, setIntegration] = useState<Integration | null>(null);
@@ -167,12 +169,12 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
   if (loading) {
     return (
       <>
-        <SiteNavigation active="settings" focus={focus} account={<span aria-live="polite" className="site-account-name">Checking account…</span>} />
+        <SiteNavigation active="settings" focus={focus} account={<span aria-live="polite" className="site-account-name">{t("auth.checking")}</span>} />
         <main className="page-shell page-shell--narrow">
           <header className="page-header">
             <p className="eyebrow">Unmumble</p>
-            <h1>Settings</h1>
-            <p role="status">Checking your account…</p>
+            <h1>{t("nav.settings")}</h1>
+            <output>{t("auth.checkingHint")}</output>
           </header>
           <Skeleton className="settings-skeleton" />
         </main>
@@ -185,15 +187,16 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
       <>
         <SiteNavigation active="settings" focus account={<GuestSignInLink returnTo="/settings" />} />
         <main className="page-shell preferences">
-          <header className="page-header"><h1>Settings</h1></header>
+          <header className="page-header"><h1>{t("nav.settings")}</h1></header>
           <section className="settings-line" aria-labelledby="guest-account">
-            <div><h2 id="guest-account">Guest account</h2><p>Your progress stays in this browser.</p></div>
+            <div><h2 id="guest-account">{t("settings.guestAccount")}</h2><p>{t("settings.guestHint")}</p></div>
             <div>
-              <p>Sign in to sync your practice, choose a translation language and connect DeepL.</p>
-              <ButtonLink href={signInHref("/settings")} native variant="primary">Sign in with Google</ButtonLink>
+              <p>{t("settings.signInSync")}</p>
+              <ButtonLink href={signInHref("/settings")} native variant="primary">{t("auth.google")}</ButtonLink>
             </div>
           </section>
           <AppearanceSettings />
+          <InterfaceLanguageSettings />
           <InstallSettings />
         </main>
       </>
@@ -210,15 +213,16 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
         <main className="page-shell page-shell--narrow">
           <header className="page-header">
             <p className="eyebrow">Unmumble</p>
-            <h1>Settings</h1>
-            <p>Your learning pages remain available in guest mode.</p>
+            <h1>{t("nav.settings")}</h1>
+            <p>{t("settings.pages")}</p>
           </header>
+          <InterfaceLanguageSettings />
           <Card as="section" aria-labelledby="settings-sign-in-title" className="settings-card" padded>
-            <p className="settings-card__label">Account settings</p>
-            <h2 id="settings-sign-in-title">Sign in to manage integrations</h2>
-            <p className="settings-card__text">Connect DeepL and keep its encrypted API key with your account.</p>
+            <p className="settings-card__label">{t("settings.accountSettings")}</p>
+            <h2 id="settings-sign-in-title">{t("settings.signInIntegrations")}</h2>
+            <p className="settings-card__text">{t("settings.keyHint")}</p>
             <div className="settings-card__actions">
-              <ButtonLink href={signInHref("/settings")} native variant="primary">Sign in with Google</ButtonLink>
+              <ButtonLink href={signInHref("/settings")} native variant="primary">{t("auth.google")}</ButtonLink>
             </div>
           </Card>
         </main>
@@ -234,32 +238,32 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
         onSelect={(code) => void saveLanguage(code)}
         value={nativeLanguage}
       />
-      {savingLanguage && <output className="native-language-status">Saving…</output>}
-      {languageError && <p className="native-language-error" role="alert">{languageError}</p>}
+      {savingLanguage && <output className="native-language-status">{t("settings.saving")}</output>}
+      {languageError && <p className="native-language-error" role="alert">{t(languageError)}</p>}
       {!languageError && languages.length === 0 && (
         <p className="native-language-hint">
-          {integration?.configured ? "DeepL languages are temporarily unavailable." : "Connect DeepL to choose a language."}
+          {integration?.configured ? t("settings.languagesUnavailable") : t("settings.chooseHint")}
         </p>
       )}
-      <p className="native-language-hint">Saved translations keep their current language.</p>
+      <p className="native-language-hint">{t("settings.translationsHint")}</p>
     </div>
   );
   const keyForm = (
     <div className="settings-card__form">
       <Field
         htmlFor="deepl-key"
-        label={integration?.source === "default" ? "Personal DeepL API key (optional)" : "DeepL API key"}
+        label={integration?.source === "default" ? t("settings.optionalKey") : t("settings.key")}
       >
         <TextInput
           autoComplete="new-password"
           id="deepl-key"
           onChange={(event) => setKey(event.target.value)}
-          placeholder={focus ? "Paste your DeepL key" :
+          placeholder={focus ? t("settings.pasteKey") :
             integration?.source === "integrations"
-              ? "Enter a replacement key"
+              ? t("settings.replacementKey")
               : integration?.source === "default"
-                ? "Paste your DeepL key to override default"
-                : "Paste your DeepL key"
+                ? t("settings.overrideHint")
+                : t("settings.pasteKey")
           }
           type="password"
           value={key}
@@ -267,11 +271,11 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
       </Field>
       <div className="settings-card__actions">
         <Button disabled={!key.trim()} loading={busy} onClick={() => void saveKey()} variant="primary">
-          {integration?.source === "integrations" ? "Replace key" : "Save key"}
+          {integration?.source === "integrations" ? t("settings.replace") : t("settings.save")}
         </Button>
         {integration?.source === "integrations" && (
           <Button disabled={busy} onClick={() => void removeKey()} quietDanger>
-            Delete
+            {t("settings.delete")}
           </Button>
         )}
       </div>
@@ -282,32 +286,33 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
       <>
         <SiteNavigation active="settings" focus account={<SignedInSiteAccount />} />
         <main className="page-shell preferences">
-          <header className="page-header"><h1>Settings</h1></header>
+          <header className="page-header"><h1>{t("nav.settings")}</h1></header>
           <div className="page-notices">
-            {error && <Notice tone="danger">{error}</Notice>}
-            {notice && <Notice tone="success">{notice}</Notice>}
+            {error && <Notice tone="danger">{t(error)}</Notice>}
+            {notice && <Notice tone="success">{t(notice)}</Notice>}
           </div>
           <section className="settings-line settings-account" aria-labelledby="account-heading">
-            <h2 id="account-heading">Account</h2>
+            <h2 id="account-heading">{t("settings.account")}</h2>
             <p className="settings-email">{session.email}</p>
           </section>
           <AppearanceSettings />
+          <InterfaceLanguageSettings />
           <InstallSettings />
           <section className="settings-line" aria-labelledby="language-heading">
-            <div><h2 id="language-heading">Native language</h2><p>For new translations.</p></div>
+            <div><h2 id="language-heading">{t("settings.nativeLanguage")}</h2><p>{t("settings.newTranslations")}</p></div>
             {languageField}
           </section>
           <section className="settings-line" aria-labelledby="translation-heading">
             <div>
               <h2 id="translation-heading">DeepL</h2>
-              <p>{integration?.configured ? "Connected" : "Not connected"}</p>
+              <p>{integration?.configured ? t("settings.connected") : t("settings.disconnected")}</p>
             </div>
             <div>
-              <p>{integration?.source === "default" ? "Using the shared beta key." : sourceText}</p>
+              <p>{integration?.source === "default" ? t("settings.betaKey") : t(sourceText)}</p>
               <details className="key-details" open={!integration?.configured}>
-                <summary>{integration?.source === "integrations" ? "Manage personal key" : "Connect a personal key"}</summary>
+                <summary>{integration?.source === "integrations" ? t("settings.manageKey") : t("settings.connectKey")}</summary>
                 {keyForm}
-                <p>Your key is encrypted and never shown again.</p>
+                <p>{t("settings.encrypted")}</p>
               </details>
             </div>
           </section>
@@ -316,6 +321,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
     );
   }
 
+  const connectedLabel = integration?.source === "default" ? t("settings.connectedBeta") : t("settings.connected");
   return (
     <>
       <SiteNavigation
@@ -325,39 +331,40 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
       <main className="page-shell page-shell--narrow">
         <header className="page-header">
           <p className="eyebrow">Unmumble</p>
-          <h1>Settings</h1>
+          <h1>{t("nav.settings")}</h1>
           <p className="settings-email">{session.email}</p>
-          <p>Connect services that help you learn. Keys are never returned to the browser after saving.</p>
+          <p>{t("settings.services")}</p>
         </header>
 
         <div className="page-notices">
-          {error && <Notice tone="danger">{error}</Notice>}
-          {notice && <Notice tone="success">{notice}</Notice>}
+          {error && <Notice tone="danger">{t(error)}</Notice>}
+          {notice && <Notice tone="success">{t(notice)}</Notice>}
         </div>
 
         <div className="settings-card-stack">
+          <InterfaceLanguageSettings />
           <Card as="section" aria-labelledby="native-language-title" className="settings-card native-language-card" padded>
-            <p className="settings-card__label">Language</p>
-            <h2 id="native-language-title">Native Language</h2>
-            <p className="settings-card__text">Choose the language for new DeepL translations.</p>
+            <p className="settings-card__label">{t("settings.language")}</p>
+            <h2 id="native-language-title">{t("settings.nativeLabel")}</h2>
+            <p className="settings-card__text">{t("settings.languageHint")}</p>
             {languageField}
           </Card>
 
           <Card as="section" aria-labelledby="deepl-title" className="settings-card" padded>
             <div className="settings-card__heading">
               <div>
-                <p className="settings-card__label">Translation</p>
+                <p className="settings-card__label">{t("settings.translation")}</p>
                 <h2 id="deepl-title">DeepL</h2>
-                <p className="settings-card__text">Translate English phrases into your native language.</p>
+                <p className="settings-card__text">{t("settings.translationHint")}</p>
               </div>
               <Badge tone={integration?.configured ? "success" : "neutral"}>
-                {loading ? "Checking…" : integration?.configured ? (integration?.source === "default" ? "Connected (Beta)" : "Connected") : "Not connected"}
+                {integration?.configured ? connectedLabel : t("settings.disconnected")}
               </Badge>
             </div>
 
-            <p className="settings-card__source">{sourceText}</p>
+            <p className="settings-card__source">{t(sourceText)}</p>
             {keyForm}
-            <p className="settings-card__note">The key is sent over HTTPS, encrypted on the Worker with AES-GCM, and stored in D1. It is never included in API responses.</p>
+            <p className="settings-card__note">{t("settings.keySecurity")}</p>
           </Card>
         </div>
       </main>

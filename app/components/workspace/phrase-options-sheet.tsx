@@ -1,10 +1,11 @@
+import { useTranslate } from "@/app/components/interface-language";
 import { BottomSheet, Button } from "@/app/components/ui";
 import type { Phrase, PhraseStatus } from "./model";
 
 const forwardActions: Partial<Record<PhraseStatus, { label: string; next: PhraseStatus }>> = {
-  to_learn: { label: "Move to Learning Now", next: "learning_now" },
-  learning_now: { label: "Mark as Learned", next: "learnt" },
-  learnt: { label: "Learn Again", next: "learning_now" },
+  to_learn: { label: "phrase.startLearning", next: "learning_now" },
+  learning_now: { label: "phrase.markLearned", next: "learnt" },
+  learnt: { label: "phrase.again", next: "learning_now" },
 };
 
 /** Row actions on touch screens and in the minimal Practice view. */
@@ -23,6 +24,7 @@ export function PhraseOptionsSheet({
   onChangeStatus: (id: string, status: PhraseStatus) => void;
   onRemove: (phrase: Phrase) => Promise<void> | void;
 }>) {
+  const t = useTranslate();
   const forward = phrase ? forwardActions[phrase.status] : undefined;
 
   return (
@@ -45,7 +47,7 @@ export function PhraseOptionsSheet({
               size="lg"
               variant="primary"
             >
-              {forward.label}
+              {t(forward.label)}
             </Button>
           )}
           <Button
@@ -58,9 +60,9 @@ export function PhraseOptionsSheet({
             size="lg"
             variant="danger"
           >
-            {focus ? "Remove from Practice" : "Remove from Library"}
+            {focus ? t("phrase.removePractice") : t("phrase.removeLibrary")}
           </Button>
-          <Button block onClick={onClose} size="lg">Cancel</Button>
+          <Button block onClick={onClose} size="lg">{t("chat.cancel")}</Button>
         </div>
       )}
     </BottomSheet>

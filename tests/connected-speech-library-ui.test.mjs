@@ -74,12 +74,12 @@ test("dedicated Library exposes formats, mechanisms, search and Add with Undo", 
   assert.match(home, /href="\/library"/);
   assert.doesNotMatch(home, /<PhraseWorkspace/);
   assert.match(library, /<PhraseWorkspace surface="library"/);
-  assert.match(navigation, /href: "\/library",\s*label: "Library"/);
+  assert.match(navigation, /href: "\/library",\s*label: "nav\.library"/);
   assert.match(workspace, /CONNECTED_SPEECH_MECHANISMS/);
   assert.match(workspace, /PRACTICE_FORMATS/);
-  assert.match(workspace, /Search the catalog/);
-  assert.match(workspace, /Add to Learn/);
-  assert.match(workspace, />Undo</);
+  assert.match(workspace, /filters\.search/);
+  assert.match(workspace, /phrase\.add/);
+  assert.match(workspace, />\{t\("library\.undo"\)\}</);
 });
 
 test("Library and Practice cards reuse one compact Practice action", async () => {
@@ -87,7 +87,7 @@ test("Library and Practice cards reuse one compact Practice action", async () =>
 
   assert.match(row, /function PracticeAction\(\{ onClick, highlighted \}: Readonly<\{ onClick: \(\) => void; highlighted: boolean \}>\)/);
   assert.equal((row.match(/<PracticeAction highlighted=\{isLearningNow\} onClick=\{\(\) => onOpen\(phrase\)\} \/>/g) ?? []).length, 1);
-  assert.match(row, /label="Open in trainer"/);
+  assert.match(row, /label=\{t\("phrase\.open"\)\}/);
   assert.doesNotMatch(row, /practice-action/);
 });
 
@@ -98,10 +98,10 @@ test("To Learn cards move to Learning Now and remain removable", async () => {
   ]);
 
   for (const source of [row, sheet]) {
-    assert.match(source, /to_learn: \{ label: "Move to Learning Now", next: "learning_now" \}/);
+    assert.match(source, /to_learn: \{ label: "phrase\.startLearning", next: "learning_now" \}/);
     assert.doesNotMatch(source, />Start Learning<\/button>/);
   }
-  assert.match(row, /phrase\.status !== "pick" && \(\s*<Button[\s\S]*?quietDanger[\s\S]*?>\s*Remove\s*<\/Button>/);
+  assert.match(row, /phrase\.status !== "pick" && \(\s*<Button[\s\S]*?quietDanger[\s\S]*?>\s*\{t\("videos\.remove"\)\}\s*<\/Button>/);
 });
 
 test("custom phrases are added from every Practice tab into To Learn", async () => {
@@ -118,7 +118,7 @@ test("Practice omits fabricated analysis placeholders for custom and legacy phra
 
   assert.doesNotMatch(workspace, /Transcription will appear later/);
   assert.match(workspace, /phrase\.analysis \?/);
-  assert.match(workspace, /Your phrase/);
+  assert.match(workspace, /practice\.yours/);
 });
 
 test("account custom form keeps an existing catalog card analyzed when text already matches", async () => {
@@ -173,7 +173,7 @@ test("Library preserves added phrases with green checkmark badge and suppresses 
   assert.doesNotMatch(workspace, /if \(phrase\.status === "pick" && phrase\.analysis\?\.kind === activeFormat\)/);
 
   // A success badge with a checkmark replaces the Add button once a phrase is saved.
-  assert.match(row, /<Badge className="phrase-row__added"[^>]*tone="success">\s*<CheckIcon[\s\S]*?Added/);
+  assert.match(row, /<Badge className="phrase-row__added"[^>]*tone="success">\s*<CheckIcon[\s\S]*?phrase\.added/);
 
   // The notice banner is suppressed on Library.
   assert.match(workspace, /\{notice && surface !== "library" && \(/);
@@ -186,7 +186,7 @@ test("Practice toolbar is one field plus Add and the filter trigger, with Add co
   // Search is live as you type, so there is no separate Search button.
   assert.doesNotMatch(form, />\s*Search\s*<\/Button>/);
   assert.doesNotMatch(form, /focusField/);
-  assert.match(form, /<Button[\s\S]*?collapse[\s\S]*?type="submit"[\s\S]*?variant="primary"[\s\S]*?>\s*To Learn\s*<\/Button>/);
+  assert.match(form, /<Button[\s\S]*?collapse[\s\S]*?type="submit"[\s\S]*?variant="primary"[\s\S]*?>\s*\{t\("practice\.toLearn"\)\}\s*<\/Button>/);
   assert.match(form, /\{filterButton\}/);
   assert.match(kit, /@media \(max-width: 768px\) \{\s*\.ui-button--collapse \{ width: var\(--ui-height\); padding: 0; \}/);
 });
@@ -222,7 +222,7 @@ test("Practice cards and source badges use sourceType and safely handle legacy p
 
   // Rank fallback keys off sourceType, and legacy phrases render without analysis.
   assert.match(row, /phrase\.sourceType === "custom" \? "—" : "01"/);
-  assert.match(row, /phrase\.sourceType === "legacy"\) \{\s*return phrase\.translation \? `Saved phrase · \$\{phrase\.translation\}` : "Saved phrase"/);
+  assert.match(row, /phrase\.sourceType === "legacy"\) \{\s*return phrase\.translation \? `\$\{t\("practice\.savedPhrase"\)\} · \$\{phrase\.translation\}` : t\("practice\.savedPhrase"\)/);
 
   // No unused shouldVirtualizePracticeList import.
   assert.doesNotMatch(workspace, /shouldVirtualizePracticeList/);

@@ -26,6 +26,7 @@
     const heading = document.createElement("header");
     const title = document.createElement("h2");
     title.id = id + "Title";
+    title.dataset.i18n = "";
     title.textContent = label;
     const close = button("Close", "m6 6 12 12M6 18 18 6");
     heading.append(title, close);
@@ -86,11 +87,13 @@
   accent.querySelector("span").classList.remove("ui-visually-hidden");
   const mode = find(".example-settings");
   const modeLabel = document.createElement("span");
+  modeLabel.dataset.i18n = "";
   modeLabel.textContent = "Examples";
   mode.prepend(modeLabel);
   find(".example-actions").remove();
   options.dialog.append(find(".source-row"), accent, find("#exampleTools"));
   const tip = document.createElement("p");
+  tip.dataset.i18n = "";
   tip.textContent = "Tap a word to translate it. Select a phrase to listen or add it to your vocabulary.";
   options.dialog.append(tip);
 

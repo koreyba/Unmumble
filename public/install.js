@@ -84,6 +84,9 @@
         : "Open this page in Chrome. Tap ⋮, choose Add to Home screen or Install app, then confirm.";
       dialog.querySelector("[data-install]").hidden = !pending;
     }
+    for (const element of dialog.querySelectorAll("h2, p, button")) {
+      element.textContent = window.unmumbleLanguage?.state.t(element.textContent) ?? element.textContent;
+    }
     dialog.showModal();
   }
 

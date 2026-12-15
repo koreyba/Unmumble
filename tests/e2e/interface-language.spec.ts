@@ -1,0 +1,185 @@
+import { readFile, readdir } from "node:fs/promises";
+import { expect, test } from "@playwright/test";
+
+test.use({ locale: "es-MX" });
+
+test("guests can override browser language and return to automatic across pages", async ({ page }) => {
+  await page.route("https://youglish.com/**", route => route.abort());
+  // Model an empty catalog and a partially translated one, regardless of shipped translations.
+  await page.route("**/locales/es.json", route => route.fulfill({ json: {} }));
+  await page.route("**/locales/de.json", route => route.fulfill({ json: {
+    "nav.settings": "[settings]", "nav.library": "[library]", "home.try": "[try]", "trainer.back": "[back]",
+    "trainer.play": "[play]", "trainer.pause": "[pause]", "trainer.now": "[now]",
+    "feedback.open": "[feedback]", "did you": "[never translate a phrase]",
+  } }));
+  await page.goto("/settings");
+  const picker = page.getByRole("combobox", { name: "Interface language" });
+  await expect(picker).toHaveValue("auto");
+  await expect(picker.locator("option:checked")).toContainText("Español");
+  expect(await picker.locator("option").evaluateAll(items => items.map(item => (item as HTMLOptionElement).value)))
+    .toEqual(expect.arrayContaining(["auto", "de", "en", "es", "fr", "it", "pl", "pt-BR", "ru", "tr", "uk"]));
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByText(/English is shown/)).toBeVisible();
+  await picker.selectOption("de");
+  await expect(page.locator("h1")).toHaveText("[settings]");
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
+  await expect(page.getByRole("button", { name: "[feedback]" })).toBeVisible();
+  await page.reload();
+  await expect(picker).toHaveValue("de");
+  await page.goto("/");
+  await expect(page.locator("#home-try")).toHaveText("[try]");
+  await expect(page.locator(".home-example strong").first()).toHaveText("did you");
+  await page.locator(".home-example").first().click();
+  await expect(page.locator("#backBtn")).toHaveText("[back]");
+  await expect(page.locator("#viewerPhrase")).toHaveText("did you");
+  await expect(page.locator(".viewer-heading > span")).toHaveText("[now]");
+  await expect(page.locator("#playPauseBtn")).toHaveAccessibleName(/\[(play|pause)\]/);
+  await expect(page.locator(".site-primary-link[href='/library']")).toHaveText("[library]");
+  await page.goto("/settings");
+  await picker.selectOption("auto");
+  await page.reload();
+  await expect(picker).toHaveValue("auto");
+  await expect(picker.locator("option:checked")).toContainText("Español");
+  await expect(page.locator("h1")).toHaveText("Settings");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+});
+
+test("signed-in interface language never writes the native translation target", async ({ page }) => {
+  let writes = 0;
+  await page.route("**/api/session", route => route.fulfill({ json: {
+    user: { id: "learner", email: "learner@example.com", name: "Learner" },
+  } }));
+  await page.route("**/api/integrations", route => route.fulfill({ json: { integrations: [] } }));
+  await page.route("**/api/settings/native-language", route => {
+    if (route.request().method() !== "GET") writes++;
+    return route.fulfill({ json: { nativeLanguage: "uk", languages: [{ code: "uk", name: "Ukrainian" }] } });
+  });
+  await page.goto("/settings");
+  const picker = page.locator('select[aria-labelledby="interface-language-heading"]');
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await picker.selectOption("en");
+  await page.reload();
+  await expect(picker).toHaveValue("en");
+  await expect(page.getByRole("combobox", { name: "Native Language" })).toHaveValue("Ukrainian");
+  expect(writes).toBe(0);
+});
+
+test("the detected locale supplies UI messages on each main screen, with English per-key fallback", async ({ page }) => {
+  await page.route("**/locales/es.json", route => route.fulfill({ json: {
+    "home.browse": "[browse]", "home.why": "[why]", "filters.placeholder": "[search]",
+    "practice.toLearn": "[later]", "videos.continueWatching": "[watch]", "chat.examples": "[examples]",
+    "settings.appearance": "[appearance]", "settings.guestAccount": "[guest]", "by the way": "[never translate an exercise]",
+  } }));
+  await page.goto("/");
+  await expect(page.locator(".home-actions a")).toHaveText("[browse]");
+  await expect(page.locator(".landing-problem .landing-section-label")).toContainText("[why]");
+  await page.goto("/library");
+  await expect(page.getByPlaceholder("[search]")).toBeVisible();
+  await page.goto("/practice");
+  await expect(page.getByRole("tab").first()).toContainText("[later]");
+  await page.goto("/videos");
+  await expect(page.getByRole("region", { name: "[watch]" })).toBeVisible();
+  await page.goto("/chat");
+  await expect(page.getByRole("heading", { name: "[examples]" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "by the way" })).toBeVisible();
+  await page.goto("/settings");
+  await expect(page.locator("#appearance-heading")).toHaveText("[appearance]");
+  await expect(page.locator("#guest-account")).toHaveText("[guest]");
+  await expect(page.locator("h1")).toHaveText("Settings");
+});
+
+test("Russian can be selected independently of the learner's translation language", async ({ page }) => {
+  await page.route("**/api/session", route => route.fulfill({ json: {
+    user: { id: "learner", email: "learner@example.com", name: "Learner" },
+  } }));
+  await page.route("**/api/integrations", route => route.fulfill({ json: { integrations: [] } }));
+  await page.route("**/api/settings/native-language", route => route.fulfill({ json: {
+    nativeLanguage: "uk", languages: [{ code: "uk", name: "Ukrainian" }],
+  } }));
+  await page.goto("/settings");
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await page.locator('select[aria-labelledby="interface-language-heading"]').selectOption("ru");
+  await expect(page.getByRole("heading", { name: "Настройки", exact: true })).toBeVisible();
+  await page.reload();
+  const picker = page.getByRole("combobox", { name: "Язык интерфейса" });
+  await expect(picker).toHaveValue("ru");
+  await expect(page.getByRole("combobox", { name: "Родной язык" })).toHaveValue("Ukrainian");
+  await expect(page.locator("#interface-language-status")).toBeEmpty();
+  await picker.selectOption("auto");
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await expect(page.locator('select[aria-labelledby="interface-language-heading"]')).toHaveValue("auto");
+});
+
+test.describe("Russian browser", () => {
+  test.use({ locale: "ru-RU" });
+
+  test("loads the shipped catalog across the site and preserves English exercises", async ({ page }) => {
+    await page.route("https://youglish.com/**", route => route.abort());
+    await page.goto("/");
+    await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+    await expect(page.locator("#home-try")).toHaveText("Попробуйте фразу");
+    if ((page.viewportSize()?.width ?? 0) < 600) {
+      await page.setViewportSize({ width: 320, height: 740 });
+      await page.evaluate(() => document.fonts.ready);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+      expect(await page.locator(".site-primary-link").evaluateAll(links =>
+        links.every(link => link.scrollWidth <= link.clientWidth + 1))).toBe(true);
+    }
+    await expect(page.locator(".home-example strong").first()).toHaveText("did you");
+    await expect(page.getByRole("button", { name: "Обратная связь" })).toBeVisible();
+    await page.locator(".home-example").first().click();
+    await expect(page.locator("#viewerPhrase")).toHaveText("did you");
+    await expect(page.locator("#backBtn")).toHaveAccessibleName("Назад");
+    await expect(page.locator("#practiceSettingsButton")).toHaveAccessibleName("Настройки тренажёра");
+    await expect(page.locator("#playPauseBtn")).toHaveAccessibleName(/Воспроизвести|Пауза/);
+    await expect(page.locator("#captionText")).toHaveText("Субтитры появятся во время воспроизведения.");
+    await page.locator("#practiceSettingsButton").click();
+    await expect(page.locator("#practiceSettings")).toContainText("Примеры");
+    await expect(page.locator("#practiceSettings")).toContainText("Акцент");
+    await page.goto("/library");
+    await expect(page.locator("h1")).toHaveText("Библиотека");
+    await expect(page.getByPlaceholder("Поиск по фразе или звуку")).toBeVisible();
+    await page.getByRole("button", { name: "Открыть фильтры и сортировку" }).click();
+    const sheet = page.getByRole("dialog", { name: "Фильтры" });
+    await expect(sheet.getByRole("button", { name: /^Показать фраз[уы] \(\d+\)$/ })).toBeVisible();
+    await page.goto("/practice");
+    await expect(page.getByRole("tab").first()).toContainText("К изучению");
+    await page.goto("/chat");
+    await expect(page.getByRole("heading", { name: "Примеры диалогов" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "by the way" })).toBeVisible();
+    await page.goto("/videos");
+    await expect(page.getByRole("heading", { name: "Видео", exact: true })).toBeVisible();
+    await page.goto("/settings");
+    const picker = page.getByRole("combobox", { name: "Язык интерфейса" });
+    await expect(picker.locator("option:checked")).toHaveText("Автоматически · Русский");
+    await picker.selectOption("en");
+    await expect(page.getByRole("combobox", { name: "Interface language" })).toHaveValue("en");
+  });
+});
+
+test("each language in Settings renders its own menus and keeps the selected language across a real click", async ({ page }) => {
+  await page.goto("/settings");
+  const picker = page.locator('select[aria-labelledby="interface-language-heading"]');
+  await expect(picker).toBeEnabled();
+  const choices = await picker.locator("option").evaluateAll(items =>
+    items.map(item => (item as HTMLOptionElement).value).filter(value => value !== "auto"));
+  const codes = (await readdir("locales")).filter(name => name.endsWith(".json")).map(name => name.slice(0, -5));
+  expect(codes.length).toBeGreaterThanOrEqual(10);
+  expect(choices.toSorted()).toEqual(codes.toSorted());
+  for (const code of codes) {
+    const labels = JSON.parse(await readFile(`locales/${code}.json`, "utf8"));
+    await picker.selectOption(code);
+    await expect(page.locator("html")).toHaveAttribute("lang", code);
+    await expect(page.locator("#interface-language-heading")).toHaveText(labels["settings.interfaceLanguage"]);
+    await expect(page.locator("#interface-language-status")).toBeEmpty();
+    await expect(page.locator(".site-primary-link-label")).toHaveText([
+      labels["nav.library"], labels["library.practice"], labels["chat.title"], labels["nav.videos"], labels["nav.settings"],
+    ]);
+    await expect(page.getByRole("button", { name: labels["feedback.open"], exact: true })).toBeVisible();
+  }
+  await picker.selectOption("uk");
+  await page.locator(".site-brand").click();
+  await expect(page.locator("html")).toHaveAttribute("lang", "uk");
+  await expect(page.locator("#home-try")).toBeVisible();
+  await expect(page.locator(".home-example strong").first()).toHaveText("did you");
+});

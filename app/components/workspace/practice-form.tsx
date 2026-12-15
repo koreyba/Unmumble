@@ -1,3 +1,4 @@
+import { useTranslate } from "@/app/components/interface-language";
 import type { FormEvent, ReactNode } from "react";
 import { Button, IconButton, PlusIcon, SearchField, SearchIcon, SelectInput } from "@/app/components/ui";
 import type { PhraseSort } from "./model";
@@ -26,22 +27,23 @@ export function PracticeForm({
   filterButton: ReactNode;
   focus?: boolean;
 }>) {
+  const t = useTranslate();
   if (focus) {
     return (
       <form className="library-toolbar" onSubmit={onSubmit}>
-        <h1>Practice</h1>
+        <h1>{t("library.practice")}</h1>
         <div className="practice-search">
           <SearchField
-            aria-label="Search or add a phrase"
+            aria-label={t("practice.searchAdd")}
             icon={<SearchIcon size={17} />}
             id={INPUT_ID}
             maxLength={240}
             onChange={(event) => onChange(event.target.value)}
-            placeholder="Search or add a phrase"
+            placeholder={t("practice.searchAdd")}
             value={value}
           />
           {value.trim() && (
-            <IconButton className="practice-search__add" label="Add phrase" loading={busy} type="submit" variant="ghost">
+            <IconButton className="practice-search__add" label={t("practice.addPhrase")} loading={busy} type="submit" variant="ghost">
               <PlusIcon size={19} />
             </IconButton>
           )}
@@ -52,13 +54,13 @@ export function PracticeForm({
   }
   return (
     <form className="practice-form" onSubmit={onSubmit}>
-      <label className="sr-only" htmlFor={INPUT_ID}>Search your phrases</label>
+      <label className="sr-only" htmlFor={INPUT_ID}>{t("practice.search")}</label>
       <div className="practice-form__row">
         <SearchField
           icon={<SearchIcon size={17} />}
           id={INPUT_ID}
           onChange={(event) => onChange(event.target.value)}
-          placeholder="Search or add a new word"
+          placeholder={t("practice.searchWord")}
           type="text"
           value={value}
           wrapperClassName="practice-form__field"
@@ -70,21 +72,21 @@ export function PracticeForm({
           type="submit"
           variant="primary"
         >
-          To Learn
+          {t("practice.toLearn")}
         </Button>
         {filterButton}
       </div>
 
       <div className="practice-form__helper">
-        <span>One field: search what you have, or add what you just heard. Text is enough — phonetics are optional.</span>
+        <span>{t("practice.searchHint")}</span>
         <SelectInput
-          aria-label="Sort phrases"
+          aria-label={t("practice.sort")}
           className="phrase-sort desktop-only"
           onChange={(event) => onSortChange(event.target.value as PhraseSort)}
           value={sort}
         >
           {sortOptions.map((option) => (
-            <option key={option.value} value={option.value}>{option.label}</option>
+            <option key={option.value} value={option.value}>{t(option.label)}</option>
           ))}
         </SelectInput>
       </div>

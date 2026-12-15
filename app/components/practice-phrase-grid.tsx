@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
+
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { ReactNode, useCallback, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -21,6 +23,7 @@ function VirtualizedPracticePhraseGrid<T extends { id: string }>({
   items,
   renderItem,
 }: PracticePhraseGridProps<T>) {
+  const t = useTranslate();
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
   const rowCount = practiceVirtualRowCount(items.length, PRACTICE_GRID_COLUMNS);
@@ -72,7 +75,7 @@ function VirtualizedPracticePhraseGrid<T extends { id: string }>({
 
   return (
     <div
-      aria-label={`${items.length} phrases`}
+      aria-label={t("practice.count", { count: items.length })}
       className="practice-virtual-list"
       data-rendered-count={renderedCount}
       data-total-count={items.length}

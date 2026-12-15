@@ -1,5 +1,7 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
+
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -28,6 +30,7 @@ export function BottomSheet({
   children: ReactNode;
   footer?: ReactNode;
 }>) {
+  const t = useTranslate();
   const sheetRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const titleId = useId();
@@ -80,7 +83,7 @@ export function BottomSheet({
   // Portalled to <body> so no ancestor (transform, filter, overflow) can clip or re-anchor it.
   return createPortal(
     <>
-      <button aria-label="Close" className="ui-sheet-backdrop" onClick={onClose} tabIndex={-1} type="button" />
+      <button aria-label={t("common.close")} className="ui-sheet-backdrop" onClick={onClose} tabIndex={-1} type="button" />
       <div
         aria-labelledby={title ? titleId : undefined}
         aria-label={title ? undefined : label}

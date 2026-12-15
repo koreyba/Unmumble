@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
 import {
   type ReactNode,
   type UIEvent as ReactUIEvent,
@@ -34,10 +35,11 @@ function generationStatusLabel(cancelling: boolean, status: string, waiting: boo
 }
 
 function ThinkingIndicator() {
+  const t = useTranslate();
   return (
     <span className="ai-chat-thinking">
       <span aria-hidden="true" className="ai-chat-typing"><i /><i /><i /></span>
-      <span className="ai-chat-visually-hidden">Preparing a response…</span>
+      <span className="ai-chat-visually-hidden">{t("chat.preparing")}</span>
     </span>
   );
 }
@@ -67,6 +69,7 @@ export function ChatConversation({
   refresh: (signal?: AbortSignal, options?: AiChatRefreshOptions) => Promise<AiChatClientDetail | null>;
   sidebarOpen: boolean;
 }>) {
+  const t = useTranslate();
   const [selection, setSelection] = useState<ChatTextSelection | null>(null);
   const [following, setFollowing] = useState(true);
   const [proposalDecision, setProposalDecision] = useState<{
@@ -156,7 +159,7 @@ export function ChatConversation({
   }
 
   return (
-    <section className="ai-chat-conversation" aria-label={`Conversation: ${chat.title}`}>
+    <section className="ai-chat-conversation" aria-label={t("chat.conversation", { title: chat.title })}>
       <header className="ai-chat-conversation-header">
         <Button
           aria-controls="ai-chat-sidebar"
@@ -165,10 +168,10 @@ export function ChatConversation({
           icon={<MenuIcon />}
           onClick={onOpenSidebar}
         >
-          Chats
+          {t("chat.chats")}
         </Button>
         <div className="ai-chat-conversation-title">
-          <span className="ai-chat-conversation-label">Vocabulary practice</span>
+          <span className="ai-chat-conversation-label">{t("chat.vocabulary")}</span>
           <h2>{chat.title}</h2>
         </div>
         <Badge
@@ -177,7 +180,7 @@ export function ChatConversation({
           role="status"
           tone={turnBusy ? "warning" : "success"}
         >
-          {generationStatusLabel(cancelling, status, waitingForResponse)}
+          {t(generationStatusLabel(cancelling, status, waitingForResponse))}
         </Badge>
       </header>
 
@@ -192,9 +195,9 @@ export function ChatConversation({
           {messages.length === 0 ? (
             <EmptyState
               className="ai-chat-empty"
-              description="Ask for examples, another context, an explanation, or a translation exercise."
+              description={t("chat.suggestions")}
               icon={<SparkleIcon />}
-              title="You lead the practice"
+              title={t("chat.lead")}
             />
           ) : messages.map((message) => {
             const text = aiChatUiMessageText(message);
@@ -233,7 +236,7 @@ export function ChatConversation({
                 className={`ai-chat-message ${message.role}${openingMessageIds.has(message.id) ? "" : " ai-chat-message-enter"}`}
                 key={message.id}
               >
-                <span className="ai-chat-message-role">{message.role === "user" ? "You" : "Unmumble AI"}</span>
+                <span className="ai-chat-message-role">{message.role === "user" ? t("chat.you") : "Unmumble AI"}</span>
                 {body}
                 {failed && (
                   <Notice
@@ -242,12 +245,12 @@ export function ChatConversation({
                         disabled={turnBusy || !generationConfigured}
                         icon={<RetryIcon />}
                         onClick={() => void retry(message.metadata!.clientMessageId)}
-                      >Retry</Button>
+                      >{t("chat.retry")}</Button>
                     )}
                     className="ai-chat-message-failure"
                     tone="danger"
                   >
-                    {generationFailureMessage(message.metadata)}
+                    {t(generationFailureMessage(message.metadata))}
                   </Notice>
                 )}
                 {writeProposals.map((proposal) => {
@@ -300,7 +303,7 @@ export function ChatConversation({
             }}
             pill
             size="sm"
-          >Jump to latest</Button>
+          >{t("chat.jump")}</Button>
         )}
       </div>
 

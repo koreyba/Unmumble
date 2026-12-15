@@ -1,3 +1,4 @@
+import { useTranslate } from "@/app/components/interface-language";
 import { ChipButton, cx } from "@/app/components/ui";
 import { practiceTabs, type PhraseStatus } from "./model";
 
@@ -20,10 +21,11 @@ export function PracticeTabs({
   focus?: boolean;
   onChange: (tab: TabId) => void;
 }>) {
+  const t = useTranslate();
   if (focus) {
     const hasPhrases = practiceTabs.some(({ id }) => counts[id] > 0);
     return (
-      <div aria-label="Learning sections" className="library-formats practice-queues" role="tablist">
+      <div aria-label={t("practice.tabs")} className="library-formats practice-queues" role="tablist">
         {practiceTabs.map((tab, index) => (
           <button
             aria-selected={active === tab.id}
@@ -46,7 +48,7 @@ export function PracticeTabs({
             tabIndex={active === tab.id ? 0 : -1}
             type="button"
           >
-            {tab.label}
+            {t(tab.label)}
             {hasPhrases && <span className="library-format-count">{counts[tab.id]}</span>}
           </button>
         ))}
@@ -55,7 +57,7 @@ export function PracticeTabs({
   }
   return (
     <>
-      <div aria-label="Learning sections" className="practice-chips mobile-only" role="tablist">
+      <div aria-label={t("practice.tabs")} className="practice-chips mobile-only" role="tablist">
         {practiceTabs.map((tab) => (
           <ChipButton
             active={active === tab.id}
@@ -65,12 +67,12 @@ export function PracticeTabs({
             onClick={() => onChange(tab.id)}
             role="tab"
           >
-            {tab.label}
+            {t(tab.label)}
           </ChipButton>
         ))}
       </div>
 
-      <div aria-label="Learning sections" className="practice-tabs desktop-only" role="tablist">
+      <div aria-label={t("practice.tabs")} className="practice-tabs desktop-only" role="tablist">
         {practiceTabs.map((tab) => (
           <button
             aria-selected={active === tab.id}
@@ -81,8 +83,8 @@ export function PracticeTabs({
             type="button"
           >
             <span className="practice-tab__labels">
-              <b>{tab.label}</b>
-              <small>{tab.hint}</small>
+              <b>{t(tab.label)}</b>
+              <small>{t(tab.hint)}</small>
             </span>
             <strong className="practice-tab__count">{counts[tab.id] || 0}</strong>
           </button>

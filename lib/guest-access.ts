@@ -1,5 +1,6 @@
 const publicAssetPaths = new Set([
   "/caption-navigation.js",
+  "/interface-language.js",
   "/feedback-widget.css",
   "/feedback-widget.js",
   "/youglish-video-restore.js",
@@ -63,6 +64,7 @@ export function isPublicGuestRequest(request: Request) {
     || pathname === "/logout"
     || pathname === "/api/session"
     || pathname === "/api/catalog"
+    || /^\/locales\/[a-z]{2,3}(?:-[a-zA-Z0-9]{2,8})*\.json$/.test(pathname)
     || publicAssetPaths.has(pathname)
   ) return true;
   if (pathname.startsWith("/_next/")) return true;

@@ -13,22 +13,22 @@ export type PracticeSource = "catalog" | "custom";
 export type PhraseSort = "recommended" | "added_desc" | "added_asc" | "alpha_asc" | "alpha_desc";
 
 export const practiceTabs: Array<{ id: Exclude<PhraseStatus, "pick">; label: string; hint: string }> = [
-  { id: "to_learn", label: "To Learn", hint: "Saved for later." },
-  { id: "learning_now", label: "Learning Now", hint: "What you are listening to now." },
-  { id: "learnt", label: "Learned", hint: "Phrases you have already mastered." },
+  { id: "to_learn", label: "practice.toLearn", hint: "practice.laterHint" },
+  { id: "learning_now", label: "practice.learning", hint: "practice.learningHint" },
+  { id: "learnt", label: "practice.learned", hint: "practice.learnedHint" },
 ];
 
 export const practiceSortOptions: Array<{ value: PhraseSort; label: string }> = [
-  { value: "added_desc", label: "Added · newest first" },
-  { value: "added_asc", label: "Added · oldest first" },
-  { value: "alpha_asc", label: "Alphabetical · A–Z" },
-  { value: "alpha_desc", label: "Alphabetical · Z–A" },
+  { value: "added_desc", label: "sort.newest" },
+  { value: "added_asc", label: "sort.oldest" },
+  { value: "alpha_asc", label: "sort.ascending" },
+  { value: "alpha_desc", label: "sort.descending" },
 ];
 
 export const catalogSortOptions: Array<{ value: PhraseSort; label: string }> = [
-  { value: "recommended", label: "Recommended order" },
-  { value: "alpha_asc", label: "Alphabetical · A–Z" },
-  { value: "alpha_desc", label: "Alphabetical · Z–A" },
+  { value: "recommended", label: "sort.recommended" },
+  { value: "alpha_asc", label: "sort.ascending" },
+  { value: "alpha_desc", label: "sort.descending" },
 ];
 
 export const practiceFormatTabs = Object.entries(PRACTICE_FORMATS) as Array<[

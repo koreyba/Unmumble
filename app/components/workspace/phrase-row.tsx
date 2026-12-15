@@ -1,3 +1,4 @@
+import { type Translate, useTranslate } from "@/app/components/interface-language";
 import {
   CONNECTED_SPEECH_MECHANISMS,
   PRACTICE_FORMATS,
@@ -36,10 +37,11 @@ function renderPattern(pattern: string) {
 }
 
 function PracticeAction({ onClick, highlighted }: Readonly<{ onClick: () => void; highlighted: boolean }>) {
+  const t = useTranslate();
   return (
     <IconButton
       className="phrase-row__play"
-      label="Open in trainer"
+      label={t("phrase.open")}
       onClick={onClick}
       pill
       size="sm"
@@ -50,33 +52,33 @@ function PracticeAction({ onClick, highlighted }: Readonly<{ onClick: () => void
   );
 }
 
-function practiceSubtitle(phrase: Phrase, isLearningNow: boolean) {
+function practiceSubtitle(t: Translate, phrase: Phrase, isLearningNow: boolean) {
   if (phrase.sourceType === "custom") {
-    return phrase.translation ? `Your phrase · ${phrase.translation}` : "Your phrase";
+    return phrase.translation ? `${t("practice.yours")} · ${phrase.translation}` : t("practice.yours");
   }
   if (phrase.sourceType === "legacy") {
-    return phrase.translation ? `Saved phrase · ${phrase.translation}` : "Saved phrase";
+    return phrase.translation ? `${t("practice.savedPhrase")} · ${phrase.translation}` : t("practice.savedPhrase");
   }
   if (phrase.analysis) {
     const mechanisms = phrase.analysis.mechanisms
-      .map((mechanism) => CONNECTED_SPEECH_MECHANISMS[mechanism]?.title.split("&")[0].trim())
+      .map((mechanism) => t(CONNECTED_SPEECH_MECHANISMS[mechanism]?.title.split("&")[0].trim()))
       .filter(Boolean)
       .join(", ");
-    const format = PRACTICE_FORMATS[phrase.analysis.kind]?.title || "Phrase";
-    return `${format} · ${mechanisms}${isLearningNow ? " · last opened" : ""}`;
+    const format = t(PRACTICE_FORMATS[phrase.analysis.kind]?.title || "practice.phrase");
+    return `${format} · ${mechanisms}${isLearningNow ? " · " + t("practice.opened") : ""}`;
   }
-  return "Your phrase";
+  return t("practice.yours");
 }
 
-function screenReaderKind(phrase: Phrase, surface: Surface) {
+function screenReaderKind(t: Translate, phrase: Phrase, surface: Surface) {
   if (surface === "practice") {
-    if (phrase.sourceType === "custom") return "Your phrase";
-    if (phrase.sourceType === "legacy") return "Saved phrase";
-    return phrase.analysis ? PRACTICE_FORMATS[phrase.analysis.kind]?.title || "Phrase" : "Phrase";
+    if (phrase.sourceType === "custom") return t("practice.yours");
+    if (phrase.sourceType === "legacy") return t("practice.savedPhrase");
+    return phrase.analysis ? t(PRACTICE_FORMATS[phrase.analysis.kind]?.title || "practice.phrase") : t("practice.phrase");
   }
   return phrase.analysis
-    ? `${PRACTICE_FORMATS[phrase.analysis.kind]?.title || "Phrase"} · #${phrase.analysis.rank}`
-    : "Phrase";
+    ? `${t(PRACTICE_FORMATS[phrase.analysis.kind]?.title || "practice.phrase")} · #${phrase.analysis.rank}`
+    : t("practice.phrase");
 }
 
 type PhraseRowProps = {
@@ -92,9 +94,9 @@ type PhraseRowProps = {
 };
 
 const forwardAction: Partial<Record<PhraseStatus, { label: string; next: PhraseStatus }>> = {
-  to_learn: { label: "Move to Learning Now", next: "learning_now" },
-  learning_now: { label: "Mark as Learned", next: "learnt" },
-  learnt: { label: "Learn Again", next: "learning_now" },
+  to_learn: { label: "phrase.startLearning", next: "learning_now" },
+  learning_now: { label: "phrase.markLearned", next: "learnt" },
+  learnt: { label: "phrase.again", next: "learning_now" },
 };
 
 function rankLabel(phrase: Phrase) {
@@ -107,24 +109,25 @@ function LibraryActions({
   busy,
   onChangeStatus,
 }: Readonly<{ phrase: Phrase; busy: boolean; onChangeStatus: (id: string, status: PhraseStatus) => void }>) {
+  const t = useTranslate();
   if (phrase.status !== "pick") {
     return (
-      <Badge className="phrase-row__added" title="Added to your list" tone="success">
+      <Badge className="phrase-row__added" title={t("phrase.addedHint")} tone="success">
         <CheckIcon size={14} />
-        <span className="phrase-row__added-label">Added</span>
+        <span className="phrase-row__added-label">{t("phrase.added")}</span>
       </Badge>
     );
   }
   return (
     <Button
       collapse
-      title="Add to Learn"
+      title={t("phrase.add")}
       disabled={busy}
       icon={<PlusIcon size={16} />}
       onClick={() => onChangeStatus(phrase.id, "to_learn")}
       size="sm"
     >
-      Add to Learn
+      {t("phrase.add")}
     </Button>
   );
 }
@@ -137,6 +140,7 @@ function PracticeActions({
   onRemove,
   onOpenMenu,
 }: Readonly<Pick<PhraseRowProps, "focus" | "phrase" | "busy" | "onChangeStatus" | "onRemove" | "onOpenMenu">>) {
+  const t = useTranslate();
   const forward = forwardAction[phrase.status];
   return (
     <>
@@ -148,7 +152,7 @@ function PracticeActions({
           size="sm"
           variant="soft"
         >
-          {forward.label}
+          {t(forward.label)}
         </Button>
       )}
       {!focus && phrase.status !== "pick" && (
@@ -159,7 +163,7 @@ function PracticeActions({
           quietDanger
           size="sm"
         >
-          Remove
+          {t("videos.remove")}
         </Button>
       )}
       {phrase.status !== "pick" && (
@@ -167,7 +171,7 @@ function PracticeActions({
           aria-haspopup="dialog"
           className={focus ? undefined : "mobile-only"}
           disabled={busy}
-          label="Options"
+          label={t("phrase.options")}
           onClick={() => onOpenMenu(phrase.id)}
           size="sm"
           variant="ghost"
@@ -181,6 +185,7 @@ function PracticeActions({
 
 /** One phrase in the catalog (Library) or in a learning queue (Practice). */
 export function PhraseRow({ phrase, focus, surface, busy, moving, onOpen, onChangeStatus, onRemove, onOpenMenu }: Readonly<PhraseRowProps>) {
+  const t = useTranslate();
   const isLibrary = surface === "library";
   const isLearningNow = phrase.status === "learning_now";
   const detail = phrase.translation || phrase.analysis?.ipa || phrase.ipa || phrase.context;
@@ -197,12 +202,12 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, onOpen, onChan
       <span className="phrase-row__rank">{rankLabel(phrase)}</span>
 
       <div className="phrase-row__main">
-        <span className="sr-only">{screenReaderKind(phrase, surface)}</span>
-        <span className="phrase-row__text phrase-arc-text">
+        <span className="sr-only">{screenReaderKind(t, phrase, surface)}</span>
+        <span className="phrase-row__text phrase-arc-text" lang="en">
           {phrase.analysis ? renderPattern(phrase.analysis.pattern) : phrase.text}
         </span>
         <PracticeAction highlighted={isLearningNow} onClick={() => onOpen(phrase)} />
-        {!isLibrary && !focus && <span className="phrase-row__sub">{practiceSubtitle(phrase, isLearningNow)}</span>}
+        {!isLibrary && !focus && <span className="phrase-row__sub">{practiceSubtitle(t, phrase, isLearningNow)}</span>}
         {surface === "practice" && phrase.context && (!focus || detail !== phrase.context) && <span className="sr-only">{phrase.context}</span>}
       </div>
 

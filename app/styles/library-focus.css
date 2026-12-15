@@ -41,6 +41,7 @@
   }
   .library-filter[data-filtered] { color: var(--accent-ink); background: var(--wash); }
 
+  :where(fieldset).library-formats { min-width: 0; padding: 0; margin: 0; border: 0; }
   .library-formats {
     position: sticky;
     top: 0;

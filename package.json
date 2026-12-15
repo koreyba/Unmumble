@@ -23,7 +23,8 @@
     "preview:chat": "node scripts/preview-chat.mjs",
     "lint": "bash scripts/sites-env.sh -- eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern .wrangler --ignore-pattern playwright-report --ignore-pattern test-results",
     "typecheck": "tsc --noEmit",
-    "db:generate": "bash scripts/sites-env.sh -- drizzle-kit generate"
+    "db:generate": "bash scripts/sites-env.sh -- drizzle-kit generate",
+    "i18n:check": "node --test tests/locales.test.mjs tests/interface-language.test.mjs"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.87",

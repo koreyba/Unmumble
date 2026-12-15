@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatConversation } from "@/app/components/ai-chat-conversation";
 import { CloseIcon, MessageIcon, MoreIcon, PlusIcon } from "@/app/components/ai-chat-icons";
@@ -53,6 +54,7 @@ function chatListTime(value: string) {
 }
 
 export function ChatWorkspace() {
+  const t = useTranslate();
   const [chats, setChats] = useState<AiChatClientSummary[]>([]);
   const [chat, setChat] = useState<AiChatClientDetail | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -308,7 +310,7 @@ export function ChatWorkspace() {
   return (
     <div className="ai-chat-workspace">
       <button
-        aria-label="Close chat list"
+        aria-label={t("chat.closeList")}
         className={`ai-chat-sidebar-overlay ${sidebarOpen ? "open" : ""}`}
         onClick={() => setSidebarOpen(false)}
         tabIndex={sidebarOpen ? 0 : -1}
@@ -317,12 +319,12 @@ export function ChatWorkspace() {
       <aside className={`ai-chat-sidebar ${sidebarOpen ? "open" : ""}`} id="ai-chat-sidebar" ref={sidebarRef}>
         <div className="ai-chat-sidebar-heading">
           <div>
-            <span>Practice space</span>
-            <h2>Chats</h2>
+            <span>{t("chat.space")}</span>
+            <h2>{t("chat.chats")}</h2>
           </div>
           <IconButton
             className="ai-chat-sidebar-close"
-            label="Close chat list"
+            label={t("chat.closeList")}
             onClick={() => setSidebarOpen(false)}
             variant="ghost"
           >
@@ -336,12 +338,12 @@ export function ChatWorkspace() {
           loading={creating}
           onClick={() => void createChat()}
           variant="primary"
-        >New Chat</Button>
-        <nav aria-busy={initialLoading} aria-label="Practice chats" className="ai-chat-list">
+        >{t("chat.new")}</Button>
+        <nav aria-busy={initialLoading} aria-label={t("chat.list")} className="ai-chat-list">
           {initialLoading ? (
-            <ListSkeleton label="Loading chats" rows={3} />
+            <ListSkeleton label={t("chat.loading")} rows={3} />
           ) : chats.length === 0 ? (
-            <p className="ai-chat-list-empty">No chats yet. Start one when you are ready.</p>
+            <p className="ai-chat-list-empty">{t("chat.empty")}</p>
           ) : (
             <ul>
               {chats.map((item) => (
@@ -356,14 +358,14 @@ export function ChatWorkspace() {
                     <strong>{item.title}</strong>
                     {item.preview && <span className="ai-chat-list-preview">{item.preview}</span>}
                     <span className="ai-chat-list-meta">
-                      {item.messageCount} {item.messageCount === 1 ? "message" : "messages"}
+                      {t(item.messageCount === 1 ? "chat.message" : "chat.messages", { count: item.messageCount })}
                       {chatListTime(item.updatedAt) ? ` · ${chatListTime(item.updatedAt)}` : ""}
                     </span>
                   </button>
                   <IconButton
                     aria-haspopup="dialog"
                     className="ai-chat-list-menu"
-                    label={`Actions for ${item.title}`}
+                    label={t("chat.actionsFor", { title: item.title })}
                     onClick={() => {
                       setManageError("");
                       setManage({ id: item.id, mode: "menu" });
@@ -382,19 +384,19 @@ export function ChatWorkspace() {
       <section aria-busy={Boolean(openingChatId)} className="ai-chat-main">
         {error && (
           <Notice
-            action={<Button onClick={() => setError("")} variant="ghost">Dismiss</Button>}
+            action={<Button onClick={() => setError("")} variant="ghost">{t("chat.dismiss")}</Button>}
             className="ai-chat-inline-error ai-chat-workspace-error"
             tone="danger"
           >
-            {error}
+            {t(error)}
           </Notice>
         )}
         {initialLoading ? (
-          <div aria-label="Loading conversation" className="ai-chat-conversation-loading" role="status">
+          <output aria-label={t("chat.loadingConversation")} className="ai-chat-conversation-loading">
             <Skeleton className="ai-chat-skeleton-bubble" />
             <Skeleton className="ai-chat-skeleton-bubble" />
             <Skeleton className="ai-chat-skeleton-bubble" />
-          </div>
+          </output>
         ) : !chat ? (
           <EmptyState
             action={(
@@ -404,12 +406,12 @@ export function ChatWorkspace() {
                 onClick={() => void createChat()}
                 size="lg"
                 variant="primary"
-              >New Chat</Button>
+              >{t("chat.new")}</Button>
             )}
             className="ai-chat-empty-panel"
-            description="Create a chat, choose a word or phrase, and practise it in a real context."
+            description={t("chat.startHint")}
             icon={<MessageIcon />}
-            title="Start a conversation"
+            title={t("chat.start")}
           />
         ) : (
           <ChatConversation
@@ -424,7 +426,7 @@ export function ChatWorkspace() {
           />
         )}
         {openingChatId && chat && openingChatId !== chat.id && (
-          <Chip className="ai-chat-opening" role="status"><Spinner /> Opening chat…</Chip>
+          <Chip className="ai-chat-opening" role="status"><Spinner /> {t("chat.opening")}</Chip>
         )}
       </section>
 

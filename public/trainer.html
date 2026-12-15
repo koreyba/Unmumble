@@ -763,6 +763,7 @@
   <link rel="stylesheet" href="/site-navigation.css?v=2" />
   <link rel="stylesheet" href="/feedback-widget.css" />
   <link rel="stylesheet" href="/practice-focus.css" />
+  <script src="/interface-language.js"></script>
   <script src="/theme-controller.js"></script>
   <script src="/feedback-widget.js" defer></script>
 </head>
@@ -773,28 +774,28 @@
         <a class="site-brand" href="/" aria-label="Unmumble">
           <span class="site-brand-logo" aria-hidden="true"></span>
         </a>
-        <span class="site-beta-badge">Beta</span>
+        <span data-i18n class="site-beta-badge">Beta</span>
       </div>
       <nav class="site-primary-links" aria-label="Primary navigation">
         <a class="site-primary-link" href="/library">
           <span aria-hidden="true" class="site-primary-link-icon"><svg aria-hidden="true" class="site-primary-link-svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z"></path><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z"></path></svg></span>
-          <span class="site-primary-link-label">Library</span>
+          <span data-i18n class="site-primary-link-label">Library</span>
         </a>
         <a class="site-primary-link" href="/practice" aria-current="page">
           <span aria-hidden="true" class="site-primary-link-icon"><svg aria-hidden="true" class="site-primary-link-svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"></path><rect height="6" rx="1.5" width="4" x="3" y="14"></rect><rect height="6" rx="1.5" width="4" x="17" y="14"></rect></svg></span>
-          <span class="site-primary-link-label">Practice</span>
+          <span data-i18n class="site-primary-link-label">Practice</span>
         </a>
         <a class="site-primary-link" href="/chat">
           <span aria-hidden="true" class="site-primary-link-icon"><svg aria-hidden="true" class="site-primary-link-svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><path d="M20 11.5a7.5 7.5 0 0 1-10.9 6.7L4 20l1.4-4.3A7.5 7.5 0 1 1 20 11.5z"></path></svg></span>
-          <span class="site-primary-link-label">AI Chat</span>
+          <span data-i18n class="site-primary-link-label">AI Chat</span>
         </a>
         <a class="site-primary-link" href="/videos">
           <span aria-hidden="true" class="site-primary-link-icon"><svg aria-hidden="true" class="site-primary-link-svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><rect height="14" rx="3" width="18" x="3" y="5"></rect><path d="m10 9.5 5 2.5-5 2.5z"></path></svg></span>
-          <span class="site-primary-link-label">Videos</span>
+          <span data-i18n class="site-primary-link-label">Videos</span>
         </a>
         <a class="site-primary-link" href="/settings">
           <span aria-hidden="true" class="site-primary-link-icon"><svg aria-hidden="true" class="site-primary-link-svg" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"></path><circle cx="16" cy="7" r="2"></circle><circle cx="8" cy="17" r="2"></circle></svg></span>
-          <span class="site-primary-link-label">Settings</span>
+          <span data-i18n class="site-primary-link-label">Settings</span>
         </a>
       </nav>
       <div class="site-account">
@@ -807,7 +808,7 @@
           <svg aria-hidden="true" class="theme-toggle-sun" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.9" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"></path></svg>
           <svg aria-hidden="true" class="theme-toggle-moon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg>
         </button>
-        <a id="loginLink" class="site-account-link ui-button ui-button--sm" href="/login" aria-label="Sign in with Google"><span class="site-signin-full">Sign in with Google</span><span class="site-signin-short" aria-hidden="true">Sign in</span></a>
+        <a id="loginLink" class="site-account-link ui-button ui-button--sm" href="/login" aria-label="Sign in with Google"><span data-i18n class="site-signin-full">Sign in with Google</span><span data-i18n class="site-signin-short" aria-hidden="true">Sign in</span></a>
       </div>
     </div>
   </header>
@@ -815,18 +816,18 @@
     <header class="viewer-header">
       <button id="backBtn" class="back-button ui-button" type="button">
         <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M19 12H5M11 18l-6-6 6-6" /></svg></span>
-        <span class="button-label">Back</span>
+        <span data-i18n class="button-label">Back</span>
       </button>
       <div class="viewer-heading">
-        <span>Now listening</span>
-        <h1 id="viewerPhrase" class="viewer-phrase">Loading phrase…</h1>
+        <span data-i18n>Now listening</span>
+        <h1 data-i18n lang="en" id="viewerPhrase" class="viewer-phrase">Loading phrase…</h1>
       </div>
     </header>
 
     <section class="trainer-stage">
       <div class="learning-workspace ui-card">
         <div class="source-row">
-          <span>Phrase example</span>
+          <span data-i18n>Phrase example</span>
           <fieldset id="sourceSwitch" class="segmented" aria-label="Phrase example">
             <button class="ui-button ui-button--ghost" type="button" data-source="tatoeba">Tatoeba</button>
             <button class="ui-button ui-button--ghost" type="button" data-source="youglish">YouGlish</button>
@@ -838,22 +839,22 @@
             <fieldset id="exampleMode" class="segmented example-mode" aria-label="Example mode">
               <button class="ui-button ui-button--ghost" type="button" data-example-mode="all" aria-label="All examples" title="All examples">
                 <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 6h14M5 12h14M5 18h14" /></svg></span>
-                <span class="button-label">All</span>
+                <span data-i18n class="button-label">All</span>
               </button>
               <button class="ui-button ui-button--ghost" type="button" data-example-mode="saved" aria-label="Saved examples" title="Saved examples">
                 <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M6 4h12v16l-6-3-6 3V4z" /></svg></span>
-                <span class="button-label">Saved</span> <span id="savedExampleCount" class="example-count">0</span>
+                <span data-i18n class="button-label">Saved</span> <span id="savedExampleCount" class="example-count">0</span>
               </button>
             </fieldset>
           </div>
           <div class="example-actions">
             <button id="saveExampleBtn" class="save-example-btn ui-button" type="button" aria-label="Save current clip" title="Save current clip" disabled>
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3z" /></svg></span>
-              <span class="button-label">Save clip</span>
+              <span data-i18n class="button-label">Save clip</span>
             </button>
             <button id="watchFullVideoBtn" class="media-full-video-btn ui-button" type="button" aria-label="Continue in video" title="Continue in video" disabled hidden>
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m9 7 8 5-8 5V7zM4 4h16v16H4z" /></svg></span>
-              <span class="button-label">Continue in video</span>
+              <span data-i18n class="button-label">Continue in video</span>
             </button>
           </div>
         </div>
@@ -862,55 +863,55 @@
 
         <div class="caption-box">
           <div class="caption-label">
-            <span>Captions</span>
-            <span>Tap or click a word, or select a phrase</span>
+            <span data-i18n>Captions</span>
+            <span data-i18n>Tap or click a word, or select a phrase</span>
           </div>
-          <div id="captionText" class="caption-text">Captions will appear during playback.</div>
+          <div data-i18n lang="en" id="captionText" class="caption-text">Captions will appear during playback.</div>
           <div id="selectionActions" class="caption-actions" hidden>
             <div id="selectionPreview" class="selection-preview"></div>
-            <button id="translateSelectionBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 4h14M12 4v2M8 20l4-10 4 10M9.5 17h5M5 8h5M5 8c.7 4 3.1 6 7 7M19 8h-5" /></svg></span><span class="button-label">Translate</span></button>
-            <button id="listenSelectionBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 9v6h4l5 4V5L9 9H5zM17 9.5a4 4 0 0 1 0 5M19.5 7a7 7 0 0 1 0 10" /></svg></span><span class="button-label">Listen</span></button>
-            <button id="addSelectionBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14" /></svg></span><span class="button-label">To Learn</span></button>
+            <button id="translateSelectionBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 4h14M12 4v2M8 20l4-10 4 10M9.5 17h5M5 8h5M5 8c.7 4 3.1 6 7 7M19 8h-5" /></svg></span><span data-i18n class="button-label">Translate</span></button>
+            <button id="listenSelectionBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 9v6h4l5 4V5L9 9H5zM17 9.5a4 4 0 0 1 0 5M19.5 7a7 7 0 0 1 0 10" /></svg></span><span data-i18n class="button-label">Listen</span></button>
+            <button id="addSelectionBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14" /></svg></span><span data-i18n class="button-label">To Learn</span></button>
           </div>
           <div id="selectionMessage" class="selection-message" role="status"></div>
           <div id="translationBox" class="translation-box">
             <div class="translation-head">
               <div id="translationSource" class="translation-source"></div>
-              <button id="clearTranslationBtn" class="ui-button ui-button--ghost ui-button--sm" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" /></svg></span><span class="button-label">Hide</span></button>
+              <button id="clearTranslationBtn" class="ui-button ui-button--ghost ui-button--sm" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" /></svg></span><span data-i18n class="button-label">Hide</span></button>
             </div>
             <div id="translationResult" class="translation-result" role="status"></div>
             <div class="translation-actions">
-              <button id="translationAddBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14" /></svg></span><span class="button-label">To Learn</span></button>
+              <button id="translationAddBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14" /></svg></span><span data-i18n class="button-label">To Learn</span></button>
             </div>
           </div>
         </div>
 
-        <output id="status" class="status" aria-live="polite">Preparing audio examples…</output>
+        <output data-i18n id="status" class="status" aria-live="polite">Preparing audio examples…</output>
         <div id="noResults" class="no-results ui-notice ui-notice--warning">
           <div id="noResultsText" class="ui-notice__body"></div>
           <button id="shorterBtn" class="ui-button ui-button--sm" type="button"></button>
         </div>
-        <span id="captionNavigationHint" class="caption-navigation-status">Exact navigation is available when the API provides timing.</span>
+        <span data-i18n id="captionNavigationHint" class="caption-navigation-status">Exact navigation is available when the API provides timing.</span>
 
         <div id="playerControls" class="player-controls player-toolbar" aria-label="Player navigation and controls">
           <div id="captionNavigation" class="control-group caption-navigation" aria-label="Caption navigation" hidden>
             <button id="prevCaptionBtn" class="player-nav ui-button" type="button" aria-label="Previous caption" title="Previous caption" disabled>
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m15 18-6-6 6-6" /></svg></span>
-              <span class="button-label">Previous</span>
+              <span data-i18n class="button-label">Previous</span>
             </button>
             <button id="nextCaptionBtn" class="player-nav ui-button" type="button" aria-label="Next caption" title="Next caption" disabled>
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m9 18 6-6-6-6" /></svg></span>
-              <span class="button-label">Next</span>
+              <span data-i18n class="button-label">Next</span>
             </button>
           </div>
           <div class="control-group video-navigation" aria-label="Video navigation">
             <button id="prevVideoBtn" class="player-nav ui-button" type="button" aria-label="Previous video" title="Previous video">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M6 5v14M18 5l-7 7 7 7" /></svg></span>
-              <span class="button-label">Previous</span>
+              <span data-i18n class="button-label">Previous</span>
             </button>
             <button id="nextVideoBtn" class="player-nav ui-button" type="button" aria-label="Next video" title="Next video">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M18 5v14M6 5l7 7-7 7" /></svg></span>
-              <span class="button-label">Next</span>
+              <span data-i18n class="button-label">Next</span>
             </button>
           </div>
           <div class="control-group media-navigation" aria-label="Playback controls">
@@ -919,18 +920,18 @@
             </button>
             <button id="replayBtn" class="ui-button" type="button" aria-label="Replay phrase" title="Replay phrase">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v6h6" /></svg></span>
-              <span class="button-label">Replay</span>
+              <span data-i18n class="button-label">Replay</span>
             </button>
             <button id="repeatCaptionBtn" class="ui-button" type="button" aria-label="Repeat current caption" title="Repeat current caption" aria-pressed="false" disabled hidden>
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m17 2 4 4-4 4M3 6h18M7 22l-4-4 4-4M21 18H3" /></svg></span>
-              <span class="button-label">Repeat</span>
+              <span data-i18n class="button-label">Repeat</span>
             </button>
           </div>
           <div class="control-group playback-settings" aria-label="Playback settings">
             <label id="accentControl" class="control-select" title="Accent">
-              <span class="ui-visually-hidden">Accent</span>
+              <span data-i18n class="ui-visually-hidden">Accent</span>
               <select id="accentSelect" class="ui-select ui-select--control" aria-label="Accent">
-                <option value="">All</option>
+                <option data-i18n value="">All</option>
                 <option value="us">US</option>
                 <option value="uk">UK</option>
                 <option value="aus">AUS</option>
@@ -938,7 +939,7 @@
             </label>
             <button id="slowPlaybackBtn" class="slow-playback-btn ui-button" type="button" aria-label="Slow playback" title="Slow playback" aria-pressed="false">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg></span>
-              <span class="button-label">Slow</span>
+              <span data-i18n class="button-label">Slow</span>
             </button>
           </div>
         </div>
@@ -952,10 +953,10 @@
               <div id="yg-widget-0"></div>
             </div>
           </div>
-          <output id="fullVideoRestoreStatus" class="video-restore-banner" aria-live="polite" hidden>Restoring video…</output>
+          <output data-i18n id="fullVideoRestoreStatus" class="video-restore-banner" aria-live="polite" hidden>Restoring video…</output>
           <div id="tatoebaPlayer" class="tatoeba-player" hidden aria-label="Tatoeba audio player">
-            <div class="tatoeba-kicker">Human-recorded audio</div>
-            <div id="tatoebaSentence" class="tatoeba-sentence">Looking for a matching recording…</div>
+            <div data-i18n class="tatoeba-kicker">Human-recorded audio</div>
+            <div data-i18n lang="en" id="tatoebaSentence" class="tatoeba-sentence">Looking for a matching recording…</div>
             <input id="tatoebaTimeline" class="tatoeba-timeline" type="range" min="0" max="100" step="1" value="0" aria-label="Audio position" />
             <div class="tatoeba-meta">
               <span id="tatoebaTime">0:00 / 0:00</span>
@@ -968,8 +969,8 @@
     </section>
 
     <footer class="trainer-footer">
-      <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>
-      <a href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>
+      <a data-i18n href="https://www.youtube.com/t/terms" target="_blank" rel="noopener noreferrer">YouTube Terms of Service</a>
+      <a data-i18n href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>
     </footer>
   </main>
 
@@ -979,6 +980,27 @@
   <script src="/practice-focus.js"></script>
   <script>
     "use strict";
+
+    window.unmumbleLanguage?.bindStatic(document.body);
+    function uiText(message, values) {
+      const text = window.unmumbleLanguage?.state.t(message) ?? message;
+      return values ? text.replace(/\{(\w+)\}/g, (token, key) => values[key] ?? token) : text;
+    }
+
+    // Remember pending UI messages while the dictionary loads. Never translate
+    // media captions, a user's selection or the result returned by DeepL.
+    const trainerLabels = new Map();
+    function setTrainerLabel(element, message, values) {
+      const label = { message, values };
+      trainerLabels.set(element, label);
+      renderTrainerLabel(element, label);
+    }
+
+    function renderTrainerLabel(element, label) {
+      const example = label.example ? " · " + uiText("example {count}", { count: label.example }) : "";
+      label.text = uiText(label.message, label.values) + example;
+      element.textContent = label.text;
+    }
 
     const initialViewerParams = new URLSearchParams(window.location.search);
     const practiceView = document.documentElement.dataset.practiceView;
@@ -1325,8 +1347,8 @@
     function setButtonLabel(button, label) {
       if (!button) return;
       const labelElement = button.querySelector(".button-label");
-      if (labelElement) labelElement.textContent = label;
-      else button.textContent = label;
+      if (labelElement) labelElement.textContent = uiText(label);
+      else button.textContent = uiText(label);
     }
 
     function setButtonIcon(button, iconName) {
@@ -1343,7 +1365,7 @@
         ? !el.tatoebaAudio.paused
         : playerState === 1;
       const action = isPlaying ? "Pause" : "Play";
-      const accessibleLabel = `${action} playback`;
+      const accessibleLabel = uiText(`${action} playback`);
       setButtonIcon(el.playPauseBtn, isPlaying ? "pause" : "play");
       el.playPauseBtn.setAttribute("aria-label", accessibleLabel);
       el.playPauseBtn.title = accessibleLabel;
@@ -1703,7 +1725,7 @@
     }
 
     function showExampleMessage(message, kind = "") {
-      el.exampleMessage.textContent = message;
+      setTrainerLabel(el.exampleMessage, message);
       el.exampleMessage.classList.toggle("error", kind === "error");
     }
 
@@ -1749,7 +1771,7 @@
       const itemLabel = state.source === "tatoeba" ? "example" : "clip";
       el.saveExampleBtn.classList.toggle("saved", Boolean(saved));
       setButtonLabel(el.saveExampleBtn, saved ? `Remove ${itemLabel}` : `Save ${itemLabel}`);
-      const saveLabel = saved ? `Remove current ${itemLabel} from saved` : `Save current ${itemLabel}`;
+      const saveLabel = uiText(saved ? `Remove current ${itemLabel} from saved` : `Save current ${itemLabel}`);
       el.saveExampleBtn.setAttribute("aria-label", saveLabel);
       el.saveExampleBtn.title = saveLabel;
       el.saveExampleBtn.disabled = !currentExternalId || saveExampleBusy;
@@ -2044,7 +2066,7 @@
           controlledCaptionTargetId = "";
           controlledCaptionRestorePaused = false;
           if (restorePaused) callWidget("pause");
-          el.status.textContent = "Could not confirm the next caption; try again.";
+          setTrainerLabel(el.status, "Could not confirm the next caption; try again.");
         }
         renderCaptionNavigation();
       }, timeoutMs);
@@ -2196,7 +2218,7 @@
         return action;
       } catch (error) {
         recordCaptionTrace("widget.command-rejected", { command: action.command, reason: "provider-error" });
-        el.status.textContent = "Repeat could not seek back; it will try again at the next caption.";
+        setTrainerLabel(el.status, "Repeat could not seek back; it will try again at the next caption.");
         console.error(error);
         return false;
       }
@@ -2530,15 +2552,15 @@
       if (el.replayBtn) el.replayBtn.disabled = false;
       el.repeatCaptionBtn.setAttribute("aria-pressed", String(repeatCaptionEnabled));
       setButtonLabel(el.repeatCaptionBtn, "Repeat");
-      el.captionNavigationHint.textContent = state.source !== "youglish"
+      el.captionNavigationHint.textContent = uiText(state.source !== "youglish"
         ? "Tatoeba does not provide caption history; audio-example navigation is available."
         : (!widget || typeof widget.move !== "function"
           ? "Exact caption navigation is not supported by the current API; five-second seeking is disabled here."
           : (!current || !timingAvailable
             ? "Waiting for a current YouGlish caption timestamp; approximate navigation is disabled."
-            : `Observed captions: ${captionHistory.length}`));
-      el.prevCaptionBtn.title = previousAvailable ? "Go to previous caption" : unavailable;
-      el.nextCaptionBtn.title = nextAvailable ? "Go to next caption" : unavailable;
+            : "Observed captions: {count}")), { count: captionHistory.length });
+      el.prevCaptionBtn.title = uiText(previousAvailable ? "Go to previous caption" : unavailable);
+      el.nextCaptionBtn.title = uiText(nextAvailable ? "Go to next caption" : unavailable);
     }
 
     function estimatedCaptionTime(entry) {
@@ -2700,13 +2722,13 @@
         if (!reached) {
           clearCaptionNavigationPending();
           captionNavigationBlocked[direction] = true;
-          el.status.textContent = "Could not confirm the next caption; try again.";
+          setTrainerLabel(el.status, "Could not confirm the next caption; try again.");
           return;
         }
         hideTranslation();
       } catch (error) {
         clearCaptionNavigationPending();
-        el.status.textContent = "Caption navigation is temporarily unavailable.";
+        setTrainerLabel(el.status, "Caption navigation is temporarily unavailable.");
         console.error(error);
       } finally {
         captionNavigationBusy = false;
@@ -2718,7 +2740,7 @@
       repeatCaptionEnabled = !repeatCaptionEnabled;
       clearRepeatCycle();
       renderCaptionNavigation();
-      el.status.textContent = repeatCaptionEnabled ? "Repeat current caption enabled." : "Caption repeat disabled.";
+      setTrainerLabel(el.status, repeatCaptionEnabled ? "Repeat current caption enabled." : "Caption repeat disabled.");
     }
 
     async function playTatoeba() {
@@ -2726,7 +2748,7 @@
         await el.tatoebaAudio.play();
       } catch (error) {
         renderPlaybackControl();
-        el.status.textContent = "Recording ready — press Play.";
+        setTrainerLabel(el.status, "Recording ready — press Play.");
         console.info("Autoplay was blocked:", error);
       }
     }
@@ -2735,9 +2757,11 @@
       if (!tatoebaTracks.length) return;
       tatoebaIndex = (index + tatoebaTracks.length) % tatoebaTracks.length;
       const track = tatoebaTracks[tatoebaIndex];
+      trainerLabels.delete(el.tatoebaSentence);
+      trainerLabels.delete(el.captionText);
       el.tatoebaSentence.textContent = track.text;
       playEnterAnimation(el.tatoebaSentence);
-      el.tatoebaAttribution.textContent = `Voice: ${track.author} · ${track.license} · Tatoeba`;
+      setTrainerLabel(el.tatoebaAttribution, "Voice: {author} · {license} · Tatoeba", track);
       el.tatoebaAttribution.href = track.attributionUrl || `https://tatoeba.org/en/sentences/show/${track.sentenceId}`;
       el.tatoebaAudio.src = `https://api.tatoeba.org/v1/audios/${encodeURIComponent(track.audioId)}/file`;
       el.tatoebaAudio.playbackRate = state.speed;
@@ -2750,9 +2774,11 @@
       hideNoResults();
       el.status.classList.remove("error");
       const providerExamples = examplesForCurrentSource();
-      el.status.textContent = usingSavedExamples()
-        ? `Saved example ${savedExampleIndex + 1}/${providerExamples.length} · Tatoeba`
-        : `Audio examples found: ${tatoebaTracks.length} · random order · example ${tatoebaIndex + 1}/${tatoebaTracks.length} · Tatoeba`;
+      if (usingSavedExamples()) {
+        setTrainerLabel(el.status, "Saved example {current}/{count} · Tatoeba", { current: savedExampleIndex + 1, count: providerExamples.length });
+      } else {
+        setTrainerLabel(el.status, "Audio examples found: {count} · random order · example {current}/{count} · Tatoeba", { current: tatoebaIndex + 1, count: tatoebaTracks.length });
+      }
       renderExampleTools();
       if (autoplay) playTatoeba();
     }
@@ -2782,17 +2808,19 @@
       el.tatoebaAudio.load();
       tatoebaTracks = [];
       tatoebaIndex = 0;
-      el.captionText.textContent = el.tatoebaSentence.textContent = "Finding a matching recording…";
+      setTrainerLabel(el.captionText, "Finding a matching recording…");
+      setTrainerLabel(el.tatoebaSentence, "Finding a matching recording…");
       el.tatoebaAttribution.textContent = "Tatoeba";
       el.tatoebaAttribution.href = "https://tatoeba.org/";
       updateTatoebaProgress();
       el.status.classList.remove("error");
-      el.status.textContent = `Finding audio examples: “${query}” · Tatoeba…`;
+      setTrainerLabel(el.status, "Finding audio examples: “{query}” · Tatoeba…", { query });
 
       const slowSearch = setTimeout(() => {
         if (requestId !== tatoebaRequest || state.source !== "tatoeba") return;
-        el.captionText.textContent = el.tatoebaSentence.textContent = "Still searching for a recording…";
-        el.status.textContent = "Tatoeba is still searching. You can switch sources at any time.";
+        setTrainerLabel(el.captionText, "Still searching for a recording…");
+        setTrainerLabel(el.tatoebaSentence, "Still searching for a recording…");
+        setTrainerLabel(el.status, "Tatoeba is still searching. You can switch sources at any time.");
       }, 8_000);
       const timeout = setTimeout(() => controller.abort(new DOMException("Tatoeba took too long to respond. Try again later or switch to YouGlish.", "TimeoutError")), 45_000);
       try {
@@ -2809,8 +2837,8 @@
         if (requestId !== tatoebaRequest || state.source !== "tatoeba") return;
         tatoebaTracks = orderProviderItems(data.data.flatMap(tatoebaTrack));
         if (!tatoebaTracks.length) {
-          el.tatoebaSentence.textContent = "No recordings found.";
-          el.status.textContent = "No examples found.";
+          setTrainerLabel(el.tatoebaSentence, "No recordings found.");
+          setTrainerLabel(el.status, "No examples found.");
           showNoResults(query);
           return;
         }
@@ -2818,7 +2846,7 @@
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
         if (requestId !== tatoebaRequest || state.source !== "tatoeba") return;
-        el.tatoebaSentence.textContent = "Could not load recordings.";
+        setTrainerLabel(el.tatoebaSentence, "Could not load recordings.");
         showWidgetError(error.message || "Tatoeba is temporarily unavailable.");
         console.error(error);
       } finally {
@@ -2850,16 +2878,17 @@
       ensureYouglishApi();
       if (!widgetReady || !widget) {
         if (!showFullVideoRestoreStatus()) {
-          el.status.textContent = "YouGlish is still loading. The phrase will start when it is ready.";
+          setTrainerLabel(el.status, "YouGlish is still loading. The phrase will start when it is ready.");
         }
         return false;
       }
 
       el.status.classList.remove("error");
       if (!showFullVideoRestoreStatus()) {
-        el.status.textContent = savedLabel
-          ? `Finding “${displayQuery}” in ${savedLabel}…`
-          : `Finding exact examples: “${displayQuery}” · accent: ${accentLabel()}…`;
+        setTrainerLabel(el.status, savedLabel
+          ? "Finding “{query}” in {source}…"
+          : "Finding exact examples: “{query}” · accent: {accent}…",
+          { query: displayQuery, source: savedLabel, accent: accentLabel() });
       }
 
       try {
@@ -2968,17 +2997,17 @@
     function showNoResults(query) {
       cancelPhrasePlay();
       const shorter = shorterSuggestion(query);
-      el.noResultsText.textContent = state.source === "youglish" && !usingSavedExamples()
-        ? `YouGlish found no exact examples for “${query}”.`
-        : `${sourceLabel()} found no examples for “${query}”.`;
+      setTrainerLabel(el.noResultsText, state.source === "youglish" && !usingSavedExamples()
+        ? "YouGlish found no exact examples for “{query}”."
+        : "{source} found no examples for “{query}”.", { query, source: sourceLabel() });
       if (practiceView && query === VIEWER_PHRASE) {
-        el.noResultsText.textContent = `${sourceLabel()} found no examples for this phrase.`;
+        setTrainerLabel(el.noResultsText, "{source} found no examples for this phrase.", { source: sourceLabel() });
       }
       el.noResults.classList.add("visible");
 
       if (shorter && shorter !== query) {
         el.shorterBtn.hidden = false;
-        el.shorterBtn.textContent = `Try a shorter search: “${shorter}”`;
+        setTrainerLabel(el.shorterBtn, "Try a shorter search: “{query}”", { query: shorter });
         el.shorterBtn.onclick = () => fetchPhrase(shorter, true);
       } else {
         el.shorterBtn.hidden = true;
@@ -3038,7 +3067,7 @@
         span.textContent = part;
         span.tabIndex = 0;
         span.setAttribute("role", "button");
-        span.setAttribute("aria-label", `Translate word ${normalizeWordForTranslation(part)}`);
+        span.setAttribute("aria-label", uiText("Translate word {word}", { word: normalizeWordForTranslation(part) }));
         target.appendChild(span);
       }
     }
@@ -3050,6 +3079,7 @@
     }
 
     function renderCaption(raw) {
+      trainerLabels.delete(el.captionText);
       el.captionText.textContent = "";
       if (practiceView) {
         el.captionText.classList.toggle("long-caption", cleanCaptionText(raw).length > 100);
@@ -3058,7 +3088,7 @@
       playEnterAnimation(el.captionText);
       hideSelectionActions();
       if (!raw) {
-        el.captionText.textContent = "Captions will appear during playback.";
+        setTrainerLabel(el.captionText, "Captions will appear during playback.");
         return;
       }
 
@@ -3111,7 +3141,7 @@
       translationAbortController?.abort();
       const requestId = ++translationRequest;
       if (!trainerReady) {
-        showTranslation(sourceLabel, "Checking Google sign-in…", "loading");
+        showTranslation(sourceLabel, uiText("Checking Google sign-in…"), "loading");
         return;
       }
 
@@ -3126,7 +3156,7 @@
       const controller = new AbortController();
       translationAbortController = controller;
       activeTranslationKey = translationKey;
-      showTranslation(sourceLabel, "Translating…", "loading");
+      showTranslation(sourceLabel, uiText("Translating…"), "loading");
 
       try {
         const response = await fetch("/api/translate", {
@@ -3155,7 +3185,7 @@
         if (err instanceof DOMException && err.name === "AbortError") return;
         if (requestId !== translationRequest) return;
         console.error(err);
-        showTranslation(sourceLabel, `Translation failed: ${err.message || err}`, "error");
+        showTranslation(sourceLabel, uiText("Translation failed: {error}", { error: err.message || err }), "error");
       } finally {
         if (translationAbortController === controller) {
           translationAbortController = null;
@@ -3170,7 +3200,7 @@
       if (practiceView && kind === "ok") {
         selectionMessageTimer = setTimeout(() => showSelectionMessage(""), 3200);
       }
-      el.selectionMessage.textContent = message;
+      setTrainerLabel(el.selectionMessage, message);
       el.selectionMessage.className = "selection-message";
       if (kind) el.selectionMessage.classList.add(kind);
     }
@@ -3187,7 +3217,7 @@
       if (!selected) return;
       if (practiceView && el.translationBox.classList.contains("visible")) hideTranslation();
       selectedCaptionText = selected;
-      el.selectionPreview.textContent = `Selected: “${selected}”`;
+      setTrainerLabel(el.selectionPreview, "Selected: “{text}”", { text: selected });
       el.selectionActions.hidden = false;
       showSelectionMessage("");
     }
@@ -3267,8 +3297,8 @@
           const labels = { to_learn: "To Learn", learning_now: "Learning Now", learnt: "Learnt" };
           const statusLabel = labels[result.status] || "To Learn";
           const message = result.created
-            ? `Added to ${statusLabel}. In guest mode, translation is saved only if it was already available.`
-            : `Phrase is already in ${statusLabel}.`;
+            ? uiText("Added to {category}. In guest mode, translation is saved only if it was already available.", { category: uiText(statusLabel) })
+            : uiText("Phrase is already in {category}.", { category: uiText(statusLabel) });
           showSelectionMessage(message, "ok");
           if (phrase.toLocaleLowerCase("en") === VIEWER_PHRASE.toLocaleLowerCase("en")) {
             VIEWER_PHRASE_ID = result.id;
@@ -3295,12 +3325,12 @@
           learnt: "Learnt"
         };
         const statusLabel = labels[data.status] || "To Learn";
-        const translationMessage = data.translationPending ? " Translation is not available yet." : "";
+        const translationMessage = data.translationPending ? " " + uiText("Translation is not available yet.") : "";
         const message = data.created === false && data.status !== "to_learn"
-          ? `Phrase is already in ${statusLabel}.`
+          ? uiText("Phrase is already in {category}.", { category: uiText(statusLabel) })
           : data.created === false
-          ? `Phrase was already in To Learn.${translationMessage}`
-          : `Added to To Learn.${translationMessage}`;
+          ? uiText("Phrase was already in To Learn.") + translationMessage
+          : uiText("Added to To Learn.") + translationMessage;
         showSelectionMessage(message, "ok");
         if (phrase.toLocaleLowerCase("en") === VIEWER_PHRASE.toLocaleLowerCase("en")) {
           VIEWER_PHRASE_ID = data.id || VIEWER_PHRASE_ID;
@@ -3313,7 +3343,7 @@
         }
       } catch (err) {
         console.error(err);
-        showSelectionMessage(`Could not add phrase: ${err.message || err}`, "error");
+        showSelectionMessage(uiText("Could not add phrase: {error}", { error: err.message || err }), "error");
       } finally {
         el.addSelectionBtn.disabled = false;
       }
@@ -3385,7 +3415,7 @@
             addedPhrase = await addViewerPhraseToLearn();
           } catch (error) {
             console.error(error);
-            showExampleMessage(`Could not add the phrase to To Learn: ${error.message || error}`, "error");
+            showExampleMessage(uiText("Could not add the phrase to To Learn: {error}", { error: error.message || error }), "error");
             return;
           }
           if (!addedPhrase) return;
@@ -3467,7 +3497,7 @@
       } catch (error) {
         const reason = error.message || "Could not update saved examples.";
         showExampleMessage(
-          addedPhrase ? `Phrase added to To Learn, but the ${itemLabel} could not be saved: ${reason}` : reason,
+          addedPhrase ? uiText(`Phrase added to To Learn, but the ${itemLabel} could not be saved: {error}`, { error: reason }) : reason,
           "error"
         );
         console.error(error);
@@ -3581,10 +3611,14 @@
       return `/trainer?${query.toString()}`;
     }
 
+    function renderViewerLabel() {
+      const headingLabel = document.querySelector(".viewer-heading span");
+      if (headingLabel) headingLabel.textContent = uiText(fullVideoMode ? "Full video" : "Now listening");
+    }
+
     function applyFullVideoMode() {
       document.body.classList.toggle("full-video-mode", fullVideoMode);
-      const headingLabel = document.querySelector(".viewer-heading span");
-      if (headingLabel) headingLabel.textContent = fullVideoMode ? "Full video" : "Now listening";
+      renderViewerLabel();
       if (fullVideoMode) {
         el.viewerPhrase.textContent = fullVideoOrigin.originalQuery;
         document.title = `${fullVideoOrigin.originalQuery} · Full video`;
@@ -3733,14 +3767,14 @@
       el.fullVideoRestoreStatus.hidden = !restoring;
       if (!restoring) return false;
       el.status.classList.remove("error");
-      el.fullVideoRestoreStatus.textContent = `Restoring to ${formatAudioTime(fullVideoOrigin.resumeTime)}…`;
+      setTrainerLabel(el.fullVideoRestoreStatus, "Restoring to {time}…", { time: formatAudioTime(fullVideoOrigin.resumeTime) });
       return true;
     }
 
     function completeFullVideoRestore() {
       clearFullVideoResume();
       el.status.classList.remove("error");
-      el.status.textContent = `Full video ready at ${formatAudioTime(fullVideoOrigin.resumeTime)}.`;
+      setTrainerLabel(el.status, "Full video ready at {time}.", { time: formatAudioTime(fullVideoOrigin.resumeTime) });
     }
 
     function clearFullVideoResume() {
@@ -3854,12 +3888,12 @@
             if (lastCandidate) {
               if (exactSearchValidResultCount === 0) showNoResults(searchedPhrase);
               if (callWidget("pause")) {
-                el.status.textContent = exactSearchValidResultCount === 0
+                setTrainerLabel(el.status, exactSearchValidResultCount === 0
                   ? "No exact examples found."
-                  : "No more exact examples.";
+                  : "No more exact examples.");
               }
             } else {
-              el.status.textContent = "Skipping a clip without the exact phrase…";
+              setTrainerLabel(el.status, "Skipping a clip without the exact phrase…");
               callWidget("next");
             }
             return;
@@ -4039,7 +4073,7 @@
     function showWidgetError(message) {
       cancelPhrasePlay();
       clearFullVideoResume();
-      el.status.textContent = message;
+      setTrainerLabel(el.status, message);
       el.status.classList.add("error");
     }
 
@@ -4055,7 +4089,7 @@
           clearFullVideoResume();
           showWidgetError("YouGlish could not restore the saved video.");
         } else {
-          el.status.textContent = "No examples found.";
+          setTrainerLabel(el.status, "No examples found.");
         }
         return;
       }
@@ -4064,14 +4098,22 @@
       el.status.classList.remove("error");
       if (fullVideoMode) {
         if (!showFullVideoRestoreStatus()) {
-          el.status.textContent = "Full video ready at the saved caption.";
+          setTrainerLabel(el.status, "Full video ready at the saved caption.");
         }
         return;
       }
       const providerExamples = examplesForCurrentSource();
-      el.status.textContent = usingSavedExamples()
-        ? `Saved clip ${savedExampleIndex + 1}/${providerExamples.length} · clips found: ${event.totalResult}`
-        : `Phrase search results: ${event.totalResult} · accent: ${accentLabel()}`;
+      setTrainerLabel(el.status, usingSavedExamples()
+        ? "Saved clip {current}/{count} · clips found: {total}"
+        : "Phrase search results: {total} · accent: {accent}",
+        { current: savedExampleIndex + 1, count: providerExamples.length, total: event.totalResult, accent: accentLabel() });
+    }
+
+    function showExampleNumber(number) {
+      const status = trainerLabels.get(el.status);
+      if (!status) return;
+      status.example = number;
+      renderTrainerLabel(el.status, status);
     }
 
     function onVideoChange(event) {
@@ -4115,8 +4157,7 @@
         advanceFullVideoResume();
         showFullVideoRestoreStatus();
       } else if (Number.isFinite(n)) {
-        const existing = el.status.textContent;
-        el.status.textContent = existing.replace(/\s·\sexample\s\d+$/i, "") + ` · example ${n + 1}`;
+        showExampleNumber(n + 1);
       }
       renderExampleTools();
       renderCaptionNavigation();
@@ -4137,7 +4178,7 @@
       if (state.source !== "youglish") return;
       advanceFullVideoResume();
       el.status.classList.remove("error");
-      if (!showFullVideoRestoreStatus()) el.status.textContent = "Player ready.";
+      if (!showFullVideoRestoreStatus()) setTrainerLabel(el.status, "Player ready.");
       if (!youglishHasFetched) {
         fetchPhrase(currentQueryOverride || VIEWER_PHRASE, Boolean(currentQueryOverride));
       }
@@ -4157,7 +4198,7 @@
     function onError(event) {
       if (state.source !== "youglish") return;
       const code = event && event.code != null ? ` Code: ${event.code}.` : "";
-      showWidgetError(`YouGlish player error.${code}`);
+      showWidgetError(uiText("YouGlish player error.") + code);
     }
 
     function createYouglishWidget({ autoStart = fullVideoMode ? 0 : 1 } = {}) {
@@ -4196,7 +4237,7 @@
       try {
         if (!createYouglishWidget()) throw new Error("Widget could not be created.");
         if (state.source === "youglish") {
-          el.status.textContent = "YouGlish API loaded.";
+          setTrainerLabel(el.status, "YouGlish API loaded.");
           fetchPhrase(currentQueryOverride || VIEWER_PHRASE, Boolean(currentQueryOverride));
         }
       } catch (err) {
@@ -4208,7 +4249,7 @@
     function callWidget(method, ...args) {
       if (!widgetReady || !widget || typeof widget[method] !== "function") {
         recordCaptionTrace("widget.command-rejected", { command: method, reason: "not-ready" });
-        el.status.textContent = "Player is not ready yet.";
+        setTrainerLabel(el.status, "Player is not ready yet.");
         return false;
       }
       try {
@@ -4220,7 +4261,7 @@
         return true;
       } catch (err) {
         recordCaptionTrace("widget.command-rejected", { command: method, reason: "provider-error" });
-        showWidgetError(`Command “${method}” failed.`);
+        showWidgetError(uiText("Command “{command}” failed.", { command: method }));
         console.error(err);
         return false;
       }
@@ -4528,8 +4569,8 @@
       if (isAuthenticated) {
         link.href = "/logout";
         link.className = "site-signout ui-button ui-button--icon ui-button--ghost ui-button--quiet-danger";
-        link.setAttribute("aria-label", "Sign out");
-        link.title = "Sign out";
+        link.setAttribute("aria-label", uiText("Sign out"));
+        link.title = uiText("Sign out");
         link.innerHTML = '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m5-13 5 5-5 5M9 12h11"/></svg>';
       } else {
         link.href = "/login?returnTo=" + encodeURIComponent(location.pathname + location.search);
@@ -4553,6 +4594,17 @@
         renderPlaybackSettings();
         renderSource();
       }
+    });
+
+    window.addEventListener("unmumble-language", () => {
+      for (const [element, label] of trainerLabels) {
+        if (element.textContent === label.text) renderTrainerLabel(element, label);
+        else trainerLabels.delete(element);
+      }
+      if (!trainerReady) return;
+      renderViewerLabel();
+      renderSource();
+      updateAuthLink();
     });
 
     async function initializeTrainer() {

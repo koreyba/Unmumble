@@ -29,10 +29,12 @@
 
   function updateControls(theme) {
     const next = theme === "dark" ? "light" : "dark";
+    const message = `Switch to ${next} theme`;
+    const label = window.unmumbleLanguage?.state.t(message) ?? message;
     document.querySelectorAll("[data-theme-toggle]").forEach((control) => {
       control.setAttribute("aria-pressed", String(theme === "dark"));
-      control.setAttribute("aria-label", `Switch to ${next} theme`);
-      control.setAttribute("title", `Switch to ${next} theme`);
+      control.setAttribute("aria-label", label);
+      control.setAttribute("title", label);
     });
   }
 
@@ -69,6 +71,7 @@
   });
 
   document.addEventListener("DOMContentLoaded", () => updateControls(resolvedTheme()), { once: true });
+  window.addEventListener("unmumble-language", () => updateControls(root.dataset.theme));
   window.addEventListener("storage", (event) => {
     if (event.key === STORAGE_KEY) applyTheme(validTheme(event.newValue) ? event.newValue : resolvedTheme());
   });

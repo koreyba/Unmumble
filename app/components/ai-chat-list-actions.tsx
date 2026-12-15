@@ -1,5 +1,6 @@
 "use client";
 
+import { useTranslate } from "@/app/components/interface-language";
 import { useState, type FormEvent } from "react";
 import { PencilIcon, TrashIcon } from "@/app/components/ai-chat-icons";
 import { BottomSheet, Button, Field, Notice, TextInput } from "@/app/components/ui";
@@ -33,6 +34,7 @@ export function ChatActionsSheet({
   onRename,
   onDelete,
 }: ChatActionsSheetProps) {
+  const t = useTranslate();
   const [title, setTitle] = useState(chat.title);
   const trimmed = title.trim().replace(/\s+/gu, " ");
   const unchanged = trimmed === chat.title;
@@ -48,32 +50,32 @@ export function ChatActionsSheet({
     onRename(trimmed);
   }
 
-  const errorNotice = error ? <Notice tone="danger">{error}</Notice> : null;
+  const errorNotice = error ? <Notice tone="danger">{t(error)}</Notice> : null;
 
   if (mode === "rename") {
     return (
       <BottomSheet
         footer={(
           <div className="ui-sheet__actions ai-chat-sheet-actions">
-            <Button disabled={busy} onClick={() => onModeChange("menu")}>Cancel</Button>
+            <Button disabled={busy} onClick={() => onModeChange("menu")}>{t("chat.cancel")}</Button>
             <Button
               disabled={!trimmed}
               form={renameFormId}
               loading={busy}
               type="submit"
               variant="primary"
-            >Save name</Button>
+            >{t("chat.saveName")}</Button>
           </div>
         )}
         onClose={onClose}
         open
-        title="Rename chat"
+        title={t("chat.renameChat")}
       >
         <form className="ai-chat-sheet-form" id={renameFormId} onSubmit={submitRename}>
           <Field
-            hint={`Up to ${AI_CHAT_TITLE_MAX_CHARACTERS} characters.`}
+            hint={t("chat.nameLimit", { count: AI_CHAT_TITLE_MAX_CHARACTERS })}
             htmlFor={`${renameFormId}-title`}
-            label="Chat name"
+            label={t("chat.name")}
           >
             <TextInput
               autoComplete="off"
@@ -96,25 +98,23 @@ export function ChatActionsSheet({
       <BottomSheet
         footer={(
           <div className="ui-sheet__actions ai-chat-sheet-actions">
-            <Button disabled={busy} onClick={() => onModeChange("menu")}>Keep chat</Button>
+            <Button disabled={busy} onClick={() => onModeChange("menu")}>{t("chat.keep")}</Button>
             <Button
               icon={<TrashIcon />}
               loading={busy}
               onClick={onDelete}
               variant="danger"
-            >Delete chat</Button>
+            >{t("chat.delete")}</Button>
           </div>
         )}
         onClose={onClose}
         open
         subtitle={(
           <>
-            <strong className="ai-chat-sheet-chat-name">{chat.title}</strong> and its{" "}
-            {chat.messageCount} {chat.messageCount === 1 ? "message" : "messages"} will be removed
-            for good. Words you already added to learning stay in your library.
+            <strong className="ai-chat-sheet-chat-name">{chat.title}</strong> {t(chat.messageCount === 1 ? "chat.deleteCount" : "chat.deleteWarning", { count: chat.messageCount })}
           </>
         )}
-        title="Delete this chat?"
+        title={t("chat.confirmDelete")}
       >
         {errorNotice}
       </BottomSheet>
@@ -122,7 +122,7 @@ export function ChatActionsSheet({
   }
 
   return (
-    <BottomSheet onClose={onClose} open subtitle="Chat actions" title={chat.title}>
+    <BottomSheet onClose={onClose} open subtitle={t("chat.actions")} title={chat.title}>
       <div className="ai-chat-sheet-menu">
         <Button
           block
@@ -131,9 +131,9 @@ export function ChatActionsSheet({
             setTitle(chat.title);
             onModeChange("rename");
           }}
-        >Rename</Button>
+        >{t("chat.rename")}</Button>
         <Button block icon={<TrashIcon />} onClick={() => onModeChange("delete")} quietDanger>
-          Delete chat
+          {t("chat.delete")}
         </Button>
       </div>
     </BottomSheet>

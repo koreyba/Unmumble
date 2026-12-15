@@ -241,6 +241,7 @@ progress, sessions, and encrypted integration credentials are stored in D1.
 - `npm run build` — create a verified production build.
 - `npm test` — build the application and run the complete test suite.
 - `npm run test:worker` — run D1 lifecycle tests inside the Cloudflare Workers runtime.
+- `npm run test:preview` — after `npm run build`, check document caching and error recovery in Chromium against the local preview Worker.
 - `npm run test:e2e` — run desktop and mobile browser journeys (chat recovery, Library/Practice workspace, navigation and theme) in Chromium.
 - `npm run lint` — run ESLint.
 - `npm run typecheck` — check application and test types; local media artifacts in `output/` and `outputs/` are excluded from both typechecking and linting.

@@ -30,6 +30,10 @@
 .page-notices:not(:empty) { margin-bottom: 22px; }
 .page-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 
+.page-shell.recovery-page { text-align: center; padding-top: clamp(72px, 20svh, 200px); }
+.recovery-page .page-header p { margin-inline: auto; }
+.recovery-page .page-actions { justify-content: center; }
+
 @media (max-width: 820px) {
   .page-shell { padding: 26px 14px 50px; }
   .page-header { margin-bottom: 22px; }

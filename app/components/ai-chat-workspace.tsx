@@ -10,7 +10,7 @@ import {
   type AiChatClientDetail,
   type AiChatClientSummary,
 } from "@/lib/ai-chat/client";
-import { requestAiChatJson } from "@/lib/ai-chat/client-http";
+import { loadChatList, requestAiChatJson, requestChatDetail } from "@/lib/ai-chat/client-http";
 
 type HistoryMode = "none" | "push" | "replace";
 
@@ -110,7 +110,7 @@ export function ChatWorkspace() {
     setOpeningChatId(chatId);
     setError("");
     try {
-      const result = await requestAiChatJson<{ chat: AiChatClientDetail }>(`/api/ai/chats/${chatId}`, {
+      const result = await requestChatDetail(`/api/ai/chats/${chatId}`, {
         signal: controller.signal,
       });
       if (requestId !== openRequestId.current) return;
@@ -136,10 +136,7 @@ export function ChatWorkspace() {
     openController.current = controller;
     void (async () => {
       try {
-        const list = await requestAiChatJson<{
-          chats: AiChatClientSummary[];
-          generationConfigured: boolean;
-        }>("/api/ai/chats", { signal: controller.signal });
+        const list = await loadChatList(controller.signal);
         if (requestId !== openRequestId.current) return;
         setChats(list.chats);
         setGenerationConfigured(list.generationConfigured);
@@ -153,7 +150,7 @@ export function ChatWorkspace() {
           return;
         }
         setOpeningChatId(targetId);
-        const detail = await requestAiChatJson<{ chat: AiChatClientDetail }>(`/api/ai/chats/${targetId}`, {
+        const detail = await requestChatDetail(`/api/ai/chats/${targetId}`, {
           signal: controller.signal,
         });
         if (requestId !== openRequestId.current) return;
@@ -192,7 +189,7 @@ export function ChatWorkspace() {
     openController.current?.abort();
     ++openRequestId.current;
     try {
-      const result = await requestAiChatJson<{ chat: AiChatClientDetail }>("/api/ai/chats", {
+      const result = await requestChatDetail("/api/ai/chats", {
         method: "POST",
         body: JSON.stringify({}),
       });
@@ -280,13 +277,10 @@ export function ChatWorkspace() {
     const requestGuard = openRequestId.current;
     try {
       const [detail, list] = await Promise.all([
-        requestAiChatJson<{ chat: AiChatClientDetail }>(`/api/ai/chats/${chatId}`, { signal }),
+        requestChatDetail(`/api/ai/chats/${chatId}`, { signal }),
         options?.detailOnly
           ? Promise.resolve(null)
-          : requestAiChatJson<{ chats: AiChatClientSummary[]; generationConfigured: boolean }>(
-              "/api/ai/chats",
-              { signal },
-            ),
+          : loadChatList(signal),
       ]);
       if (requestGuard !== openRequestId.current) return null;
       setChat((current) => current?.id === chatId ? detail.chat : current);

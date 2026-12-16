@@ -4,7 +4,7 @@ import { HomeFocus } from "./components/home-focus";
 import { isFocusView } from "./components/focus-view";
 import { SpeechWave, StepIcon } from "./components/landing-art";
 import type { Metadata } from "next";
-import { socialPreviewMetadata } from "@/lib/social-preview";
+import { homePreviewVideo, socialPreviewMetadata } from "@/lib/social-preview";
 import { SiteNavigation } from "@/app/components/site-navigation";
 import { ArrowUpRightIcon, ButtonLink } from "@/app/components/ui";
 
@@ -14,7 +14,7 @@ export async function generateMetadata({
   searchParams: Promise<{ preview?: string | string[] }>;
 }): Promise<Metadata> {
   const { preview } = await searchParams;
-  return socialPreviewMetadata(preview);
+  return socialPreviewMetadata(preview, "home");
 }
 
 function LearningLoop() {
@@ -119,9 +119,25 @@ function LandingDetails({ focus = false }: { focus?: boolean }) {
 }
 
 export default async function Home({ searchParams }: {
-  searchParams: Promise<{ view?: string; landing?: string }>;
+  searchParams: Promise<{ view?: string; landing?: string; preview?: string | string[] }>;
 }) {
-  const { view, landing } = await searchParams;
+  const { view, landing, preview } = await searchParams;
+  const video = homePreviewVideo(preview);
+  return (
+    <>
+      {/* vinext renders the video URL and dimensions, but omits these two properties. */}
+      {video && (
+        <>
+          <meta property="og:video:secure_url" content={video.url} />
+          <meta property="og:video:type" content={video.type} />
+        </>
+      )}
+      <Landing view={view} landing={landing} />
+    </>
+  );
+}
+
+function Landing({ view, landing }: { view?: string; landing?: string }) {
   const focus = isFocusView(view);
   if (process.env.NODE_ENV !== "production" && view === "focus" && landing !== "full") {
     return <HomeFocus />;

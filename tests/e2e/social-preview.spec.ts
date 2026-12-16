@@ -11,6 +11,17 @@ test("shared links expose the chosen image in initial HTML for crawlers", async 
     const response = await request.get(path);
     expect(response.ok()).toBe(true);
     const html = await response.text();
+    const head = html.split("</head>")[0];
+    if (path === "/" || path === "/?preview=unknown") {
+      expect(head).toContain('property="og:type" content="video.other"');
+      expect(head).toContain('property="og:video" content="https://unmumble.online/og-video.mp4?v=4"');
+      expect(head).toContain('property="og:video:secure_url" content="https://unmumble.online/og-video.mp4?v=4"');
+      expect(head).toContain('property="og:video:type" content="video/mp4"');
+      expect(head).toContain('property="og:video:width" content="1200"');
+      expect(head).toContain('property="og:video:height" content="630"');
+    } else {
+      expect(head).not.toContain('property="og:video');
+    }
     expect(html).toContain(`property="og:image" content="https://unmumble.online/og${suffix}.png?v=3"`);
     expect(html).toContain('property="og:image:width" content="1200"');
     expect(html).toContain('property="og:image:height" content="630"');

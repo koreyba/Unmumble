@@ -17,6 +17,7 @@ import { guestLoginRedirect, isPublicGuestRequest } from "@/lib/guest-access";
 import { isMcpPath, serveMcp } from "@/lib/mcp/oauth";
 import { isMissingPageRequest, pageNotFoundResponse } from "@/lib/page-not-found";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context";
+import { previewVideoResponse } from "./preview-video";
 
 const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
 const backfillInFlight = new Map<string, Promise<void>>();
@@ -55,6 +56,7 @@ const PUBLIC_LONG_CACHE_PATHS = new Set([
   "/globe.svg",
   "/og.png",
   "/og-dark.png",
+  "/og-video.mp4",
   "/x.png",
   "/x-dark.png",
   "/window.svg",
@@ -224,7 +226,9 @@ const worker = {
     }
 
     if (isPublicGuestRequest(request)) {
-      const response = await handler.fetch(new Request(request, { headers }), env, ctx);
+      const response = pathname === "/og-video.mp4"
+        ? await previewVideoResponse(request, await env.ASSETS.fetch(request))
+        : await handler.fetch(new Request(request, { headers }), env, ctx);
       return withPublicCache(response, pathname);
     }
 

@@ -13,6 +13,7 @@ const publicAssetPaths = new Set([
   "/globe.svg",
   "/og.png",
   "/og-dark.png",
+  "/og-video.mp4",
   "/x.png",
   "/x-dark.png",
   "/window.svg",

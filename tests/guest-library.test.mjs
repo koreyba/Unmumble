@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   addGuestPhrase,
   createGuestLibrary,
+  editGuestPhrase,
   normalizeGuestLibrary,
   removeGuestPhrase,
   removeGuestSavedExample,
@@ -23,6 +24,8 @@ test("malformed guest storage normalizes to an empty safe library", () => {
   assert.deepEqual(state, {
     version: 2,
     statuses: { "preset-1": "to_learn" },
+    statusUpdatedAt: {},
+    catalogTranslations: {},
     customPhrases: [],
     savedExamples: [],
     savedVideos: [],
@@ -203,6 +206,8 @@ test("guest phrase status changes stay in the local state", () => {
 
   assert.equal(initial.statuses["preset-0"], undefined);
   assert.equal(next.statuses["preset-0"], "to_learn");
+  assert.equal(normalizeGuestLibrary(next).statusUpdatedAt["preset-0"], "2026-08-23T20:00:00.000Z");
+  assert.deepEqual(removeGuestPhrase(next, "preset-0").statusUpdatedAt, {});
 });
 
 test("custom guest phrase creation is normalized and idempotent by text", () => {
@@ -267,4 +272,27 @@ test("removing a guest phrase resets a preset and deletes a custom phrase", () =
 
   assert.equal(afterPreset.statuses["preset-0"], undefined);
   assert.equal(afterCustom.customPhrases.length, 0);
+});
+
+test("guest edits preserve the queue timestamp, saved clips and videos through a catalog rename", () => {
+  const phrase = { id: "preset-0", text: "courage", sourceType: "catalog", status: "learnt", updated_at: "2026-08-25T09:00:00.000Z" };
+  let state = setGuestPhraseStatus(createGuestLibrary(), phrase.id, phrase.status, phrase.updated_at);
+  state = toggleGuestSavedExample(state, {
+    phraseId: phrase.id, provider: "youglish", externalId: "M7lc1UVf-VE", query: phrase.text,
+  }).state;
+  state = saveGuestVideo(state, {
+    originPhraseId: phrase.id, videoId: "M7lc1UVf-VE", originQuery: phrase.text,
+    restoreQuery: "have courage", restoreAnchorTime: 90, language: "english",
+  }).state;
+  const translated = editGuestPhrase(state, phrase, { text: phrase.text, translation: "смелость" });
+  assert.equal(normalizeGuestLibrary(translated).catalogTranslations[phrase.id], "смелость");
+  const saved = normalizeGuestLibrary(editGuestPhrase(translated, phrase, { text: "have courage", translation: "мужайся" }));
+  const [copy] = saved.customPhrases;
+  assert.equal(copy.text, "have courage");
+  assert.equal(copy.updatedAt, phrase.updated_at);
+  assert.equal(copy.status, phrase.status);
+  assert.equal(saved.savedExamples[0].phraseId, copy.id);
+  assert.equal(saved.savedVideos[0].originPhraseId, copy.id);
+  assert.deepEqual(saved.catalogTranslations, {});
+  assert.deepEqual(saved.statuses, {});
 });

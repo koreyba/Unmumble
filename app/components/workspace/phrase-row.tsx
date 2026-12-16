@@ -87,7 +87,9 @@ type PhraseRowProps = {
   focus?: boolean;
   busy: boolean;
   moving: boolean;
+  dragging?: boolean;
   onOpen: (phrase: Phrase) => void;
+  onEdit: (phrase: Phrase) => void;
   onChangeStatus: (id: string, status: PhraseStatus) => void;
   onRemove: (phrase: Phrase) => void;
   onOpenMenu: (id: string) => void;
@@ -184,28 +186,51 @@ function PracticeActions({
 }
 
 /** One phrase in the catalog (Library) or in a learning queue (Practice). */
-export function PhraseRow({ phrase, focus, surface, busy, moving, onOpen, onChangeStatus, onRemove, onOpenMenu }: Readonly<PhraseRowProps>) {
+export function PhraseRow({ phrase, focus, surface, busy, moving, dragging, onOpen, onEdit, onChangeStatus, onRemove, onOpenMenu }: Readonly<PhraseRowProps>) {
   const t = useTranslate();
   const isLibrary = surface === "library";
   const isLearningNow = phrase.status === "learning_now";
   const detail = phrase.translation || phrase.analysis?.ipa || phrase.ipa || phrase.context;
+  const text = phrase.analysis ? renderPattern(phrase.analysis.pattern) : phrase.text;
 
   return (
     <article
+      data-practice-id={!isLibrary && !busy ? phrase.id : undefined}
       className={cx(
         "phrase-row",
         isLibrary ? "phrase-row--catalog" : "phrase-row--practice",
         isLearningNow && "is-highlighted",
         moving && "is-moving-out",
+        dragging && "is-dragging",
       )}
     >
-      <span className="phrase-row__rank">{rankLabel(phrase)}</span>
+      {isLibrary ? <span className="phrase-row__rank">{rankLabel(phrase)}</span> : (
+        <span aria-hidden="true" className="phrase-row__grip" title={t("phrase.drag")}>
+          <svg width="16" height="20" viewBox="0 0 16 20" fill="currentColor">
+            <circle cx="5" cy="4" r="1.6" /><circle cx="11" cy="4" r="1.6" />
+            <circle cx="5" cy="10" r="1.6" /><circle cx="11" cy="10" r="1.6" />
+            <circle cx="5" cy="16" r="1.6" /><circle cx="11" cy="16" r="1.6" />
+          </svg>
+        </span>
+      )}
 
       <div className="phrase-row__main">
         <span className="sr-only">{screenReaderKind(t, phrase, surface)}</span>
-        <span className="phrase-row__text phrase-arc-text" lang="en">
-          {phrase.analysis ? renderPattern(phrase.analysis.pattern) : phrase.text}
-        </span>
+        {isLibrary ? <span className="phrase-row__text phrase-arc-text" lang="en">{text}</span> : (
+          <button
+            aria-haspopup="dialog"
+            className="phrase-row__text phrase-arc-text"
+            disabled={busy}
+            onClick={() => onEdit(phrase)}
+            title={t("phrase.edit")}
+            type="button"
+          >
+            <span lang="en">{text}</span>
+            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+              <path d="M4 16 16.5 3.5a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4" />
+            </svg>
+          </button>
+        )}
         <PracticeAction highlighted={isLearningNow} onClick={() => onOpen(phrase)} />
         {!isLibrary && !focus && <span className="phrase-row__sub">{practiceSubtitle(t, phrase, isLearningNow)}</span>}
         {surface === "practice" && phrase.context && (!focus || detail !== phrase.context) && <span className="sr-only">{phrase.context}</span>}

@@ -4,15 +4,15 @@ import { mapPhraseRows, type CatalogJoinedRow } from "@/lib/catalog/catalog-api"
 import {
   createVocabularyRepository,
   VocabularyRepositoryError,
-  VOCABULARY_LEGACY_MEANING_ID,
 } from "@/lib/vocabulary/repository";
+import { VOCABULARY_LIMITS } from "@/lib/vocabulary/contracts";
+import { editPracticePhrase, personalMeaningJoin, practiceContext, practiceTranslation, readPracticePhrase } from "@/lib/vocabulary/edit-practice-phrase";
 import { createVocabularyMutationPlanner } from "@/lib/vocabulary/mutations";
 import { DeepLError, translateEnglishToNativeLanguage } from "@/lib/deepl";
 
 export const dynamic = "force-dynamic";
 
 const statuses = new Set(["pick", "to_learn", "learning_now", "learnt"]);
-type PhraseStatus = "pick" | "to_learn" | "learning_now" | "learnt";
 
 type EmbeddedExampleRow = {
   example_id: string | null;
@@ -84,6 +84,7 @@ export async function backfillTranslations(userId: string, request: Request) {
         ON progress.phrase_id = p.id AND progress.user_id = ?
       WHERE (p.source_type = 'preset' OR p.owner_id = ?)
         AND COALESCE(progress.status, 'pick') != 'pick'
+        AND progress.practice_meaning_id IS NULL
         AND p.translation = ''
         AND NOT EXISTS (
           SELECT 1
@@ -160,14 +161,11 @@ function containsCatalogMetadata(payload: Record<string, unknown>) {
 const phraseProjection = `
   SELECT
     p.id, p.text, p.pattern, p.ipa,
-    COALESCE(NULLIF(p.translation, ''), fallback_meaning.translation, '') AS translation,
-    CASE
-      WHEN p.translation <> '' THEN p.context
-      ELSE COALESCE(fallback_meaning.context, p.context)
-    END AS context,
+    ${practiceTranslation} AS translation,
+    ${practiceContext} AS context,
     p.source_type, p.catalog_order,
-    COALESCE(progress.status, 'pick') AS status,
-    p.created_at, p.updated_at,
+    COALESCE(progress.status, 'pick') AS status, progress.practice_meaning_id,
+    p.created_at, COALESCE(progress.updated_at, p.updated_at) AS updated_at,
     analysis.kind AS analysis_kind,
     analysis.rank AS analysis_rank,
     analysis.pattern AS analysis_pattern,
@@ -181,14 +179,7 @@ const phraseProjection = `
   FROM phrases AS p
   LEFT JOIN phrase_progress AS progress
     ON progress.phrase_id = p.id AND progress.user_id = ?
-  LEFT JOIN phrase_meanings AS fallback_meaning
-    ON fallback_meaning.id = (
-      SELECT candidate.id
-      FROM phrase_meanings AS candidate
-      WHERE candidate.user_id = ? AND candidate.phrase_id = p.id
-      ORDER BY candidate.created_at, candidate.id
-      LIMIT 1
-    )
+  ${personalMeaningJoin}
   LEFT JOIN catalog_phrase_analysis AS analysis
     ON analysis.phrase_id = p.id AND analysis.active = 1
   LEFT JOIN phrase_mechanisms AS mechanisms
@@ -236,9 +227,10 @@ export async function GET(request: Request) {
         CASE WHEN COALESCE(progress.status, 'pick') = 'pick' THEN 0 ELSE 1 END,
         CASE WHEN COALESCE(progress.status, 'pick') = 'pick' THEN p.catalog_order END ASC,
         p.updated_at DESC
-    `).bind(user.subject, user.subject, user.subject).all<CatalogJoinedRow>();
+    `).bind(user.subject, user.subject, user.subject).all<CatalogJoinedRow & { practice_meaning_id: string | null }>();
     const phrases = mapPhraseRows(result.results);
-    const needsBackfill = phrases.some((phrase) => phrase.status !== "pick" && !phrase.translation);
+    const needsBackfill = result.results.some((row) =>
+      row.status !== "pick" && !row.translation && row.practice_meaning_id === null);
     const body = JSON.stringify({ phrases, user: publicUser(user) });
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
     const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
@@ -281,53 +273,28 @@ export async function POST(request: Request) {
 
     const db = getD1();
     const existing = await db.prepare(`
-      SELECT p.id,
-             COALESCE(NULLIF(p.translation, ''), fallback_meaning.translation, '') AS translation,
-             CASE
-               WHEN p.translation <> '' THEN p.context
-               ELSE COALESCE(fallback_meaning.context, p.context)
-             END AS context,
-             p.source_type,
-             p.created_at, p.updated_at,
-             COALESCE(progress.status, 'pick') AS status
+      SELECT ${practiceTranslation} AS translation, progress.practice_meaning_id
       FROM phrases AS p
       LEFT JOIN phrase_progress AS progress
         ON progress.phrase_id = p.id AND progress.user_id = ?
-      LEFT JOIN phrase_meanings AS fallback_meaning
-        ON fallback_meaning.id = (
-          SELECT candidate.id
-          FROM phrase_meanings AS candidate
-          WHERE candidate.user_id = ? AND candidate.phrase_id = p.id
-          ORDER BY candidate.created_at, candidate.id
-          LIMIT 1
-        )
+      ${personalMeaningJoin}
       WHERE p.text = ? COLLATE NOCASE
         AND (p.source_type = 'preset' OR p.owner_id = ?)
       ORDER BY CASE WHEN p.owner_id = ? THEN 0 ELSE 1 END, p.id
       LIMIT 1
     `).bind(user.subject, user.subject, text, user.subject, user.subject).first<{
-      id: string;
       translation: string;
-      context: string;
-      source_type: "preset" | "custom";
-      created_at: string;
-      updated_at: string;
-      status: PhraseStatus;
+      practice_meaning_id: string | null;
     }>();
-    const translation = await optionalTranslationForPhrase(
-      text,
-      suppliedTranslation || existing?.translation,
-      request,
-    );
+    const translation = existing?.practice_meaning_id === "" && !suppliedTranslation
+      ? { text: "", pending: false }
+      : await optionalTranslationForPhrase(text, suppliedTranslation || existing?.translation, request);
     const saved = await createVocabularyRepository(db).addEntry(user.subject, {
       text,
       translation: translation.text,
       ...(context ? { context } : {}),
     });
-    const legacyMeaning = saved.entry.meanings.find(
-      (meaning) => meaning.id === VOCABULARY_LEGACY_MEANING_ID,
-    );
-    const displayMeaning = legacyMeaning || saved.entry.meanings[0];
+    const displayMeaning = await readPracticePhrase(db, user.subject, saved.entry.phraseId);
     return Response.json({
       id: saved.entry.phraseId,
       sourceType: saved.entry.sourceType,
@@ -353,6 +320,38 @@ export async function POST(request: Request) {
   }
 }
 
+export async function PUT(request: Request) {
+  const user = await getCurrentUser(request);
+  if (!user) return unauthorizedResponse();
+  const payload = await request.json().catch(() => null) as {
+    id?: unknown; text?: unknown; translation?: unknown;
+    previous?: { text?: unknown; translation?: unknown };
+  } | null;
+  if (!payload) return Response.json({ error: "phrase.editError" }, { status: 400 });
+  const id = cleanText(payload.id);
+  const text = cleanText(payload.text).normalize("NFC");
+  const translation = cleanText(payload.translation).normalize("NFC");
+  if (!id || !text || typeof payload.translation !== "string"
+      || typeof payload.previous?.text !== "string" || typeof payload.previous.translation !== "string"
+      || [...text].length > VOCABULARY_LIMITS.entryTextCharacters
+      || [...translation].length > VOCABULARY_LIMITS.meaningCharacters) {
+    return Response.json({ error: "phrase.editError" }, { status: 400 });
+  }
+  try {
+    const db = getD1();
+    const current = await readPracticePhrase(db, user.subject, id);
+    if (!current || current.status === "pick") return Response.json({ error: "phrase.editConflict" }, { status: 404 });
+    if (current.text !== payload.previous.text || current.translation !== payload.previous.translation) {
+      return Response.json({ error: "phrase.editConflict" }, { status: 409 });
+    }
+    const savedId = await editPracticePhrase(db, user.subject, current, { text, translation });
+    if (!savedId) return Response.json({ error: "phrase.editConflict" }, { status: 409 });
+    return Response.json({ id: savedId, text, translation });
+  } catch {
+    return Response.json({ error: "phrase.editError" }, { status: 500 });
+  }
+}
+
 export async function PATCH(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
@@ -366,31 +365,10 @@ export async function PATCH(request: Request) {
     }
 
     const db = getD1();
-    const phrase = await db.prepare(`
-      SELECT
-        p.text,
-        p.translation AS legacy_translation,
-        COALESCE(NULLIF(p.translation, ''), fallback_meaning.translation, '') AS translation,
-        p.source_type
-      FROM phrases AS p
-      LEFT JOIN phrase_meanings AS fallback_meaning
-        ON fallback_meaning.id = (
-          SELECT candidate.id
-          FROM phrase_meanings AS candidate
-          WHERE candidate.user_id = ? AND candidate.phrase_id = p.id
-          ORDER BY candidate.created_at, candidate.id
-          LIMIT 1
-        )
-      WHERE p.id = ? AND (p.source_type = 'preset' OR p.owner_id = ?)
-    `).bind(user.subject, id, user.subject).first<{
-      text: string;
-      legacy_translation: string;
-      translation: string;
-      source_type: "preset" | "custom";
-    }>();
+    const phrase = await readPracticePhrase(db, user.subject, id);
     if (!phrase) return Response.json({ error: "Phrase not found." }, { status: 404 });
 
-    const translation = status === "pick"
+    const translation = status === "pick" || phrase.practice_meaning_id === ""
       ? { text: phrase.translation, pending: false }
       : await optionalTranslationForPhrase(phrase.text, phrase.translation, request);
     const now = new Date().toISOString();

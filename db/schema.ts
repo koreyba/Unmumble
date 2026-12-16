@@ -93,6 +93,7 @@ export const phraseProgress = sqliteTable("phrase_progress", {
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   phraseId: text("phrase_id").notNull().references(() => phrases.id, { onDelete: "cascade" }),
   status: text("status").notNull().default("pick"),
+  practiceMeaningId: text("practice_meaning_id"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (table) => [

@@ -211,6 +211,69 @@
 
 .phrase-row--catalog { grid-template-columns: 34px minmax(0, 1fr) 150px 140px; }
 .phrase-row--practice { grid-template-columns: 34px minmax(0, 1fr) auto; }
+.phrase-row--practice button.phrase-row__text {
+  text-align: left;
+  justify-self: start;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 4px;
+}
+.phrase-row__text > svg {
+  display: none;
+  margin-left: 7px;
+  color: var(--color-text-secondary);
+  opacity: 0;
+}
+@media (hover: hover) {
+  .phrase-row__text > svg { display: inline-block; }
+  .phrase-row__text:hover > svg { opacity: 1; }
+}
+.phrase-row__text:focus-visible > svg { opacity: 1; }
+
+.phrase-row__grip {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  color: var(--color-text-tertiary);
+  opacity: .6;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.phrase-row[data-practice-id] { cursor: grab; -webkit-user-select: none; user-select: none; }
+.phrase-row[data-practice-id]:hover .phrase-row__grip { opacity: 1; }
+.phrase-row.is-dragging { opacity: .35; }
+.workspace-main[data-dragging], .workspace-main[data-dragging] * { cursor: grabbing; }
+.practice-drag-preview {
+  position: fixed;
+  z-index: 80;
+  pointer-events: none;
+  left: var(--pointer-x);
+  /* Center under the pointer while keeping both edges inside the viewport. */
+  translate: clamp(8px - var(--pointer-x), -50%, 100vw - var(--pointer-x) - 100% - 8px) 0;
+  width: max-content;
+  max-width: min(320px, 70vw);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  padding: 9px 16px;
+  border-radius: 12px;
+  box-shadow: 0 5px 20px #0002;
+  color: var(--paper, var(--color-surface));
+  background: var(--ink, var(--color-text-primary));
+  font-size: 15px;
+  font-weight: 600;
+}
+.practice-drag-preview:empty { display: none; }
+.workspace-main[data-dragging] [data-practice-tab][aria-selected=false] {
+  outline: 1px dashed var(--color-interactive);
+  outline-offset: -2px;
+  border-radius: 12px;
+}
+.workspace-main[data-dragging] [data-practice-tab][data-drop-target] {
+  outline: 2px solid var(--color-interactive);
+  background: var(--color-interactive-soft-hover);
+  color: var(--color-text-primary);
+}
 
 .phrase-row.is-highlighted {
   background: var(--color-interactive-soft);

@@ -493,8 +493,12 @@ test("MVP UX persists phrase context and exposes global library sorting", async 
   assert.doesNotMatch(route, /CREATE TABLE IF NOT EXISTS|ALTER TABLE.*context/);
   assert.match(route, /payload\.context/);
   assert.match(route, /payload\.translation/);
-  assert.match(route, /COALESCE\(NULLIF\(p\.translation, ''\), fallback_meaning\.translation, ''\) AS translation/);
-  assert.match(route, /candidate\.user_id = \? AND candidate\.phrase_id = p\.id/);
+  const meanings = await readFile(new URL("../lib/vocabulary/edit-practice-phrase.ts", import.meta.url), "utf8");
+  assert.match(route, /\$\{practiceTranslation\} AS translation/);
+  assert.match(route, /\$\{practiceContext\} AS context/);
+  assert.match(route, /\$\{personalMeaningJoin\}/);
+  assert.match(meanings, /candidate\.user_id = \? AND candidate\.phrase_id = p\.id/);
+  assert.match(meanings, /p\.source_type = 'preset' OR p\.translation = ''/);
   assert.match(schema, /context: text\("context"\)/);
   assert.match(migration, /ALTER TABLE [`]phrases[`] ADD [`]context[`]/);
   assert.match(page, /phrase-sort/);

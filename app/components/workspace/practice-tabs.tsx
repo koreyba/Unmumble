@@ -12,22 +12,30 @@ export function PracticeTabs({
   active,
   counts,
   pulseId,
+  dropTarget,
   focus,
   onChange,
 }: Readonly<{
-  active: PhraseStatus;
+  active: PhraseStatus | null;
   counts: Record<PhraseStatus, number>;
   pulseId: string | null;
+  dropTarget?: TabId;
   focus?: boolean;
   onChange: (tab: TabId) => void;
 }>) {
   const t = useTranslate();
+  const dropProps = (id: TabId) => ({
+    disabled: active === null,
+    "data-practice-tab": id,
+    "data-drop-target": dropTarget === id || undefined,
+  });
   if (focus) {
     const hasPhrases = practiceTabs.some(({ id }) => counts[id] > 0);
     return (
       <div aria-label={t("practice.tabs")} className="library-formats practice-queues" role="tablist">
         {practiceTabs.map((tab, index) => (
           <button
+            {...dropProps(tab.id)}
             aria-selected={active === tab.id}
             className={cx(pulseId === tab.id && "is-pulsing")}
             key={tab.id}
@@ -60,6 +68,7 @@ export function PracticeTabs({
       <div aria-label={t("practice.tabs")} className="practice-chips mobile-only" role="tablist">
         {practiceTabs.map((tab) => (
           <ChipButton
+            {...dropProps(tab.id)}
             active={active === tab.id}
             className={cx(pulseId === tab.id && "is-pulsing")}
             count={counts[tab.id] || 0}
@@ -75,6 +84,7 @@ export function PracticeTabs({
       <div aria-label={t("practice.tabs")} className="practice-tabs desktop-only" role="tablist">
         {practiceTabs.map((tab) => (
           <button
+            {...dropProps(tab.id)}
             aria-selected={active === tab.id}
             className={cx("practice-tab", active === tab.id && "is-active", pulseId === tab.id && "is-pulsing")}
             key={tab.id}

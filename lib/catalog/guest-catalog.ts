@@ -4,6 +4,8 @@ const GUEST_PRESET_CREATED_AT = "1970-01-01T00:00:00.000Z";
 
 type GuestCatalogState = {
   statuses: Record<string, PhraseStatus>;
+  statusUpdatedAt?: Record<string, string>;
+  catalogTranslations?: Record<string, string>;
   customPhrases: Array<{
     id: string;
     text: string;
@@ -57,14 +59,14 @@ export function mergeGuestCatalog(
     text: card.text,
     pattern: card.analysis.pattern,
     ipa: card.analysis.ipa,
-    translation: "",
+    translation: state.catalogTranslations?.[card.id] ?? "",
     context: "",
     source_type: "preset",
     sourceType: "catalog",
     catalog_order: index + 1,
     status: state.statuses[card.id] || "pick",
     created_at: GUEST_PRESET_CREATED_AT,
-    updated_at: GUEST_PRESET_CREATED_AT,
+    updated_at: state.statusUpdatedAt?.[card.id] ?? GUEST_PRESET_CREATED_AT,
     analysis: card.analysis,
   }));
 
@@ -75,14 +77,14 @@ export function mergeGuestCatalog(
       text: phrase.text,
       pattern: phrase.pattern,
       ipa: phrase.ipa,
-      translation: "",
+      translation: state.catalogTranslations?.[phrase.id] ?? "",
       context: "",
       source_type: "preset",
       sourceType: "legacy",
       catalog_order: null,
       status,
       created_at: GUEST_PRESET_CREATED_AT,
-      updated_at: GUEST_PRESET_CREATED_AT,
+      updated_at: state.statusUpdatedAt?.[phrase.id] ?? GUEST_PRESET_CREATED_AT,
       analysis: null,
     }] : [];
   });

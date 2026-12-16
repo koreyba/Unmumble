@@ -52,6 +52,8 @@ export type GuestSavedVideo = {
 export type GuestLibraryState = {
   version: 2;
   statuses: Record<string, GuestPhraseStatus>;
+  statusUpdatedAt: Record<string, string>;
+  catalogTranslations: Record<string, string>;
   customPhrases: GuestCustomPhrase[];
   savedExamples: GuestSavedExample[];
   savedVideos: GuestSavedVideo[];
@@ -148,6 +150,8 @@ export function createGuestLibrary(): GuestLibraryState {
   return {
     version: 2,
     statuses: {},
+    statusUpdatedAt: {},
+    catalogTranslations: {},
     customPhrases: [],
     savedExamples: [],
     savedVideos: [],
@@ -157,10 +161,19 @@ export function createGuestLibrary(): GuestLibraryState {
 export function normalizeGuestLibrary(value: unknown): GuestLibraryState {
   const input = object(value);
   const statuses: Record<string, GuestPhraseStatus> = {};
+  const statusUpdatedAt: Record<string, string> = {};
   const rawStatuses = object(input.statuses);
+  const rawTimes = object(input.statusUpdatedAt);
+  const catalogTranslations: Record<string, string> = {};
+  const rawTranslations = object(input.catalogTranslations);
   for (const [key, valueForKey] of Object.entries(rawStatuses).slice(0, MAX_STATUSES)) {
     const phraseId = text(key, 120);
-    if (phraseId && isStatus(valueForKey)) statuses[phraseId] = valueForKey;
+    if (!phraseId || !isStatus(valueForKey)) continue;
+    statuses[phraseId] = valueForKey;
+    const time = rawTimes[phraseId];
+    if (typeof time === "string" && Number.isFinite(Date.parse(time))) statusUpdatedAt[phraseId] = time;
+    const translation = text(rawTranslations[phraseId], 1_000);
+    if (translation) catalogTranslations[phraseId] = translation;
   }
 
   const customPhrases: GuestCustomPhrase[] = [];
@@ -232,7 +245,7 @@ export function normalizeGuestLibrary(value: unknown): GuestLibraryState {
     });
   }
 
-  return { version: 2, statuses, customPhrases, savedExamples, savedVideos };
+  return { version: 2, statuses, statusUpdatedAt, catalogTranslations, customPhrases, savedExamples, savedVideos };
 }
 
 export function setGuestPhraseStatus(
@@ -244,9 +257,11 @@ export function setGuestPhraseStatus(
   const next = normalizeGuestLibrary(state);
   const idToUpdate = text(phraseId, 120);
   if (!idToUpdate || !isStatus(status)) return next;
+  const timestamp = nowIso(updatedAt);
   next.statuses[idToUpdate] = status;
+  next.statusUpdatedAt[idToUpdate] = timestamp;
   next.customPhrases = next.customPhrases.map((phrase) =>
-    phrase.id === idToUpdate ? { ...phrase, status, updatedAt: nowIso(updatedAt) } : phrase,
+    phrase.id === idToUpdate ? { ...phrase, status, updatedAt: timestamp } : phrase,
   );
   return next;
 }
@@ -283,9 +298,45 @@ export function addGuestPhrase(
   return { state: next, phrase, created: true };
 }
 
+export function editGuestPhrase(
+  state: GuestLibraryState,
+  phrase: { id: string; text: string; status: GuestPhraseStatus; updated_at: string; sourceType: string },
+  edit: { text: string; translation: string },
+) {
+  const next = normalizeGuestLibrary(state);
+  const custom = next.customPhrases.find((item) => item.id === phrase.id);
+  if (custom) {
+    // updatedAt is the time the phrase entered the queue, not the last spelling correction.
+    Object.assign(custom, edit, { pattern: edit.text });
+  } else if (phrase.sourceType === "custom" || phrase.status === "pick") {
+    throw new Error("phrase.editConflict");
+  } else if (edit.text === phrase.text) {
+    next.catalogTranslations[phrase.id] = edit.translation;
+  } else {
+    if (next.customPhrases.length >= MAX_CUSTOM_PHRASES) throw new Error("phrase.guestFull");
+    const personalId = id("guest-custom");
+    next.customPhrases.unshift({
+      ...edit, id: personalId, pattern: edit.text, ipa: "", context: "", status: phrase.status,
+      createdAt: new Date().toISOString(), updatedAt: phrase.updated_at,
+    });
+    delete next.statuses[phrase.id];
+    delete next.statusUpdatedAt[phrase.id];
+    delete next.catalogTranslations[phrase.id];
+    for (const example of next.savedExamples) {
+      if (example.phraseId === phrase.id) example.phraseId = personalId;
+    }
+    for (const video of next.savedVideos) {
+      if (video.originPhraseId === phrase.id) video.originPhraseId = personalId;
+    }
+  }
+  return next;
+}
+
 export function removeGuestPhrase(state: GuestLibraryState, phraseId: string) {
   const next = normalizeGuestLibrary(state);
   const idToRemove = text(phraseId, 120);
+  delete next.statusUpdatedAt[idToRemove];
+  delete next.catalogTranslations[idToRemove];
   next.statuses = Object.fromEntries(
     Object.entries(next.statuses).filter(([id]) => id !== idToRemove),
   );

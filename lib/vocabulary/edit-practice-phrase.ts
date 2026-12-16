@@ -1,0 +1,132 @@
+import { normalizeVocabularyMeaning } from "./contracts";
+
+// NULL follows the default meaning. An explicit empty selection must not fall
+// back to another saved meaning, the shared preset, or automatic translation.
+export const personalMeaningJoin = `
+  LEFT JOIN phrase_meanings AS fallback_meaning
+    ON fallback_meaning.id = (
+      SELECT candidate.id FROM phrase_meanings AS candidate
+      WHERE candidate.user_id = ? AND candidate.phrase_id = p.id
+        AND (progress.practice_meaning_id IS NULL OR candidate.id = progress.practice_meaning_id)
+      ORDER BY candidate.created_at, candidate.id LIMIT 1
+    )
+`;
+
+const personalFirst = `fallback_meaning.id IS NOT NULL AND (p.source_type = 'preset' OR p.translation = '')`;
+export const practiceTranslation = `CASE
+  WHEN progress.practice_meaning_id = '' THEN ''
+  WHEN ${personalFirst} THEN fallback_meaning.translation
+  ELSE p.translation END`;
+export const practiceContext = `CASE WHEN ${personalFirst} THEN fallback_meaning.context ELSE p.context END`;
+const personalId = `CASE WHEN ${personalFirst} THEN fallback_meaning.id END`;
+
+type PracticeEntry = {
+  id: string;
+  source_type: "preset" | "custom";
+  status: string;
+  text: string;
+  translation: string;
+  context: string;
+  legacy_translation: string;
+  meaning_id: string | null;
+  practice_meaning_id: string | null;
+};
+
+export function readPracticePhrase(db: D1Database, userId: string, id: string) {
+  return db.prepare(`
+    SELECT p.id, p.text, p.source_type, p.translation AS legacy_translation,
+           COALESCE(progress.status, 'pick') AS status, progress.practice_meaning_id,
+           ${personalId} AS meaning_id, ${practiceTranslation} AS translation, ${practiceContext} AS context
+    FROM phrases AS p
+    LEFT JOIN phrase_progress AS progress ON progress.phrase_id = p.id AND progress.user_id = ?
+    ${personalMeaningJoin}
+    WHERE p.id = ? AND (p.source_type = 'preset' OR p.owner_id = ?)
+  `).bind(userId, userId, id, userId).first<PracticeEntry>();
+}
+
+export async function editPracticePhrase(
+  db: D1Database,
+  userId: string,
+  entry: PracticeEntry,
+  edit: { text: string; translation: string },
+) {
+  const { id, meaning_id: meaningId } = entry;
+  const legacy = entry.source_type === "custom" && Boolean(entry.legacy_translation);
+  const fork = entry.source_type === "preset" && edit.text !== entry.text;
+  const target = fork ? `phrase-${crypto.randomUUID()}` : id;
+  const timestamp = new Date().toISOString();
+  const normalized = normalizeVocabularyMeaning(edit.translation);
+  const nextMeaning = !edit.translation ? "" : legacy ? null : meaningId ?? `meaning-${crypto.randomUUID()}`;
+  if (edit.text === entry.text && edit.translation === entry.translation) return id;
+
+  // Check the snapshot inside the batch. Keep updated_at unchanged: it sorts the queue.
+  const statements = [db.prepare(`
+    UPDATE phrase_progress SET practice_meaning_id = ?
+    WHERE user_id = ? AND phrase_id = ? AND status IN ('to_learn', 'learning_now', 'learnt', 'learned')
+      AND EXISTS (
+        SELECT 1 FROM phrases AS p
+        JOIN phrase_progress AS progress ON progress.phrase_id = p.id AND progress.user_id = ?
+        ${personalMeaningJoin}
+        WHERE p.id = ? AND (p.source_type = 'preset' OR p.owner_id = ?)
+          AND p.text = ? AND ${practiceTranslation} = ? AND (${personalId}) IS ?
+          AND NOT EXISTS (
+            SELECT 1 FROM phrases AS other
+            WHERE p.text <> ? AND other.id <> p.id AND other.text = ? COLLATE NOCASE
+              AND (other.source_type = 'preset' OR other.owner_id = ?)
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM phrase_meanings AS other
+            WHERE other.phrase_id = p.id AND other.user_id = ?
+              AND other.normalized_translation = ? AND other.id IS NOT ?
+          )
+      )
+  `).bind(nextMeaning, userId, id, userId, userId, id, userId, entry.text, entry.translation,
+    meaningId, edit.text, edit.text, userId, userId, normalized, meaningId)];
+
+  // Each dependent write runs only if the previous one matched this learner's row.
+  if (fork) {
+    statements.push(db.prepare(`
+      INSERT INTO phrases (id, text, pattern, source_type, owner_id, created_at, updated_at)
+      SELECT ?, ?, ?, 'custom', ?, ?, ? WHERE changes() = 1
+    `).bind(target, edit.text, edit.text, userId, timestamp, timestamp));
+  } else if (entry.source_type === "custom") {
+    statements.push(db.prepare(`
+      UPDATE phrases SET text = ?, pattern = ?, updated_at = ?,
+        translation = CASE WHEN translation <> '' THEN ? ELSE '' END
+      WHERE id = ? AND owner_id = ? AND source_type = 'custom' AND changes() = 1
+    `).bind(edit.text, edit.text, timestamp, edit.translation, id, userId));
+  }
+
+  if (meaningId && !edit.translation) {
+    statements.push(db.prepare(`
+      DELETE FROM phrase_meanings
+      WHERE id = ? AND user_id = ? AND phrase_id = ? AND changes() = 1
+    `).bind(meaningId, userId, id));
+  } else if (nextMeaning && (edit.translation !== entry.translation || (fork && !meaningId))) {
+    statements.push(meaningId ? db.prepare(`
+      UPDATE phrase_meanings SET translation = ?, normalized_translation = ?, updated_at = ?
+      WHERE id = ? AND user_id = ? AND phrase_id = ? AND changes() = 1
+    `).bind(edit.translation, normalized, timestamp, meaningId, userId, id) : db.prepare(`
+      INSERT INTO phrase_meanings (id, user_id, phrase_id, translation, normalized_translation, context, created_at, updated_at)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1
+    `).bind(nextMeaning, userId, id, edit.translation, normalized, entry.context, timestamp, timestamp));
+  }
+  if (fork) {
+    // Never change a shared catalog row. Only this learner's links move to the new ID.
+    const created = "EXISTS (SELECT 1 FROM phrases WHERE id = ? AND owner_id = ?)";
+    for (const [table, column] of [
+      ["phrase_progress", "phrase_id"], ["phrase_meanings", "phrase_id"],
+      ["phrase_examples", "phrase_id"], ["saved_videos", "origin_phrase_id"],
+    ]) {
+      statements.push(db.prepare(`
+        UPDATE ${table} SET ${column} = ? WHERE user_id = ? AND ${column} = ? AND ${created}
+      `).bind(target, userId, id, target, userId));
+    }
+    statements.push(db.prepare(`
+      UPDATE ai_chat_practice_items SET phrase_id = ?
+      WHERE phrase_id = ? AND chat_id IN (SELECT id FROM ai_chats WHERE user_id = ?) AND ${created}
+    `).bind(target, id, userId, target, userId));
+  }
+  const [first] = await db.batch(statements);
+  return first.meta.changes === 1 ? target : null;
+}

@@ -220,7 +220,7 @@ async function compileRoute() {
 
 const route = await compileRoute();
 
-test("GET uses the current user's first personal meaning only when legacy translation is empty", async () => {
+test("GET uses the current user's first personal meaning for an untranslated preset", async () => {
   const { sqlite } = createFixture();
   seedPhrase(sqlite, { id: "preset-run", text: "run" });
   seedPhrase(sqlite, {
@@ -261,6 +261,24 @@ test("GET uses the current user's first personal meaning only when legacy transl
     status: "learning_now",
   });
   assert.equal(payload.phrases.some((item) => item.id === "private-b"), false);
+});
+
+test("Practice reloads the time the current user moved a phrase, even for an old catalog entry", async () => {
+  const { sqlite } = createFixture();
+  seedPhrase(sqlite, { id: "preset-run", text: "run", translation: "бежать" });
+  seedProgress(sqlite, "user-a", "preset-run", "learning_now");
+  seedProgress(sqlite, "user-b", "preset-run", "learnt");
+  const url = "http://local.test/api/phrases";
+  const response = await route.PATCH(new Request(url, {
+    method: "PATCH",
+    body: JSON.stringify({ id: "preset-run", status: "learnt" }),
+  }));
+  assert.equal(response.status, 200);
+  const moved = await response.json();
+  const { phrases } = await (await route.GET(new Request(url))).json();
+  const phrase = phrases.find((item) => item.id === "preset-run");
+  assert.equal(phrase.updated_at, moved.updated_at);
+  assert.equal(phrase.created_at, "2026-08-29T10:00:00.000Z");
 });
 
 test("POST reuses a personal fallback, preserves status, and does not create retry duplicates", async () => {
@@ -648,4 +666,164 @@ test.after(() => {
   delete globalThis.__phrasesRouteUser;
   delete globalThis.__phrasesRouteTranslationCalls;
   delete globalThis.__phrasesRouteTranslations;
+});
+
+function edit(id, previous, changes) {
+  return route.PUT(new Request("http://local.test/api/phrases", {
+    method: "PUT",
+    body: JSON.stringify({ id, previous, ...previous, ...changes }),
+  }));
+}
+
+async function practicePhrase(id) {
+  const list = await route.GET(new Request("http://local.test/api/phrases"));
+  assert.equal(list.status, 200);
+  return (await list.json()).phrases.find(item => item.id === id);
+}
+
+test("PUT corrects the displayed meaning and text without moving the phrase or rewriting other meanings", async () => {
+  const { sqlite } = createFixture();
+  const id = "mine";
+  const previous = { text: "sleep lik a log", translation: "плохо" };
+  seedPhrase(sqlite, { id, text: previous.text, ownerId: "user-a", sourceType: "custom" });
+  seedProgress(sqlite, "user-a", id, "learnt");
+  for (const [key, translation] of [["first", previous.translation], ["second", "крепко"]]) {
+    seedMeaning(sqlite, { id: key, userId: "user-a", phraseId: id, translation, context: "last night" });
+  }
+  const changes = { text: "sleep like a log", translation: "Спать как сурок" };
+  const response = await edit(id, previous, changes);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { id, ...changes });
+  const result = await practicePhrase(id);
+  assert.equal(result.text, changes.text);
+  assert.equal(result.translation, changes.translation);
+  assert.equal(result.context, "last night");
+  assert.equal(result.updated_at, "2026-08-29T10:00:00.000Z");
+  assert.equal(result.status, "learnt");
+  assert.deepEqual(sqlite.prepare("SELECT normalized_translation FROM phrase_meanings WHERE phrase_id = ? ORDER BY id")
+    .all(id).map(row => row.normalized_translation), ["спать как сурок", "крепко"]);
+  assert.equal((await edit(id, previous, changes)).status, 409);
+  assert.equal((await edit(id, changes, { translation: "КРЕПКО" })).status, 409);
+});
+
+test("PUT corrects an older custom translation without masking the context or a second meaning", async () => {
+  const { sqlite } = createFixture();
+  const previous = { text: "sleep in", translation: "поспать" };
+  seedPhrase(sqlite, { id: "old", ...previous, ownerId: "user-a", sourceType: "custom", context: "on Sundays" });
+  seedProgress(sqlite, "user-a", "old", "to_learn");
+  seedMeaning(sqlite, { id: "second", userId: "user-a", phraseId: "old", translation: "проспать" });
+  const response = await edit("old", previous, { translation: "поспать подольше" });
+  assert.equal(response.status, 200);
+  const phrase = await practicePhrase("old");
+  assert.equal(phrase.translation, "поспать подольше");
+  assert.equal(phrase.context, "on Sundays");
+  assert.equal(sqlite.prepare("SELECT translation FROM phrase_meanings WHERE id = 'second'").get().translation, "проспать");
+});
+
+test("PUT keeps a preset translation personal and moves only this learner's links on rename", async () => {
+  const { sqlite } = createFixture();
+  const id = "shared";
+  const previous = { text: "run daily", translation: "бегать" };
+  seedPhrase(sqlite, { id, ...previous, context: "each day" });
+  for (const userId of ["user-a", "user-b"]) {
+    seedProgress(sqlite, userId, id, "learning_now");
+    sqlite.prepare(`INSERT INTO phrase_examples (id, phrase_id, user_id, provider, external_id, query, created_at)
+      VALUES (?, ?, ?, 'youglish', ?, ?, '2026-08-29T10:00:00.000Z')`).run(userId, id, userId, userId, previous.text);
+  }
+  const personal = { ...previous, translation: "бегать каждый день" };
+  const translated = await edit(id, previous, personal);
+  assert.equal(translated.status, 200);
+  assert.equal((await translated.json()).id, id);
+  assert.equal((await practicePhrase(id)).translation, personal.translation);
+  const changes = { text: "run each morning", translation: "бегать по утрам" };
+  const renamed = await edit(id, personal, changes);
+  assert.equal(renamed.status, 200);
+  const { id: copy } = await renamed.json();
+  assert.notEqual(copy, id);
+  const phrase = await practicePhrase(copy);
+  assert.equal(phrase.sourceType, "custom");
+  assert.equal(phrase.translation, changes.translation);
+  assert.equal(phrase.context, "each day");
+  assert.equal(phrase.status, "learning_now");
+  assert.equal(phrase.updated_at, "2026-08-29T10:00:00.000Z");
+  assert.deepEqual({ ...sqlite.prepare("SELECT text, translation FROM phrases WHERE id = ?").get(id) }, previous);
+  for (const table of ["phrase_progress", "phrase_examples"]) {
+    assert.deepEqual(sqlite.prepare(`SELECT phrase_id FROM ${table} WHERE phrase_id IN (?, ?) ORDER BY user_id`)
+      .all(id, copy).map(row => row.phrase_id), [copy, id]);
+  }
+  globalThis.__phrasesRouteUser.subject = "user-b";
+  assert.equal((await practicePhrase(id)).translation, previous.translation);
+  assert.equal(await practicePhrase(copy), undefined);
+});
+
+test("PUT rejects invalid, inaccessible, duplicate or removed phrases and rolls back a partial edit", async () => {
+  const { sqlite, database } = createFixture();
+  const previous = { text: "old wording", translation: "старое" };
+  seedPhrase(sqlite, { id: "shared", ...previous });
+  seedProgress(sqlite, "user-a", "shared", "to_learn");
+  seedPhrase(sqlite, { id: "foreign", ...previous, sourceType: "custom", ownerId: "user-b" });
+  seedProgress(sqlite, "user-b", "foreign", "learnt");
+  seedPhrase(sqlite, { id: "other", text: "other wording" });
+  const changes = { text: "corrected wording", translation: "новое" };
+  assert.equal((await edit("foreign", previous, changes)).status, 404);
+  assert.equal((await edit("shared", previous, { text: " " })).status, 400);
+  assert.equal((await edit("shared", previous, { text: "x".repeat(241) })).status, 400);
+  assert.equal((await edit("shared", previous, { text: "OTHER WORDING" })).status, 409);
+  database.failAtBatchIndex = 1;
+  assert.equal((await edit("shared", previous, changes)).status, 500);
+  assert.equal(sqlite.prepare("SELECT id FROM phrases WHERE text = ?").get(changes.text), undefined);
+  assert.equal((await practicePhrase("shared")).translation, previous.translation);
+  sqlite.exec("DELETE FROM phrase_progress WHERE phrase_id = 'shared'");
+  assert.equal((await edit("shared", previous, changes)).status, 404);
+});
+
+test("clearing a translation survives backfill, re-adding the same text and moving queues", async () => {
+  const { sqlite } = createFixture();
+  const url = "http://local.test/api/phrases";
+  const previous = { text: "awe", translation: "трепет" };
+  seedPhrase(sqlite, { id: "awe", text: previous.text, sourceType: "custom", ownerId: "user-a" });
+  seedProgress(sqlite, "user-a", "awe", "learning_now");
+  seedMeaning(sqlite, { id: "primary", userId: "user-a", phraseId: "awe", translation: previous.translation });
+  const result = await edit("awe", previous, { translation: "   " });
+  assert.equal(result.status, 200);
+  assert.equal((await result.json()).translation, "");
+  const cleared = await route.GET(new Request(url));
+  assert.equal(cleared.headers.get("X-Unmumble-Backfill"), null);
+  assert.equal((await cleared.json()).phrases.find(item => item.id === "awe").translation, "");
+  await route.backfillTranslations("user-a", new Request(url));
+  const move = await route.PATCH(new Request(url, {
+    method: "PATCH", body: JSON.stringify({ id: "awe", status: "learnt" }),
+  }));
+  assert.equal((await move.json()).translation, "");
+  const again = await route.POST(new Request(url, { method: "POST", body: JSON.stringify({ text: "awe" }) }));
+  assert.equal((await again.json()).translation, "");
+  assert.equal(globalThis.__phrasesRouteTranslationCalls, 0);
+  assert.equal((await practicePhrase("awe")).status, "learnt");
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM phrase_meanings WHERE phrase_id = 'awe'").get().n, 0);
+  assert.equal((await edit("awe", previous, { translation: "stale" })).status, 409);
+  assert.equal((await edit("awe", { text: "awe", translation: "" }, { translation: "благоговение" })).status, 200);
+  assert.equal((await practicePhrase("awe")).translation, "благоговение");
+});
+
+test("clearing a shared translation is personal, and replacing it leaves other meanings intact", async () => {
+  const { sqlite } = createFixture();
+  const original = { text: "sense of wonder", translation: "чувство удивления" };
+  seedPhrase(sqlite, { id: "wonder", ...original });
+  for (const user of ["user-a", "user-b"]) seedProgress(sqlite, user, "wonder", "to_learn");
+  const blank = { ...original, translation: "" };
+  assert.equal((await edit("wonder", original, blank)).status, 200);
+  assert.equal((await practicePhrase("wonder")).translation, "");
+  globalThis.__phrasesRouteUser.subject = "user-b";
+  assert.equal((await practicePhrase("wonder")).translation, original.translation);
+  globalThis.__phrasesRouteUser.subject = "user-a";
+  seedMeaning(sqlite, { id: "extra", userId: "user-a", phraseId: "wonder", translation: "другой смысл" });
+  assert.equal((await edit("wonder", blank, { translation: "восхищение" })).status, 200);
+  assert.equal((await practicePhrase("wonder")).translation, "восхищение");
+  const updated = await edit("wonder", { ...original, translation: "восхищение" }, { text: "full of wonder", translation: "" });
+  assert.equal(updated.status, 200);
+  const { id } = await updated.json();
+  assert.equal((await practicePhrase(id)).translation, "");
+  assert.deepEqual(sqlite.prepare("SELECT translation FROM phrase_meanings WHERE phrase_id = ?").all(id)
+    .map(row => row.translation), ["другой смысл"]);
+  assert.equal(sqlite.prepare("SELECT translation FROM phrases WHERE id = 'wonder'").get().translation, original.translation);
 });

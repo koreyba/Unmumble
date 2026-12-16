@@ -13,18 +13,22 @@ test.describe("Library and Practice workspace (guest)", () => {
     await stubCatalog(page);
   });
 
-  test("a saved phrase is marked in the catalog and Practice opens on the queue that has it", async ({ page }) => {
+  test("a first visit opens Learning Now even when only To Learn has phrases", async ({ page }) => {
     await addFirstCatalogPhrase(page);
 
     await page.goto("/practice");
+    await expect(page.getByRole("tab", { selected: true })).toContainText("Learning Now");
+    await page.getByRole("button", { name: "Choose from To Learn" }).click();
     await expect(page.locator(".phrase-row")).toHaveCount(1);
-    // "Learning Now" is empty, so Practice must not open on a blank state.
+    await page.reload();
+    await expect(page.locator(".phrase-row")).toHaveCount(1);
     await expect(page.getByRole("tab", { selected: true })).toContainText("To Learn");
   });
 
   test("a phrase moves through the queues and custom phrases can be added", async ({ page }) => {
     await addFirstCatalogPhrase(page);
     await page.goto("/practice");
+    await page.getByRole("tab", { name: /To Learn/ }).click();
     const row = page.locator(".phrase-row").first();
 
     await row.getByRole("button", { name: "Options" }).click();

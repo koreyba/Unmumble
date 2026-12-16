@@ -797,7 +797,20 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
             <Notice
               className="practice-undo"
               tone="success"
-              action={<button type="button" onClick={() => undoRemoval()}>{t("library.undo")}</button>}
+              action={
+                <button
+                  type="button"
+                  onClick={() => undoRemoval()}
+                  onPointerUp={event => {
+                    // A tap immediately after a swipe can end without a synthesized click.
+                    if (event.pointerType !== "touch" || !event.isPrimary) return;
+                    const hit = document.elementFromPoint(event.clientX, event.clientY);
+                    if (event.currentTarget.contains(hit)) undoRemoval();
+                  }}
+                >
+                  {t("library.undo")}
+                </button>
+              }
             >
               {pending.length === 1 ? t("practice.removed") : t("vocabulary.removedMany", { count: pending.length })}
               <span aria-hidden="true" key={pending.length} style={{ animationDuration: `${UNDO_MS}ms` }} />

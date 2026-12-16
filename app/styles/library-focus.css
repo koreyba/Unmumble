@@ -318,6 +318,10 @@
     font-size: 14px;
     pointer-events: none;
   }
+  .ui-notice--success.practice-undo {
+    padding: 3px 8px 3px 18px;
+    pointer-events: auto;
+  }
   @media (max-width: 760px) {
     .practice-search { flex: 1; }
     .phrase-grid, .practice-virtual-list { margin-top: 4px; }

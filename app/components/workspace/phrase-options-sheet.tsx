@@ -14,6 +14,7 @@ export function PhraseOptionsSheet({
   focus,
   busy,
   onClose,
+  onEdit,
   onChangeStatus,
   onRemove,
 }: Readonly<{
@@ -21,11 +22,15 @@ export function PhraseOptionsSheet({
   focus?: boolean;
   busy: boolean;
   onClose: () => void;
+  onEdit: (phrase: Phrase) => void;
   onChangeStatus: (id: string, status: PhraseStatus) => void;
   onRemove: (phrase: Phrase) => Promise<void> | void;
 }>) {
   const t = useTranslate();
   const forward = phrase ? forwardActions[phrase.status] : undefined;
+  const alternate = phrase?.status === "to_learn"
+    ? forwardActions.learning_now
+    : { label: "phrase.backToLearn", next: "to_learn" as const };
 
   return (
     <BottomSheet
@@ -36,20 +41,24 @@ export function PhraseOptionsSheet({
     >
       {phrase && (
         <div className="ui-sheet__actions">
-          {forward && (
+          {[forward, alternate].map((action, index) => action && (
             <Button
+              key={action.next}
               block
               disabled={busy}
               onClick={() => {
                 onClose();
-                onChangeStatus(phrase.id, forward.next);
+                onChangeStatus(phrase.id, action.next);
               }}
               size="lg"
-              variant="primary"
+              variant={index === 0 ? "primary" : "soft"}
             >
-              {t(forward.label)}
+              {t(action.label)}
             </Button>
-          )}
+          ))}
+          <Button block disabled={busy} onClick={() => { onClose(); onEdit(phrase); }} size="lg">
+            {t("phrase.edit")}
+          </Button>
           <Button
             block
             disabled={busy}

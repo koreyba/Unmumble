@@ -257,6 +257,23 @@
     background: radial-gradient(circle, #d33a2a 50%, transparent 52%);
   }
   .practice-queues .is-pulsing, .practice-queues .is-pulsing .library-format-count { color: var(--accent-ink); }
+  .practice-queues .is-pulsing { animation: none; border-color: var(--play); }
+  .workspace-main[data-dragging] .practice-queues button[aria-selected=false] {
+    position: relative;
+    background: none;
+    outline: none;
+  }
+  .workspace-main[data-dragging] .practice-queues button[aria-selected=false]::before {
+    content: "";
+    position: absolute;
+    inset: 3px -11px;
+    border: 1px dashed var(--play);
+    border-radius: 10px;
+  }
+  .workspace-main[data-dragging] .practice-queues button[data-drop-target]::before {
+    background: color-mix(in srgb, var(--play) 12%, transparent);
+    border: 2px solid var(--play);
+  }
   .phrase-grid, .practice-virtual-list {
     border: none;
     background: none;
@@ -265,6 +282,14 @@
     margin-top: 10px;
   }
   .practice-virtual-row:not(:last-child) .phrase-row { border-bottom: 1px solid var(--hairline); }
+  .phrase-row__grip { display: none; }
+  @media (any-pointer: coarse) {
+    .phrase-row--practice { grid-template-columns: 28px 44px minmax(0, 1fr) 44px; column-gap: 5px; }
+    .phrase-row--practice .phrase-row__grip { display: grid; grid-area: 1 / 1 / span 2; margin-inline: -4px; }
+    .phrase-row--practice .phrase-row__play { grid-column: 2; }
+    .phrase-row--practice :is(.phrase-row__text, .phrase-row__ipa) { grid-column: 3; }
+    .phrase-row--practice .phrase-row__actions { grid-column: 4; }
+  }
   .phrase-row--practice:not(:has(.phrase-row__ipa)) .phrase-row__text { grid-row: 1 / span 2; align-self: center; }
   .phrase-row--practice .phrase-row__actions svg { stroke-width: 0; }
   .phrase-row--practice .phrase-row__ipa {
@@ -298,8 +323,25 @@
     .phrase-grid, .practice-virtual-list { margin-top: 4px; }
     .ui-notice--success { bottom: calc(134px + env(safe-area-inset-bottom)); }
     .practice-queues button { gap: 5px; }
+    .workspace-main[data-dragging] .practice-queues button[aria-selected=false]::before { inset-inline: -2px; }
   }
   @media (min-width: 370px) {
     .practice-queues .library-format-count { display: inline; }
   }
 }
+
+.phrase-editor { display: grid; gap: 16px; }
+.phrase-editor .ui-field { gap: 6px; min-width: 0; }
+.phrase-editor .ui-textarea {
+  field-sizing: content;
+  min-height: 46px;
+  max-height: 22dvh;
+  resize: none;
+  line-height: 1.4;
+  border: 0;
+  border-radius: 12px;
+  background: var(--color-interactive-soft);
+  box-shadow: none;
+}
+.phrase-editor .ui-textarea:focus { box-shadow: 0 0 0 2px var(--mark, var(--color-focus)); }
+.phrase-editor .ui-sheet__actions { grid-template-columns: 1fr 1fr; margin-top: 4px; }

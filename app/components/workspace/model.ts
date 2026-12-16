@@ -57,8 +57,9 @@ export function comparePhrases(a: Phrase, b: Phrase, sort: PhraseSort) {
     return (sort === "alpha_asc" ? alphabetic : -alphabetic) || phraseTieBreaker(a, b);
   }
 
-  const aTime = Date.parse(a.created_at) || 0;
-  const bTime = Date.parse(b.created_at) || 0;
+  // Practice dates follow the latest move into this queue, even for old catalog entries.
+  const aTime = Date.parse(a.updated_at || a.created_at) || 0;
+  const bTime = Date.parse(b.updated_at || b.created_at) || 0;
   return (sort === "added_desc" ? bTime - aTime : aTime - bTime) || phraseTieBreaker(a, b);
 }
 

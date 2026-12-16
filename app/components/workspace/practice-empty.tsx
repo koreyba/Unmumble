@@ -29,23 +29,23 @@ export function PracticeEmpty({
   }
 
   const browse = <ButtonLink native href="/library" variant="soft">{t("home.browse")}</ButtonLink>;
-  if (active === "to_learn") {
-    if (!counts.learning_now && !counts.learnt) {
-      const suggestions = phrases.filter((phrase) => phrase.analysis?.kind === "stack").slice(0, 4);
-      if (suggestions.length) {
-        return (
-          <CatalogGroup
-            count={suggestions.length}
-            help={null}
-            helpOpen={false}
-            hint={t("practice.playHint")}
-            title={t("practice.first")}
-          >
-            {suggestions.map(renderRow)}
-          </CatalogGroup>
-        );
-      }
+  if (active !== "learnt" && !counts.to_learn && !counts.learning_now && !counts.learnt) {
+    const suggestions = phrases.filter((phrase) => phrase.analysis?.kind === "stack").slice(0, 4);
+    if (suggestions.length) {
+      return (
+        <CatalogGroup
+          count={suggestions.length}
+          help={null}
+          helpOpen={false}
+          hint={t("practice.playHint")}
+          title={t("practice.first")}
+        >
+          {suggestions.map(renderRow)}
+        </CatalogGroup>
+      );
     }
+  }
+  if (active === "to_learn") {
     return <EmptyState title={t("practice.add")} description={t("practice.typeHint")} action={browse} />;
   }
 

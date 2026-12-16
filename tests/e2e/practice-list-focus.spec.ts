@@ -12,7 +12,7 @@ test("the first visit suggests real phrases without saving them, then keeps the 
   }));
   await page.goto("/practice");
   await expect(page.getByText("Pick your first phrase")).toBeVisible();
-  await expect(page.getByRole("tab", { selected: true })).toContainText("To Learn");
+  await expect(page.getByRole("tab", { selected: true })).toContainText("Learning Now");
   await expect(page.locator(".phrase-row--practice")).toHaveCount(0);
   const nav = page.getByRole("navigation", { name: "Primary navigation" });
   await expect(nav.getByRole("link", { name: "Practice" })).toHaveAttribute("aria-current", "page");
@@ -22,6 +22,7 @@ test("the first visit suggests real phrases without saving them, then keeps the 
 
   await page.getByRole("button", { name: "Add to Learn" }).click();
   await expect(page.locator(".phrase-row--practice")).toHaveCount(1);
+  await expect(page.getByRole("tab", { selected: true })).toContainText("To Learn");
   await page.getByRole("button", { name: "Open in trainer" }).click();
   await expect(page).toHaveURL(/\/trainer\?.*play=1/);
   await nav.getByRole("link", { name: "Practice" }).click();
@@ -116,4 +117,42 @@ test("signed-in lists keep translations, long rows and keyboard navigation at na
   await page.getByRole("tab", { selected: true }).press("ArrowRight");
   await expect(page.getByRole("tab", { selected: true })).toContainText("Learned");
   await expect(page.getByRole("searchbox")).toBeInViewport();
+});
+
+test("trainer and browser Back restore the originating Practice tab for each visit", async ({ page }) => {
+  const user = { id: "learner", email: "practice@example.com", name: "Learner" };
+  const phrases = ["to_learn", "learning_now", "learnt"].map(status => ({
+    id: status, text: status, status, sourceType: "custom", translation: "",
+    pattern: "", ipa: "", context: "", analysis: null,
+  }));
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/phrases", route => route.fulfill({ json: { user, phrases } }));
+  await page.route("https://youglish.com/public/emb/widget.js", route => route.fulfill({
+    contentType: "application/javascript", body: "",
+  }));
+  await page.goto("/practice");
+  const word = page.locator(".phrase-row__text");
+  await expect(word).toHaveText("learning_now");
+  for (const [index, { status }] of phrases.entries()) {
+    const tab = page.locator(`[data-practice-tab="${status}"]`);
+    await tab.click();
+    await expect(word).toHaveText(status);
+    await page.getByRole("button", { name: "Open in trainer" }).click();
+    await expect(page).toHaveURL(/\/trainer\?.*play=1/);
+    if (index === 1) await page.goBack();
+    else await page.locator("#backBtn").click();
+    await expect(page).toHaveURL(/\/practice/);
+    await expect(word).toHaveText(status);
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+  }
+  // A new selection after Back supersedes the tab used to open the player.
+  await page.getByRole("tab", { name: /To Learn/ }).click();
+  await page.reload();
+  await expect(word).toHaveText("to_learn");
+  await page.getByRole("tab", { name: /Learned/ }).click();
+  await page.goto("/library");
+  await page.goto("/practice");
+  await expect(word).toHaveText("learnt");
+  await page.reload();
+  await expect(word).toHaveText("learnt");
 });

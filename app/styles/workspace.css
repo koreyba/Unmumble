@@ -239,8 +239,78 @@
   touch-action: none;
   -webkit-touch-callout: none;
 }
-.phrase-row[data-practice-id] { cursor: grab; -webkit-user-select: none; user-select: none; }
+.phrase-row[data-practice-id] { cursor: grab; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; }
 .phrase-row[data-practice-id]:hover .phrase-row__grip { opacity: 1; }
+.phrase-row[data-swipe] { position: relative; overflow: clip; }
+.phrase-row[data-swipe] :is(.phrase-row__grip, .phrase-row__play, .phrase-row__text, .phrase-row__ipa, .phrase-row__sub, .phrase-row__actions) {
+  translate: var(--swipe-x) 0;
+  pointer-events: none;
+}
+.phrase-row__swipe {
+  --swipe-color: var(--color-success);
+  container-type: inline-size;
+  position: absolute;
+  inset-block: 5px;
+  left: 0;
+  width: var(--swipe-x);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--swipe-color) 12%, transparent);
+  color: var(--swipe-color);
+  pointer-events: none;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.15;
+  transition: background-color .12s, color .12s;
+}
+.phrase-row[data-swipe="left"] .phrase-row__swipe {
+  --swipe-color: var(--color-info);
+  left: auto;
+  right: 0;
+  width: calc(-1 * var(--swipe-x));
+}
+.phrase-row[data-swipe="left"] .phrase-row__swipe svg { rotate: 180deg; }
+.phrase-row__swipe[data-action="remove"] { --swipe-color: var(--color-danger); }
+.phrase-row__swipe[data-ready="true"] { background: var(--swipe-color); color: var(--color-surface); }
+.phrase-row__swipe > span { padding: 2px 3px 0; overflow-wrap: anywhere; }
+@container (width < 62px) {
+  .phrase-row__swipe > span { display: none; }
+}
+.ui-notice.practice-undo {
+  position: fixed;
+  left: 50%;
+  bottom: calc(90px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 36px);
+  z-index: 65;
+  overflow: hidden;
+  animation: none;
+}
+.ui-notice.practice-undo button {
+  color: inherit;
+  min-height: 44px;
+  padding-inline: 12px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .practice-undo .ui-notice__body > span {
+    position: absolute;
+    inset: auto 0 0;
+    height: 3px;
+    background: currentColor;
+    transform-origin: left;
+    animation: practice-undo-countdown linear forwards;
+  }
+}
+@keyframes practice-undo-countdown { to { transform: scaleX(0); } }
 .phrase-row.is-dragging { opacity: .35; }
 .workspace-main[data-dragging], .workspace-main[data-dragging] * { cursor: grabbing; }
 .practice-drag-preview {

@@ -29,6 +29,7 @@ import { PracticeEmpty } from "@/app/components/workspace/practice-empty";
 import { PracticeForm } from "@/app/components/workspace/practice-form";
 import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
 import { usePracticeDrag } from "@/app/components/workspace/use-practice-drag";
+import { UNDO_MS, useSwipeRemoval } from "@/app/components/workspace/use-swipe-removal";
 import { readMigratedStorage, writeMigratedStorage } from "@/lib/browser-storage";
 import type { CatalogAnalysis } from "@/lib/catalog/catalog-api";
 import { mergeGuestCatalog } from "@/lib/catalog/guest-catalog";
@@ -88,7 +89,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const t = useTranslate();
   const returnTo = `/${surface}`;
   const defaultSort = surface === "library" ? "recommended" : "added_desc";
-  const [phrases, setPhrases] = useState<Phrase[]>([]);
+  const [allPhrases, setPhrases] = useState<Phrase[]>([]);
   const [catalogCards, setCatalogCards] = useState<CatalogCard[]>([]);
   const [mode, setMode] = useState<"guest" | "account">("guest");
   const [guestLibrary, setGuestLibrary] = useState<GuestLibraryState>(() => createGuestLibrary());
@@ -98,7 +99,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [noticeText, setNotice] = useState("");
   const [customText, setCustomText] = useState("");
   const [phraseSort, setPhraseSort] = useState<PhraseSort>(defaultSort);
   const [activeFormat, setActiveFormat] = useState<PracticeFormat>("atom");
@@ -269,6 +270,15 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     return () => window.removeEventListener("storage", handleStorage);
   }, [loadGuestState, mode]);
 
+  const { phrases, pending, queueRemoval, undoRemoval } = useSwipeRemoval(allPhrases, async batch => {
+    if (mode === "guest") {
+      persistGuestState(batch.reduce((state, phrase) => removeGuestPhrase(state, phrase.id), guestLibrary));
+    } else {
+      await Promise.all(batch.map(phrase => removePhrase(phrase, true)));
+    }
+  });
+  const notice = pending.length ? "" : noticeText;
+
   const counts = useMemo(() => Object.fromEntries(
     ["pick", ...practiceTabs.map((tab) => tab.id)].map((status) => [
       status,
@@ -371,8 +381,15 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     }).filter((group) => group.rows.length > 0);
   }, [activeFormat, catalogSearch, focus, selectedMechanisms, sortedForSurface, surface, t, visible]);
 
-  const { drag, handlers, previewRef } = usePracticeDrag(visible, (phrase, status) => {
-    if (!busyId) void changeStatus(phrase.id, status, phrase);
+  const { drag, swipe, handlers, previewRef } = usePracticeDrag(visible, (phrase, status) => {
+    if (busyId) return;
+    if (status === "remove") {
+      setError("");
+      setNotice("");
+      queueRemoval(phrase);
+    } else {
+      void changeStatus(phrase.id, status, phrase);
+    }
   });
 
   async function changeStatus(id: string, status: PhraseStatus, dragged?: Phrase) {
@@ -450,9 +467,11 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     await changeStatus(recentlyAdded, "pick");
   }
 
-  async function removePhrase(phrase: Phrase) {
-    setBusyId(phrase.id);
-    setError("");
+  async function removePhrase(phrase: Phrase, swiped = false) {
+    if (!swiped) {
+      setBusyId(phrase.id);
+      setError("");
+    }
     if (mode === "guest") {
       persistGuestState(removeGuestPhrase(guestLibrary, phrase.id));
       setNotice(focus ? "Phrase removed" : "Phrase removed from the guest library.");
@@ -460,10 +479,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       return;
     }
     try {
-      const response = await fetch(`/api/phrases?id=${encodeURIComponent(phrase.id)}`, { method: "DELETE" });
+      const response = await fetch(`/api/phrases?id=${encodeURIComponent(phrase.id)}`, { method: "DELETE", keepalive: swiped });
       const data = await response.json() as PhraseMutationResponse;
       if (!response.ok) throw new Error(data.error || "Could not remove the phrase.");
-      if (focus) setNotice("Phrase removed");
+      if (focus && !swiped) setNotice("Phrase removed");
       setPhrases((currentPhrases) => phrase.sourceType !== "custom"
         ? currentPhrases.map((currentPhrase) => currentPhrase.id === phrase.id
           ? { ...currentPhrase, status: "pick", updated_at: new Date().toISOString() }
@@ -472,7 +491,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not remove the phrase.");
     } finally {
-      setBusyId(null);
+      if (!swiped) setBusyId(null);
     }
   }
 
@@ -491,6 +510,12 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     event.preventDefault();
     const text = (customText || practiceSearch).trim();
     if (!text || (focus && (busyId || loading))) return;
+    const justRemoved = pending.find(phrase => phrase.text.toLocaleLowerCase("en") === text.toLocaleLowerCase("en"));
+    if (justRemoved) {
+      undoRemoval(justRemoved);
+      showSavedPhrase("learnt");
+      return;
+    }
     setBusyId("new");
     setError("");
     setNotice("");
@@ -719,6 +744,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     <PhraseRow
       busy={focus && surface === "practice" ? Boolean(busyId) : busyId === phrase.id}
       dragging={drag?.phrase.id === phrase.id}
+      swipe={swipe?.phrase.id === phrase.id ? swipe : undefined}
       focus={focus}
       key={phrase.id}
       moving={movingPhraseId === phrase.id}
@@ -767,6 +793,16 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
         <div className="workspace-notices">
           {error && <Notice tone="danger">{t(error)}</Notice>}
+          {pending.length > 0 && (
+            <Notice
+              className="practice-undo"
+              tone="success"
+              action={<button type="button" onClick={() => undoRemoval()}>{t("library.undo")}</button>}
+            >
+              {pending.length === 1 ? t("practice.removed") : t("vocabulary.removedMany", { count: pending.length })}
+              <span aria-hidden="true" key={pending.length} style={{ animationDuration: `${UNDO_MS}ms` }} />
+            </Notice>
+          )}
           {notice && surface !== "library" && (
             <Notice
               action={recentlyAdded ? <Button onClick={undoAdded} size="sm" variant="ghost">{t("library.undo")}</Button> : undefined}

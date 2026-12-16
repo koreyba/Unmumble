@@ -3,8 +3,10 @@ import {
   CONNECTED_SPEECH_MECHANISMS,
   PRACTICE_FORMATS,
 } from "@/lib/catalog/connected-speech-catalog";
-import { Badge, Button, CheckIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, cx } from "@/app/components/ui";
+import { TrashIcon } from "@/app/components/ai-chat-icons";
+import { Badge, Button, CheckIcon, ChevronRightIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, cx } from "@/app/components/ui";
 import type { Phrase, PhraseStatus, Surface } from "./model";
+import type { Swipe } from "./use-practice-drag";
 
 type PatternPart = { text: string; linked: boolean };
 
@@ -88,6 +90,7 @@ type PhraseRowProps = {
   busy: boolean;
   moving: boolean;
   dragging?: boolean;
+  swipe?: Swipe;
   onOpen: (phrase: Phrase) => void;
   onEdit: (phrase: Phrase) => void;
   onChangeStatus: (id: string, status: PhraseStatus) => void;
@@ -186,7 +189,7 @@ function PracticeActions({
 }
 
 /** One phrase in the catalog (Library) or in a learning queue (Practice). */
-export function PhraseRow({ phrase, focus, surface, busy, moving, dragging, onOpen, onEdit, onChangeStatus, onRemove, onOpenMenu }: Readonly<PhraseRowProps>) {
+export function PhraseRow({ phrase, focus, surface, busy, moving, dragging, swipe, onOpen, onEdit, onChangeStatus, onRemove, onOpenMenu }: Readonly<PhraseRowProps>) {
   const t = useTranslate();
   const isLibrary = surface === "library";
   const isLearningNow = phrase.status === "learning_now";
@@ -196,6 +199,7 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, dragging, onOp
   return (
     <article
       data-practice-id={!isLibrary && !busy ? phrase.id : undefined}
+      data-swipe={swipe?.direction}
       className={cx(
         "phrase-row",
         isLibrary ? "phrase-row--catalog" : "phrase-row--practice",
@@ -204,6 +208,12 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, dragging, onOp
         dragging && "is-dragging",
       )}
     >
+      {swipe && (
+        <span aria-hidden="true" className="phrase-row__swipe" data-action={swipe.action} data-ready={swipe.ready}>
+          {swipe.action === "remove" ? <TrashIcon /> : <ChevronRightIcon />}
+          <span>{t(swipe.label)}</span>
+        </span>
+      )}
       {isLibrary ? <span className="phrase-row__rank">{rankLabel(phrase)}</span> : (
         <span aria-hidden="true" className="phrase-row__grip" title={t("phrase.drag")}>
           <svg width="16" height="20" viewBox="0 0 16 20" fill="currentColor">

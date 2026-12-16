@@ -1,14 +1,44 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { practiceTabs, type Phrase, type PhraseStatus } from "./model";
 
 type Destination = Exclude<PhraseStatus, "pick">;
+type Action = Destination | "remove";
+export type Swipe = {
+  phrase: Phrase;
+  direction: "left" | "right";
+  action: Action;
+  label: string;
+  ready: boolean;
+};
 type Gesture = {
   phrase: Phrase;
+  row: HTMLElement;
+  width: number;
   pointerId: number;
   x: number;
   y: number;
-  dragging: boolean;
+  mode: "pending" | "grip" | "swipe" | "drag";
 };
+
+function swipeAt(start: Gesture, dx: number, dy: number): Swipe | null {
+  const { phrase, width } = start;
+  const index = practiceTabs.findIndex(tab => tab.id === phrase.status);
+  if (index < 0 || Math.abs(dx) <= 1.5 * Math.abs(dy)) return null;
+  const direction = dx > 0 ? "right" : "left";
+  const target = direction === "right" && phrase.status === "learnt"
+    ? { id: "remove" as const, label: "settings.delete" }
+    : practiceTabs[index + (dx > 0 ? 1 : -1)];
+  if (!target) return null;
+  // Deletion requires a more deliberate gesture than moving between queues.
+  const threshold = target.id === "remove"
+    ? Math.max(96, Math.min(width * .3, 120))
+    : Math.max(64, Math.min(width * .2, 84));
+  return { phrase, direction, action: target.id, label: target.label, ready: Math.abs(dx) >= threshold };
+}
+
+function resetSwipe(row: HTMLElement) {
+  row.style.removeProperty("--swipe-x");
+}
 
 function destinationAt(event: PointerEvent, phrase: Phrase) {
   const element = document.elementFromPoint(event.clientX, event.clientY);
@@ -16,12 +46,16 @@ function destinationAt(event: PointerEvent, phrase: Phrase) {
   return practiceTabs.find(({ id }) => id === tab?.dataset.practiceTab && id !== phrase.status)?.id;
 }
 
-export function usePracticeDrag(visible: Phrase[], onMove: (phrase: Phrase, to: Destination) => void) {
+export function usePracticeDrag(visible: Phrase[], onMove: (phrase: Phrase, to: Action) => void) {
   const gesture = useRef<Gesture | null>(null);
+  const suppressClick = useRef(false);
   const previewRef = useRef<HTMLSpanElement>(null);
   const [drag, setDrag] = useState<{ phrase: Phrase; target?: Destination } | null>(null);
+  const [swipe, setSwipe] = useState<Swipe | null>(null);
   const cancel = useCallback(() => {
+    if (gesture.current?.mode === "swipe") resetSwipe(gesture.current.row);
     gesture.current = null;
+    setSwipe(null);
     setDrag(null);
   }, []);
 
@@ -39,26 +73,52 @@ export function usePracticeDrag(visible: Phrase[], onMove: (phrase: Phrase, to: 
 
   function onPointerDown(event: PointerEvent<HTMLElement>) {
     if (!event.isPrimary || event.button !== 0 || gesture.current) return;
+    suppressClick.current = false;
     const element = event.target as Element;
-    const edit = element.closest("button.phrase-row__text");
-    if (!edit && element.closest("button, a, input, select")) return;
-    // Leave ordinary touch swipes on the text available for scrolling.
-    if (event.pointerType !== "mouse" && !element.closest(".phrase-row__grip")) return;
-    const id = element.closest<HTMLElement>("[data-practice-id]")?.dataset.practiceId;
-    const phrase = id && visible.find((item) => item.id === id);
+    const row = element.closest<HTMLElement>("[data-practice-id]");
+    if (!row) return;
+    const control = element.closest("button, a, input, select");
+    if (event.pointerType === "mouse" && control && !control.matches(".phrase-row__text")) return;
+    const phrase = visible.find(item => item.id === row.dataset.practiceId);
     if (!phrase) return;
-    // Keep an ordinary click on the edit button until the pointer starts dragging.
-    (edit ?? event.currentTarget).setPointerCapture(event.pointerId);
-    gesture.current = { phrase, pointerId: event.pointerId, x: event.clientX, y: event.clientY, dragging: false };
+    // Keep taps on the row's buttons until the gesture is unambiguous.
+    (control ?? event.currentTarget).setPointerCapture(event.pointerId);
+    gesture.current = {
+      phrase, row, width: row.clientWidth, pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+      mode: element.closest(".phrase-row__grip") ? "grip" : "pending",
+    };
   }
 
   function onPointerMove(event: PointerEvent<HTMLElement>) {
     const start = gesture.current;
     if (!start || event.pointerId !== start.pointerId) return;
-    if (!start.dragging) {
-      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) < 5) return;
-      start.dragging = true;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (start.mode === "pending" || start.mode === "grip") {
+      if (Math.hypot(dx, dy) < 9) return;
+      if (start.mode === "pending" && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+        start.mode = "swipe";
+      } else if (start.mode === "grip" || event.pointerType === "mouse") {
+        start.mode = "drag";
+      } else {
+        return cancel(); // Native vertical scrolling.
+      }
+      suppressClick.current = true;
       event.currentTarget.setPointerCapture(event.pointerId);
+    }
+    if (start.mode === "swipe") {
+      // A mouse drag towards the tabs can start horizontally.
+      if (event.pointerType === "mouse" && Math.abs(dy) > 30) {
+        resetSwipe(start.row);
+        setSwipe(null);
+        start.mode = "drag";
+      } else {
+        const next = swipeAt(start, dx, dy);
+        const offset = next ? Math.sign(dx) * Math.min(Math.abs(dx), 148) : 0;
+        start.row.style.setProperty("--swipe-x", `${offset}px`);
+        if (next?.action !== swipe?.action || next?.ready !== swipe?.ready) setSwipe(next);
+        return;
+      }
     }
     const target = destinationAt(event, start.phrase);
     if (!drag || drag.target !== target) setDrag({ phrase: start.phrase, target });
@@ -73,9 +133,17 @@ export function usePracticeDrag(visible: Phrase[], onMove: (phrase: Phrase, to: 
   function onPointerUp(event: PointerEvent<HTMLElement>) {
     const start = gesture.current;
     if (!start || event.pointerId !== start.pointerId) return;
+    const end = start.mode === "swipe" ? swipeAt(start, event.clientX - start.x, event.clientY - start.y) : null;
+    const target = start.mode === "drag" ? destinationAt(event, start.phrase) : end?.ready && end.action;
     cancel();
-    const target = start.dragging && destinationAt(event, start.phrase);
     if (target && visible.includes(start.phrase)) onMove(start.phrase, target);
+  }
+
+  function onClickCapture(event: MouseEvent) {
+    if (event.detail && suppressClick.current) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
   }
 
   function onCancel(event: PointerEvent<HTMLElement>) {
@@ -85,7 +153,8 @@ export function usePracticeDrag(visible: Phrase[], onMove: (phrase: Phrase, to: 
 
   return {
     drag,
+    swipe,
     previewRef,
-    handlers: { onPointerDown, onPointerMove, onPointerUp, onPointerCancel: onCancel, onLostPointerCapture: onCancel },
+    handlers: { onPointerDown, onPointerMove, onPointerUp, onClickCapture, onPointerCancel: onCancel, onLostPointerCapture: onCancel },
   };
 }

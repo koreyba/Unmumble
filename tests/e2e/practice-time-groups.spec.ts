@@ -127,14 +127,99 @@ test("signed-in account bucket drag persists updated_at and rolls back on failur
   await expect(earlierGroup).toBeVisible();
 
   // First move fails and rolls back.
-  await dragToTarget(page, isMobile, "vintage phrase", todayGroup);
+  const todayHeading = todayGroup.getByRole("button", { name: /Today/ });
+  await dragToTarget(page, isMobile, "vintage phrase", todayHeading);
   await expect(page.getByRole("alert")).toContainText("Move failed");
   await expect(earlierGroup.locator(".phrase-row__text")).toHaveText(["vintage phrase"]);
 
   // Second move succeeds and persists.
-  await dragToTarget(page, isMobile, "vintage phrase", todayGroup);
+  await dragToTarget(page, isMobile, "vintage phrase", todayHeading);
   await expect(page.locator(".practice-time-group")).toHaveCount(0); // Only Today left -> silence threshold flattens!
   await expect(page.locator(".phrase-row__text")).toHaveText(["vintage phrase", "fresh phrase"]);
   expect(patches[1]).toMatchObject({ id: "p-earlier", status: "learning_now" });
   expect(typeof patches[1].updated_at).toBe("string");
+});
+
+test("reordering within a time bucket stays inside that bucket and pairs with the sort toggle", async ({ page, isMobile }) => {
+  await stubCatalog(page);
+  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.addInitScript(({ today, e1, e2, e3 }) => {
+    const key = "unmumble-guest-library-v1";
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, JSON.stringify({
+      customPhrases: [
+        { id: "p-today", text: "today phrase", status: "learning_now", translation: "", createdAt: today, updatedAt: today },
+        { id: "p-e1", text: "earlier first", status: "learning_now", translation: "", createdAt: e1, updatedAt: e1 },
+        { id: "p-e2", text: "earlier second", status: "learning_now", translation: "", createdAt: e2, updatedAt: e2 },
+        { id: "p-e3", text: "earlier third", status: "learning_now", translation: "", createdAt: e3, updatedAt: e3 },
+      ],
+    }));
+  }, {
+    today: daysAgoIso(0),
+    e1: daysAgoIso(40),
+    e2: daysAgoIso(55),
+    e3: daysAgoIso(70),
+  });
+
+  await page.goto("/practice");
+  const earlierSection = page.locator('.practice-time-group[data-practice-group="earlier"]');
+  await expect(earlierSection.locator(".phrase-row__text")).toHaveText([
+    "earlier first",
+    "earlier second",
+    "earlier third",
+  ]);
+
+  // Drag "earlier third" onto the top quarter of "earlier first" -> becomes first inside Earlier without escaping.
+  const firstRow = earlierSection.locator(".phrase-row--practice").filter({ hasText: "earlier first" });
+  const thirdRow = earlierSection.locator(".phrase-row--practice").filter({ hasText: "earlier third" });
+  const start = await center(thirdRow.locator(isMobile ? ".phrase-row__grip" : ".phrase-row__text"));
+  const targetBox = (await firstRow.boundingBox())!;
+  const end = { x: targetBox.x + targetBox.width / 2, y: targetBox.y + 8 };
+  if (isMobile) {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
+    await expect(firstRow).toHaveAttribute("data-drop-position", "before");
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await session.detach();
+  } else {
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 6 });
+    await expect(firstRow).toHaveAttribute("data-drop-position", "before");
+    await page.mouse.up();
+  }
+
+  // Still only 2 groups (Today + Earlier), and Earlier now has our new manual order.
+  await expect(page.locator(".practice-time-group")).toHaveCount(2);
+  await expect(earlierSection.locator(".phrase-row__text")).toHaveText([
+    "earlier third",
+    "earlier first",
+    "earlier second",
+  ]);
+
+  // Survives reload.
+  await page.reload();
+  await expect(earlierSection.locator(".phrase-row__text")).toHaveText([
+    "earlier third",
+    "earlier first",
+    "earlier second",
+  ]);
+
+  // 1-click sort toggle mirrors both bucket order and manual order inside Earlier, then restores it.
+  await page.getByRole("button", { name: "Added · newest first" }).click();
+  await expect(page.locator(".practice-time-group").first()).toHaveAttribute("data-practice-bucket", "earlier");
+  await expect(earlierSection.locator(".phrase-row__text")).toHaveText([
+    "earlier second",
+    "earlier first",
+    "earlier third",
+  ]);
+
+  await page.getByRole("button", { name: "Added · oldest first" }).click();
+  await expect(page.locator(".practice-time-group").first()).toHaveAttribute("data-practice-bucket", "today");
+  await expect(earlierSection.locator(".phrase-row__text")).toHaveText([
+    "earlier third",
+    "earlier first",
+    "earlier second",
+  ]);
 });

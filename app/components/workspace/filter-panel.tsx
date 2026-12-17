@@ -213,20 +213,48 @@ export function MobileFilterButton({ activeCount, onClick }: Readonly<{ activeCo
   );
 }
 
-export function FocusFilterButton({ filtered, onClick }: Readonly<{ filtered: boolean; onClick: () => void }>) {
+export function FocusFilterButton({
+  filtered,
+  includeSort = true,
+  onClick,
+}: Readonly<{ filtered: boolean; includeSort?: boolean; onClick: () => void }>) {
   const t = useTranslate();
   return (
     <IconButton
       aria-haspopup="dialog"
       className="library-filter"
       data-filtered={filtered || undefined}
-      label={t("filters.openAndSort")}
+      label={t(includeSort ? "filters.openAndSort" : "filters.open")}
       onClick={onClick}
       variant="ghost"
     >
       <svg aria-hidden="true" fill="none" height="22" stroke="currentColor" strokeLinecap="round" strokeWidth="1.8" viewBox="0 0 24 24" width="22">
         <path d="M3 7h3m4 0h11M3 17h11m4 0h3" />
         <circle cx="8" cy="7" r="2" /><circle cx="16" cy="17" r="2" />
+      </svg>
+    </IconButton>
+  );
+}
+
+export function FocusSortButton({
+  reversed,
+  onClick,
+}: Readonly<{ reversed: boolean; onClick: () => void }>) {
+  const t = useTranslate();
+  const label = t(reversed ? "sort.oldest" : "sort.newest");
+  return (
+    <IconButton
+      aria-pressed={reversed}
+      className="library-sort"
+      data-reversed={reversed || undefined}
+      label={label}
+      onClick={onClick}
+      title={label}
+      variant="ghost"
+    >
+      <svg aria-hidden="true" fill="none" height="20" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="20">
+        <path d="M8 5v14m0 0-3.5-3.5M8 19l3.5-3.5" opacity={reversed ? 0.38 : 1} />
+        <path d="M16 19V5m0 0-3.5 3.5M16 5l3.5 3.5" opacity={reversed ? 1 : 0.38} />
       </svg>
     </IconButton>
   );

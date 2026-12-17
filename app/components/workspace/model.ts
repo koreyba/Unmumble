@@ -21,8 +21,6 @@ export const practiceTabs: Array<{ id: Exclude<PhraseStatus, "pick">; label: str
 export const practiceSortOptions: Array<{ value: PhraseSort; label: string }> = [
   { value: "added_desc", label: "sort.newest" },
   { value: "added_asc", label: "sort.oldest" },
-  { value: "alpha_asc", label: "sort.ascending" },
-  { value: "alpha_desc", label: "sort.descending" },
 ];
 
 export const catalogSortOptions: Array<{ value: PhraseSort; label: string }> = [

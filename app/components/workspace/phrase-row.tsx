@@ -6,7 +6,7 @@ import {
 import { TrashIcon } from "@/app/components/ai-chat-icons";
 import { Badge, Button, CheckIcon, ChevronRightIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, cx } from "@/app/components/ui";
 import type { Phrase, PhraseStatus, Surface } from "./model";
-import type { Swipe } from "./use-practice-drag";
+import type { DropPosition, Swipe } from "./use-practice-drag";
 
 type PatternPart = { text: string; linked: boolean };
 
@@ -89,7 +89,9 @@ type PhraseRowProps = {
   focus?: boolean;
   busy: boolean;
   moving: boolean;
+  landed?: boolean;
   dragging?: boolean;
+  dropPosition?: DropPosition;
   swipe?: Swipe;
   onOpen: (phrase: Phrase) => void;
   onEdit: (phrase: Phrase) => void;
@@ -189,7 +191,7 @@ function PracticeActions({
 }
 
 /** One phrase in the catalog (Library) or in a learning queue (Practice). */
-export function PhraseRow({ phrase, focus, surface, busy, moving, dragging, swipe, onOpen, onEdit, onChangeStatus, onRemove, onOpenMenu }: Readonly<PhraseRowProps>) {
+export function PhraseRow({ phrase, focus, surface, busy, moving, landed, dragging, dropPosition, swipe, onOpen, onEdit, onChangeStatus, onRemove, onOpenMenu }: Readonly<PhraseRowProps>) {
   const t = useTranslate();
   const isLibrary = surface === "library";
   const isLearningNow = phrase.status === "learning_now";
@@ -198,6 +200,7 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, dragging, swip
 
   return (
     <article
+      data-drop-position={dropPosition}
       data-practice-id={!isLibrary && !busy ? phrase.id : undefined}
       data-swipe={swipe?.direction}
       className={cx(
@@ -205,6 +208,7 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, dragging, swip
         isLibrary ? "phrase-row--catalog" : "phrase-row--practice",
         isLearningNow && "is-highlighted",
         moving && "is-moving-out",
+        landed && "is-just-landed",
         dragging && "is-dragging",
       )}
     >

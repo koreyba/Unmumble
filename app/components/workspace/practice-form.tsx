@@ -14,6 +14,7 @@ export function PracticeForm({
   sort,
   sortOptions,
   onSortChange,
+  sortButton,
   filterButton,
   focus,
 }: Readonly<{
@@ -24,6 +25,7 @@ export function PracticeForm({
   sort: PhraseSort;
   sortOptions: Array<{ value: PhraseSort; label: string }>;
   onSortChange: (sort: PhraseSort) => void;
+  sortButton?: ReactNode;
   filterButton: ReactNode;
   focus?: boolean;
 }>) {
@@ -48,6 +50,7 @@ export function PracticeForm({
             </IconButton>
           )}
         </div>
+        {sortButton}
         {filterButton}
       </form>
     );

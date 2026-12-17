@@ -1,14 +1,14 @@
 "use client";
 
 import { type Translate, useTranslate } from "@/app/components/interface-language";
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { PracticePhraseGrid } from "@/app/components/practice-phrase-grid";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { SiteNavigation } from "@/app/components/site-navigation";
 import { BottomSheet, Button, ButtonLink, ChipButton, CloseIcon, EmptyState, Field, ListSkeleton, Notice, SelectInput } from "@/app/components/ui";
 import { CatalogGroup } from "@/app/components/workspace/catalog-group";
-import { FilterPanel, FocusFilterButton, MechanismHelp, MobileFilterButton, mechanismChips } from "@/app/components/workspace/filter-panel";
+import { FilterPanel, FocusFilterButton, FocusSortButton, MechanismHelp, MobileFilterButton, mechanismChips } from "@/app/components/workspace/filter-panel";
 import { LibraryToolbar } from "@/app/components/workspace/library-toolbar";
 import {
   catalogSortOptions,
@@ -56,8 +56,8 @@ import { filterPracticePhrases } from "@/lib/practice-list";
 import {
   groupPracticePhrasesByTime,
   isPracticeTimeBucket,
+  planPracticeTimeReorder,
   practiceTimeBucket,
-  timestampForPracticeTimeBucket,
   type PracticeTimeBucket,
 } from "@/lib/practice-time-groups";
 import { normalizeVocabularyTarget } from "@/lib/vocabulary/contracts";
@@ -121,10 +121,71 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const [openMenuPhraseId, setOpenMenuPhraseId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Phrase | null>(null);
   const [movingPhraseId, setMovingPhraseId] = useState<string | null>(null);
+  const [landedPhraseId, setLandedPhraseId] = useState<string | null>(null);
   const [pulseTabId, setPulseTabId] = useState<string | null>(null);
+  const [pulseBucketId, setPulseBucketId] = useState<PracticeTimeBucket | null>(null);
+  const [flyPill, setFlyPill] = useState<{
+    key: number;
+    text: string;
+    fromX: number;
+    fromY: number;
+    toX: number;
+    toY: number;
+  } | null>(null);
   const [collapsedByTab, setCollapsedByTab] = useState<Partial<Record<PhraseStatus, PracticeTimeBucket[]>>>({});
+  const landedTimer = useRef<number | null>(null);
+  const bucketPulseTimer = useRef<number | null>(null);
+  const tabPulseTimer = useRef<number | null>(null);
+  const flyPillTimer = useRef<number | null>(null);
   const phraseSortReady = useRef(false);
   const [tabResolved, setTabResolved] = useState(surface !== "practice");
+
+  function launchFlyToTab(text: string, status: PhraseStatus) {
+    const preview = previewRef.current;
+    const tab = document.querySelector<HTMLElement>(`[data-practice-tab="${status}"]`);
+    if (!tab) return;
+    const tabRect = tab.getBoundingClientRect();
+    const previewRect = preview?.getBoundingClientRect();
+    const fromX = previewRect && previewRect.width > 0 ? previewRect.left + previewRect.width / 2 : tabRect.left + tabRect.width / 2;
+    const fromY = previewRect && previewRect.height > 0 ? previewRect.top + previewRect.height / 2 : tabRect.bottom + 40;
+    if (flyPillTimer.current) window.clearTimeout(flyPillTimer.current);
+    setFlyPill({
+      key: Date.now(),
+      text,
+      fromX,
+      fromY,
+      toX: tabRect.left + tabRect.width / 2,
+      toY: tabRect.top + tabRect.height / 2,
+    });
+    flyPillTimer.current = window.setTimeout(() => setFlyPill(null), 260);
+  }
+
+  function flashLanded(phraseId: string, bucket: PracticeTimeBucket) {
+    if (landedTimer.current) window.clearTimeout(landedTimer.current);
+    if (bucketPulseTimer.current) window.clearTimeout(bucketPulseTimer.current);
+    setLandedPhraseId(null);
+    setPulseBucketId(null);
+    window.requestAnimationFrame(() => {
+      setLandedPhraseId(phraseId);
+      setPulseBucketId(bucket);
+    });
+    landedTimer.current = window.setTimeout(() => setLandedPhraseId(null), 700);
+    bucketPulseTimer.current = window.setTimeout(() => setPulseBucketId(null), 480);
+  }
+
+  function flashTab(status: PhraseStatus) {
+    if (tabPulseTimer.current) window.clearTimeout(tabPulseTimer.current);
+    setPulseTabId(null);
+    window.requestAnimationFrame(() => setPulseTabId(status));
+    tabPulseTimer.current = window.setTimeout(() => setPulseTabId(null), 540);
+  }
+
+  useEffect(() => () => {
+    if (landedTimer.current) window.clearTimeout(landedTimer.current);
+    if (bucketPulseTimer.current) window.clearTimeout(bucketPulseTimer.current);
+    if (tabPulseTimer.current) window.clearTimeout(tabPulseTimer.current);
+    if (flyPillTimer.current) window.clearTimeout(flyPillTimer.current);
+  }, []);
 
   function persistCollapsedByTab(next: Partial<Record<PhraseStatus, PracticeTimeBucket[]>>) {
     setCollapsedByTab(next);
@@ -459,38 +520,74 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       queueRemoval(phrase);
     } else if (action.kind === "tab") {
       void changeStatus(phrase.id, action.status, phrase);
+    } else if (action.kind === "row") {
+      const siblings = visible.filter((item) => item.id !== phrase.id && practiceTimeBucket(item) === action.bucket);
+      const targetIndex = siblings.findIndex((item) => item.id === action.phraseId);
+      if (targetIndex === -1) return;
+      const insertIndex = action.position === "before" ? targetIndex : targetIndex + 1;
+      void reorderInTimeBucket(phrase, action.bucket, insertIndex);
     } else {
-      void moveToTimeBucket(phrase, action.bucket);
+      const siblingsCount = visible.filter((item) => item.id !== phrase.id && practiceTimeBucket(item) === action.bucket).length;
+      const insertIndex = phraseSort === "added_asc" ? siblingsCount : 0;
+      void reorderInTimeBucket(phrase, action.bucket, insertIndex);
     }
-  });
+  }, canGroupByTime);
 
-  async function moveToTimeBucket(phrase: Phrase, bucket: PracticeTimeBucket) {
-    if (practiceTimeBucket(phrase) === bucket) return;
-    const itemsInTarget = visible.filter((item) => item.id !== phrase.id && practiceTimeBucket(item) === bucket);
-    const nextUpdatedAt = timestampForPracticeTimeBucket(bucket, new Date(), itemsInTarget);
+  async function reorderInTimeBucket(phrase: Phrase, bucket: PracticeTimeBucket, insertIndex: number) {
+    const activeSort = phraseSort === "added_asc" ? "added_asc" : "added_desc";
+    const bucketItems = visible.filter((item) => practiceTimeBucket(item) === bucket);
+    const updates = planPracticeTimeReorder(bucket, bucketItems, phrase.id, insertIndex, activeSort, new Date());
+    if (updates.length === 0) return;
+
     expandTimeBucket(bucket);
+    flashLanded(phrase.id, bucket);
     setBusyId(phrase.id);
     setError("");
     if (mode === "guest") {
-      persistGuestState(setGuestPhraseStatus(guestLibrary, phrase.id, phrase.status, nextUpdatedAt));
+      persistGuestState(
+        updates.reduce(
+          (state, item) => setGuestPhraseStatus(state, item.id, phrase.status, item.updated_at),
+          guestLibrary,
+        ),
+      );
       setBusyId(null);
       return;
     }
-    const moved = { ...phrase, updated_at: nextUpdatedAt };
-    setPhrases((current) => current.map((item) => item.id === phrase.id ? moved : item));
+
+    const updateById = new Map(updates.map((item) => [item.id, item.updated_at]));
+    const previousById = new Map(
+      allPhrases
+        .filter((item) => updateById.has(item.id))
+        .map((item) => [item.id, item]),
+    );
+    setPhrases((current) => current.map((item) => {
+      const nextUpdatedAt = updateById.get(item.id);
+      return nextUpdatedAt ? { ...item, updated_at: nextUpdatedAt } : item;
+    }));
     try {
+      const body = updates.length === 1
+        ? { id: updates[0].id, status: phrase.status, updated_at: updates[0].updated_at }
+        : { reorders: updates.map((item) => ({ id: item.id, status: phrase.status, updated_at: item.updated_at })) };
       const response = await fetch("/api/phrases", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: phrase.id, status: phrase.status, updated_at: nextUpdatedAt }),
+        body: JSON.stringify(body),
       });
-      const data = await response.json() as PhraseMutationResponse;
+      const data = await response.json() as PhraseMutationResponse & {
+        reorders?: Array<{ id: string; updated_at: string }>;
+      };
       if (!response.ok) throw new Error(data.error || "Could not update the phrase status.");
-      setPhrases((currentPhrases) => currentPhrases.map((item) => item.id === phrase.id
-        ? { ...item, updated_at: data.updated_at || nextUpdatedAt }
-        : item));
+      const confirmed = new Map<string, string>(
+        Array.isArray(data.reorders)
+          ? data.reorders.map((item) => [item.id, item.updated_at])
+          : [[updates[0].id, data.updated_at || updates[0].updated_at]],
+      );
+      setPhrases((currentPhrases) => currentPhrases.map((item) => {
+        const confirmedTime = confirmed.get(item.id);
+        return confirmedTime ? { ...item, updated_at: confirmedTime } : item;
+      }));
     } catch (reason) {
-      setPhrases((current) => current.map((item) => item.id === phrase.id ? phrase : item));
+      setPhrases((current) => current.map((item) => previousById.get(item.id) ?? item));
       setError(reason instanceof Error ? reason.message : "Could not update the phrase status.");
     } finally {
       setBusyId(null);
@@ -503,8 +600,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     setBusyId(id);
     setError("");
     if (surface === "practice" && status !== "pick") {
-      setPulseTabId(status);
-      if (!dragged && status !== "to_learn") {
+      flashTab(status);
+      if (dragged) {
+        launchFlyToTab(dragged.text, status);
+      } else if (status !== "to_learn") {
         setMovingPhraseId(id);
         await new Promise((resolve) => setTimeout(resolve, 260));
       }
@@ -521,7 +620,6 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
         setNotice("Returned to the catalog.");
       }
       setMovingPhraseId(null);
-      setTimeout(() => setPulseTabId((current) => (current === status ? null : current)), 400);
       setBusyId(null);
       return;
     }
@@ -562,7 +660,6 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       setError(reason instanceof Error ? reason.message : "Could not update the phrase status.");
     } finally {
       setMovingPhraseId(null);
-      setTimeout(() => setPulseTabId((current) => (current === status ? null : current)), 400);
       setBusyId(null);
     }
   }
@@ -849,6 +946,8 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     <PhraseRow
       busy={focus && surface === "practice" ? Boolean(busyId) : busyId === phrase.id}
       dragging={drag?.phrase.id === phrase.id}
+      dropPosition={drag?.target?.kind === "row" && drag.target.phraseId === phrase.id ? drag.target.position : undefined}
+      landed={landedPhraseId === phrase.id}
       swipe={swipe?.phrase.id === phrase.id ? swipe : undefined}
       focus={focus}
       key={phrase.id}
@@ -866,12 +965,19 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const practiceFiltered = surface === "practice" && activeFiltersCount > 0;
   const filterButton = focus ? (
     <FocusFilterButton
-      filtered={practiceFiltered || selectedMechanisms.size > 0 || phraseSort !== defaultSort}
+      filtered={practiceFiltered || selectedMechanisms.size > 0 || (surface === "library" && phraseSort !== defaultSort)}
+      includeSort={surface === "library"}
       onClick={() => setMobileFilterOpen(true)}
     />
   ) : (
     <MobileFilterButton activeCount={activeFiltersCount} onClick={() => setMobileFilterOpen(true)} />
   );
+  const practiceSortButton = focus && surface === "practice" ? (
+    <FocusSortButton
+      onClick={() => setPhraseSort((current) => current === "added_asc" ? "added_desc" : "added_asc")}
+      reversed={phraseSort === "added_asc"}
+    />
+  ) : undefined;
   const anyPhrases = phrases.some((phrase) => phrase.status !== "pick" || phrase.sourceType === "custom");
 
   return (
@@ -1023,6 +1129,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                   onSortChange={setPhraseSort}
                   onSubmit={addCustom}
                   sort={phraseSort}
+                  sortButton={practiceSortButton}
                   sortOptions={sortOptions}
                   value={practiceSearch}
                 />
@@ -1043,6 +1150,22 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                 <span aria-hidden="true" className="practice-drag-preview" lang="en" ref={previewRef}>
                   {drag?.phrase.text}
                 </span>
+                {flyPill && (
+                  <span
+                    aria-hidden="true"
+                    className="practice-fly-pill"
+                    key={flyPill.key}
+                    lang="en"
+                    style={{
+                      "--fly-from-x": `${flyPill.fromX}px`,
+                      "--fly-from-y": `${flyPill.fromY}px`,
+                      "--fly-to-x": `${flyPill.toX}px`,
+                      "--fly-to-y": `${flyPill.toY}px`,
+                    } as CSSProperties}
+                  >
+                    {flyPill.text}
+                  </span>
+                )}
 
                 {focus && practiceFiltered && (
                   <div className="filter-chips">
@@ -1095,6 +1218,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                       : undefined}
                     items={visible}
                     onToggleBucket={toggleTimeBucket}
+                    pulseBucketId={pulseBucketId}
                     renderItem={renderRow}
                   />
                 )}
@@ -1121,17 +1245,19 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
           open={mobileFilterOpen}
         >
           <FilterPanel {...filterPanelProps("sheet")} />
-          <Field htmlFor="filter-sheet-sort" label={t("library.sort")}>
-            <SelectInput
-              id="filter-sheet-sort"
-              onChange={(event) => setPhraseSort(event.target.value as PhraseSort)}
-              value={phraseSort}
-            >
-              {sortOptions.map((option) => (
-                <option key={option.value} value={option.value}>{t(option.label)}</option>
-              ))}
-            </SelectInput>
-          </Field>
+          {(surface === "library" || !focus) && (
+            <Field htmlFor="filter-sheet-sort" label={t("library.sort")}>
+              <SelectInput
+                id="filter-sheet-sort"
+                onChange={(event) => setPhraseSort(event.target.value as PhraseSort)}
+                value={phraseSort}
+              >
+                {sortOptions.map((option) => (
+                  <option key={option.value} value={option.value}>{t(option.label)}</option>
+                ))}
+              </SelectInput>
+            </Field>
+          )}
         </BottomSheet>
 
         <PhraseOptionsSheet

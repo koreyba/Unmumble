@@ -7,9 +7,11 @@ import {
 import { practiceTabs, type Phrase, type PhraseStatus } from "./model";
 
 type Destination = Exclude<PhraseStatus, "pick">;
+export type DropPosition = "before" | "after";
 export type PracticeDragTarget =
   | { kind: "tab"; status: Destination }
-  | { kind: "bucket"; bucket: PracticeTimeBucket };
+  | { kind: "bucket"; bucket: PracticeTimeBucket }
+  | { kind: "row"; phraseId: string; bucket: PracticeTimeBucket; position: DropPosition };
 export type PracticeMoveAction =
   | PracticeDragTarget
   | { kind: "remove" };
@@ -54,15 +56,68 @@ function resetSwipe(row: HTMLElement) {
 function sameTarget(a?: PracticeDragTarget, b?: PracticeDragTarget): boolean {
   if (!a && !b) return true;
   if (!a || !b || a.kind !== b.kind) return false;
-  return a.kind === "tab" ? a.status === (b as { kind: "tab"; status: Destination }).status
-    : a.bucket === (b as { kind: "bucket"; bucket: PracticeTimeBucket }).bucket;
+  if (a.kind === "tab" && b.kind === "tab") return a.status === b.status;
+  if (a.kind === "bucket" && b.kind === "bucket") return a.bucket === b.bucket;
+  if (a.kind === "row" && b.kind === "row") {
+    return a.phraseId === b.phraseId && a.bucket === b.bucket && a.position === b.position;
+  }
+  return false;
 }
 
-function destinationAt(event: PointerEvent, phrase: Phrase, currentBucket: PracticeTimeBucket): PracticeDragTarget | undefined {
+function isNoOpRowDrop(
+  visible: Phrase[],
+  draggedId: string,
+  currentBucket: PracticeTimeBucket,
+  targetId: string,
+  targetBucket: PracticeTimeBucket,
+  position: DropPosition,
+): boolean {
+  if (currentBucket !== targetBucket) return false;
+  const bucketItems = visible.filter((item) => practiceTimeBucket(item) === targetBucket);
+  const currentIndex = bucketItems.findIndex((item) => item.id === draggedId);
+  if (currentIndex === -1) return false;
+  const siblings = bucketItems.filter((item) => item.id !== draggedId);
+  const siblingTargetIndex = siblings.findIndex((item) => item.id === targetId);
+  if (siblingTargetIndex === -1) return true;
+  const insertIndex = position === "before" ? siblingTargetIndex : siblingTargetIndex + 1;
+  return insertIndex === currentIndex;
+}
+
+function destinationAt(
+  event: PointerEvent,
+  phrase: Phrase,
+  currentBucket: PracticeTimeBucket,
+  visible: Phrase[],
+  canReorder: boolean,
+): PracticeDragTarget | undefined {
   const element = document.elementFromPoint(event.clientX, event.clientY);
   const tab = element?.closest<HTMLElement>("[data-practice-tab]");
   const status = practiceTabs.find(({ id }) => id === tab?.dataset.practiceTab && id !== phrase.status)?.id;
   if (status) return { kind: "tab", status };
+
+  if (!canReorder) return undefined;
+
+  const dockEl = element?.closest<HTMLElement>("[data-practice-bucket-dock]");
+  const dockBucket = dockEl?.dataset.practiceBucketDock;
+  if (isPracticeTimeBucket(dockBucket) && dockBucket !== currentBucket) {
+    return { kind: "bucket", bucket: dockBucket };
+  }
+
+  const rowEl = element?.closest<HTMLElement>("[data-practice-id]");
+  const targetId = rowEl?.dataset.practiceId;
+  if (rowEl && targetId && targetId !== phrase.id) {
+    const targetPhrase = visible.find((item) => item.id === targetId);
+    if (targetPhrase) {
+      const targetBucket = practiceTimeBucket(targetPhrase);
+      const rect = rowEl.getBoundingClientRect();
+      const position: DropPosition = event.clientY < rect.top + rect.height / 2 ? "before" : "after";
+      if (!isNoOpRowDrop(visible, phrase.id, currentBucket, targetId, targetBucket, position)) {
+        return { kind: "row", phraseId: targetId, bucket: targetBucket, position };
+      }
+      return undefined;
+    }
+  }
+
   const bucketEl = element?.closest<HTMLElement>("[data-practice-bucket]");
   const bucket = bucketEl?.dataset.practiceBucket;
   if (isPracticeTimeBucket(bucket) && bucket !== currentBucket) {
@@ -71,7 +126,11 @@ function destinationAt(event: PointerEvent, phrase: Phrase, currentBucket: Pract
   return undefined;
 }
 
-export function usePracticeDrag(visible: Phrase[], onMove: (phrase: Phrase, to: PracticeMoveAction) => void) {
+export function usePracticeDrag(
+  visible: Phrase[],
+  onMove: (phrase: Phrase, to: PracticeMoveAction) => void,
+  canReorder = true,
+) {
   const gesture = useRef<Gesture | null>(null);
   const suppressClick = useRef(false);
   const previewRef = useRef<HTMLSpanElement>(null);
@@ -151,7 +210,7 @@ export function usePracticeDrag(visible: Phrase[], onMove: (phrase: Phrase, to: 
         return;
       }
     }
-    const target = destinationAt(event, start.phrase, start.bucket);
+    const target = destinationAt(event, start.phrase, start.bucket, visible, canReorder);
     if (!drag || !sameTarget(drag.target, target)) {
       setDrag({ phrase: start.phrase, bucket: start.bucket, target });
     }
@@ -168,7 +227,7 @@ export function usePracticeDrag(visible: Phrase[], onMove: (phrase: Phrase, to: 
     if (!start || event.pointerId !== start.pointerId) return;
     const end = start.mode === "swipe" ? swipeAt(start, event.clientX - start.x, event.clientY - start.y) : null;
     const target: PracticeMoveAction | undefined = start.mode === "drag"
-      ? destinationAt(event, start.phrase, start.bucket)
+      ? destinationAt(event, start.phrase, start.bucket, visible, canReorder)
       : end?.ready
         ? end.action === "remove"
           ? { kind: "remove" }

@@ -33,6 +33,7 @@ type PracticePhraseGridProps<T extends { id: string }> = PracticePhraseListProps
   onToggleBucket?: (bucket: PracticeTimeBucket) => void;
   dragOriginBucket?: PracticeTimeBucket;
   dropTargetBucket?: PracticeTimeBucket;
+  pulseBucketId?: PracticeTimeBucket | null;
 };
 
 function VirtualizedPracticePhraseGrid<T extends { id: string }>({
@@ -137,6 +138,7 @@ export function PracticePhraseGrid<T extends { id: string }>({
   onToggleBucket,
   dragOriginBucket,
   dropTargetBucket,
+  pulseBucketId,
 }: PracticePhraseGridProps<T>) {
   if (!groups || groups.length === 0) {
     return <PracticePhraseList items={items} renderItem={renderItem} />;
@@ -148,6 +150,7 @@ export function PracticePhraseGrid<T extends { id: string }>({
         const collapsed = Boolean(collapsedBuckets?.has(group.id));
         const isOrigin = dragOriginBucket === group.id;
         const isDropTarget = dropTargetBucket === group.id;
+        const isPulsing = pulseBucketId === group.id;
         return (
           <section
             className={cx(
@@ -155,9 +158,11 @@ export function PracticePhraseGrid<T extends { id: string }>({
               collapsed && "is-collapsed",
               isOrigin && "is-drag-origin",
               isDropTarget && "is-drop-target",
+              isPulsing && "is-pulsing",
             )}
             data-drop-target={isDropTarget || undefined}
             data-practice-bucket={isOrigin ? undefined : group.id}
+            data-practice-group={group.id}
             key={group.id}
           >
             <h2 className="practice-time-group__heading">

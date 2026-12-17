@@ -86,15 +86,16 @@ test("search, source filters and sort work on saved and custom phrases", async (
   await filters.click();
   const sheet = page.getByRole("dialog", { name: "Filters" });
   await sheet.getByRole("checkbox", { name: /Your phrases/ }).click();
-  await sheet.getByLabel("Sort by").selectOption("alpha_desc");
+  await expect(sheet.getByLabel("Sort by")).toHaveCount(0);
   await sheet.getByRole("button", { name: "Show 1 phrase" }).click();
   await expect(page.locator(".phrase-row__text")).toHaveText("tell him");
   await page.getByRole("button", { name: "Remove source filter" }).click();
+  await expect(page.locator(".phrase-row__text")).toHaveText(["a new phrase", "tell him"]);
+  const sortToggle = page.getByRole("button", { name: "Added · newest first" });
+  await sortToggle.click();
+  await expect(page.getByRole("button", { name: "Added · oldest first" })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".phrase-row__text")).toHaveText(["tell him", "a new phrase"]);
-  await filters.click();
-  await sheet.getByRole("button", { name: "Reset" }).click();
-  await expect(sheet.getByLabel("Sort by")).toHaveValue("added_desc");
-  await sheet.getByRole("button", { name: "Show 2 phrases" }).click();
+  await page.getByRole("button", { name: "Added · oldest first" }).click();
   await expect(page.locator(".phrase-row__text")).toHaveText(["a new phrase", "tell him"]);
 });
 

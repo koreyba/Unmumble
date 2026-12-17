@@ -32,7 +32,7 @@ function BucketDropBar({ originBucket, dropTarget, reverse }: Readonly<BucketDro
               isTarget && "is-target",
             )}
             data-drop-target={isTarget || undefined}
-            data-practice-bucket={isOrigin ? undefined : bucket}
+            data-practice-bucket-dock={isOrigin ? undefined : bucket}
             key={bucket}
           >
             {t(practiceTimeBucketLabelKey(bucket))}

@@ -456,6 +456,20 @@
     outline-offset: -3px;
     background: color-mix(in srgb, var(--play) 8%, transparent);
   }
+  .workspace-main[data-dragging] .phrase-row--practice:not(.is-dragging) {
+    transform: translateY(var(--drag-shift-y, 0px));
+    transition: transform .2s cubic-bezier(.2, 0, 0, 1);
+  }
+  .workspace-main[data-dragging] .phrase-row--practice.is-dragging {
+    opacity: .18;
+    border-radius: 10px;
+    outline: 1px dashed var(--hairline);
+    outline-offset: -2px;
+  }
+  .workspace-main[data-live-swap] .phrase-row--practice[data-drop-position]::before,
+  .workspace-main[data-live-swap] .phrase-row--practice[data-drop-position]::after {
+    opacity: 0;
+  }
   .phrase-row--practice[data-drop-position] {
     position: relative;
   }
@@ -626,19 +640,25 @@
   0% {
     transform: scale(1);
     color: var(--accent-ink);
+    background: color-mix(in srgb, var(--play) 16%, transparent);
+    border-radius: 10px;
   }
-  30% {
-    transform: scale(1.06);
+  32% {
+    transform: scale(1.08);
     color: var(--accent-ink);
+    background: color-mix(in srgb, var(--play) 14%, transparent);
+    border-radius: 10px;
   }
   100% {
     transform: scale(1);
+    background: transparent;
+    border-radius: 10px;
   }
 }
 
 @keyframes practice-count-pop {
   0% { transform: scale(1); }
-  40% { transform: scale(1.28); }
+  40% { transform: scale(1.34); }
   100% { transform: scale(1); }
 }
 
@@ -681,18 +701,19 @@
   top: var(--fly-from-y);
   z-index: 82;
   pointer-events: none;
-  max-width: min(260px, 60vw);
+  max-width: min(300px, 70vw);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  padding: 8px 14px;
+  padding: 9px 16px;
   border-radius: 12px;
-  background: var(--play);
-  color: white;
-  font-size: 14px;
+  box-shadow: 0 8px 24px #0003;
+  background: var(--ink, var(--color-text-primary));
+  color: var(--paper, var(--color-surface));
+  font-size: 15px;
   font-weight: 600;
   transform: translate(-50%, -50%) scale(1);
-  animation: practice-fly-to-tab .24s cubic-bezier(.22, 1, .36, 1) forwards;
+  animation: practice-fly-to-tab .32s cubic-bezier(.2, .85, .25, 1) forwards;
 }
 
 @keyframes practice-fly-to-tab {
@@ -702,11 +723,14 @@
     opacity: 1;
     transform: translate(-50%, -50%) scale(1);
   }
+  75% {
+    opacity: .92;
+  }
   100% {
     left: var(--fly-to-x);
     top: var(--fly-to-y);
     opacity: 0;
-    transform: translate(-50%, -50%) scale(.58);
+    transform: translate(-50%, -50%) scale(.42);
   }
 }
 
@@ -724,7 +748,8 @@
     animation: none;
   }
   .practice-fly-pill { display: none; }
-  .library-focus[data-surface="practice"] .phrase-row.is-moving-out {
+  .library-focus[data-surface="practice"] .phrase-row.is-moving-out,
+  .library-focus[data-surface="practice"] .workspace-main[data-dragging] .phrase-row--practice:not(.is-dragging) {
     transition: none;
   }
 }

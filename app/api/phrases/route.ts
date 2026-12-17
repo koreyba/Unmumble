@@ -9,6 +9,7 @@ import { VOCABULARY_LIMITS } from "@/lib/vocabulary/contracts";
 import { editPracticePhrase, personalMeaningJoin, practiceContext, practiceTranslation, readPracticePhrase } from "@/lib/vocabulary/edit-practice-phrase";
 import { createVocabularyMutationPlanner } from "@/lib/vocabulary/mutations";
 import { DeepLError, translateEnglishToNativeLanguage } from "@/lib/deepl";
+import { MIN_PRACTICE_TIMESTAMP_MS } from "@/lib/practice-time-groups";
 
 export const dynamic = "force-dynamic";
 
@@ -355,10 +356,25 @@ export async function PUT(request: Request) {
 function parseClientUpdatedAt(value: unknown, nowMs: number): string | null {
   if (typeof value !== "string") return null;
   const parsedMs = Date.parse(value);
-  if (!Number.isFinite(parsedMs) || parsedMs < Date.UTC(2000, 0, 1) || parsedMs > nowMs + 5 * 60_000) {
+  if (!Number.isFinite(parsedMs) || parsedMs < MIN_PRACTICE_TIMESTAMP_MS || parsedMs > nowMs + 5 * 60_000) {
     return null;
   }
   return new Date(Math.min(parsedMs, nowMs)).toISOString();
+}
+
+function upsertPhraseProgressStatement(
+  db: ReturnType<typeof getD1>,
+  userId: string,
+  phraseId: string,
+  status: string,
+  createdAt: string,
+  updatedAt: string,
+) {
+  return db.prepare(`
+    INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(user_id, phrase_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
+  `).bind(userId, phraseId, status, createdAt, updatedAt);
 }
 
 export async function PATCH(request: Request) {
@@ -400,11 +416,9 @@ export async function PATCH(request: Request) {
         if (!phrase || phrase.status !== entry.status) {
           return Response.json({ error: "Phrase not found." }, { status: 404 });
         }
-        statements.push(db.prepare(`
-          INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
-          VALUES (?, ?, ?, ?, ?)
-          ON CONFLICT(user_id, phrase_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
-        `).bind(user.subject, entry.id, entry.status, createdAt, entry.updated_at));
+        statements.push(
+          upsertPhraseProgressStatement(db, user.subject, entry.id, entry.status, createdAt, entry.updated_at),
+        );
       }
       await db.batch(statements);
       return Response.json({ ok: true, reorders: entries });
@@ -433,11 +447,7 @@ export async function PATCH(request: Request) {
     const translation = status === "pick" || reorderingOnly || phrase.practice_meaning_id === ""
       ? { text: phrase.translation, pending: false }
       : await optionalTranslationForPhrase(phrase.text, phrase.translation, request);
-    const progressUpdate = db.prepare(`
-      INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(user_id, phrase_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
-    `).bind(user.subject, id, status, createdAt, updatedAt);
+    const progressUpdate = upsertPhraseProgressStatement(db, user.subject, id, status, createdAt, updatedAt);
     const statements = [progressUpdate];
     if (status !== "pick" && !reorderingOnly && !phrase.legacy_translation && translation.text) {
       const meaningPlan = await createVocabularyMutationPlanner(db).planAddMeaning(

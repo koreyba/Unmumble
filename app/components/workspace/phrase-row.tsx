@@ -6,7 +6,7 @@ import {
 } from "@/lib/catalog/connected-speech-catalog";
 import { TrashIcon } from "@/app/components/ai-chat-icons";
 import { Badge, Button, CheckIcon, ChevronRightIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, cx } from "@/app/components/ui";
-import type { Phrase, PhraseStatus, Surface } from "./model";
+import { phraseDetail, type Phrase, type PhraseStatus, type Surface } from "./model";
 import type { DropPosition, Swipe } from "./use-practice-drag";
 
 type PatternPart = { text: string; linked: boolean };
@@ -198,7 +198,7 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, landed, restor
   const t = useTranslate();
   const isLibrary = surface === "library";
   const isLearningNow = phrase.status === "learning_now";
-  const detail = phrase.translation || phrase.analysis?.ipa || phrase.ipa || phrase.context;
+  const detail = phraseDetail(phrase);
   const text = phrase.analysis ? renderPattern(phrase.analysis.pattern) : phrase.text;
 
   return (

@@ -1,8 +1,8 @@
 import { useTranslate } from "@/app/components/interface-language";
 import { ChipButton, cx } from "@/app/components/ui";
 import {
-  PRACTICE_TIME_BUCKETS,
   practiceTimeBucketLabelKey,
+  practiceTimeBucketsForSort,
   type PracticeTimeBucket,
 } from "@/lib/practice-time-groups";
 import { practiceTabs, type PhraseStatus } from "./model";
@@ -17,7 +17,7 @@ export type BucketDropBarProps = {
 
 function BucketDropBar({ originBucket, dropTarget, reverse }: Readonly<BucketDropBarProps>) {
   const t = useTranslate();
-  const buckets = reverse ? [...PRACTICE_TIME_BUCKETS].reverse() : PRACTICE_TIME_BUCKETS;
+  const buckets = practiceTimeBucketsForSort(reverse ? "added_asc" : "added_desc");
   return (
     <div aria-label={t("practice.time.dropHint")} className="practice-bucket-dropbar" role="group">
       {buckets.map((bucket) => {

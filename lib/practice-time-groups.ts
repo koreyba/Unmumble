@@ -32,7 +32,13 @@ const PRACTICE_TIME_BUCKET_LABELS: Record<PracticeTimeBucket, string> = {
 };
 
 const ONE_MINUTE_MS = 60_000;
-const MIN_STORED_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
+export const MIN_PRACTICE_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
+
+export function practiceTimeBucketsForSort(
+  sort: "added_desc" | "added_asc",
+): readonly PracticeTimeBucket[] {
+  return sort === "added_asc" ? [...PRACTICE_TIME_BUCKETS].reverse() : PRACTICE_TIME_BUCKETS;
+}
 
 export function practiceTimeBucketLabelKey(bucket: PracticeTimeBucket): string {
   return PRACTICE_TIME_BUCKET_LABELS[bucket];
@@ -74,7 +80,7 @@ export function practiceTimeBucketBounds(
   if (bucket === "last_30_days") {
     return { minMs: startOf30Days, maxMs: startOf7Days - 1 };
   }
-  return { minMs: MIN_STORED_TIMESTAMP_MS, maxMs: startOf30Days - 1 };
+  return { minMs: MIN_PRACTICE_TIMESTAMP_MS, maxMs: startOf30Days - 1 };
 }
 
 /**
@@ -226,9 +232,7 @@ export function groupPracticePhrasesByTime<T extends PracticeTimestampedItem>(
     return { grouped: false, groups: [] };
   }
 
-  const order: readonly PracticeTimeBucket[] = sort === "added_asc"
-    ? [...PRACTICE_TIME_BUCKETS].reverse()
-    : PRACTICE_TIME_BUCKETS;
+  const order = practiceTimeBucketsForSort(sort);
 
   const byBucket = new Map<PracticeTimeBucket, T[]>();
   for (const bucket of order) byBucket.set(bucket, []);

@@ -197,9 +197,9 @@ function destinationAt(
   event: PointerEvent,
   start: Gesture,
   canReorder: boolean,
+  element: Element | null = document.elementFromPoint(event.clientX, event.clientY),
 ): PracticeDragTarget | undefined {
   const { phrase, bucket: currentBucket, zones, lastTarget } = start;
-  const element = document.elementFromPoint(event.clientX, event.clientY);
   const tabBar = element?.closest<HTMLElement>(".practice-queues, .practice-tabs, .practice-chips");
   if (tabBar) {
     const tab = element?.closest<HTMLElement>("[data-practice-tab]");
@@ -254,7 +254,6 @@ export function usePracticeDrag(
   const [drag, setDrag] = useState<{
     phrase: Phrase;
     bucket: PracticeTimeBucket;
-    width: number;
     rowHeight: number;
     zone: DragZoneHint;
     target?: PracticeDragTarget;
@@ -310,7 +309,7 @@ export function usePracticeDrag(
     };
   }, [cancel, clearLongPress]);
 
-  function activateDrag(start: Gesture, clientX: number, clientY: number, vibrate: boolean) {
+  function enterDragMode(start: Gesture) {
     clearLongPress(start);
     start.mode = "drag";
     start.zones = captureBucketZones(start.container, visible);
@@ -320,11 +319,14 @@ export function usePracticeDrag(
     } catch {
       // Pointer capture can throw if the pointer is no longer active.
     }
+  }
+
+  function activateDrag(start: Gesture, clientX: number, clientY: number, vibrate: boolean) {
+    enterDragMode(start);
     positionPreview(start, clientX, clientY);
     setDrag({
       phrase: start.phrase,
       bucket: start.bucket,
-      width: start.width,
       rowHeight: start.rowHeight,
       zone: "list",
       target: undefined,
@@ -388,22 +390,20 @@ export function usePracticeDrag(
       clearLongPress(start);
       if (start.mode === "pending" && Math.abs(dx) > 1.5 * Math.abs(dy)) {
         start.mode = "swipe";
+        suppressClick.current = true;
+        event.currentTarget.setPointerCapture(event.pointerId);
       } else if (start.mode === "grip" || event.pointerType === "mouse") {
-        start.mode = "drag";
-        start.zones = captureBucketZones(event.currentTarget, visible);
+        enterDragMode(start);
       } else {
         return cancel(); // Native vertical scrolling.
       }
-      suppressClick.current = true;
-      event.currentTarget.setPointerCapture(event.pointerId);
     }
     if (start.mode === "swipe") {
       // A mouse drag towards the tabs can start horizontally.
       if (event.pointerType === "mouse" && Math.abs(dy) > 30) {
         resetSwipe(start.row);
         setSwipe(null);
-        start.mode = "drag";
-        start.zones = captureBucketZones(event.currentTarget, visible);
+        enterDragMode(start);
       } else {
         const next = swipeAt(start, dx, dy);
         const offset = next ? Math.sign(dx) * Math.min(Math.abs(dx), 148) : 0;
@@ -412,9 +412,9 @@ export function usePracticeDrag(
         return;
       }
     }
-    const target = destinationAt(event, start, canReorder);
-    start.lastTarget = target;
     const elUnder = document.elementFromPoint(event.clientX, event.clientY);
+    const target = destinationAt(event, start, canReorder, elUnder);
+    start.lastTarget = target;
     const tabBarRect = document.querySelector<HTMLElement>(".practice-queues, .practice-tabs, .practice-chips")?.getBoundingClientRect();
     const nearTabBar = Boolean(tabBarRect && event.clientY <= tabBarRect.bottom + 14);
     const zone: DragZoneHint = target?.kind === "tab" || nearTabBar
@@ -426,7 +426,6 @@ export function usePracticeDrag(
       setDrag({
         phrase: start.phrase,
         bucket: start.bucket,
-        width: start.width,
         rowHeight: start.rowHeight,
         zone,
         target,

@@ -310,6 +310,15 @@
     box-shadow: 0 10px 30px color-mix(in srgb, var(--ink) 14%, transparent);
     animation: practice-dock-in .16s cubic-bezier(.22, 1, .36, 1);
   }
+  :root[data-theme="light"] & .practice-bucket-dropbar {
+    border-color: color-mix(in srgb, var(--ink) 16%, transparent);
+    background: color-mix(in srgb, var(--ink) 4%, color-mix(in srgb, var(--paper) 94%, transparent));
+    backdrop-filter: blur(12px);
+    box-shadow:
+      0 0 0 4px color-mix(in srgb, var(--ink) 5%, transparent),
+      0 12px 32px color-mix(in srgb, var(--ink) 18%, transparent),
+      0 2px 8px color-mix(in srgb, var(--ink) 10%, transparent);
+  }
   .practice-bucket-dropbar__item {
     display: inline-flex;
     align-items: center;
@@ -748,6 +757,13 @@
   display: grid;
   animation: practice-card-lift .14s cubic-bezier(.22, 1, .36, 1);
 }
+:root[data-theme="light"] .practice-drag-card {
+  border-color: color-mix(in srgb, var(--ink) 15%, transparent);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--ink) 4%, transparent),
+    0 14px 32px color-mix(in srgb, var(--ink) 18%, transparent),
+    0 2px 8px color-mix(in srgb, var(--ink) 9%, transparent);
+}
 .practice-drag-card[data-compact] {
   grid-template-columns: 24px minmax(0, 1fr);
   gap: 0 8px;
@@ -764,18 +780,14 @@
   scale: .94;
   animation: practice-card-shrink .18s cubic-bezier(.22, 1, .36, 1);
 }
-.practice-drag-card[data-compact="tab"] {
-  left: var(--pointer-x);
-  top: calc(var(--pointer-y) + 22px);
-  transform: none;
-  translate: clamp(8px - var(--pointer-x), -50%, 100vw - var(--pointer-x) - 100% - 8px) 0;
-}
+.practice-drag-card[data-compact="tab"],
 .practice-drag-card[data-compact="dock"] {
   left: var(--pointer-x);
-  top: calc(var(--pointer-y) - 52px);
   transform: none;
   translate: clamp(8px - var(--pointer-x), -50%, 100vw - var(--pointer-x) - 100% - 8px) 0;
 }
+.practice-drag-card[data-compact="tab"] { top: calc(var(--pointer-y) + 22px); }
+.practice-drag-card[data-compact="dock"] { top: calc(var(--pointer-y) - 52px); }
 .practice-drag-card[data-compact][data-ready] {
   border-color: var(--play);
   scale: .88;
@@ -818,12 +830,14 @@
     scale: .94;
   }
 }
-.practice-drag-card__play {
+:is(.practice-drag-card__play, .practice-delete-ghost__play) {
   display: grid;
   place-items: center;
   width: 36px;
   height: 36px;
   border-radius: 50%;
+}
+.practice-drag-card__play {
   color: var(--play);
   background: color-mix(in srgb, var(--play) 10%, transparent);
 }
@@ -831,21 +845,13 @@
   width: 17px;
   height: 17px;
 }
-.practice-drag-card__body {
+:is(.practice-drag-card__body, .practice-delete-ghost__body) {
   display: grid;
   gap: 1px;
   min-width: 0;
 }
-.practice-drag-card .practice-drag-preview {
-  position: static;
-  padding: 0;
-  border-radius: 0;
-  box-shadow: none;
-  background: none;
+:is(.practice-drag-card .practice-drag-preview, .practice-delete-ghost__text) {
   color: var(--ink);
-  translate: none;
-  width: auto;
-  max-width: none;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -854,7 +860,17 @@
   line-height: 1.25;
   letter-spacing: -.022em;
 }
-.practice-drag-card__sub {
+.practice-drag-card .practice-drag-preview {
+  position: static;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  translate: none;
+  width: auto;
+  max-width: none;
+}
+:is(.practice-drag-card__sub, .practice-delete-ghost__sub) {
   color: var(--quiet);
   font: 400 13.5px/1.3 var(--app-ui-font);
   white-space: nowrap;
@@ -937,35 +953,8 @@
   animation: practice-swipe-delete-out .26s cubic-bezier(.4, 0, .2, 1) forwards;
 }
 .practice-delete-ghost__play {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
   color: var(--color-danger);
   background: color-mix(in srgb, var(--color-danger) 12%, transparent);
-}
-.practice-delete-ghost__body {
-  display: grid;
-  gap: 1px;
-  min-width: 0;
-}
-.practice-delete-ghost__text {
-  color: var(--ink);
-  font-weight: 600;
-  font-size: 16.5px;
-  line-height: 1.25;
-  letter-spacing: -.022em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.practice-delete-ghost__sub {
-  color: var(--quiet);
-  font: 400 13.5px/1.3 var(--app-ui-font);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 @keyframes practice-delete-out {

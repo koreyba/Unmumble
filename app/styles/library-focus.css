@@ -312,12 +312,10 @@
   }
   :root[data-theme="light"] & .practice-bucket-dropbar {
     border-color: color-mix(in srgb, var(--ink) 16%, transparent);
-    background: color-mix(in srgb, var(--ink) 4%, color-mix(in srgb, var(--paper) 94%, transparent));
-    backdrop-filter: blur(12px);
+    background: var(--paper);
     box-shadow:
-      0 0 0 4px color-mix(in srgb, var(--ink) 5%, transparent),
-      0 12px 32px color-mix(in srgb, var(--ink) 18%, transparent),
-      0 2px 8px color-mix(in srgb, var(--ink) 10%, transparent);
+      0 0 28px 2px color-mix(in srgb, var(--ink) 16%, transparent),
+      0 12px 32px color-mix(in srgb, var(--ink) 24%, transparent);
   }
   .practice-bucket-dropbar__item {
     display: inline-flex;
@@ -447,22 +445,24 @@
   .practice-time-group__list .phrase-row:last-child {
     border-bottom: 0;
   }
-  .workspace-main[data-dragging] .practice-time-group[data-practice-bucket] {
-    border-radius: 12px;
-    outline: 1px dashed color-mix(in srgb, var(--play) 55%, transparent);
-    outline-offset: -3px;
-  }
-  .workspace-main[data-dragging] .practice-time-group.is-collapsed[data-practice-bucket] {
-    padding-inline: 10px;
-    margin-inline: -10px;
-  }
-  .workspace-main[data-dragging] .practice-time-group.is-collapsed + .practice-time-group.is-collapsed {
+  .workspace-main[data-dragging] .practice-time-group + .practice-time-group {
     border-top-color: transparent;
   }
-  .workspace-main[data-dragging] .practice-time-group[data-drop-target] {
+  .workspace-main[data-dragging] .practice-time-group[data-practice-bucket] {
+    position: relative;
+  }
+  .workspace-main[data-dragging] .practice-time-group[data-practice-bucket]::after {
+    content: "";
+    position: absolute;
+    inset: 2px -8px;
     border-radius: 12px;
-    outline: 2px solid var(--play);
-    outline-offset: -3px;
+    border: 1px dashed color-mix(in srgb, var(--play) 55%, transparent);
+    pointer-events: none;
+    z-index: 35;
+    transition: background-color .14s, border-color .14s;
+  }
+  .workspace-main[data-dragging] .practice-time-group[data-drop-target]::after {
+    border: 2px solid var(--play);
     background: color-mix(in srgb, var(--play) 8%, transparent);
   }
   .phrase-row--practice {
@@ -758,11 +758,11 @@
   animation: practice-card-lift .14s cubic-bezier(.22, 1, .36, 1);
 }
 :root[data-theme="light"] .practice-drag-card {
-  border-color: color-mix(in srgb, var(--ink) 15%, transparent);
+  border-color: color-mix(in srgb, var(--ink) 18%, transparent);
+  background: var(--paper);
   box-shadow:
-    0 0 0 3px color-mix(in srgb, var(--ink) 4%, transparent),
-    0 14px 32px color-mix(in srgb, var(--ink) 18%, transparent),
-    0 2px 8px color-mix(in srgb, var(--ink) 9%, transparent);
+    0 0 36px 4px color-mix(in srgb, var(--ink) 22%, transparent),
+    0 14px 36px color-mix(in srgb, var(--ink) 28%, transparent);
 }
 .practice-drag-card[data-compact] {
   grid-template-columns: 24px minmax(0, 1fr);

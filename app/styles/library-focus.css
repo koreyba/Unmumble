@@ -746,6 +746,7 @@
 }
 .practice-drag-card[data-active] {
   display: grid;
+  animation: practice-card-lift .14s cubic-bezier(.22, 1, .36, 1);
 }
 .practice-drag-card[data-compact] {
   grid-template-columns: 24px minmax(0, 1fr);
@@ -798,6 +799,17 @@
 .practice-drag-card[data-compact] .practice-drag-card__sub {
   display: none;
 }
+@keyframes practice-card-lift {
+  from {
+    opacity: .72;
+    scale: .91;
+  }
+  to {
+    opacity: 1;
+    scale: .96;
+  }
+}
+
 @keyframes practice-card-shrink {
   from {
     scale: 1.12;
@@ -996,7 +1008,8 @@
   }
   .practice-fly-pill,
   .practice-delete-ghost { display: none; }
-  .practice-drag-card { transition: none; }
+  .practice-drag-card,
+  .practice-drag-card[data-active] { animation: none; transition: none; }
   .library-focus[data-surface="practice"] .phrase-row.is-moving-out,
   .library-focus[data-surface="practice"] .workspace-main[data-dragging] .phrase-row--practice:not(.is-dragging) {
     transition: none;

@@ -44,6 +44,7 @@ type Gesture = {
   phrase: Phrase;
   bucket: PracticeTimeBucket;
   row: HTMLElement;
+  container: HTMLElement;
   width: number;
   rowHeight: number;
   grabOffsetX: number;
@@ -53,10 +54,12 @@ type Gesture = {
   pointerId: number;
   x: number;
   y: number;
+  longPressTimer: number | null;
   mode: "pending" | "grip" | "swipe" | "drag";
 };
 
 const SWAP_HYSTERESIS_PX = 6;
+const LONG_PRESS_MS = 240;
 
 function swipeAt(start: Gesture, dx: number, dy: number): Swipe | null {
   const { phrase, width } = start;
@@ -257,24 +260,79 @@ export function usePracticeDrag(
     target?: PracticeDragTarget;
   } | null>(null);
   const [swipe, setSwipe] = useState<Swipe | null>(null);
+  const clearLongPress = useCallback((item: Gesture | null) => {
+    if (item?.longPressTimer !== null && item?.longPressTimer !== undefined) {
+      window.clearTimeout(item.longPressTimer);
+      item.longPressTimer = null;
+    }
+  }, []);
+
+  const positionPreview = useCallback((start: Gesture, clientX: number, clientY: number) => {
+    const preview = previewRef.current;
+    if (!preview) return;
+    const cardWidth = preview.offsetWidth || Math.min(start.width * 0.78, 300);
+    const cardHeight = preview.offsetHeight || Math.min(start.rowHeight, 64);
+    const cardX = Math.max(12, Math.min(window.innerWidth - cardWidth - 12, clientX - Math.min(start.grabOffsetX, cardWidth * 0.65)));
+    const cardY = Math.max(8, Math.min(window.innerHeight - cardHeight - 8, clientY - cardHeight / 2));
+    preview.style.setProperty("--drag-x", `${cardX}px`);
+    preview.style.setProperty("--drag-y", `${cardY}px`);
+    preview.style.setProperty("--pointer-x", `${clientX}px`);
+    preview.style.setProperty("--pointer-y", `${clientY}px`);
+  }, []);
+
   const cancel = useCallback(() => {
+    clearLongPress(gesture.current);
     if (gesture.current?.mode === "swipe") resetSwipe(gesture.current.row);
     gesture.current = null;
     setSwipe(null);
     setDrag(null);
-  }, []);
+  }, [clearLongPress]);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") cancel();
     }
+    function onTouchMove(event: TouchEvent) {
+      const active = gesture.current;
+      if (!active) return;
+      if ((active.mode === "drag" || active.mode === "grip") && event.cancelable) {
+        event.preventDefault();
+      }
+    }
     window.addEventListener("keydown", onKey);
     window.addEventListener("blur", cancel);
+    window.addEventListener("touchmove", onTouchMove, { passive: false });
     return () => {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("blur", cancel);
+      window.removeEventListener("touchmove", onTouchMove);
+      clearLongPress(gesture.current);
     };
-  }, [cancel]);
+  }, [cancel, clearLongPress]);
+
+  function activateDrag(start: Gesture, clientX: number, clientY: number, vibrate: boolean) {
+    clearLongPress(start);
+    start.mode = "drag";
+    start.zones = captureBucketZones(start.container, visible);
+    suppressClick.current = true;
+    try {
+      start.container.setPointerCapture(start.pointerId);
+    } catch {
+      // Pointer capture can throw if the pointer is no longer active.
+    }
+    positionPreview(start, clientX, clientY);
+    setDrag({
+      phrase: start.phrase,
+      bucket: start.bucket,
+      width: start.width,
+      rowHeight: start.rowHeight,
+      zone: "list",
+      target: undefined,
+    });
+    if (vibrate && typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(10);
+    }
+  }
 
   function onPointerDown(event: PointerEvent<HTMLElement>) {
     if (!event.isPrimary || event.button !== 0 || gesture.current) return;
@@ -292,10 +350,12 @@ export function usePracticeDrag(
     // Keep taps on the row's buttons until the gesture is unambiguous.
     (control ?? event.currentTarget).setPointerCapture(event.pointerId);
     const rect = row.getBoundingClientRect();
-    gesture.current = {
+    const isGrip = Boolean(element.closest(".phrase-row__grip"));
+    const next: Gesture = {
       phrase,
       bucket: practiceTimeBucket(phrase),
       row,
+      container: event.currentTarget,
       width: rect.width,
       rowHeight: rect.height,
       grabOffsetX: event.clientX - rect.left,
@@ -304,8 +364,18 @@ export function usePracticeDrag(
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
-      mode: element.closest(".phrase-row__grip") ? "grip" : "pending",
+      longPressTimer: null,
+      mode: isGrip ? "grip" : "pending",
     };
+    const canLongPress = event.pointerType !== "mouse" && !isGrip && (!control || control.matches(".phrase-row__text"));
+    if (canLongPress) {
+      next.longPressTimer = window.setTimeout(() => {
+        if (gesture.current === next && next.mode === "pending") {
+          activateDrag(next, next.x, next.y, true);
+        }
+      }, LONG_PRESS_MS);
+    }
+    gesture.current = next;
   }
 
   function onPointerMove(event: PointerEvent<HTMLElement>) {
@@ -315,6 +385,7 @@ export function usePracticeDrag(
     const dy = event.clientY - start.y;
     if (start.mode === "pending" || start.mode === "grip") {
       if (Math.hypot(dx, dy) < 9) return;
+      clearLongPress(start);
       if (start.mode === "pending" && Math.abs(dx) > 1.5 * Math.abs(dy)) {
         start.mode = "swipe";
       } else if (start.mode === "grip" || event.pointerType === "mouse") {
@@ -362,17 +433,7 @@ export function usePracticeDrag(
       });
     }
     // Moving the preview alone should not re-render the phrase list.
-    const preview = previewRef.current;
-    if (preview) {
-      const cardWidth = preview.offsetWidth || Math.min(start.width * 0.78, 340);
-      const cardHeight = preview.offsetHeight || Math.min(start.rowHeight, 64);
-      const cardX = Math.max(12, Math.min(window.innerWidth - cardWidth - 12, event.clientX - Math.min(start.grabOffsetX, cardWidth * 0.65)));
-      const cardY = Math.max(8, Math.min(window.innerHeight - cardHeight - 8, event.clientY - cardHeight / 2));
-      preview.style.setProperty("--drag-x", `${cardX}px`);
-      preview.style.setProperty("--drag-y", `${cardY}px`);
-      preview.style.setProperty("--pointer-x", `${event.clientX}px`);
-      preview.style.setProperty("--pointer-y", `${event.clientY}px`);
-    }
+    positionPreview(start, event.clientX, event.clientY);
   }
 
   function onPointerUp(event: PointerEvent<HTMLElement>) {
@@ -409,6 +470,12 @@ export function usePracticeDrag(
     }
   }
 
+  function onContextMenu(event: MouseEvent) {
+    if (gesture.current?.mode === "drag" || suppressClick.current) {
+      event.preventDefault();
+    }
+  }
+
   function onCancel(event: PointerEvent<HTMLElement>) {
     if (event.type === "lostpointercapture" && event.target !== event.currentTarget) return;
     if (event.pointerId === gesture.current?.pointerId) cancel();
@@ -418,6 +485,6 @@ export function usePracticeDrag(
     drag,
     swipe,
     previewRef,
-    handlers: { onPointerDown, onPointerMove, onPointerUp, onClickCapture, onPointerCancel: onCancel, onLostPointerCapture: onCancel },
+    handlers: { onPointerDown, onPointerMove, onPointerUp, onClickCapture, onContextMenu, onPointerCancel: onCancel, onLostPointerCapture: onCancel },
   };
 }

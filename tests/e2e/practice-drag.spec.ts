@@ -144,3 +144,70 @@ test("a scrolled account list only saves valid drops and rolls back a failed sav
   await expect(word).toBeInViewport();
   await expect(learned).toContainText("0");
 });
+
+test("touch long-press anywhere on a card lifts and drags it without using the grip handle", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Touch long-press drag");
+  await stubCatalog(page);
+  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.goto("/practice");
+  await page.getByRole("link", { name: "Browse Library" }).waitFor();
+  const search = page.getByRole("searchbox");
+  for (const phrase of ["first card", "second card", "third card"]) {
+    await search.fill(phrase);
+    await search.press("Enter");
+  }
+  const words = page.locator(".phrase-row--practice .phrase-row__text");
+  await expect(words).toHaveText(["third card", "second card", "first card"]);
+
+  // Ensure the page is scrollable so we verify long-press drag beats native vertical scroll.
+  await page.evaluate(() => { document.body.style.minHeight = "2200px"; });
+  await page.evaluate(() => window.scrollTo(0, 60));
+  const scrollBefore = await page.evaluate(() => window.scrollY);
+
+  const row = page.locator(".phrase-row--practice").filter({ hasText: "third card" });
+  const start = await center(row.locator(".phrase-row__text"));
+  const targetRow = page.locator(".phrase-row--practice").filter({ hasText: "first card" });
+  const targetBox = (await targetRow.boundingBox())!;
+  const end = { x: targetBox.x + targetBox.width / 2, y: targetBox.y + targetBox.height * 0.8 };
+  const preview = page.locator(".practice-drag-preview");
+
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+  await page.waitForTimeout(280);
+  await expect(preview).toHaveText("third card");
+  for (const ratio of [0.2, 0.5, 0.8, 1]) {
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: start.x + (end.x - start.x) * ratio, y: start.y + (end.y - start.y) * ratio }],
+    });
+  }
+  await expect(preview).toHaveText("third card");
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await session.detach();
+
+  await expect(preview).toBeHidden();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+  await expect(words).toHaveText(["second card", "first card", "third card"]);
+
+  // Long-press on card body also drags cleanly onto another tab.
+  const learning = page.getByRole("tab", { name: /Learning Now/ });
+  const cardStart = await center(page.locator(".phrase-row--practice").filter({ hasText: "second card" }).locator(".phrase-row__text"));
+  const tabEnd = await center(learning);
+  const tabSession = await page.context().newCDPSession(page);
+  await tabSession.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [cardStart] });
+  await page.waitForTimeout(280);
+  await expect(preview).toHaveText("second card");
+  for (const ratio of [0.3, 0.7, 1]) {
+    await tabSession.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: cardStart.x + (tabEnd.x - cardStart.x) * ratio, y: cardStart.y + (tabEnd.y - cardStart.y) * ratio }],
+    });
+  }
+  await tabSession.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await tabSession.detach();
+
+  await expect(preview).toBeHidden();
+  await expect(words).toHaveText(["first card", "third card"]);
+  await expect(learning).toContainText("1");
+});

@@ -422,7 +422,7 @@
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
-  .practice-time-group.is-pulsing .practice-time-group__count {
+  .practice-time-group.is-count-pulsing .practice-time-group__count {
     color: var(--accent-ink);
     animation: practice-count-pop .38s cubic-bezier(.22, 1, .36, 1);
   }
@@ -455,6 +455,9 @@
     outline: 2px solid var(--play);
     outline-offset: -3px;
     background: color-mix(in srgb, var(--play) 8%, transparent);
+  }
+  .phrase-row--practice {
+    transition: background-color .16s ease, opacity .16s ease;
   }
   .workspace-main[data-dragging] .phrase-row--practice:not(.is-dragging) {
     transform: translateY(var(--drag-shift-y, 0px));
@@ -736,7 +739,7 @@
     .practice-queues .is-pulsing,
     .practice-queues .is-pulsing .library-format-count,
     .practice-bucket-dropbar,
-    .practice-time-group.is-pulsing .practice-time-group__count,
+    .practice-time-group.is-count-pulsing .practice-time-group__count,
     .practice-time-group__list,
     .phrase-row--practice[data-drop-position]::before,
     .phrase-row.is-just-landed,

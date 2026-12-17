@@ -158,7 +158,7 @@ export function PracticePhraseGrid<T extends { id: string }>({
               collapsed && "is-collapsed",
               isOrigin && "is-drag-origin",
               isDropTarget && "is-drop-target",
-              isPulsing && "is-pulsing",
+              isPulsing && "is-count-pulsing",
             )}
             data-drop-target={isDropTarget || undefined}
             data-practice-bucket={isOrigin ? undefined : group.id}

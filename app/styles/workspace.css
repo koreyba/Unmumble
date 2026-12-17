@@ -240,7 +240,7 @@
   -webkit-touch-callout: none;
 }
 .phrase-row[data-practice-id] { cursor: grab; touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-.phrase-row[data-practice-id] .phrase-row__text { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.phrase-row[data-practice-id] * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .phrase-row[data-practice-id]:hover .phrase-row__grip { opacity: 1; }
 .phrase-row[data-swipe] { position: relative; overflow: clip; }
 .phrase-row[data-swipe] :is(.phrase-row__grip, .phrase-row__play, .phrase-row__text, .phrase-row__ipa, .phrase-row__sub, .phrase-row__actions) {

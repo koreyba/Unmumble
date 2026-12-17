@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent,
+  type TouchEvent as ReactTouchEvent,
+} from "react";
 import {
   isPracticeTimeBucket,
   practiceTimeBucket,
@@ -41,6 +50,8 @@ type BucketZone = {
 };
 
 type Gesture = {
+  kind: "mouse" | "touch";
+  id: number;
   phrase: Phrase;
   bucket: PracticeTimeBucket;
   row: HTMLElement;
@@ -51,15 +62,18 @@ type Gesture = {
   grabOffsetY: number;
   zones: BucketZone[];
   lastTarget?: PracticeDragTarget;
-  pointerId: number;
   x: number;
   y: number;
+  lastX: number;
+  lastY: number;
   longPressTimer: number | null;
   mode: "pending" | "grip" | "swipe" | "drag";
 };
 
 const SWAP_HYSTERESIS_PX = 6;
-const LONG_PRESS_MS = 240;
+const MOUSE_DRAG_THRESHOLD_PX = 9;
+const TOUCH_HOLD_TOLERANCE_PX = 12;
+const LONG_PRESS_MS = 200;
 
 function swipeAt(start: Gesture, dx: number, dy: number): Swipe | null {
   const { phrase, width } = start;
@@ -194,10 +208,11 @@ function targetForBucketZone(
 }
 
 function destinationAt(
-  event: PointerEvent,
+  clientX: number,
+  clientY: number,
   start: Gesture,
   canReorder: boolean,
-  element: Element | null = document.elementFromPoint(event.clientX, event.clientY),
+  element: Element | null = document.elementFromPoint(clientX, clientY),
 ): PracticeDragTarget | undefined {
   const { phrase, bucket: currentBucket, zones, lastTarget } = start;
   const tabBar = element?.closest<HTMLElement>(".practice-queues, .practice-tabs, .practice-chips");
@@ -229,7 +244,7 @@ function destinationAt(
   }
 
   // Pure static-slot hit-test across all expanded bucket zones (zero DOM transform feedback).
-  const pointerDocY = event.clientY + window.scrollY;
+  const pointerDocY = clientY + window.scrollY;
   const zone = zones.find((candidate) => pointerDocY >= candidate.top - 8 && pointerDocY <= candidate.bottom + 8);
   if (zone) {
     return targetForBucketZone(zone, pointerDocY, phrase.id, currentBucket, lastTarget);
@@ -241,6 +256,14 @@ function destinationAt(
     return { kind: "bucket", bucket };
   }
   return undefined;
+}
+
+function findTouchById(list: TouchList, id: number): Touch | null {
+  for (let i = 0; i < list.length; i += 1) {
+    const item = list.item(i);
+    if (item && item.identifier === id) return item;
+  }
+  return null;
 }
 
 export function usePracticeDrag(
@@ -259,6 +282,7 @@ export function usePracticeDrag(
     target?: PracticeDragTarget;
   } | null>(null);
   const [swipe, setSwipe] = useState<Swipe | null>(null);
+
   const clearLongPress = useCallback((item: Gesture | null) => {
     if (item?.longPressTimer !== null && item?.longPressTimer !== undefined) {
       window.clearTimeout(item.longPressTimer);
@@ -287,136 +311,28 @@ export function usePracticeDrag(
     setDrag(null);
   }, [clearLongPress]);
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") cancel();
-    }
-    function onTouchMove(event: TouchEvent) {
-      const active = gesture.current;
-      if (!active) return;
-      if ((active.mode === "drag" || active.mode === "grip") && event.cancelable) {
-        event.preventDefault();
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("blur", cancel);
-    window.addEventListener("touchmove", onTouchMove, { passive: false });
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("blur", cancel);
-      window.removeEventListener("touchmove", onTouchMove);
-      clearLongPress(gesture.current);
-    };
-  }, [cancel, clearLongPress]);
-
-  function enterDragMode(start: Gesture) {
+  const enterDragMode = (start: Gesture) => {
     clearLongPress(start);
     start.mode = "drag";
     start.zones = captureBucketZones(start.container, visible);
     suppressClick.current = true;
-    try {
-      start.container.setPointerCapture(start.pointerId);
-    } catch {
-      // Pointer capture can throw if the pointer is no longer active.
-    }
-  }
-
-  function activateDrag(start: Gesture, clientX: number, clientY: number, vibrate: boolean) {
-    enterDragMode(start);
-    positionPreview(start, clientX, clientY);
-    setDrag({
-      phrase: start.phrase,
-      bucket: start.bucket,
-      rowHeight: start.rowHeight,
-      zone: "list",
-      target: undefined,
-    });
-    if (vibrate && typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
-      navigator.vibrate(10);
-    }
-  }
-
-  function onPointerDown(event: PointerEvent<HTMLElement>) {
-    if (!event.isPrimary || event.button !== 0 || gesture.current) return;
-    suppressClick.current = false;
-    const element = event.target as Element;
-    const row = element.closest<HTMLElement>("[data-practice-id]");
-    if (!row) return;
-    const control = element.closest("button, a, input, select");
-    if (event.pointerType === "mouse" && control && !control.matches(".phrase-row__text")) return;
-    const phrase = visible.find(item => item.id === row.dataset.practiceId);
-    if (!phrase) return;
-    if (typeof row.getAnimations === "function") {
-      for (const anim of row.getAnimations()) anim.finish();
-    }
-    // Keep taps on the row's buttons until the gesture is unambiguous.
-    (control ?? event.currentTarget).setPointerCapture(event.pointerId);
-    const rect = row.getBoundingClientRect();
-    const isGrip = Boolean(element.closest(".phrase-row__grip"));
-    const next: Gesture = {
-      phrase,
-      bucket: practiceTimeBucket(phrase),
-      row,
-      container: event.currentTarget,
-      width: rect.width,
-      rowHeight: rect.height,
-      grabOffsetX: event.clientX - rect.left,
-      grabOffsetY: event.clientY - rect.top,
-      zones: [],
-      pointerId: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      longPressTimer: null,
-      mode: isGrip ? "grip" : "pending",
-    };
-    const canLongPress = event.pointerType !== "mouse" && !isGrip && (!control || control.matches(".phrase-row__text"));
-    if (canLongPress) {
-      next.longPressTimer = window.setTimeout(() => {
-        if (gesture.current === next && next.mode === "pending") {
-          activateDrag(next, next.x, next.y, true);
-        }
-      }, LONG_PRESS_MS);
-    }
-    gesture.current = next;
-  }
-
-  function onPointerMove(event: PointerEvent<HTMLElement>) {
-    const start = gesture.current;
-    if (!start || event.pointerId !== start.pointerId) return;
-    const dx = event.clientX - start.x;
-    const dy = event.clientY - start.y;
-    if (start.mode === "pending" || start.mode === "grip") {
-      if (Math.hypot(dx, dy) < 9) return;
-      clearLongPress(start);
-      if (start.mode === "pending" && Math.abs(dx) > 1.5 * Math.abs(dy)) {
-        start.mode = "swipe";
-        suppressClick.current = true;
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } else if (start.mode === "grip" || event.pointerType === "mouse") {
-        enterDragMode(start);
-      } else {
-        return cancel(); // Native vertical scrolling.
+    if (start.kind === "mouse") {
+      try {
+        start.container.setPointerCapture(start.id);
+      } catch {
+        // Pointer capture can throw if the pointer is no longer active.
       }
+    } else if (document.activeElement instanceof HTMLElement && start.row.contains(document.activeElement)) {
+      document.activeElement.blur();
     }
-    if (start.mode === "swipe") {
-      // A mouse drag towards the tabs can start horizontally.
-      if (event.pointerType === "mouse" && Math.abs(dy) > 30) {
-        resetSwipe(start.row);
-        setSwipe(null);
-        enterDragMode(start);
-      } else {
-        const next = swipeAt(start, dx, dy);
-        const offset = next ? Math.sign(dx) * Math.min(Math.abs(dx), 148) : 0;
-        start.row.style.setProperty("--swipe-x", `${offset}px`);
-        if (next?.action !== swipe?.action || next?.ready !== swipe?.ready) setSwipe(next);
-        return;
-      }
-    }
-    const elUnder = document.elementFromPoint(event.clientX, event.clientY);
-    const target = destinationAt(event, start, canReorder, elUnder);
+  };
+
+  const updateDrag = (start: Gesture, clientX: number, clientY: number) => {
+    const elUnder = document.elementFromPoint(clientX, clientY);
+    const target = destinationAt(clientX, clientY, start, canReorder, elUnder);
     start.lastTarget = target;
     const tabBarRect = document.querySelector<HTMLElement>(".practice-queues, .practice-tabs, .practice-chips")?.getBoundingClientRect();
-    const nearTabBar = Boolean(tabBarRect && event.clientY <= tabBarRect.bottom + 14);
+    const nearTabBar = Boolean(tabBarRect && clientY <= tabBarRect.bottom + 14);
     const zone: DragZoneHint = target?.kind === "tab" || nearTabBar
       ? "tab"
       : target?.kind === "bucket" || Boolean(elUnder?.closest(".practice-bucket-dropbar"))
@@ -432,15 +348,20 @@ export function usePracticeDrag(
       });
     }
     // Moving the preview alone should not re-render the phrase list.
-    positionPreview(start, event.clientX, event.clientY);
-  }
+    positionPreview(start, clientX, clientY);
+  };
 
-  function onPointerUp(event: PointerEvent<HTMLElement>) {
-    const start = gesture.current;
-    if (!start || event.pointerId !== start.pointerId) return;
-    const end = start.mode === "swipe" ? swipeAt(start, event.clientX - start.x, event.clientY - start.y) : null;
+  const updateSwipe = (start: Gesture, dx: number, dy: number) => {
+    const next = swipeAt(start, dx, dy);
+    const offset = next ? Math.sign(dx) * Math.min(Math.abs(dx), 148) : 0;
+    start.row.style.setProperty("--swipe-x", `${offset}px`);
+    if (next?.action !== swipe?.action || next?.ready !== swipe?.ready) setSwipe(next);
+  };
+
+  const finishGesture = (start: Gesture, clientX: number, clientY: number) => {
+    const end = start.mode === "swipe" ? swipeAt(start, clientX - start.x, clientY - start.y) : null;
     const target: PracticeMoveAction | undefined = start.mode === "drag"
-      ? destinationAt(event, start, canReorder)
+      ? destinationAt(clientX, clientY, start, canReorder)
       : end?.ready
         ? end.action === "remove"
           ? { kind: "remove" }
@@ -452,7 +373,7 @@ export function usePracticeDrag(
       const rect = preview?.getBoundingClientRect();
       origin = rect && rect.width > 0
         ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-        : { x: event.clientX, y: event.clientY };
+        : { x: clientX, y: clientY };
     } else if (start.mode === "swipe") {
       const rect = start.row.getBoundingClientRect();
       const swipeX = Number.parseFloat(start.row.style.getPropertyValue("--swipe-x")) || 0;
@@ -460,6 +381,246 @@ export function usePracticeDrag(
     }
     cancel();
     if (target && visible.includes(start.phrase)) onMove(start.phrase, target, origin);
+  };
+
+  const activateTouchLongPress = (start: Gesture) => {
+    if (gesture.current !== start || start.mode !== "pending") return;
+    enterDragMode(start);
+    positionPreview(start, start.lastX, start.lastY);
+    setDrag({
+      phrase: start.phrase,
+      bucket: start.bucket,
+      rowHeight: start.rowHeight,
+      zone: "list",
+      target: undefined,
+    });
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      navigator.vibrate(10);
+    }
+  };
+
+  // Drive touch gestures through native capture-phase Touch Events so iOS Safari
+  // and Android Chrome never abort a long-press drag with spurious pointercancel.
+  const handleWindowTouchMove = useEffectEvent((event: TouchEvent) => {
+    const start = gesture.current;
+    if (!start || start.kind !== "touch") return;
+    const touch = findTouchById(event.changedTouches, start.id) ?? findTouchById(event.touches, start.id);
+    if (!touch) return;
+    start.lastX = touch.clientX;
+    start.lastY = touch.clientY;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+
+    if (start.mode === "pending") {
+      if (Math.hypot(dx, dy) < TOUCH_HOLD_TOLERANCE_PX) return;
+      clearLongPress(start);
+      if (Math.abs(dx) > 1.5 * Math.abs(dy)) {
+        start.mode = "swipe";
+        suppressClick.current = true;
+        if (event.cancelable) event.preventDefault();
+        updateSwipe(start, dx, dy);
+      } else {
+        cancel(); // Native vertical scrolling.
+      }
+      return;
+    }
+
+    if (start.mode === "grip") {
+      if (event.cancelable) event.preventDefault();
+      if (Math.hypot(dx, dy) < MOUSE_DRAG_THRESHOLD_PX) return;
+      enterDragMode(start);
+      updateDrag(start, touch.clientX, touch.clientY);
+      return;
+    }
+
+    if (start.mode === "swipe") {
+      if (event.cancelable) event.preventDefault();
+      updateSwipe(start, dx, dy);
+      return;
+    }
+
+    if (event.cancelable) event.preventDefault();
+    updateDrag(start, touch.clientX, touch.clientY);
+  });
+
+  const handleWindowTouchEnd = useEffectEvent((event: TouchEvent) => {
+    const start = gesture.current;
+    if (!start || start.kind !== "touch") return;
+    const touch = findTouchById(event.changedTouches, start.id);
+    if (!touch && findTouchById(event.touches, start.id)) return;
+    if ((start.mode === "drag" || start.mode === "swipe") && event.cancelable) {
+      event.preventDefault();
+    }
+    finishGesture(start, touch?.clientX ?? start.lastX, touch?.clientY ?? start.lastY);
+  });
+
+  const handleWindowTouchCancel = useEffectEvent((event: TouchEvent) => {
+    const start = gesture.current;
+    if (!start || start.kind !== "touch") return;
+    const touch = findTouchById(event.changedTouches, start.id);
+    if (touch || !findTouchById(event.touches, start.id)) cancel();
+  });
+
+  const handleWindowContextMenu = useEffectEvent((event: Event) => {
+    if (gesture.current?.kind === "touch" || gesture.current?.mode === "drag" || suppressClick.current) {
+      event.preventDefault();
+    }
+  });
+
+  const handleWindowSelectStart = useEffectEvent((event: Event) => {
+    if (gesture.current?.kind === "touch" || gesture.current?.mode === "drag") {
+      event.preventDefault();
+    }
+  });
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") cancel();
+    }
+    const onTouchMove = (event: TouchEvent) => handleWindowTouchMove(event);
+    const onTouchEnd = (event: TouchEvent) => handleWindowTouchEnd(event);
+    const onTouchCancel = (event: TouchEvent) => handleWindowTouchCancel(event);
+    const onContextMenu = (event: Event) => handleWindowContextMenu(event);
+    const onSelectStart = (event: Event) => handleWindowSelectStart(event);
+
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("blur", cancel);
+    window.addEventListener("touchmove", onTouchMove, { passive: false, capture: true });
+    window.addEventListener("touchend", onTouchEnd, { passive: false, capture: true });
+    window.addEventListener("touchcancel", onTouchCancel, { capture: true });
+    window.addEventListener("contextmenu", onContextMenu, { capture: true });
+    window.addEventListener("selectstart", onSelectStart, { capture: true });
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("blur", cancel);
+      window.removeEventListener("touchmove", onTouchMove, { capture: true });
+      window.removeEventListener("touchend", onTouchEnd, { capture: true });
+      window.removeEventListener("touchcancel", onTouchCancel, { capture: true });
+      window.removeEventListener("contextmenu", onContextMenu, { capture: true });
+      window.removeEventListener("selectstart", onSelectStart, { capture: true });
+      clearLongPress(gesture.current);
+    };
+  }, [cancel, clearLongPress]);
+
+  function onTouchStart(event: ReactTouchEvent<HTMLElement>) {
+    if (event.touches.length !== 1) {
+      if (gesture.current?.kind === "touch" && gesture.current.mode === "pending") cancel();
+      return;
+    }
+    if (gesture.current) return;
+    suppressClick.current = false;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const element = event.target as Element;
+    const row = element.closest<HTMLElement>("[data-practice-id]");
+    if (!row) return;
+    const phrase = visible.find((item) => item.id === row.dataset.practiceId);
+    if (!phrase) return;
+    if (typeof row.getAnimations === "function") {
+      for (const anim of row.getAnimations()) anim.finish();
+    }
+    const rect = row.getBoundingClientRect();
+    const isGrip = Boolean(element.closest(".phrase-row__grip"));
+    const next: Gesture = {
+      kind: "touch",
+      id: touch.identifier,
+      phrase,
+      bucket: practiceTimeBucket(phrase),
+      row,
+      container: event.currentTarget,
+      width: rect.width,
+      rowHeight: rect.height,
+      grabOffsetX: touch.clientX - rect.left,
+      grabOffsetY: touch.clientY - rect.top,
+      zones: [],
+      x: touch.clientX,
+      y: touch.clientY,
+      lastX: touch.clientX,
+      lastY: touch.clientY,
+      longPressTimer: null,
+      mode: isGrip ? "grip" : "pending",
+    };
+    if (!isGrip) {
+      next.longPressTimer = window.setTimeout(() => activateTouchLongPress(next), LONG_PRESS_MS);
+    }
+    gesture.current = next;
+  }
+
+  function onPointerDown(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType === "touch") return;
+    if (!event.isPrimary || event.button !== 0 || gesture.current) return;
+    suppressClick.current = false;
+    const element = event.target as Element;
+    const row = element.closest<HTMLElement>("[data-practice-id]");
+    if (!row) return;
+    const control = element.closest("button, a, input, select");
+    if (control && !control.matches(".phrase-row__text")) return;
+    const phrase = visible.find(item => item.id === row.dataset.practiceId);
+    if (!phrase) return;
+    if (typeof row.getAnimations === "function") {
+      for (const anim of row.getAnimations()) anim.finish();
+    }
+    // Keep clicks on the row's buttons until the gesture is unambiguous.
+    (control ?? event.currentTarget).setPointerCapture(event.pointerId);
+    const rect = row.getBoundingClientRect();
+    gesture.current = {
+      kind: "mouse",
+      id: event.pointerId,
+      phrase,
+      bucket: practiceTimeBucket(phrase),
+      row,
+      container: event.currentTarget,
+      width: rect.width,
+      rowHeight: rect.height,
+      grabOffsetX: event.clientX - rect.left,
+      grabOffsetY: event.clientY - rect.top,
+      zones: [],
+      x: event.clientX,
+      y: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      longPressTimer: null,
+      mode: element.closest(".phrase-row__grip") ? "grip" : "pending",
+    };
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType === "touch") return;
+    const start = gesture.current;
+    if (!start || start.kind !== "mouse" || event.pointerId !== start.id) return;
+    start.lastX = event.clientX;
+    start.lastY = event.clientY;
+    const dx = event.clientX - start.x;
+    const dy = event.clientY - start.y;
+    if (start.mode === "pending" || start.mode === "grip") {
+      if (Math.hypot(dx, dy) < MOUSE_DRAG_THRESHOLD_PX) return;
+      if (start.mode === "pending" && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+        start.mode = "swipe";
+        suppressClick.current = true;
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } else {
+        enterDragMode(start);
+      }
+    }
+    if (start.mode === "swipe") {
+      // A mouse drag towards the tabs can start horizontally.
+      if (Math.abs(dy) > 30) {
+        resetSwipe(start.row);
+        setSwipe(null);
+        enterDragMode(start);
+      } else {
+        updateSwipe(start, dx, dy);
+        return;
+      }
+    }
+    updateDrag(start, event.clientX, event.clientY);
+  }
+
+  function onPointerUp(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType === "touch") return;
+    const start = gesture.current;
+    if (!start || start.kind !== "mouse" || event.pointerId !== start.id) return;
+    finishGesture(start, event.clientX, event.clientY);
   }
 
   function onClickCapture(event: MouseEvent) {
@@ -469,21 +630,24 @@ export function usePracticeDrag(
     }
   }
 
-  function onContextMenu(event: MouseEvent) {
-    if (gesture.current?.mode === "drag" || suppressClick.current) {
-      event.preventDefault();
-    }
-  }
-
   function onCancel(event: PointerEvent<HTMLElement>) {
+    if (event.pointerType === "touch") return;
     if (event.type === "lostpointercapture" && event.target !== event.currentTarget) return;
-    if (event.pointerId === gesture.current?.pointerId) cancel();
+    if (gesture.current?.kind === "mouse" && event.pointerId === gesture.current.id) cancel();
   }
 
   return {
     drag,
     swipe,
     previewRef,
-    handlers: { onPointerDown, onPointerMove, onPointerUp, onClickCapture, onContextMenu, onPointerCancel: onCancel, onLostPointerCapture: onCancel },
+    handlers: {
+      onTouchStart,
+      onPointerDown,
+      onPointerMove,
+      onPointerUp,
+      onClickCapture,
+      onPointerCancel: onCancel,
+      onLostPointerCapture: onCancel,
+    },
   };
 }

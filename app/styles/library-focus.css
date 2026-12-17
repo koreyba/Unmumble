@@ -447,22 +447,24 @@
   .practice-time-group__list .phrase-row:last-child {
     border-bottom: 0;
   }
-  .workspace-main[data-dragging] .practice-time-group[data-practice-bucket] {
-    border-radius: 12px;
-    outline: 1px dashed color-mix(in srgb, var(--play) 55%, transparent);
-    outline-offset: -3px;
-  }
-  .workspace-main[data-dragging] .practice-time-group.is-collapsed[data-practice-bucket] {
-    padding-inline: 10px;
-    margin-inline: -10px;
-  }
-  .workspace-main[data-dragging] .practice-time-group.is-collapsed + .practice-time-group.is-collapsed {
+  .workspace-main[data-dragging] .practice-time-group + .practice-time-group {
     border-top-color: transparent;
   }
-  .workspace-main[data-dragging] .practice-time-group[data-drop-target] {
+  .workspace-main[data-dragging] .practice-time-group[data-practice-bucket] {
+    position: relative;
+  }
+  .workspace-main[data-dragging] .practice-time-group[data-practice-bucket]::after {
+    content: "";
+    position: absolute;
+    inset: 2px -8px;
     border-radius: 12px;
-    outline: 2px solid var(--play);
-    outline-offset: -3px;
+    border: 1px dashed color-mix(in srgb, var(--play) 55%, transparent);
+    pointer-events: none;
+    z-index: 35;
+    transition: background-color .14s, border-color .14s;
+  }
+  .workspace-main[data-dragging] .practice-time-group[data-drop-target]::after {
+    border: 2px solid var(--play);
     background: color-mix(in srgb, var(--play) 8%, transparent);
   }
   .phrase-row--practice {

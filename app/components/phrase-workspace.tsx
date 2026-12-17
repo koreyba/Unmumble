@@ -6,7 +6,7 @@ import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { PracticePhraseGrid } from "@/app/components/practice-phrase-grid";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { SiteNavigation } from "@/app/components/site-navigation";
-import { BottomSheet, Button, ButtonLink, ChipButton, CloseIcon, EmptyState, Field, ListSkeleton, Notice, SelectInput } from "@/app/components/ui";
+import { BottomSheet, Button, ButtonLink, ChipButton, CloseIcon, EmptyState, Field, ListSkeleton, MoreIcon, Notice, PlayIcon, SelectInput } from "@/app/components/ui";
 import { CatalogGroup } from "@/app/components/workspace/catalog-group";
 import { FilterPanel, FocusFilterButton, FocusSortButton, MechanismHelp, MobileFilterButton, mechanismChips } from "@/app/components/workspace/filter-panel";
 import { LibraryToolbar } from "@/app/components/workspace/library-toolbar";
@@ -1251,9 +1251,31 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                   onChange={selectPracticeTab}
                   pulseId={pulseTabId}
                 />
-                <span aria-hidden="true" className="practice-drag-preview" lang="en" ref={previewRef}>
-                  {drag?.phrase.text}
-                </span>
+                <div
+                  aria-hidden="true"
+                  className="practice-drag-card"
+                  data-active={drag ? true : undefined}
+                  data-compact={drag?.target?.kind === "tab" || drag?.target?.kind === "bucket" ? true : undefined}
+                  ref={previewRef}
+                  style={drag ? ({ width: `${drag.width}px` } as CSSProperties) : undefined}
+                >
+                  <span className="practice-drag-card__play">
+                    <PlayIcon size={14} />
+                  </span>
+                  <div className="practice-drag-card__body">
+                    <span className="practice-drag-preview" lang="en">
+                      {drag?.phrase.text}
+                    </span>
+                    {drag && (drag.phrase.translation || drag.phrase.analysis?.ipa || drag.phrase.ipa) && (
+                      <span className="practice-drag-card__sub">
+                        {drag.phrase.translation || drag.phrase.analysis?.ipa || drag.phrase.ipa}
+                      </span>
+                    )}
+                  </div>
+                  <span className="practice-drag-card__more">
+                    <MoreIcon size={18} />
+                  </span>
+                </div>
                 {flyPill && (
                   <span
                     aria-hidden="true"

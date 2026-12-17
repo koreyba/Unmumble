@@ -45,6 +45,8 @@ type Gesture = {
   row: HTMLElement;
   width: number;
   rowHeight: number;
+  grabOffsetX: number;
+  grabOffsetY: number;
   zones: BucketZone[];
   lastTarget?: PracticeDragTarget;
   pointerId: number;
@@ -244,10 +246,11 @@ export function usePracticeDrag(
 ) {
   const gesture = useRef<Gesture | null>(null);
   const suppressClick = useRef(false);
-  const previewRef = useRef<HTMLSpanElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<{
     phrase: Phrase;
     bucket: PracticeTimeBucket;
+    width: number;
     rowHeight: number;
     target?: PracticeDragTarget;
   } | null>(null);
@@ -293,6 +296,8 @@ export function usePracticeDrag(
       row,
       width: rect.width,
       rowHeight: rect.height,
+      grabOffsetX: event.clientX - rect.left,
+      grabOffsetY: event.clientY - rect.top,
       zones: [],
       pointerId: event.pointerId,
       x: event.clientX,
@@ -337,13 +342,21 @@ export function usePracticeDrag(
     const target = destinationAt(event, start, canReorder);
     start.lastTarget = target;
     if (!drag || !sameTarget(drag.target, target)) {
-      setDrag({ phrase: start.phrase, bucket: start.bucket, rowHeight: start.rowHeight, target });
+      setDrag({
+        phrase: start.phrase,
+        bucket: start.bucket,
+        width: start.width,
+        rowHeight: start.rowHeight,
+        target,
+      });
     }
     // Moving the preview alone should not re-render the phrase list.
     const preview = previewRef.current;
     if (preview) {
-      preview.style.setProperty("--pointer-x", `${event.clientX}px`);
-      preview.style.top = `${Math.min(event.clientY + 28, window.innerHeight - 52)}px`;
+      const cardX = Math.max(8, Math.min(window.innerWidth - start.width - 8, event.clientX - start.grabOffsetX));
+      const cardY = Math.max(4, Math.min(window.innerHeight - start.rowHeight - 4, event.clientY - start.grabOffsetY));
+      preview.style.setProperty("--drag-x", `${cardX}px`);
+      preview.style.setProperty("--drag-y", `${cardY}px`);
     }
   }
 
@@ -364,7 +377,7 @@ export function usePracticeDrag(
       const rect = preview?.getBoundingClientRect();
       origin = rect && rect.width > 0
         ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 }
-        : { x: event.clientX, y: Math.min(event.clientY + 28, window.innerHeight - 52) };
+        : { x: event.clientX, y: event.clientY };
     } else if (start.mode === "swipe") {
       const rect = start.row.getBoundingClientRect();
       origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };

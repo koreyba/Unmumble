@@ -464,10 +464,8 @@
     transition: transform .2s cubic-bezier(.2, 0, 0, 1);
   }
   .workspace-main[data-dragging] .phrase-row--practice.is-dragging {
-    opacity: .18;
-    border-radius: 10px;
-    outline: 1px dashed var(--hairline);
-    outline-offset: -2px;
+    opacity: 0;
+    pointer-events: none;
   }
   .workspace-main[data-live-swap] .phrase-row--practice[data-drop-position]::before,
   .workspace-main[data-live-swap] .phrase-row--practice[data-drop-position]::after {
@@ -695,6 +693,102 @@
   }
 }
 
+.practice-drag-card {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 80;
+  pointer-events: none;
+  display: none;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 1px 14px;
+  min-height: 76px;
+  padding: 13px 14px;
+  margin-inline: -14px;
+  box-sizing: content-box;
+  border-radius: 14px;
+  border: 1px solid var(--hairline);
+  background: var(--paper);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--ink) 16%, transparent);
+  transform: translate3d(var(--drag-x, -9999px), var(--drag-y, -9999px), 0);
+  scale: 1.015;
+  transition: scale .14s ease, box-shadow .14s ease;
+  will-change: transform;
+}
+.practice-drag-card[data-active] {
+  display: grid;
+}
+.practice-drag-card[data-compact] {
+  scale: .92;
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--ink) 20%, transparent);
+}
+.practice-drag-card__play {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--play);
+  background: color-mix(in srgb, var(--play) 10%, transparent);
+}
+.practice-drag-card__play svg {
+  width: 21px;
+  height: 21px;
+}
+.practice-drag-card__body {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.practice-drag-card .practice-drag-preview {
+  position: static;
+  padding: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  color: var(--ink);
+  translate: none;
+  width: auto;
+  max-width: none;
+  white-space: normal;
+  overflow: visible;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  font-size: 19px;
+  line-height: 1.3;
+  letter-spacing: -.025em;
+}
+.practice-drag-card__sub {
+  color: var(--quiet);
+  font: 400 15px/1.35 var(--app-ui-font);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.practice-drag-card__more {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: var(--quiet);
+}
+@media (max-width: 760px) {
+  .practice-drag-card {
+    gap: 1px 12px;
+    padding: 10px 10px;
+    margin-inline: -10px;
+    min-height: 68px;
+  }
+  .practice-drag-card .practice-drag-preview {
+    font-size: 17px;
+  }
+  .practice-drag-card__sub {
+    font-size: 14px;
+  }
+}
+
 .practice-fly-pill {
   position: fixed;
   left: var(--fly-from-x);
@@ -748,6 +842,7 @@
     animation: none;
   }
   .practice-fly-pill { display: none; }
+  .practice-drag-card { transition: none; }
   .library-focus[data-surface="practice"] .phrase-row.is-moving-out,
   .library-focus[data-surface="practice"] .workspace-main[data-dragging] .phrase-row--practice:not(.is-dragging) {
     transition: none;

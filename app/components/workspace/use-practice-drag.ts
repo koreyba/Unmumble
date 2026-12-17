@@ -9,6 +9,7 @@ import { practiceTabs, type Phrase, type PhraseStatus } from "./model";
 type Destination = Exclude<PhraseStatus, "pick">;
 export type DropPosition = "before" | "after";
 export type DropOrigin = { x: number; y: number };
+export type DragZoneHint = "list" | "tab" | "dock";
 export type PracticeDragTarget =
   | { kind: "tab"; status: Destination }
   | { kind: "bucket"; bucket: PracticeTimeBucket }
@@ -252,6 +253,7 @@ export function usePracticeDrag(
     bucket: PracticeTimeBucket;
     width: number;
     rowHeight: number;
+    zone: DragZoneHint;
     target?: PracticeDragTarget;
   } | null>(null);
   const [swipe, setSwipe] = useState<Swipe | null>(null);
@@ -341,12 +343,21 @@ export function usePracticeDrag(
     }
     const target = destinationAt(event, start, canReorder);
     start.lastTarget = target;
-    if (!drag || !sameTarget(drag.target, target)) {
+    const elUnder = document.elementFromPoint(event.clientX, event.clientY);
+    const tabBarRect = document.querySelector<HTMLElement>(".practice-queues, .practice-tabs, .practice-chips")?.getBoundingClientRect();
+    const nearTabBar = Boolean(tabBarRect && event.clientY <= tabBarRect.bottom + 14);
+    const zone: DragZoneHint = target?.kind === "tab" || nearTabBar
+      ? "tab"
+      : target?.kind === "bucket" || Boolean(elUnder?.closest(".practice-bucket-dropbar"))
+        ? "dock"
+        : "list";
+    if (!drag || drag.zone !== zone || !sameTarget(drag.target, target)) {
       setDrag({
         phrase: start.phrase,
         bucket: start.bucket,
         width: start.width,
         rowHeight: start.rowHeight,
+        zone,
         target,
       });
     }
@@ -357,6 +368,8 @@ export function usePracticeDrag(
       const cardY = Math.max(4, Math.min(window.innerHeight - start.rowHeight - 4, event.clientY - start.grabOffsetY));
       preview.style.setProperty("--drag-x", `${cardX}px`);
       preview.style.setProperty("--drag-y", `${cardY}px`);
+      preview.style.setProperty("--pointer-x", `${event.clientX}px`);
+      preview.style.setProperty("--pointer-y", `${event.clientY}px`);
     }
   }
 

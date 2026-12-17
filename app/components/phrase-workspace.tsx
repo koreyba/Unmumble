@@ -1255,9 +1255,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                   aria-hidden="true"
                   className="practice-drag-card"
                   data-active={drag ? true : undefined}
-                  data-compact={drag?.target?.kind === "tab" || drag?.target?.kind === "bucket" ? true : undefined}
+                  data-compact={drag && drag.zone !== "list" ? drag.zone : undefined}
+                  data-ready={drag?.target?.kind === "tab" || drag?.target?.kind === "bucket" ? true : undefined}
                   ref={previewRef}
-                  style={drag ? ({ width: `${drag.width}px` } as CSSProperties) : undefined}
+                  style={drag && drag.zone === "list" ? ({ width: `${drag.width}px` } as CSSProperties) : undefined}
                 >
                   <span className="practice-drag-card__play">
                     <PlayIcon size={14} />

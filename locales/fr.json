@@ -656,5 +656,10 @@
   "chat.actionTimeout": "Le délai de l’action a expiré. Aucune modification n’a été effectuée. Vous pouvez continuer ou réessayer.",
   "chat.actionFailed": "L’action a échoué. Aucune modification n’a été effectuée. Vous pouvez continuer ou réessayer.",
   "chat.splitRequest": "Cette demande nécessite trop de recherches dans le vocabulaire pour une seule réponse. Aucune modification n’a été effectuée. Divisez-la en plusieurs demandes plus courtes.",
-  "chat.processing": "Votre demande est déjà en cours de traitement. Rouvrez la discussion."
+  "chat.processing": "Votre demande est déjà en cours de traitement. Rouvrez la discussion.",
+  "practice.time.today": "Aujourd’hui",
+  "practice.time.last7Days": "7 derniers jours",
+  "practice.time.last30Days": "30 derniers jours",
+  "practice.time.earlier": "Plus tôt",
+  "practice.time.dropHint": "Déplacer vers une période"
 }

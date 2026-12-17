@@ -9,6 +9,7 @@ import { VOCABULARY_LIMITS } from "@/lib/vocabulary/contracts";
 import { editPracticePhrase, personalMeaningJoin, practiceContext, practiceTranslation, readPracticePhrase } from "@/lib/vocabulary/edit-practice-phrase";
 import { createVocabularyMutationPlanner } from "@/lib/vocabulary/mutations";
 import { DeepLError, translateEnglishToNativeLanguage } from "@/lib/deepl";
+import { MIN_PRACTICE_TIMESTAMP_MS } from "@/lib/practice-time-groups";
 
 export const dynamic = "force-dynamic";
 
@@ -352,33 +353,103 @@ export async function PUT(request: Request) {
   }
 }
 
+function parseClientUpdatedAt(value: unknown, nowMs: number): string | null {
+  if (typeof value !== "string") return null;
+  const parsedMs = Date.parse(value);
+  if (!Number.isFinite(parsedMs) || parsedMs < MIN_PRACTICE_TIMESTAMP_MS || parsedMs > nowMs + 5 * 60_000) {
+    return null;
+  }
+  return new Date(Math.min(parsedMs, nowMs)).toISOString();
+}
+
+function upsertPhraseProgressStatement(
+  db: ReturnType<typeof getD1>,
+  userId: string,
+  phraseId: string,
+  status: string,
+  createdAt: string,
+  updatedAt: string,
+) {
+  return db.prepare(`
+    INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(user_id, phrase_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
+  `).bind(userId, phraseId, status, createdAt, updatedAt);
+}
+
 export async function PATCH(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
 
   try {
-    const payload = (await request.json()) as { id?: unknown; status?: unknown };
+    const payload = (await request.json()) as {
+      id?: unknown;
+      status?: unknown;
+      updated_at?: unknown;
+      reorders?: unknown;
+    };
+    const nowMs = Date.now();
+    const createdAt = new Date(nowMs).toISOString();
+
+    if (payload.reorders !== undefined) {
+      if (!Array.isArray(payload.reorders) || payload.reorders.length === 0 || payload.reorders.length > 200) {
+        return Response.json({ error: "Invalid phrase reorder request." }, { status: 400 });
+      }
+      const entries: Array<{ id: string; status: string; updated_at: string }> = [];
+      const seenIds = new Set<string>();
+      for (const raw of payload.reorders) {
+        const entry = raw && typeof raw === "object" ? raw as { id?: unknown; status?: unknown; updated_at?: unknown } : null;
+        const entryId = cleanText(entry?.id);
+        const entryStatus = cleanText(entry?.status);
+        const entryUpdatedAt = parseClientUpdatedAt(entry?.updated_at, nowMs);
+        if (!entryId || seenIds.has(entryId) || !statuses.has(entryStatus) || entryStatus === "pick" || !entryUpdatedAt) {
+          return Response.json({ error: "Invalid phrase reorder request." }, { status: 400 });
+        }
+        seenIds.add(entryId);
+        entries.push({ id: entryId, status: entryStatus, updated_at: entryUpdatedAt });
+      }
+
+      const db = getD1();
+      const statements = [];
+      for (const entry of entries) {
+        const phrase = await readPracticePhrase(db, user.subject, entry.id);
+        if (!phrase || phrase.status !== entry.status) {
+          return Response.json({ error: "Phrase not found." }, { status: 404 });
+        }
+        statements.push(
+          upsertPhraseProgressStatement(db, user.subject, entry.id, entry.status, createdAt, entry.updated_at),
+        );
+      }
+      await db.batch(statements);
+      return Response.json({ ok: true, reorders: entries });
+    }
+
     const id = cleanText(payload.id);
     const status = cleanText(payload.status);
     if (!id || !statuses.has(status)) {
       return Response.json({ error: "Invalid phrase status." }, { status: 400 });
     }
 
+    let updatedAt = createdAt;
+    if (payload.updated_at !== undefined) {
+      const validated = parseClientUpdatedAt(payload.updated_at, nowMs);
+      if (!validated) {
+        return Response.json({ error: "Invalid phrase timestamp." }, { status: 400 });
+      }
+      updatedAt = validated;
+    }
+
     const db = getD1();
     const phrase = await readPracticePhrase(db, user.subject, id);
     if (!phrase) return Response.json({ error: "Phrase not found." }, { status: 404 });
 
-    const translation = status === "pick" || phrase.practice_meaning_id === ""
+    const reorderingOnly = status === phrase.status && payload.updated_at !== undefined;
+    const translation = status === "pick" || reorderingOnly || phrase.practice_meaning_id === ""
       ? { text: phrase.translation, pending: false }
       : await optionalTranslationForPhrase(phrase.text, phrase.translation, request);
-    const now = new Date().toISOString();
-    const progressUpdate = db.prepare(`
-      INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(user_id, phrase_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
-    `).bind(user.subject, id, status, now, now);
+    const progressUpdate = upsertPhraseProgressStatement(db, user.subject, id, status, createdAt, updatedAt);
     const statements = [progressUpdate];
-    if (status !== "pick" && !phrase.legacy_translation && translation.text) {
+    if (status !== "pick" && !reorderingOnly && !phrase.legacy_translation && translation.text) {
       const meaningPlan = await createVocabularyMutationPlanner(db).planAddMeaning(
         user.subject,
         {
@@ -393,7 +464,7 @@ export async function PATCH(request: Request) {
       ok: true,
       status,
       translation: translation.text,
-      updated_at: now,
+      updated_at: updatedAt,
       translationPending: translation.pending,
     });
   } catch (error) {

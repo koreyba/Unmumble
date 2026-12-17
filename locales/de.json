@@ -656,5 +656,10 @@
   "chat.actionTimeout": "Die Zeit für die Chataktion ist abgelaufen. Nichts wurde geändert. Du kannst fortfahren oder es erneut versuchen.",
   "chat.actionFailed": "Die Chataktion ist fehlgeschlagen. Nichts wurde geändert. Du kannst fortfahren oder es erneut versuchen.",
   "chat.splitRequest": "Die Anfrage erfordert zu viele Suchen im Wortschatz für eine einzelne Antwort. Nichts wurde geändert. Teile die Anfrage in kleinere Fragen auf.",
-  "chat.processing": "Deine Anfrage wird bereits bearbeitet. Öffne den Chat erneut."
+  "chat.processing": "Deine Anfrage wird bereits bearbeitet. Öffne den Chat erneut.",
+  "practice.time.today": "Heute",
+  "practice.time.last7Days": "Letzte 7 Tage",
+  "practice.time.last30Days": "Letzte 30 Tage",
+  "practice.time.earlier": "Früher",
+  "practice.time.dropHint": "In Zeitraum verschieben"
 }

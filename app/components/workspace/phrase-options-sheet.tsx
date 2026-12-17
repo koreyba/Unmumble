@@ -62,9 +62,9 @@ export function PhraseOptionsSheet({
           <Button
             block
             disabled={busy}
-            onClick={async () => {
-              await onRemove(phrase);
+            onClick={() => {
               onClose();
+              void onRemove(phrase);
             }}
             size="lg"
             variant="danger"

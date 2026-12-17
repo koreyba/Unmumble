@@ -21,8 +21,6 @@ export const practiceTabs: Array<{ id: Exclude<PhraseStatus, "pick">; label: str
 export const practiceSortOptions: Array<{ value: PhraseSort; label: string }> = [
   { value: "added_desc", label: "sort.newest" },
   { value: "added_asc", label: "sort.oldest" },
-  { value: "alpha_asc", label: "sort.ascending" },
-  { value: "alpha_desc", label: "sort.descending" },
 ];
 
 export const catalogSortOptions: Array<{ value: PhraseSort; label: string }> = [
@@ -66,4 +64,9 @@ export function comparePhrases(a: Phrase, b: Phrase, sort: PhraseSort) {
 /** Short mechanism name for chips and subtitles, e.g. "Vowel reduction & weak forms" → "Vowel reduction". */
 export function shortMechanismTitle(mechanism: ConnectedSpeechMechanism) {
   return CONNECTED_SPEECH_MECHANISMS[mechanism]?.title.split("&")[0].trim() ?? "";
+}
+
+/** Secondary display line for a Practice phrase (row, lifted drag card, delete ghost). */
+export function phraseDetail(phrase: Phrase): string {
+  return phrase.translation || phrase.analysis?.ipa || phrase.ipa || phrase.context || "";
 }

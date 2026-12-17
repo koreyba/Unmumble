@@ -1,19 +1,20 @@
 "use client";
 
 import { type Translate, useTranslate } from "@/app/components/interface-language";
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { PracticePhraseGrid } from "@/app/components/practice-phrase-grid";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { SiteNavigation } from "@/app/components/site-navigation";
-import { BottomSheet, Button, ButtonLink, ChipButton, CloseIcon, EmptyState, Field, ListSkeleton, Notice, SelectInput } from "@/app/components/ui";
+import { BottomSheet, Button, ButtonLink, ChipButton, CloseIcon, EmptyState, Field, ListSkeleton, Notice, PlayIcon, SelectInput } from "@/app/components/ui";
 import { CatalogGroup } from "@/app/components/workspace/catalog-group";
-import { FilterPanel, FocusFilterButton, MechanismHelp, MobileFilterButton, mechanismChips } from "@/app/components/workspace/filter-panel";
+import { FilterPanel, FocusFilterButton, FocusSortButton, MechanismHelp, MobileFilterButton, mechanismChips } from "@/app/components/workspace/filter-panel";
 import { LibraryToolbar } from "@/app/components/workspace/library-toolbar";
 import {
   catalogSortOptions,
   comparePhrases,
   mechanismChoices,
+  phraseDetail,
   practiceFormatTabs,
   practiceSortOptions,
   practiceTabs,
@@ -28,7 +29,8 @@ import { PhraseRow } from "@/app/components/workspace/phrase-row";
 import { PracticeEmpty } from "@/app/components/workspace/practice-empty";
 import { PracticeForm } from "@/app/components/workspace/practice-form";
 import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
-import { usePracticeDrag } from "@/app/components/workspace/use-practice-drag";
+import { type DropOrigin, type DropPosition, usePracticeDrag } from "@/app/components/workspace/use-practice-drag";
+import { usePracticeMotion } from "@/app/components/workspace/use-practice-motion";
 import { UNDO_MS, useSwipeRemoval } from "@/app/components/workspace/use-swipe-removal";
 import { readMigratedStorage, writeMigratedStorage } from "@/lib/browser-storage";
 import type { CatalogAnalysis } from "@/lib/catalog/catalog-api";
@@ -53,6 +55,13 @@ import {
   type GuestLibraryState,
 } from "@/lib/guest-library";
 import { filterPracticePhrases } from "@/lib/practice-list";
+import {
+  groupPracticePhrasesByTime,
+  isPracticeTimeBucket,
+  planPracticeTimeReorder,
+  practiceTimeBucket,
+  type PracticeTimeBucket,
+} from "@/lib/practice-time-groups";
 import { normalizeVocabularyTarget } from "@/lib/vocabulary/contracts";
 
 type PhrasesResponse = { phrases: Phrase[]; user?: Viewer; error?: string };
@@ -73,6 +82,7 @@ type Viewer = AccountSessionUser;
 
 const PHRASE_SORT_STORAGE_KEY = "unmumble-library-sort-v1";
 const PRACTICE_TAB_STORAGE_KEY = "unmumble-practice-tab-v1";
+const PRACTICE_COLLAPSED_STORAGE_KEY = "unmumble-practice-collapsed-buckets-v1";
 const LEGACY_PHRASE_SORT_STORAGE_KEYS = ["listen-to-learn-library-sort-v1"] as const;
 
 function resultCount(t: Translate, count: number, noun: "phrase" | "card") {
@@ -113,9 +123,37 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const [openMenuPhraseId, setOpenMenuPhraseId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Phrase | null>(null);
   const [movingPhraseId, setMovingPhraseId] = useState<string | null>(null);
-  const [pulseTabId, setPulseTabId] = useState<string | null>(null);
+  const [collapsedByTab, setCollapsedByTab] = useState<Partial<Record<PhraseStatus, PracticeTimeBucket[]>>>({});
+  const practiceSectionRef = useRef<HTMLElement | null>(null);
   const phraseSortReady = useRef(false);
   const [tabResolved, setTabResolved] = useState(surface !== "practice");
+
+  function persistCollapsedByTab(next: Partial<Record<PhraseStatus, PracticeTimeBucket[]>>) {
+    setCollapsedByTab(next);
+    try {
+      window.localStorage.setItem(PRACTICE_COLLAPSED_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Browser storage is optional; collapse state still works in memory.
+    }
+  }
+
+  function toggleTimeBucket(bucket: PracticeTimeBucket) {
+    const current = collapsedByTab[activeTab] ?? [];
+    const nextForTab = current.includes(bucket)
+      ? current.filter((item) => item !== bucket)
+      : [...current, bucket];
+    persistCollapsedByTab({ ...collapsedByTab, [activeTab]: nextForTab });
+  }
+
+  function expandTimeBuckets(buckets: Iterable<PracticeTimeBucket>) {
+    const toExpand = new Set(buckets);
+    const current = collapsedByTab[activeTab] ?? [];
+    if (!current.some((bucket) => toExpand.has(bucket))) return;
+    persistCollapsedByTab({
+      ...collapsedByTab,
+      [activeTab]: current.filter((bucket) => !toExpand.has(bucket)),
+    });
+  }
 
   function selectPracticeTab(nextStatus: PhraseStatus) {
     setActiveTab(nextStatus);
@@ -247,6 +285,25 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
           if (previous) setActiveTab(previous.id);
         } catch {
           // A new visit starts on Learning Now, even when that queue is empty.
+        }
+        try {
+          const rawCollapsed = window.localStorage.getItem(PRACTICE_COLLAPSED_STORAGE_KEY);
+          if (rawCollapsed) {
+            const parsed = JSON.parse(rawCollapsed) as Record<string, unknown>;
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              const sanitized: Partial<Record<PhraseStatus, PracticeTimeBucket[]>> = {};
+              for (const { id } of practiceTabs) {
+                const list = parsed[id];
+                if (Array.isArray(list)) {
+                  const valid = Array.from(new Set(list.filter(isPracticeTimeBucket)));
+                  if (valid.length > 0) sanitized[id] = valid;
+                }
+              }
+              setCollapsedByTab(sanitized);
+            }
+          }
+        } catch {
+          // Ignore unreadable collapse preferences.
         }
         setTabResolved(true);
       }
@@ -381,27 +438,186 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     }).filter((group) => group.rows.length > 0);
   }, [activeFormat, catalogSearch, focus, selectedMechanisms, sortedForSurface, surface, t, visible]);
 
-  const { drag, swipe, handlers, previewRef } = usePracticeDrag(visible, (phrase, status) => {
+  const canGroupByTime = surface === "practice"
+    && !practiceSearch.trim()
+    && (phraseSort === "added_desc" || phraseSort === "added_asc");
+
+  const timeGroups = useMemo(
+    () => canGroupByTime
+      ? groupPracticePhrasesByTime(visible, phraseSort)
+      : { grouped: false, groups: [] },
+    [canGroupByTime, phraseSort, visible],
+  );
+
+  const collapsedBuckets = useMemo(
+    () => new Set<PracticeTimeBucket>(collapsedByTab[activeTab] ?? []),
+    [activeTab, collapsedByTab],
+  );
+
+  const {
+    landedPhraseId,
+    restoredPhraseIds,
+    pulseTabId,
+    pulseBucketId,
+    flyPill,
+    deleteGhosts,
+    clearPulseTab,
+    captureFlipSnapshot,
+    launchDeleteGhost,
+    launchFlyToTarget,
+    flashLanded,
+    flashRestored,
+    flashTab,
+  } = usePracticeMotion(practiceSectionRef, timeGroups.grouped, [visible, phraseSort, collapsedByTab]);
+
+  function resolveRowInsertIndex(
+    bucketItems: readonly Phrase[],
+    draggedId: string,
+    targetPhraseId: string,
+    position: DropPosition,
+  ): number {
+    const siblings = bucketItems.filter((item) => item.id !== draggedId);
+    const targetIndex = siblings.findIndex((item) => item.id === targetPhraseId);
+    if (targetIndex === -1) return -1;
+    return position === "before" ? targetIndex : targetIndex + 1;
+  }
+
+  function handleUndoRemoval(phrase?: Phrase) {
+    const restoring = phrase ? pending.filter((item) => item === phrase) : pending;
+    if (restoring.length === 0) return;
+    captureFlipSnapshot({ restoredIds: new Set(restoring.map((item) => item.id)) });
+    expandTimeBuckets(restoring.map((item) => practiceTimeBucket(item)));
+    flashRestored(restoring);
+    undoRemoval(phrase);
+  }
+
+  const { drag, swipe, handlers, previewRef } = usePracticeDrag(visible, (phrase, action, origin) => {
     if (busyId) return;
-    if (status === "remove") {
+    if (action.kind === "remove") {
       setError("");
       setNotice("");
+      launchDeleteGhost(phrase, origin?.swipeX ?? 0);
+      captureFlipSnapshot({
+        duration: 200,
+        easing: "cubic-bezier(.4, 0, .2, 1)",
+        wasGrouped: timeGroups.grouped,
+        skipOnGroupToggle: true,
+      });
       queueRemoval(phrase);
+    } else if (action.kind === "tab") {
+      void changeStatus(phrase.id, action.status, phrase, origin);
+    } else if (action.kind === "row") {
+      const bucketItems = visible.filter((item) => practiceTimeBucket(item) === action.bucket);
+      const insertIndex = resolveRowInsertIndex(bucketItems, phrase.id, action.phraseId, action.position);
+      if (insertIndex === -1) return;
+      void reorderInTimeBucket(phrase, action.bucket, insertIndex, origin);
     } else {
-      void changeStatus(phrase.id, status, phrase);
+      const siblingsCount = visible.filter((item) => item.id !== phrase.id && practiceTimeBucket(item) === action.bucket).length;
+      const insertIndex = phraseSort === "added_asc" ? siblingsCount : 0;
+      void reorderInTimeBucket(phrase, action.bucket, insertIndex, origin);
     }
-  });
+  }, canGroupByTime);
 
-  async function changeStatus(id: string, status: PhraseStatus, dragged?: Phrase) {
+  const dragShifts = useMemo(() => {
+    const shifts = new Map<string, number>();
+    const rowTarget = drag?.target;
+    if (!drag || rowTarget?.kind !== "row" || rowTarget.bucket !== drag.bucket) return shifts;
+    const bucketItems = visible.filter((item) => practiceTimeBucket(item) === drag.bucket);
+    const fromIdx = bucketItems.findIndex((item) => item.id === drag.phrase.id);
+    if (fromIdx === -1) return shifts;
+    const toIdx = resolveRowInsertIndex(bucketItems, drag.phrase.id, rowTarget.phraseId, rowTarget.position);
+    if (toIdx === -1) return shifts;
+    if (toIdx < fromIdx) {
+      for (let i = toIdx; i < fromIdx; i += 1) shifts.set(bucketItems[i].id, drag.rowHeight);
+    } else if (toIdx > fromIdx) {
+      for (let i = fromIdx + 1; i <= toIdx; i += 1) shifts.set(bucketItems[i].id, -drag.rowHeight);
+    }
+    return shifts;
+  }, [drag, visible]);
+
+  async function reorderInTimeBucket(
+    phrase: Phrase,
+    bucket: PracticeTimeBucket,
+    insertIndex: number,
+    origin?: DropOrigin,
+  ) {
+    const activeSort = phraseSort === "added_asc" ? "added_asc" : "added_desc";
+    const bucketItems = visible.filter((item) => practiceTimeBucket(item) === bucket);
+    const updates = planPracticeTimeReorder(bucket, bucketItems, phrase.id, insertIndex, activeSort, new Date());
+    if (updates.length === 0) return;
+
+    captureFlipSnapshot(origin ? { dropped: { id: phrase.id, origin } } : undefined);
+    expandTimeBuckets([bucket]);
+    flashLanded(phrase.id, bucket);
+    setBusyId(phrase.id);
+    setError("");
+    if (mode === "guest") {
+      persistGuestState(
+        updates.reduce(
+          (state, item) => setGuestPhraseStatus(state, item.id, phrase.status, item.updated_at),
+          guestLibrary,
+        ),
+      );
+      setBusyId(null);
+      return;
+    }
+
+    const updateById = new Map(updates.map((item) => [item.id, item.updated_at]));
+    const previousById = new Map(
+      allPhrases
+        .filter((item) => updateById.has(item.id))
+        .map((item) => [item.id, item]),
+    );
+    setPhrases((current) => current.map((item) => {
+      const nextUpdatedAt = updateById.get(item.id);
+      return nextUpdatedAt ? { ...item, updated_at: nextUpdatedAt } : item;
+    }));
+    try {
+      const body = updates.length === 1
+        ? { id: updates[0].id, status: phrase.status, updated_at: updates[0].updated_at }
+        : { reorders: updates.map((item) => ({ id: item.id, status: phrase.status, updated_at: item.updated_at })) };
+      const response = await fetch("/api/phrases", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await response.json() as PhraseMutationResponse & {
+        reorders?: Array<{ id: string; updated_at: string }>;
+      };
+      if (!response.ok) throw new Error(data.error || "Could not update the phrase status.");
+      const confirmed = new Map<string, string>(
+        Array.isArray(data.reorders)
+          ? data.reorders.map((item) => [item.id, item.updated_at])
+          : [[updates[0].id, data.updated_at || updates[0].updated_at]],
+      );
+      setPhrases((currentPhrases) => currentPhrases.map((item) => {
+        const confirmedTime = confirmed.get(item.id);
+        return confirmedTime ? { ...item, updated_at: confirmedTime } : item;
+      }));
+    } catch (reason) {
+      setPhrases((current) => current.map((item) => previousById.get(item.id) ?? item));
+      setError(reason instanceof Error ? reason.message : "Could not update the phrase status.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function changeStatus(id: string, status: PhraseStatus, dragged?: Phrase, origin?: DropOrigin) {
     const addingSuggestion = surface === "practice" && status === "to_learn"
       && phrases.some((item) => item.id === id && item.status === "pick");
     setBusyId(id);
     setError("");
     if (surface === "practice" && status !== "pick") {
-      setPulseTabId(status);
-      if (!dragged && status !== "to_learn") {
-        setMovingPhraseId(id);
-        await new Promise((resolve) => setTimeout(resolve, 260));
+      captureFlipSnapshot();
+      if (dragged) {
+        launchFlyToTarget(dragged.text, `[data-practice-tab="${status}"]`, origin);
+        flashTab(status, 150);
+      } else {
+        flashTab(status);
+        if (status !== "to_learn") {
+          setMovingPhraseId(id);
+          await new Promise((resolve) => setTimeout(resolve, 260));
+        }
       }
     }
     if (mode === "guest") {
@@ -416,7 +632,6 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
         setNotice("Returned to the catalog.");
       }
       setMovingPhraseId(null);
-      setTimeout(() => setPulseTabId((current) => (current === status ? null : current)), 400);
       setBusyId(null);
       return;
     }
@@ -452,12 +667,11 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     } catch (reason) {
       if (dragged) {
         setPhrases((current) => current.map((phrase) => phrase.id === id ? dragged : phrase));
-        setPulseTabId(null);
+        clearPulseTab();
       }
       setError(reason instanceof Error ? reason.message : "Could not update the phrase status.");
     } finally {
       setMovingPhraseId(null);
-      setTimeout(() => setPulseTabId((current) => (current === status ? null : current)), 400);
       setBusyId(null);
     }
   }
@@ -473,6 +687,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       setError("");
     }
     if (mode === "guest") {
+      if (surface === "practice" && !swiped) {
+        launchDeleteGhost(phrase, 0);
+        captureFlipSnapshot({ duration: 220, easing: "cubic-bezier(.22, 1, .36, 1)" });
+      }
       persistGuestState(removeGuestPhrase(guestLibrary, phrase.id));
       setNotice(focus ? "Phrase removed" : "Phrase removed from the guest library.");
       setBusyId(null);
@@ -482,6 +700,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       const response = await fetch(`/api/phrases?id=${encodeURIComponent(phrase.id)}`, { method: "DELETE", keepalive: swiped });
       const data = await response.json() as PhraseMutationResponse;
       if (!response.ok) throw new Error(data.error || "Could not remove the phrase.");
+      if (surface === "practice" && !swiped) {
+        launchDeleteGhost(phrase, 0);
+        captureFlipSnapshot({ duration: 220, easing: "cubic-bezier(.22, 1, .36, 1)" });
+      }
       if (focus && !swiped) setNotice("Phrase removed");
       setPhrases((currentPhrases) => phrase.sourceType !== "custom"
         ? currentPhrases.map((currentPhrase) => currentPhrase.id === phrase.id
@@ -512,7 +734,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     if (!text || (focus && (busyId || loading))) return;
     const justRemoved = pending.find(phrase => phrase.text.toLocaleLowerCase("en") === text.toLocaleLowerCase("en"));
     if (justRemoved) {
-      undoRemoval(justRemoved);
+      handleUndoRemoval(justRemoved);
       showSavedPhrase("learnt");
       return;
     }
@@ -744,6 +966,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     <PhraseRow
       busy={focus && surface === "practice" ? Boolean(busyId) : busyId === phrase.id}
       dragging={drag?.phrase.id === phrase.id}
+      dragShiftY={dragShifts.get(phrase.id)}
+      dropPosition={drag?.target?.kind === "row" && drag.target.phraseId === phrase.id ? drag.target.position : undefined}
+      landed={landedPhraseId === phrase.id}
+      restored={restoredPhraseIds.has(phrase.id)}
       swipe={swipe?.phrase.id === phrase.id ? swipe : undefined}
       focus={focus}
       key={phrase.id}
@@ -761,13 +987,24 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const practiceFiltered = surface === "practice" && activeFiltersCount > 0;
   const filterButton = focus ? (
     <FocusFilterButton
-      filtered={practiceFiltered || selectedMechanisms.size > 0 || phraseSort !== defaultSort}
+      filtered={practiceFiltered || selectedMechanisms.size > 0 || (surface === "library" && phraseSort !== defaultSort)}
+      includeSort={surface === "library"}
       onClick={() => setMobileFilterOpen(true)}
     />
   ) : (
     <MobileFilterButton activeCount={activeFiltersCount} onClick={() => setMobileFilterOpen(true)} />
   );
+  const practiceSortButton = focus && surface === "practice" ? (
+    <FocusSortButton
+      onClick={() => {
+        captureFlipSnapshot();
+        setPhraseSort((current) => current === "added_asc" ? "added_desc" : "added_asc");
+      }}
+      reversed={phraseSort === "added_asc"}
+    />
+  ) : undefined;
   const anyPhrases = phrases.some((phrase) => phrase.status !== "pick" || phrase.sourceType === "custom");
+  const dragDetail = drag ? phraseDetail(drag.phrase) : "";
 
   return (
     <>
@@ -800,12 +1037,12 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
               action={
                 <button
                   type="button"
-                  onClick={() => undoRemoval()}
+                  onClick={() => handleUndoRemoval()}
                   onPointerUp={event => {
                     // A tap immediately after a swipe can end without a synthesized click.
                     if (event.pointerType !== "touch" || !event.isPrimary) return;
                     const hit = document.elementFromPoint(event.clientX, event.clientY);
-                    if (event.currentTarget.contains(hit)) undoRemoval();
+                    if (event.currentTarget.contains(hit)) handleUndoRemoval();
                   }}
                 >
                   {t("library.undo")}
@@ -836,6 +1073,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
           <section
             className="workspace-main"
             data-dragging={drag ? true : undefined}
+            ref={practiceSectionRef}
             {...(surface === "practice" ? handlers : {})}
           >
             {!focus && (
@@ -918,21 +1156,85 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                   onSortChange={setPhraseSort}
                   onSubmit={addCustom}
                   sort={phraseSort}
+                  sortButton={practiceSortButton}
                   sortOptions={sortOptions}
                   value={practiceSearch}
                 />
 
                 <PracticeTabs
                   active={tabResolved ? activeTab : null}
+                  bucketDropBar={drag && canGroupByTime ? {
+                    originBucket: drag.bucket,
+                    dropTarget: drag.target?.kind === "bucket" ? drag.target.bucket : undefined,
+                    reverse: phraseSort === "added_asc",
+                  } : undefined}
                   counts={counts}
-                  dropTarget={drag?.target}
+                  dropTarget={drag?.target?.kind === "tab" ? drag.target.status : undefined}
                   focus={focus}
                   onChange={selectPracticeTab}
                   pulseId={pulseTabId}
                 />
-                <span aria-hidden="true" className="practice-drag-preview" lang="en" ref={previewRef}>
-                  {drag?.phrase.text}
-                </span>
+                <div
+                  aria-hidden="true"
+                  className="practice-drag-card"
+                  data-active={drag ? true : undefined}
+                  data-compact={drag && drag.zone !== "list" ? drag.zone : undefined}
+                  data-ready={drag?.target?.kind === "tab" || drag?.target?.kind === "bucket" ? true : undefined}
+                  ref={previewRef}
+                >
+                  <span className="practice-drag-card__play">
+                    <PlayIcon size={14} />
+                  </span>
+                  <div className="practice-drag-card__body">
+                    <span className="practice-drag-preview" lang="en">
+                      {drag?.phrase.text}
+                    </span>
+                    {dragDetail && (
+                      <span className="practice-drag-card__sub">
+                        {dragDetail}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {flyPill && (
+                  <span
+                    aria-hidden="true"
+                    className="practice-fly-pill"
+                    key={flyPill.key}
+                    lang="en"
+                    style={{
+                      "--fly-from-x": `${flyPill.fromX}px`,
+                      "--fly-from-y": `${flyPill.fromY}px`,
+                      "--fly-to-x": `${flyPill.toX}px`,
+                      "--fly-to-y": `${flyPill.toY}px`,
+                    } as CSSProperties}
+                  >
+                    {flyPill.text}
+                  </span>
+                )}
+                {deleteGhosts.map((ghost) => (
+                  <div
+                    aria-hidden="true"
+                    className="practice-delete-ghost"
+                    data-swiped={ghost.fromX !== 0 ? true : undefined}
+                    key={ghost.key}
+                    style={{
+                      top: `${ghost.top}px`,
+                      left: `${ghost.left}px`,
+                      width: `${ghost.width}px`,
+                      minHeight: `${ghost.height}px`,
+                      "--delete-from-x": `${ghost.fromX}px`,
+                    } as CSSProperties}
+                  >
+                    <span className="practice-delete-ghost__play">
+                      <PlayIcon size={14} />
+                    </span>
+                    <div className="practice-delete-ghost__body">
+                      <span className="practice-delete-ghost__text" lang="en">{ghost.text}</span>
+                      {ghost.sub && <span className="practice-delete-ghost__sub">{ghost.sub}</span>}
+                    </div>
+                  </div>
+                ))}
 
                 {focus && practiceFiltered && (
                   <div className="filter-chips">
@@ -976,7 +1278,18 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                     title={t("library.empty")}
                   />
                 ) : (
-                  <PracticePhraseGrid items={visible} renderItem={renderRow} />
+                  <PracticePhraseGrid
+                    collapsedBuckets={collapsedBuckets}
+                    dragOriginBucket={drag && canGroupByTime ? drag.bucket : undefined}
+                    dropTargetBucket={drag?.target?.kind === "bucket" ? drag.target.bucket : undefined}
+                    groups={timeGroups.grouped
+                      ? timeGroups.groups.map((group) => ({ id: group.id, label: t(group.labelKey), items: group.items }))
+                      : undefined}
+                    items={visible}
+                    onToggleBucket={toggleTimeBucket}
+                    pulseBucketId={pulseBucketId}
+                    renderItem={renderRow}
+                  />
                 )}
               </>
             )}
@@ -1001,17 +1314,19 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
           open={mobileFilterOpen}
         >
           <FilterPanel {...filterPanelProps("sheet")} />
-          <Field htmlFor="filter-sheet-sort" label={t("library.sort")}>
-            <SelectInput
-              id="filter-sheet-sort"
-              onChange={(event) => setPhraseSort(event.target.value as PhraseSort)}
-              value={phraseSort}
-            >
-              {sortOptions.map((option) => (
-                <option key={option.value} value={option.value}>{t(option.label)}</option>
-              ))}
-            </SelectInput>
-          </Field>
+          {(surface === "library" || !focus) && (
+            <Field htmlFor="filter-sheet-sort" label={t("library.sort")}>
+              <SelectInput
+                id="filter-sheet-sort"
+                onChange={(event) => setPhraseSort(event.target.value as PhraseSort)}
+                value={phraseSort}
+              >
+                {sortOptions.map((option) => (
+                  <option key={option.value} value={option.value}>{t(option.label)}</option>
+                ))}
+              </SelectInput>
+            </Field>
+          )}
         </BottomSheet>
 
         <PhraseOptionsSheet

@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { type Translate, useTranslate } from "@/app/components/interface-language";
 import {
   CONNECTED_SPEECH_MECHANISMS,
@@ -5,8 +6,8 @@ import {
 } from "@/lib/catalog/connected-speech-catalog";
 import { TrashIcon } from "@/app/components/ai-chat-icons";
 import { Badge, Button, CheckIcon, ChevronRightIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, cx } from "@/app/components/ui";
-import type { Phrase, PhraseStatus, Surface } from "./model";
-import type { Swipe } from "./use-practice-drag";
+import { phraseDetail, type Phrase, type PhraseStatus, type Surface } from "./model";
+import type { DropPosition, Swipe } from "./use-practice-drag";
 
 type PatternPart = { text: string; linked: boolean };
 
@@ -89,7 +90,11 @@ type PhraseRowProps = {
   focus?: boolean;
   busy: boolean;
   moving: boolean;
+  landed?: boolean;
+  restored?: boolean;
   dragging?: boolean;
+  dragShiftY?: number;
+  dropPosition?: DropPosition;
   swipe?: Swipe;
   onOpen: (phrase: Phrase) => void;
   onEdit: (phrase: Phrase) => void;
@@ -189,22 +194,26 @@ function PracticeActions({
 }
 
 /** One phrase in the catalog (Library) or in a learning queue (Practice). */
-export function PhraseRow({ phrase, focus, surface, busy, moving, dragging, swipe, onOpen, onEdit, onChangeStatus, onRemove, onOpenMenu }: Readonly<PhraseRowProps>) {
+export function PhraseRow({ phrase, focus, surface, busy, moving, landed, restored, dragging, dragShiftY, dropPosition, swipe, onOpen, onEdit, onChangeStatus, onRemove, onOpenMenu }: Readonly<PhraseRowProps>) {
   const t = useTranslate();
   const isLibrary = surface === "library";
   const isLearningNow = phrase.status === "learning_now";
-  const detail = phrase.translation || phrase.analysis?.ipa || phrase.ipa || phrase.context;
+  const detail = phraseDetail(phrase);
   const text = phrase.analysis ? renderPattern(phrase.analysis.pattern) : phrase.text;
 
   return (
     <article
+      data-drop-position={dropPosition}
       data-practice-id={!isLibrary && !busy ? phrase.id : undefined}
       data-swipe={swipe?.direction}
+      style={dragShiftY ? ({ "--drag-shift-y": `${dragShiftY}px` } as CSSProperties) : undefined}
       className={cx(
         "phrase-row",
         isLibrary ? "phrase-row--catalog" : "phrase-row--practice",
         isLearningNow && "is-highlighted",
         moving && "is-moving-out",
+        landed && "is-just-landed",
+        restored && "is-just-restored",
         dragging && "is-dragging",
       )}
     >

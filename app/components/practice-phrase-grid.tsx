@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslate } from "@/app/components/interface-language";
+import { ChevronRightIcon, cx } from "@/app/components/ui";
 
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { ReactNode, useCallback, useLayoutEffect, useRef, useState } from "react";
@@ -9,20 +10,36 @@ import {
   practiceVirtualRowCount,
   shouldVirtualizePracticeList,
 } from "@/lib/practice-list";
+import type { PracticeTimeBucket } from "@/lib/practice-time-groups";
 
 // Practice phrases are list rows, so the virtual grid is a single column.
 const PRACTICE_GRID_COLUMNS = 1;
 const ESTIMATED_PRACTICE_ROW_HEIGHT = 74;
 
-type PracticePhraseGridProps<T extends { id: string }> = {
+export type RenderedPracticeTimeGroup<T extends { id: string }> = {
+  id: PracticeTimeBucket;
+  label: string;
+  items: readonly T[];
+};
+
+type PracticePhraseListProps<T extends { id: string }> = {
   items: readonly T[];
   renderItem: (item: T) => ReactNode;
+};
+
+type PracticePhraseGridProps<T extends { id: string }> = PracticePhraseListProps<T> & {
+  groups?: readonly RenderedPracticeTimeGroup<T>[];
+  collapsedBuckets?: ReadonlySet<PracticeTimeBucket>;
+  onToggleBucket?: (bucket: PracticeTimeBucket) => void;
+  dragOriginBucket?: PracticeTimeBucket;
+  dropTargetBucket?: PracticeTimeBucket;
+  pulseBucketId?: PracticeTimeBucket | null;
 };
 
 function VirtualizedPracticePhraseGrid<T extends { id: string }>({
   items,
   renderItem,
-}: PracticePhraseGridProps<T>) {
+}: PracticePhraseListProps<T>) {
   const t = useTranslate();
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
@@ -102,13 +119,74 @@ function VirtualizedPracticePhraseGrid<T extends { id: string }>({
   );
 }
 
-export function PracticePhraseGrid<T extends { id: string }>({
+function PracticePhraseList<T extends { id: string }>({
   items,
   renderItem,
-}: PracticePhraseGridProps<T>) {
+}: PracticePhraseListProps<T>) {
   if (!shouldVirtualizePracticeList(items.length)) {
     return <div className="phrase-grid" data-virtualized="false">{items.map(renderItem)}</div>;
   }
 
   return <VirtualizedPracticePhraseGrid items={items} renderItem={renderItem} />;
+}
+
+export function PracticePhraseGrid<T extends { id: string }>({
+  items,
+  renderItem,
+  groups,
+  collapsedBuckets,
+  onToggleBucket,
+  dragOriginBucket,
+  dropTargetBucket,
+  pulseBucketId,
+}: PracticePhraseGridProps<T>) {
+  if (!groups || groups.length === 0) {
+    return <PracticePhraseList items={items} renderItem={renderItem} />;
+  }
+
+  return (
+    <div className="practice-time-groups">
+      {groups.map((group) => {
+        const collapsed = Boolean(collapsedBuckets?.has(group.id));
+        const isOrigin = dragOriginBucket === group.id;
+        const isDropTarget = dropTargetBucket === group.id;
+        const isPulsing = pulseBucketId === group.id;
+        return (
+          <section
+            className={cx(
+              "practice-time-group",
+              collapsed && "is-collapsed",
+              isOrigin && "is-drag-origin",
+              isDropTarget && "is-drop-target",
+              isPulsing && "is-count-pulsing",
+            )}
+            data-drop-target={isDropTarget || undefined}
+            data-practice-bucket={isOrigin ? undefined : group.id}
+            data-practice-group={group.id}
+            key={group.id}
+          >
+            <h2 className="practice-time-group__heading">
+              <button
+                aria-expanded={!collapsed}
+                className="practice-time-group__toggle"
+                onClick={() => onToggleBucket?.(group.id)}
+                type="button"
+              >
+                <span aria-hidden="true" className="practice-time-group__chevron">
+                  <ChevronRightIcon size={15} />
+                </span>
+                <span className="practice-time-group__title">{group.label}</span>
+                <span className="practice-time-group__count">{group.items.length}</span>
+              </button>
+            </h2>
+            {!collapsed && (
+              <div className="practice-time-group__list">
+                <PracticePhraseList items={group.items} renderItem={renderItem} />
+              </div>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
 }

@@ -474,7 +474,6 @@
   }
   .workspace-main[data-dragging] .phrase-row--practice.is-dragging {
     opacity: 0;
-    pointer-events: none;
   }
   .phrase-row--practice[data-drop-position] {
     position: relative;

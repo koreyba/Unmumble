@@ -8,7 +8,7 @@ import { practiceTabs, type Phrase, type PhraseStatus } from "./model";
 
 type Destination = Exclude<PhraseStatus, "pick">;
 export type DropPosition = "before" | "after";
-export type DropOrigin = { x: number; y: number };
+export type DropOrigin = { x: number; y: number; swipeX?: number };
 export type DragZoneHint = "list" | "tab" | "dock";
 export type PracticeDragTarget =
   | { kind: "tab"; status: Destination }
@@ -364,8 +364,10 @@ export function usePracticeDrag(
     // Moving the preview alone should not re-render the phrase list.
     const preview = previewRef.current;
     if (preview) {
-      const cardX = Math.max(8, Math.min(window.innerWidth - start.width - 8, event.clientX - start.grabOffsetX));
-      const cardY = Math.max(4, Math.min(window.innerHeight - start.rowHeight - 4, event.clientY - start.grabOffsetY));
+      const cardWidth = preview.offsetWidth || Math.min(start.width * 0.78, 340);
+      const cardHeight = preview.offsetHeight || Math.min(start.rowHeight, 64);
+      const cardX = Math.max(12, Math.min(window.innerWidth - cardWidth - 12, event.clientX - Math.min(start.grabOffsetX, cardWidth * 0.65)));
+      const cardY = Math.max(8, Math.min(window.innerHeight - cardHeight - 8, event.clientY - cardHeight / 2));
       preview.style.setProperty("--drag-x", `${cardX}px`);
       preview.style.setProperty("--drag-y", `${cardY}px`);
       preview.style.setProperty("--pointer-x", `${event.clientX}px`);
@@ -393,7 +395,8 @@ export function usePracticeDrag(
         : { x: event.clientX, y: event.clientY };
     } else if (start.mode === "swipe") {
       const rect = start.row.getBoundingClientRect();
-      origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      const swipeX = Number.parseFloat(start.row.style.getPropertyValue("--swipe-x")) || 0;
+      origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, swipeX };
     }
     cancel();
     if (target && visible.includes(start.phrase)) onMove(start.phrase, target, origin);

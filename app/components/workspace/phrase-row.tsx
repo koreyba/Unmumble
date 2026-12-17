@@ -91,6 +91,7 @@ type PhraseRowProps = {
   busy: boolean;
   moving: boolean;
   landed?: boolean;
+  restored?: boolean;
   dragging?: boolean;
   dragShiftY?: number;
   dropPosition?: DropPosition;
@@ -193,7 +194,7 @@ function PracticeActions({
 }
 
 /** One phrase in the catalog (Library) or in a learning queue (Practice). */
-export function PhraseRow({ phrase, focus, surface, busy, moving, landed, dragging, dragShiftY, dropPosition, swipe, onOpen, onEdit, onChangeStatus, onRemove, onOpenMenu }: Readonly<PhraseRowProps>) {
+export function PhraseRow({ phrase, focus, surface, busy, moving, landed, restored, dragging, dragShiftY, dropPosition, swipe, onOpen, onEdit, onChangeStatus, onRemove, onOpenMenu }: Readonly<PhraseRowProps>) {
   const t = useTranslate();
   const isLibrary = surface === "library";
   const isLearningNow = phrase.status === "learning_now";
@@ -212,6 +213,7 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, landed, draggi
         isLearningNow && "is-highlighted",
         moving && "is-moving-out",
         landed && "is-just-landed",
+        restored && "is-just-restored",
         dragging && "is-dragging",
       )}
     >

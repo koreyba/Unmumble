@@ -6,7 +6,7 @@ import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { PracticePhraseGrid } from "@/app/components/practice-phrase-grid";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { SiteNavigation } from "@/app/components/site-navigation";
-import { BottomSheet, Button, ButtonLink, ChipButton, CloseIcon, EmptyState, Field, ListSkeleton, MoreIcon, Notice, PlayIcon, SelectInput } from "@/app/components/ui";
+import { BottomSheet, Button, ButtonLink, ChipButton, CloseIcon, EmptyState, Field, ListSkeleton, Notice, PlayIcon, SelectInput } from "@/app/components/ui";
 import { CatalogGroup } from "@/app/components/workspace/catalog-group";
 import { FilterPanel, FocusFilterButton, FocusSortButton, MechanismHelp, MobileFilterButton, mechanismChips } from "@/app/components/workspace/filter-panel";
 import { LibraryToolbar } from "@/app/components/workspace/library-toolbar";
@@ -122,6 +122,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const [editing, setEditing] = useState<Phrase | null>(null);
   const [movingPhraseId, setMovingPhraseId] = useState<string | null>(null);
   const [landedPhraseId, setLandedPhraseId] = useState<string | null>(null);
+  const [restoredPhraseIds, setRestoredPhraseIds] = useState<ReadonlySet<string>>(() => new Set());
   const [pulseTabId, setPulseTabId] = useState<string | null>(null);
   const [pulseBucketId, setPulseBucketId] = useState<PracticeTimeBucket | null>(null);
   const [flyPill, setFlyPill] = useState<{
@@ -132,21 +133,47 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     toX: number;
     toY: number;
   } | null>(null);
+  const [deleteGhosts, setDeleteGhosts] = useState<Array<{
+    key: number;
+    text: string;
+    sub: string;
+    top: number;
+    left: number;
+    width: number;
+    height: number;
+    fromX: number;
+  }>>([]);
   const [collapsedByTab, setCollapsedByTab] = useState<Partial<Record<PhraseStatus, PracticeTimeBucket[]>>>({});
   const practiceSectionRef = useRef<HTMLElement | null>(null);
   const flipSnapshotRef = useRef<{
     rects: Map<string, DOMRect>;
+    headingRects: Map<string, DOMRect>;
     dropped?: { id: string; origin: DropOrigin };
+    restoredIds?: Set<string>;
+    duration?: number;
+    easing?: string;
+    wasGrouped?: boolean;
+    skipOnGroupToggle?: boolean;
   } | null>(null);
   const landedTimer = useRef<number | null>(null);
+  const restoredTimer = useRef<number | null>(null);
   const bucketPulseTimer = useRef<number | null>(null);
   const tabPulseTimer = useRef<number | null>(null);
   const tabFlashDelayTimer = useRef<number | null>(null);
   const flyPillTimer = useRef<number | null>(null);
+  const deleteGhostSeq = useRef(0);
+  const deleteGhostTimers = useRef<Set<number>>(new Set());
   const phraseSortReady = useRef(false);
   const [tabResolved, setTabResolved] = useState(surface !== "practice");
 
-  function captureFlipSnapshot(dropped?: { id: string; origin: DropOrigin }) {
+  function captureFlipSnapshot(options?: {
+    dropped?: { id: string; origin: DropOrigin };
+    restoredIds?: Set<string>;
+    duration?: number;
+    easing?: string;
+    wasGrouped?: boolean;
+    skipOnGroupToggle?: boolean;
+  }) {
     if (typeof window === "undefined") return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const container = practiceSectionRef.current;
@@ -156,7 +183,59 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       const id = el.dataset.practiceId;
       if (id) rects.set(id, el.getBoundingClientRect());
     }
-    flipSnapshotRef.current = { rects, dropped };
+    const headingRects = new Map<string, DOMRect>();
+    for (const group of container.querySelectorAll<HTMLElement>("[data-practice-group]")) {
+      const key = group.dataset.practiceGroup;
+      const heading = group.querySelector<HTMLElement>(".practice-time-group__heading");
+      if (key && heading) headingRects.set(key, heading.getBoundingClientRect());
+    }
+    flipSnapshotRef.current = {
+      rects,
+      headingRects,
+      dropped: options?.dropped,
+      restoredIds: options?.restoredIds,
+      duration: options?.duration,
+      easing: options?.easing,
+      wasGrouped: options?.wasGrouped,
+      skipOnGroupToggle: options?.skipOnGroupToggle,
+    };
+  }
+
+  function launchDeleteGhost(phrase: Phrase, swipeX = 0) {
+    if (typeof window === "undefined") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+    const container = practiceSectionRef.current;
+    if (!container) return;
+    let rowEl: HTMLElement | null = null;
+    for (const el of container.querySelectorAll<HTMLElement>("[data-practice-id]")) {
+      if (el.dataset.practiceId === phrase.id) {
+        rowEl = el;
+        break;
+      }
+    }
+    if (!rowEl) return;
+    const rect = rowEl.getBoundingClientRect();
+    if (rect.height <= 0 || rect.width <= 0) return;
+    const key = ++deleteGhostSeq.current;
+    const sub = phrase.translation || phrase.analysis?.ipa || phrase.ipa || phrase.context || "";
+    setDeleteGhosts((current) => [
+      ...current,
+      {
+        key,
+        text: phrase.text,
+        sub,
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+        fromX: swipeX,
+      },
+    ]);
+    const timer = window.setTimeout(() => {
+      deleteGhostTimers.current.delete(timer);
+      setDeleteGhosts((current) => current.filter((item) => item.key !== key));
+    }, 280);
+    deleteGhostTimers.current.add(timer);
   }
 
   function launchFlyToTarget(text: string, selector: string, origin?: DropOrigin) {
@@ -207,12 +286,42 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     }
   }
 
-  useEffect(() => () => {
-    if (landedTimer.current) window.clearTimeout(landedTimer.current);
+  function flashRestored(restoring: Phrase[]) {
+    if (restoring.length === 0) return;
+    const bucketsToExpand = new Set(restoring.map((item) => practiceTimeBucket(item)));
+    const currentCollapsed = collapsedByTab[activeTab] ?? [];
+    if (currentCollapsed.some((bucket) => bucketsToExpand.has(bucket))) {
+      persistCollapsedByTab({
+        ...collapsedByTab,
+        [activeTab]: currentCollapsed.filter((bucket) => !bucketsToExpand.has(bucket)),
+      });
+    }
+    if (restoredTimer.current) window.clearTimeout(restoredTimer.current);
     if (bucketPulseTimer.current) window.clearTimeout(bucketPulseTimer.current);
-    if (tabPulseTimer.current) window.clearTimeout(tabPulseTimer.current);
-    if (tabFlashDelayTimer.current) window.clearTimeout(tabFlashDelayTimer.current);
-    if (flyPillTimer.current) window.clearTimeout(flyPillTimer.current);
+    const ids = new Set(restoring.map((item) => item.id));
+    const firstBucket = practiceTimeBucket(restoring[0]);
+    setRestoredPhraseIds(new Set());
+    setPulseBucketId(null);
+    window.requestAnimationFrame(() => {
+      setRestoredPhraseIds(ids);
+      setPulseBucketId(firstBucket);
+    });
+    restoredTimer.current = window.setTimeout(() => setRestoredPhraseIds(new Set()), 740);
+    bucketPulseTimer.current = window.setTimeout(() => setPulseBucketId(null), 480);
+  }
+
+  useEffect(() => {
+    const timers = deleteGhostTimers.current;
+    return () => {
+      if (landedTimer.current) window.clearTimeout(landedTimer.current);
+      if (restoredTimer.current) window.clearTimeout(restoredTimer.current);
+      if (bucketPulseTimer.current) window.clearTimeout(bucketPulseTimer.current);
+      if (tabPulseTimer.current) window.clearTimeout(tabPulseTimer.current);
+      if (tabFlashDelayTimer.current) window.clearTimeout(tabFlashDelayTimer.current);
+      if (flyPillTimer.current) window.clearTimeout(flyPillTimer.current);
+      for (const timer of timers) window.clearTimeout(timer);
+      timers.clear();
+    };
   }, []);
 
   function persistCollapsedByTab(next: Partial<Record<PhraseStatus, PracticeTimeBucket[]>>) {
@@ -540,11 +649,26 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     [activeTab, collapsedByTab],
   );
 
+  function handleUndoRemoval(phrase?: Phrase) {
+    const restoring = phrase ? pending.filter((item) => item === phrase) : pending;
+    if (restoring.length === 0) return;
+    captureFlipSnapshot({ restoredIds: new Set(restoring.map((item) => item.id)) });
+    flashRestored(restoring);
+    undoRemoval(phrase);
+  }
+
   const { drag, swipe, handlers, previewRef } = usePracticeDrag(visible, (phrase, action, origin) => {
     if (busyId) return;
     if (action.kind === "remove") {
       setError("");
       setNotice("");
+      launchDeleteGhost(phrase, origin?.swipeX ?? 0);
+      captureFlipSnapshot({
+        duration: 200,
+        easing: "cubic-bezier(.4, 0, .2, 1)",
+        wasGrouped: timeGroups.grouped,
+        skipOnGroupToggle: true,
+      });
       queueRemoval(phrase);
     } else if (action.kind === "tab") {
       void changeStatus(phrase.id, action.status, phrase, origin);
@@ -586,11 +710,29 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     flipSnapshotRef.current = null;
     const container = practiceSectionRef.current;
     if (!container) return;
+    let restoredIndex = 0;
     for (const el of container.querySelectorAll<HTMLElement>("[data-practice-id]")) {
       if (typeof el.animate !== "function") continue;
       const id = el.dataset.practiceId;
       if (!id) continue;
       const nextRect = el.getBoundingClientRect();
+      if (snapshot.restoredIds?.has(id)) {
+        const delay = Math.min(restoredIndex * 35, 140);
+        restoredIndex += 1;
+        el.animate(
+          [
+            { transform: "translateX(44px) scale(.97)", opacity: 0 },
+            { transform: "translateX(0) scale(1)", opacity: 1 },
+          ],
+          {
+            duration: 280,
+            delay,
+            easing: "cubic-bezier(.22, 1, .36, 1)",
+            fill: delay > 0 ? "backwards" : "none",
+          },
+        );
+        continue;
+      }
       if (snapshot.dropped?.id === id) {
         const rawDx = snapshot.dropped.origin.x - (nextRect.left + nextRect.width / 2);
         const dx = Math.max(-140, Math.min(140, rawDx));
@@ -608,6 +750,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       }
       const prevRect = snapshot.rects.get(id);
       if (!prevRect) continue;
+      if (snapshot.skipOnGroupToggle && snapshot.wasGrouped !== timeGroups.grouped) continue;
       const dy = prevRect.top - nextRect.top;
       if (Math.abs(dy) > 1 && Math.abs(dy) < 1400) {
         el.animate(
@@ -615,11 +758,37 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
             { transform: `translateY(${dy}px)` },
             { transform: "translateY(0)" },
           ],
-          { duration: 240, easing: "cubic-bezier(.22, 1, .36, 1)" },
+          {
+            duration: snapshot.duration ?? 240,
+            easing: snapshot.easing ?? "cubic-bezier(.22, 1, .36, 1)",
+          },
         );
       }
     }
-  }, [visible, phraseSort, collapsedByTab]);
+    if (!(snapshot.skipOnGroupToggle && snapshot.wasGrouped !== timeGroups.grouped)) {
+      for (const group of container.querySelectorAll<HTMLElement>("[data-practice-group]")) {
+        const key = group.dataset.practiceGroup;
+        const heading = group.querySelector<HTMLElement>(".practice-time-group__heading");
+        if (!key || !heading || typeof heading.animate !== "function") continue;
+        const prevRect = snapshot.headingRects.get(key);
+        if (!prevRect) continue;
+        const nextRect = heading.getBoundingClientRect();
+        const dy = prevRect.top - nextRect.top;
+        if (Math.abs(dy) > 1 && Math.abs(dy) < 1400) {
+          heading.animate(
+            [
+              { transform: `translateY(${dy}px)` },
+              { transform: "translateY(0)" },
+            ],
+            {
+              duration: snapshot.duration ?? 240,
+              easing: snapshot.easing ?? "cubic-bezier(.22, 1, .36, 1)",
+            },
+          );
+        }
+      }
+    }
+  }, [visible, phraseSort, collapsedByTab, timeGroups.grouped]);
 
   async function reorderInTimeBucket(
     phrase: Phrase,
@@ -632,7 +801,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     const updates = planPracticeTimeReorder(bucket, bucketItems, phrase.id, insertIndex, activeSort, new Date());
     if (updates.length === 0) return;
 
-    captureFlipSnapshot(origin ? { id: phrase.id, origin } : undefined);
+    captureFlipSnapshot(origin ? { dropped: { id: phrase.id, origin } } : undefined);
     expandTimeBucket(bucket);
     flashLanded(phrase.id, bucket);
     setBusyId(phrase.id);
@@ -773,6 +942,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       setError("");
     }
     if (mode === "guest") {
+      if (surface === "practice" && !swiped) {
+        launchDeleteGhost(phrase, 0);
+        captureFlipSnapshot({ duration: 220, easing: "cubic-bezier(.22, 1, .36, 1)" });
+      }
       persistGuestState(removeGuestPhrase(guestLibrary, phrase.id));
       setNotice(focus ? "Phrase removed" : "Phrase removed from the guest library.");
       setBusyId(null);
@@ -782,6 +955,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       const response = await fetch(`/api/phrases?id=${encodeURIComponent(phrase.id)}`, { method: "DELETE", keepalive: swiped });
       const data = await response.json() as PhraseMutationResponse;
       if (!response.ok) throw new Error(data.error || "Could not remove the phrase.");
+      if (surface === "practice" && !swiped) {
+        launchDeleteGhost(phrase, 0);
+        captureFlipSnapshot({ duration: 220, easing: "cubic-bezier(.22, 1, .36, 1)" });
+      }
       if (focus && !swiped) setNotice("Phrase removed");
       setPhrases((currentPhrases) => phrase.sourceType !== "custom"
         ? currentPhrases.map((currentPhrase) => currentPhrase.id === phrase.id
@@ -812,7 +989,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     if (!text || (focus && (busyId || loading))) return;
     const justRemoved = pending.find(phrase => phrase.text.toLocaleLowerCase("en") === text.toLocaleLowerCase("en"));
     if (justRemoved) {
-      undoRemoval(justRemoved);
+      handleUndoRemoval(justRemoved);
       showSavedPhrase("learnt");
       return;
     }
@@ -1047,6 +1224,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       dragShiftY={dragShifts.get(phrase.id)}
       dropPosition={drag?.target?.kind === "row" && drag.target.phraseId === phrase.id ? drag.target.position : undefined}
       landed={landedPhraseId === phrase.id}
+      restored={restoredPhraseIds.has(phrase.id)}
       swipe={swipe?.phrase.id === phrase.id ? swipe : undefined}
       focus={focus}
       key={phrase.id}
@@ -1113,12 +1291,12 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
               action={
                 <button
                   type="button"
-                  onClick={() => undoRemoval()}
+                  onClick={() => handleUndoRemoval()}
                   onPointerUp={event => {
                     // A tap immediately after a swipe can end without a synthesized click.
                     if (event.pointerType !== "touch" || !event.isPrimary) return;
                     const hit = document.elementFromPoint(event.clientX, event.clientY);
-                    if (event.currentTarget.contains(hit)) undoRemoval();
+                    if (event.currentTarget.contains(hit)) handleUndoRemoval();
                   }}
                 >
                   {t("library.undo")}
@@ -1149,7 +1327,6 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
           <section
             className="workspace-main"
             data-dragging={drag ? true : undefined}
-            data-live-swap={dragShifts.size > 0 ? true : undefined}
             ref={practiceSectionRef}
             {...(surface === "practice" ? handlers : {})}
           >
@@ -1258,7 +1435,6 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                   data-compact={drag && drag.zone !== "list" ? drag.zone : undefined}
                   data-ready={drag?.target?.kind === "tab" || drag?.target?.kind === "bucket" ? true : undefined}
                   ref={previewRef}
-                  style={drag && drag.zone === "list" ? ({ width: `${drag.width}px` } as CSSProperties) : undefined}
                 >
                   <span className="practice-drag-card__play">
                     <PlayIcon size={14} />
@@ -1273,9 +1449,6 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                       </span>
                     )}
                   </div>
-                  <span className="practice-drag-card__more">
-                    <MoreIcon size={18} />
-                  </span>
                 </div>
                 {flyPill && (
                   <span
@@ -1293,6 +1466,29 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                     {flyPill.text}
                   </span>
                 )}
+                {deleteGhosts.map((ghost) => (
+                  <div
+                    aria-hidden="true"
+                    className="practice-delete-ghost"
+                    data-swiped={ghost.fromX !== 0 ? true : undefined}
+                    key={ghost.key}
+                    style={{
+                      top: `${ghost.top}px`,
+                      left: `${ghost.left}px`,
+                      width: `${ghost.width}px`,
+                      minHeight: `${ghost.height}px`,
+                      "--delete-from-x": `${ghost.fromX}px`,
+                    } as CSSProperties}
+                  >
+                    <span className="practice-delete-ghost__play">
+                      <PlayIcon size={14} />
+                    </span>
+                    <div className="practice-delete-ghost__body">
+                      <span className="practice-delete-ghost__text" lang="en">{ghost.text}</span>
+                      {ghost.sub && <span className="practice-delete-ghost__sub">{ghost.sub}</span>}
+                    </div>
+                  </div>
+                ))}
 
                 {focus && practiceFiltered && (
                   <div className="filter-chips">

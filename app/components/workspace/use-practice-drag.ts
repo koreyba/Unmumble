@@ -1,17 +1,28 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import {
+  isPracticeTimeBucket,
+  practiceTimeBucket,
+  type PracticeTimeBucket,
+} from "@/lib/practice-time-groups";
 import { practiceTabs, type Phrase, type PhraseStatus } from "./model";
 
 type Destination = Exclude<PhraseStatus, "pick">;
-type Action = Destination | "remove";
+export type PracticeDragTarget =
+  | { kind: "tab"; status: Destination }
+  | { kind: "bucket"; bucket: PracticeTimeBucket };
+export type PracticeMoveAction =
+  | PracticeDragTarget
+  | { kind: "remove" };
 export type Swipe = {
   phrase: Phrase;
   direction: "left" | "right";
-  action: Action;
+  action: Destination | "remove";
   label: string;
   ready: boolean;
 };
 type Gesture = {
   phrase: Phrase;
+  bucket: PracticeTimeBucket;
   row: HTMLElement;
   width: number;
   pointerId: number;
@@ -40,17 +51,31 @@ function resetSwipe(row: HTMLElement) {
   row.style.removeProperty("--swipe-x");
 }
 
-function destinationAt(event: PointerEvent, phrase: Phrase) {
-  const element = document.elementFromPoint(event.clientX, event.clientY);
-  const tab = element?.closest<HTMLElement>("[data-practice-tab]");
-  return practiceTabs.find(({ id }) => id === tab?.dataset.practiceTab && id !== phrase.status)?.id;
+function sameTarget(a?: PracticeDragTarget, b?: PracticeDragTarget): boolean {
+  if (!a && !b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  return a.kind === "tab" ? a.status === (b as { kind: "tab"; status: Destination }).status
+    : a.bucket === (b as { kind: "bucket"; bucket: PracticeTimeBucket }).bucket;
 }
 
-export function usePracticeDrag(visible: Phrase[], onMove: (phrase: Phrase, to: Action) => void) {
+function destinationAt(event: PointerEvent, phrase: Phrase, currentBucket: PracticeTimeBucket): PracticeDragTarget | undefined {
+  const element = document.elementFromPoint(event.clientX, event.clientY);
+  const tab = element?.closest<HTMLElement>("[data-practice-tab]");
+  const status = practiceTabs.find(({ id }) => id === tab?.dataset.practiceTab && id !== phrase.status)?.id;
+  if (status) return { kind: "tab", status };
+  const bucketEl = element?.closest<HTMLElement>("[data-practice-bucket]");
+  const bucket = bucketEl?.dataset.practiceBucket;
+  if (isPracticeTimeBucket(bucket) && bucket !== currentBucket) {
+    return { kind: "bucket", bucket };
+  }
+  return undefined;
+}
+
+export function usePracticeDrag(visible: Phrase[], onMove: (phrase: Phrase, to: PracticeMoveAction) => void) {
   const gesture = useRef<Gesture | null>(null);
   const suppressClick = useRef(false);
   const previewRef = useRef<HTMLSpanElement>(null);
-  const [drag, setDrag] = useState<{ phrase: Phrase; target?: Destination } | null>(null);
+  const [drag, setDrag] = useState<{ phrase: Phrase; bucket: PracticeTimeBucket; target?: PracticeDragTarget } | null>(null);
   const [swipe, setSwipe] = useState<Swipe | null>(null);
   const cancel = useCallback(() => {
     if (gesture.current?.mode === "swipe") resetSwipe(gesture.current.row);
@@ -84,7 +109,13 @@ export function usePracticeDrag(visible: Phrase[], onMove: (phrase: Phrase, to: 
     // Keep taps on the row's buttons until the gesture is unambiguous.
     (control ?? event.currentTarget).setPointerCapture(event.pointerId);
     gesture.current = {
-      phrase, row, width: row.clientWidth, pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+      phrase,
+      bucket: practiceTimeBucket(phrase),
+      row,
+      width: row.clientWidth,
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
       mode: element.closest(".phrase-row__grip") ? "grip" : "pending",
     };
   }
@@ -120,8 +151,10 @@ export function usePracticeDrag(visible: Phrase[], onMove: (phrase: Phrase, to: 
         return;
       }
     }
-    const target = destinationAt(event, start.phrase);
-    if (!drag || drag.target !== target) setDrag({ phrase: start.phrase, target });
+    const target = destinationAt(event, start.phrase, start.bucket);
+    if (!drag || !sameTarget(drag.target, target)) {
+      setDrag({ phrase: start.phrase, bucket: start.bucket, target });
+    }
     // Moving the preview alone should not re-render the phrase list.
     const preview = previewRef.current;
     if (preview) {
@@ -134,7 +167,13 @@ export function usePracticeDrag(visible: Phrase[], onMove: (phrase: Phrase, to: 
     const start = gesture.current;
     if (!start || event.pointerId !== start.pointerId) return;
     const end = start.mode === "swipe" ? swipeAt(start, event.clientX - start.x, event.clientY - start.y) : null;
-    const target = start.mode === "drag" ? destinationAt(event, start.phrase) : end?.ready && end.action;
+    const target: PracticeMoveAction | undefined = start.mode === "drag"
+      ? destinationAt(event, start.phrase, start.bucket)
+      : end?.ready
+        ? end.action === "remove"
+          ? { kind: "remove" }
+          : { kind: "tab", status: end.action }
+        : undefined;
     cancel();
     if (target && visible.includes(start.phrase)) onMove(start.phrase, target);
   }

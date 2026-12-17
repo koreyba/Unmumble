@@ -656,5 +656,10 @@
   "chat.actionTimeout": "O tempo de espera da ação da conversa se esgotou. Nada foi alterado. Você pode continuar ou tentar de novo.",
   "chat.actionFailed": "A ação da conversa falhou. Nada foi alterado. Você pode continuar ou tentar de novo.",
   "chat.splitRequest": "O pedido exige consultas demais ao vocabulário para uma única resposta. Nada foi alterado. Divida o pedido em partes menores.",
-  "chat.processing": "Esta mensagem já está sendo processada. Reabra a conversa."
+  "chat.processing": "Esta mensagem já está sendo processada. Reabra a conversa.",
+  "practice.time.today": "Hoje",
+  "practice.time.last7Days": "Últimos 7 dias",
+  "practice.time.last30Days": "Últimos 30 dias",
+  "practice.time.earlier": "Antes",
+  "practice.time.dropHint": "Mover para o período"
 }

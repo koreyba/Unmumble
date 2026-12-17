@@ -656,5 +656,10 @@
   "chat.actionTimeout": "Il tempo di attesa per l’azione in chat è scaduto. Non è stato modificato nulla. Puoi continuare o riprovare.",
   "chat.actionFailed": "L’azione in chat non è riuscita. Non è stato modificato nulla. Puoi continuare o riprovare.",
   "chat.splitRequest": "La richiesta comporta troppe ricerche nel vocabolario per una sola risposta. Non è stato modificato nulla. Dividila in richieste più brevi.",
-  "chat.processing": "Il messaggio è già in elaborazione. Riapri la chat."
+  "chat.processing": "Il messaggio è già in elaborazione. Riapri la chat.",
+  "practice.time.today": "Oggi",
+  "practice.time.last7Days": "Ultimi 7 giorni",
+  "practice.time.last30Days": "Ultimi 30 giorni",
+  "practice.time.earlier": "Prima",
+  "practice.time.dropHint": "Sposta nel periodo"
 }

@@ -1,0 +1,140 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { stubCatalog } from "./helpers/catalog";
+
+async function center(locator: Locator) {
+  await expect(locator).toBeInViewport();
+  const box = (await locator.boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+async function dragToTarget(page: Page, touch: boolean, text: string, destination: Locator) {
+  const row = page.locator(".phrase-row--practice").filter({ hasText: text });
+  const start = await center(row.locator(touch ? ".phrase-row__grip" : ".phrase-row__text"));
+  const end = await center(destination);
+  const preview = page.locator(".practice-drag-preview");
+  if (touch) {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
+    await expect(preview).toHaveText(text);
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await session.detach();
+  } else {
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 6 });
+    await expect(preview).toHaveText(text);
+    await page.mouse.up();
+  }
+  await expect(preview).toBeHidden();
+}
+
+function daysAgoIso(days: number) {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 12, 0, 0, 0).toISOString();
+}
+
+test("Practice groups phrases by time, collapses persistently, and supports bucket drag-and-drop", async ({ page, isMobile }) => {
+  await stubCatalog(page);
+  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.addInitScript(({ today, week, month, earlier }) => {
+    const key = "unmumble-guest-library-v1";
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, JSON.stringify({
+      customPhrases: [
+        { id: "p-today", text: "today phrase", status: "learning_now", translation: "сегодня", createdAt: today, updatedAt: today },
+        { id: "p-week", text: "week phrase", status: "learning_now", translation: "неделя", createdAt: week, updatedAt: week },
+        { id: "p-month", text: "month phrase", status: "learning_now", translation: "месяц", createdAt: month, updatedAt: month },
+        { id: "p-earlier", text: "earlier phrase", status: "learning_now", translation: "раньше", createdAt: earlier, updatedAt: earlier },
+      ],
+    }));
+  }, {
+    today: daysAgoIso(0),
+    week: daysAgoIso(3),
+    month: daysAgoIso(15),
+    earlier: daysAgoIso(60),
+  });
+
+  await page.goto("/practice");
+  const groups = page.locator(".practice-time-group");
+  await expect(groups).toHaveCount(4);
+
+  // Desktop renders a two-column grid; mobile renders a single column.
+  const firstGroup = groups.first();
+  const display = await firstGroup.evaluate(el => getComputedStyle(el).display);
+  expect(display).toBe(isMobile ? "block" : "grid");
+
+  // Collapse Earlier and verify persistence across reload.
+  const earlierToggle = page.getByRole("button", { name: /Earlier/ });
+  await earlierToggle.click();
+  await expect(earlierToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByText("earlier phrase", { exact: true })).toHaveCount(0);
+
+  await page.reload();
+  await expect(earlierToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByText("earlier phrase", { exact: true })).toHaveCount(0);
+
+  // Dragging "week phrase" onto collapsed "Earlier" moves it there and auto-expands Earlier.
+  await dragToTarget(page, isMobile, "week phrase", page.locator('.practice-time-group[data-practice-bucket="earlier"]'));
+  await expect(earlierToggle).toHaveAttribute("aria-expanded", "true");
+  const earlierSection = page.locator('.practice-time-group[data-practice-bucket="earlier"]');
+  await expect(earlierSection.locator(".phrase-row__text")).toHaveText(["week phrase", "earlier phrase"]);
+  await expect(page.locator(".practice-time-group")).toHaveCount(3);
+
+  // Reload confirms the timestamp change persisted in guest storage.
+  await page.reload();
+  await expect(earlierSection.locator(".phrase-row__text")).toHaveText(["week phrase", "earlier phrase"]);
+
+  // Active search flattens the list without time headers.
+  const search = page.getByRole("searchbox");
+  await search.fill("week");
+  await expect(page.locator(".practice-time-group")).toHaveCount(0);
+  await expect(page.locator(".phrase-row__text")).toHaveText(["week phrase"]);
+});
+
+test("signed-in account bucket drag persists updated_at and rolls back on failure", async ({ page, isMobile }) => {
+  const user = { id: "learner", email: "practice@example.com", name: "Learner" };
+  const phrases = [
+    {
+      id: "p-today", text: "fresh phrase", status: "learning_now", sourceType: "custom",
+      created_at: daysAgoIso(0), updated_at: daysAgoIso(0),
+      translation: "", pattern: "", ipa: "", context: "", analysis: null,
+    },
+    {
+      id: "p-earlier", text: "vintage phrase", status: "learning_now", sourceType: "custom",
+      created_at: daysAgoIso(50), updated_at: daysAgoIso(50),
+      translation: "", pattern: "", ipa: "", context: "", analysis: null,
+    },
+  ];
+  const patches: Array<{ id: string; status: string; updated_at?: string }> = [];
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/phrases", route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { user, phrases } });
+    const body = route.request().postDataJSON();
+    patches.push(body);
+    if (patches.length === 1) {
+      return route.fulfill({ status: 500, json: { error: "Move failed" } });
+    }
+    const target = phrases.find(item => item.id === body.id)!;
+    target.updated_at = body.updated_at;
+    return route.fulfill({ json: { status: body.status, updated_at: body.updated_at } });
+  });
+
+  await page.goto("/practice");
+  const todayGroup = page.locator('.practice-time-group[data-practice-bucket="today"]');
+  const earlierGroup = page.locator('.practice-time-group[data-practice-bucket="earlier"]');
+  await expect(todayGroup).toBeVisible();
+  await expect(earlierGroup).toBeVisible();
+
+  // First move fails and rolls back.
+  await dragToTarget(page, isMobile, "vintage phrase", todayGroup);
+  await expect(page.getByRole("alert")).toContainText("Move failed");
+  await expect(earlierGroup.locator(".phrase-row__text")).toHaveText(["vintage phrase"]);
+
+  // Second move succeeds and persists.
+  await dragToTarget(page, isMobile, "vintage phrase", todayGroup);
+  await expect(page.locator(".practice-time-group")).toHaveCount(0); // Only Today left -> silence threshold flattens!
+  await expect(page.locator(".phrase-row__text")).toHaveText(["vintage phrase", "fresh phrase"]);
+  expect(patches[1]).toMatchObject({ id: "p-earlier", status: "learning_now" });
+  expect(typeof patches[1].updated_at).toBe("string");
+});

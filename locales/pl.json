@@ -656,5 +656,10 @@
   "chat.actionTimeout": "Upłynął czas na wykonanie czynności w czacie. Nic się nie zmieniło. Możesz kontynuować lub spróbować ponownie.",
   "chat.actionFailed": "Nie udało się wykonać czynności w czacie. Nic się nie zmieniło. Możesz kontynuować lub spróbować ponownie.",
   "chat.splitRequest": "Ta prośba wymaga zbyt wielu wyszukiwań w słowniku na jedną odpowiedź. Nic się nie zmieniło. Podziel ją na kilka krótszych próśb.",
-  "chat.processing": "Ta prośba jest już przetwarzana. Otwórz czat ponownie."
+  "chat.processing": "Ta prośba jest już przetwarzana. Otwórz czat ponownie.",
+  "practice.time.today": "Dzisiaj",
+  "practice.time.last7Days": "Ostatnie 7 dni",
+  "practice.time.last30Days": "Ostatnie 30 dni",
+  "practice.time.earlier": "Wcześniej",
+  "practice.time.dropHint": "Przenieś do okresu"
 }

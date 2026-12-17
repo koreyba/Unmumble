@@ -827,3 +827,30 @@ test("clearing a shared translation is personal, and replacing it leaves other m
     .map(row => row.translation), ["другой смысл"]);
   assert.equal(sqlite.prepare("SELECT translation FROM phrases WHERE id = 'wonder'").get().translation, original.translation);
 });
+
+test("PATCH accepts a valid past updated_at when reordering across time buckets without translating", async () => {
+  const { sqlite } = createFixture();
+  seedPhrase(sqlite, { id: "preset-run", text: "run" });
+  seedProgress(sqlite, "user-a", "preset-run", "learning_now");
+  const url = "http://local.test/api/phrases";
+  const movedAt = "2026-08-01T12:00:00.000Z";
+
+  const ok = await route.PATCH(new Request(url, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: "preset-run", status: "learning_now", updated_at: movedAt }),
+  }));
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).updated_at, movedAt);
+  assert.equal(globalThis.__phrasesRouteTranslationCalls, 0);
+  assert.equal((await practicePhrase("preset-run")).updated_at, movedAt);
+
+  for (const invalid of ["not-a-date", "2099-01-01T00:00:00.000Z", 12345]) {
+    const bad = await route.PATCH(new Request(url, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: "preset-run", status: "learning_now", updated_at: invalid }),
+    }));
+    assert.equal(bad.status, 400);
+  }
+});

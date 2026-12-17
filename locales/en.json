@@ -656,5 +656,10 @@
   "chat.actionTimeout": "The chat action timed out. Nothing was changed. You can continue or retry.",
   "chat.actionFailed": "The chat action failed. Nothing was changed. You can continue or retry.",
   "chat.splitRequest": "This request needed more vocabulary lookups than one response can safely run. Nothing was changed. Split it into smaller requests.",
-  "chat.processing": "This turn is already being processed. Reopen the chat."
+  "chat.processing": "This turn is already being processed. Reopen the chat.",
+  "practice.time.today": "Today",
+  "practice.time.last7Days": "Last 7 days",
+  "practice.time.last30Days": "Last 30 days",
+  "practice.time.earlier": "Earlier",
+  "practice.time.dropHint": "Move to time period"
 }

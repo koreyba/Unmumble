@@ -656,5 +656,10 @@
   "chat.actionTimeout": "Sohbet işlemi zaman aşımına uğradı. Hiçbir değişiklik yapılmadı. Devam edebilir veya tekrar deneyebilirsin.",
   "chat.actionFailed": "Sohbet işlemi başarısız oldu. Hiçbir değişiklik yapılmadı. Devam edebilir veya tekrar deneyebilirsin.",
   "chat.splitRequest": "Bu istek tek bir yanıtta yapılabilecekten fazla kelime araması gerektiriyor. Hiçbir değişiklik yapılmadı. İsteğini daha küçük parçalara böl.",
-  "chat.processing": "İsteğin zaten işleniyor. Sohbeti yeniden aç."
+  "chat.processing": "İsteğin zaten işleniyor. Sohbeti yeniden aç.",
+  "practice.time.today": "Bugün",
+  "practice.time.last7Days": "Son 7 gün",
+  "practice.time.last30Days": "Son 30 gün",
+  "practice.time.earlier": "Daha önce",
+  "practice.time.dropHint": "Döneme taşı"
 }

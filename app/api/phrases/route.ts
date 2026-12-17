@@ -357,28 +357,42 @@ export async function PATCH(request: Request) {
   if (!user) return unauthorizedResponse();
 
   try {
-    const payload = (await request.json()) as { id?: unknown; status?: unknown };
+    const payload = (await request.json()) as { id?: unknown; status?: unknown; updated_at?: unknown };
     const id = cleanText(payload.id);
     const status = cleanText(payload.status);
     if (!id || !statuses.has(status)) {
       return Response.json({ error: "Invalid phrase status." }, { status: 400 });
     }
 
+    const nowMs = Date.now();
+    let updatedAt = new Date(nowMs).toISOString();
+    if (payload.updated_at !== undefined) {
+      if (typeof payload.updated_at !== "string") {
+        return Response.json({ error: "Invalid phrase timestamp." }, { status: 400 });
+      }
+      const parsedMs = Date.parse(payload.updated_at);
+      if (!Number.isFinite(parsedMs) || parsedMs < Date.UTC(2000, 0, 1) || parsedMs > nowMs + 5 * 60_000) {
+        return Response.json({ error: "Invalid phrase timestamp." }, { status: 400 });
+      }
+      updatedAt = new Date(Math.min(parsedMs, nowMs)).toISOString();
+    }
+
     const db = getD1();
     const phrase = await readPracticePhrase(db, user.subject, id);
     if (!phrase) return Response.json({ error: "Phrase not found." }, { status: 404 });
 
-    const translation = status === "pick" || phrase.practice_meaning_id === ""
+    const reorderingOnly = status === phrase.status && payload.updated_at !== undefined;
+    const translation = status === "pick" || reorderingOnly || phrase.practice_meaning_id === ""
       ? { text: phrase.translation, pending: false }
       : await optionalTranslationForPhrase(phrase.text, phrase.translation, request);
-    const now = new Date().toISOString();
+    const createdAt = new Date(nowMs).toISOString();
     const progressUpdate = db.prepare(`
       INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(user_id, phrase_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
-    `).bind(user.subject, id, status, now, now);
+    `).bind(user.subject, id, status, createdAt, updatedAt);
     const statements = [progressUpdate];
-    if (status !== "pick" && !phrase.legacy_translation && translation.text) {
+    if (status !== "pick" && !reorderingOnly && !phrase.legacy_translation && translation.text) {
       const meaningPlan = await createVocabularyMutationPlanner(db).planAddMeaning(
         user.subject,
         {
@@ -393,7 +407,7 @@ export async function PATCH(request: Request) {
       ok: true,
       status,
       translation: translation.text,
-      updated_at: now,
+      updated_at: updatedAt,
       translationPending: translation.pending,
     });
   } catch (error) {

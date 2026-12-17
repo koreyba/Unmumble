@@ -53,6 +53,13 @@ import {
   type GuestLibraryState,
 } from "@/lib/guest-library";
 import { filterPracticePhrases } from "@/lib/practice-list";
+import {
+  groupPracticePhrasesByTime,
+  isPracticeTimeBucket,
+  practiceTimeBucket,
+  timestampForPracticeTimeBucket,
+  type PracticeTimeBucket,
+} from "@/lib/practice-time-groups";
 import { normalizeVocabularyTarget } from "@/lib/vocabulary/contracts";
 
 type PhrasesResponse = { phrases: Phrase[]; user?: Viewer; error?: string };
@@ -73,6 +80,7 @@ type Viewer = AccountSessionUser;
 
 const PHRASE_SORT_STORAGE_KEY = "unmumble-library-sort-v1";
 const PRACTICE_TAB_STORAGE_KEY = "unmumble-practice-tab-v1";
+const PRACTICE_COLLAPSED_STORAGE_KEY = "unmumble-practice-collapsed-buckets-v1";
 const LEGACY_PHRASE_SORT_STORAGE_KEYS = ["listen-to-learn-library-sort-v1"] as const;
 
 function resultCount(t: Translate, count: number, noun: "phrase" | "card") {
@@ -114,8 +122,35 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const [editing, setEditing] = useState<Phrase | null>(null);
   const [movingPhraseId, setMovingPhraseId] = useState<string | null>(null);
   const [pulseTabId, setPulseTabId] = useState<string | null>(null);
+  const [collapsedByTab, setCollapsedByTab] = useState<Partial<Record<PhraseStatus, PracticeTimeBucket[]>>>({});
   const phraseSortReady = useRef(false);
   const [tabResolved, setTabResolved] = useState(surface !== "practice");
+
+  function persistCollapsedByTab(next: Partial<Record<PhraseStatus, PracticeTimeBucket[]>>) {
+    setCollapsedByTab(next);
+    try {
+      window.localStorage.setItem(PRACTICE_COLLAPSED_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Browser storage is optional; collapse state still works in memory.
+    }
+  }
+
+  function toggleTimeBucket(bucket: PracticeTimeBucket) {
+    const current = collapsedByTab[activeTab] ?? [];
+    const nextForTab = current.includes(bucket)
+      ? current.filter((item) => item !== bucket)
+      : [...current, bucket];
+    persistCollapsedByTab({ ...collapsedByTab, [activeTab]: nextForTab });
+  }
+
+  function expandTimeBucket(bucket: PracticeTimeBucket) {
+    const current = collapsedByTab[activeTab] ?? [];
+    if (!current.includes(bucket)) return;
+    persistCollapsedByTab({
+      ...collapsedByTab,
+      [activeTab]: current.filter((item) => item !== bucket),
+    });
+  }
 
   function selectPracticeTab(nextStatus: PhraseStatus) {
     setActiveTab(nextStatus);
@@ -247,6 +282,25 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
           if (previous) setActiveTab(previous.id);
         } catch {
           // A new visit starts on Learning Now, even when that queue is empty.
+        }
+        try {
+          const rawCollapsed = window.localStorage.getItem(PRACTICE_COLLAPSED_STORAGE_KEY);
+          if (rawCollapsed) {
+            const parsed = JSON.parse(rawCollapsed) as Record<string, unknown>;
+            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+              const sanitized: Partial<Record<PhraseStatus, PracticeTimeBucket[]>> = {};
+              for (const { id } of practiceTabs) {
+                const list = parsed[id];
+                if (Array.isArray(list)) {
+                  const valid = Array.from(new Set(list.filter(isPracticeTimeBucket)));
+                  if (valid.length > 0) sanitized[id] = valid;
+                }
+              }
+              setCollapsedByTab(sanitized);
+            }
+          }
+        } catch {
+          // Ignore unreadable collapse preferences.
         }
         setTabResolved(true);
       }
@@ -381,16 +435,67 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     }).filter((group) => group.rows.length > 0);
   }, [activeFormat, catalogSearch, focus, selectedMechanisms, sortedForSurface, surface, t, visible]);
 
-  const { drag, swipe, handlers, previewRef } = usePracticeDrag(visible, (phrase, status) => {
+  const canGroupByTime = surface === "practice"
+    && !practiceSearch.trim()
+    && (phraseSort === "added_desc" || phraseSort === "added_asc");
+
+  const timeGroups = useMemo(
+    () => canGroupByTime
+      ? groupPracticePhrasesByTime(visible, phraseSort)
+      : { grouped: false, groups: [] },
+    [canGroupByTime, phraseSort, visible],
+  );
+
+  const collapsedBuckets = useMemo(
+    () => new Set<PracticeTimeBucket>(collapsedByTab[activeTab] ?? []),
+    [activeTab, collapsedByTab],
+  );
+
+  const { drag, swipe, handlers, previewRef } = usePracticeDrag(visible, (phrase, action) => {
     if (busyId) return;
-    if (status === "remove") {
+    if (action.kind === "remove") {
       setError("");
       setNotice("");
       queueRemoval(phrase);
+    } else if (action.kind === "tab") {
+      void changeStatus(phrase.id, action.status, phrase);
     } else {
-      void changeStatus(phrase.id, status, phrase);
+      void moveToTimeBucket(phrase, action.bucket);
     }
   });
+
+  async function moveToTimeBucket(phrase: Phrase, bucket: PracticeTimeBucket) {
+    if (practiceTimeBucket(phrase) === bucket) return;
+    const itemsInTarget = visible.filter((item) => item.id !== phrase.id && practiceTimeBucket(item) === bucket);
+    const nextUpdatedAt = timestampForPracticeTimeBucket(bucket, new Date(), itemsInTarget);
+    expandTimeBucket(bucket);
+    setBusyId(phrase.id);
+    setError("");
+    if (mode === "guest") {
+      persistGuestState(setGuestPhraseStatus(guestLibrary, phrase.id, phrase.status, nextUpdatedAt));
+      setBusyId(null);
+      return;
+    }
+    const moved = { ...phrase, updated_at: nextUpdatedAt };
+    setPhrases((current) => current.map((item) => item.id === phrase.id ? moved : item));
+    try {
+      const response = await fetch("/api/phrases", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: phrase.id, status: phrase.status, updated_at: nextUpdatedAt }),
+      });
+      const data = await response.json() as PhraseMutationResponse;
+      if (!response.ok) throw new Error(data.error || "Could not update the phrase status.");
+      setPhrases((currentPhrases) => currentPhrases.map((item) => item.id === phrase.id
+        ? { ...item, updated_at: data.updated_at || nextUpdatedAt }
+        : item));
+    } catch (reason) {
+      setPhrases((current) => current.map((item) => item.id === phrase.id ? phrase : item));
+      setError(reason instanceof Error ? reason.message : "Could not update the phrase status.");
+    } finally {
+      setBusyId(null);
+    }
+  }
 
   async function changeStatus(id: string, status: PhraseStatus, dragged?: Phrase) {
     const addingSuggestion = surface === "practice" && status === "to_learn"
@@ -924,8 +1029,13 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
                 <PracticeTabs
                   active={tabResolved ? activeTab : null}
+                  bucketDropBar={drag && canGroupByTime ? {
+                    originBucket: drag.bucket,
+                    dropTarget: drag.target?.kind === "bucket" ? drag.target.bucket : undefined,
+                    reverse: phraseSort === "added_asc",
+                  } : undefined}
                   counts={counts}
-                  dropTarget={drag?.target}
+                  dropTarget={drag?.target?.kind === "tab" ? drag.target.status : undefined}
                   focus={focus}
                   onChange={selectPracticeTab}
                   pulseId={pulseTabId}
@@ -976,7 +1086,17 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                     title={t("library.empty")}
                   />
                 ) : (
-                  <PracticePhraseGrid items={visible} renderItem={renderRow} />
+                  <PracticePhraseGrid
+                    collapsedBuckets={collapsedBuckets}
+                    dragOriginBucket={drag && canGroupByTime ? drag.bucket : undefined}
+                    dropTargetBucket={drag?.target?.kind === "bucket" ? drag.target.bucket : undefined}
+                    groups={timeGroups.grouped
+                      ? timeGroups.groups.map((group) => ({ id: group.id, label: t(group.labelKey), items: group.items }))
+                      : undefined}
+                    items={visible}
+                    onToggleBucket={toggleTimeBucket}
+                    renderItem={renderRow}
+                  />
                 )}
               </>
             )}

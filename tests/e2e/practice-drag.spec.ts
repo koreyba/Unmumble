@@ -131,7 +131,7 @@ test("a scrolled account list only saves valid drops and rolls back a failed sav
   const learning = page.getByRole("tab", { name: /Learning Now/ });
   const learned = page.getByRole("tab", { name: /Learned/ });
   await drag(page, isMobile, "Item 57", learning);
-  await drag(page, isMobile, "Item 57", page.getByRole("button", { name: "Feedback" }));
+  await drag(page, isMobile, "Item 57", page.getByText("Item 58", { exact: true }));
   await drag(page, isMobile, "Item 57", learned, true);
   await expect(word).toBeInViewport();
   expect(moves).toEqual([]);

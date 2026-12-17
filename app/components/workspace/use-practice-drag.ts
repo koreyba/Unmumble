@@ -32,18 +32,28 @@ type RowSlot = {
   mid: number;
 };
 
+type BucketZone = {
+  bucket: PracticeTimeBucket;
+  top: number;
+  bottom: number;
+  slots: RowSlot[];
+};
+
 type Gesture = {
   phrase: Phrase;
   bucket: PracticeTimeBucket;
   row: HTMLElement;
   width: number;
   rowHeight: number;
-  slots: RowSlot[];
+  zones: BucketZone[];
+  lastTarget?: PracticeDragTarget;
   pointerId: number;
   x: number;
   y: number;
   mode: "pending" | "grip" | "swipe" | "drag";
 };
+
+const SWAP_HYSTERESIS_PX = 6;
 
 function swipeAt(start: Gesture, dx: number, dy: number): Swipe | null {
   const { phrase, width } = start;
@@ -76,95 +86,147 @@ function sameTarget(a?: PracticeDragTarget, b?: PracticeDragTarget): boolean {
   return false;
 }
 
-function captureRowSlots(container: HTMLElement, visible: Phrase[]): RowSlot[] {
+/**
+ * Snapshots the untransformed rest geometry of every visible row grouped by
+ * time bucket once when drag starts. Hit-testing exclusively against these
+ * static coordinates prevents any oscillation while rows slide out of the way.
+ */
+function captureBucketZones(container: HTMLElement, visible: Phrase[]): BucketZone[] {
   const byId = new Map(visible.map((item) => [item.id, item]));
   const scrollY = window.scrollY;
-  const slots: RowSlot[] = [];
+  const slotsByBucket = new Map<PracticeTimeBucket, RowSlot[]>();
   for (const el of container.querySelectorAll<HTMLElement>("[data-practice-id]")) {
     const id = el.dataset.practiceId;
     if (!id) continue;
     const phrase = byId.get(id);
     if (!phrase) continue;
     const rect = el.getBoundingClientRect();
-    slots.push({
+    const bucket = practiceTimeBucket(phrase);
+    const list = slotsByBucket.get(bucket) ?? [];
+    list.push({
       id,
-      bucket: practiceTimeBucket(phrase),
+      bucket,
       top: rect.top + scrollY,
       bottom: rect.bottom + scrollY,
       mid: (rect.top + rect.bottom) / 2 + scrollY,
     });
+    slotsByBucket.set(bucket, list);
   }
-  return slots;
+
+  const zones: BucketZone[] = [];
+  for (const [bucket, slots] of slotsByBucket) {
+    if (slots.length === 0) continue;
+    slots.sort((a, b) => a.top - b.top);
+    zones.push({
+      bucket,
+      top: slots[0].top,
+      bottom: slots[slots.length - 1].bottom,
+      slots,
+    });
+  }
+  zones.sort((a, b) => a.top - b.top);
+  return zones;
 }
 
-function isNoOpRowDrop(
-  visible: Phrase[],
+function targetForBucketZone(
+  zone: BucketZone,
+  pointerDocY: number,
   draggedId: string,
   currentBucket: PracticeTimeBucket,
-  targetId: string,
-  targetBucket: PracticeTimeBucket,
-  position: DropPosition,
-): boolean {
-  if (currentBucket !== targetBucket) return false;
-  const bucketItems = visible.filter((item) => practiceTimeBucket(item) === targetBucket);
-  const currentIndex = bucketItems.findIndex((item) => item.id === draggedId);
-  if (currentIndex === -1) return false;
-  const siblings = bucketItems.filter((item) => item.id !== draggedId);
-  const siblingTargetIndex = siblings.findIndex((item) => item.id === targetId);
-  if (siblingTargetIndex === -1) return true;
-  const insertIndex = position === "before" ? siblingTargetIndex : siblingTargetIndex + 1;
-  return insertIndex === currentIndex;
+  lastTarget?: PracticeDragTarget,
+): PracticeDragTarget | undefined {
+  const siblings = zone.slots.filter((slot) => slot.id !== draggedId);
+  if (siblings.length === 0) {
+    return zone.bucket === currentBucket ? undefined : { kind: "bucket", bucket: zone.bucket };
+  }
+
+  // Compute current insert index (0..siblings.length) monotonically from rest midpoints.
+  let previousIndex: number | null = null;
+  if (lastTarget?.kind === "row" && lastTarget.bucket === zone.bucket) {
+    const prevSibIdx = siblings.findIndex((slot) => slot.id === lastTarget.phraseId);
+    if (prevSibIdx !== -1) {
+      previousIndex = lastTarget.position === "before" ? prevSibIdx : prevSibIdx + 1;
+    }
+  } else if (zone.bucket === currentBucket) {
+    const origIdx = zone.slots.findIndex((slot) => slot.id === draggedId);
+    if (origIdx !== -1) previousIndex = origIdx;
+  }
+
+  let insertIndex = 0;
+  for (let i = 0; i < siblings.length; i += 1) {
+    let threshold = siblings[i].mid;
+    if (previousIndex !== null) {
+      // Hysteresis: require crossing slightly past the midpoint before flipping back.
+      threshold += i < previousIndex ? -SWAP_HYSTERESIS_PX : SWAP_HYSTERESIS_PX;
+    }
+    if (pointerDocY >= threshold) {
+      insertIndex = i + 1;
+    } else {
+      break;
+    }
+  }
+
+  if (zone.bucket === currentBucket) {
+    const origIdx = zone.slots.findIndex((slot) => slot.id === draggedId);
+    if (origIdx !== -1 && insertIndex === origIdx) return undefined;
+  }
+
+  if (insertIndex < siblings.length) {
+    return {
+      kind: "row",
+      phraseId: siblings[insertIndex].id,
+      bucket: zone.bucket,
+      position: "before",
+    };
+  }
+  return {
+    kind: "row",
+    phraseId: siblings[siblings.length - 1].id,
+    bucket: zone.bucket,
+    position: "after",
+  };
 }
 
 function destinationAt(
   event: PointerEvent,
   start: Gesture,
-  visible: Phrase[],
   canReorder: boolean,
 ): PracticeDragTarget | undefined {
-  const { phrase, bucket: currentBucket, slots } = start;
+  const { phrase, bucket: currentBucket, zones, lastTarget } = start;
   const element = document.elementFromPoint(event.clientX, event.clientY);
-  const tab = element?.closest<HTMLElement>("[data-practice-tab]");
-  const status = practiceTabs.find(({ id }) => id === tab?.dataset.practiceTab && id !== phrase.status)?.id;
-  if (status) return { kind: "tab", status };
+  const tabBar = element?.closest<HTMLElement>(".practice-queues, .practice-tabs, .practice-chips");
+  if (tabBar) {
+    const tab = element?.closest<HTMLElement>("[data-practice-tab]");
+    const status = practiceTabs.find(({ id }) => id === tab?.dataset.practiceTab && id !== phrase.status)?.id;
+    return status ? { kind: "tab", status } : undefined;
+  }
 
   if (!canReorder) return undefined;
 
-  const dockEl = element?.closest<HTMLElement>("[data-practice-bucket-dock]");
-  const dockBucket = dockEl?.dataset.practiceBucketDock;
-  if (isPracticeTimeBucket(dockBucket) && dockBucket !== currentBucket) {
-    return { kind: "bucket", bucket: dockBucket };
+  const dockBar = element?.closest<HTMLElement>(".practice-bucket-dropbar");
+  if (dockBar) {
+    const dockBucket = element?.closest<HTMLElement>("[data-practice-bucket-dock]")?.dataset.practiceBucketDock;
+    return isPracticeTimeBucket(dockBucket) && dockBucket !== currentBucket
+      ? { kind: "bucket", bucket: dockBucket }
+      : undefined;
   }
 
-  // Hit-test against untransformed rest slots first so live row displacement
-  // during drag never oscillates at row boundaries.
+  // If pointer is explicitly over a bucket heading (e.g. collapsed group or left sticky label),
+  // treat it as a bucket-level drop rather than a row insert.
+  const headingEl = element?.closest<HTMLElement>(".practice-time-group__heading");
+  if (headingEl) {
+    const groupBucket = headingEl.closest<HTMLElement>("[data-practice-bucket]")?.dataset.practiceBucket;
+    if (isPracticeTimeBucket(groupBucket) && groupBucket !== currentBucket) {
+      return { kind: "bucket", bucket: groupBucket };
+    }
+    return undefined;
+  }
+
+  // Pure static-slot hit-test across all expanded bucket zones (zero DOM transform feedback).
   const pointerDocY = event.clientY + window.scrollY;
-  const overList = Boolean(element?.closest(".phrase-grid, .practice-virtual-list, .practice-time-group__list"));
-  if (overList && slots.length > 0) {
-    const slot = slots.find((item) => pointerDocY >= item.top && pointerDocY <= item.bottom);
-    if (slot) {
-      if (slot.id === phrase.id) return undefined;
-      const position: DropPosition = pointerDocY < slot.mid ? "before" : "after";
-      if (!isNoOpRowDrop(visible, phrase.id, currentBucket, slot.id, slot.bucket, position)) {
-        return { kind: "row", phraseId: slot.id, bucket: slot.bucket, position };
-      }
-      return undefined;
-    }
-  }
-
-  const rowEl = element?.closest<HTMLElement>("[data-practice-id]");
-  const targetId = rowEl?.dataset.practiceId;
-  if (rowEl && targetId && targetId !== phrase.id) {
-    const targetPhrase = visible.find((item) => item.id === targetId);
-    if (targetPhrase) {
-      const targetBucket = practiceTimeBucket(targetPhrase);
-      const rect = rowEl.getBoundingClientRect();
-      const position: DropPosition = event.clientY < rect.top + rect.height / 2 ? "before" : "after";
-      if (!isNoOpRowDrop(visible, phrase.id, currentBucket, targetId, targetBucket, position)) {
-        return { kind: "row", phraseId: targetId, bucket: targetBucket, position };
-      }
-      return undefined;
-    }
+  const zone = zones.find((candidate) => pointerDocY >= candidate.top - 8 && pointerDocY <= candidate.bottom + 8);
+  if (zone) {
+    return targetForBucketZone(zone, pointerDocY, phrase.id, currentBucket, lastTarget);
   }
 
   const bucketEl = element?.closest<HTMLElement>("[data-practice-bucket]");
@@ -231,7 +293,7 @@ export function usePracticeDrag(
       row,
       width: rect.width,
       rowHeight: rect.height,
-      slots: [],
+      zones: [],
       pointerId: event.pointerId,
       x: event.clientX,
       y: event.clientY,
@@ -250,7 +312,7 @@ export function usePracticeDrag(
         start.mode = "swipe";
       } else if (start.mode === "grip" || event.pointerType === "mouse") {
         start.mode = "drag";
-        start.slots = captureRowSlots(event.currentTarget, visible);
+        start.zones = captureBucketZones(event.currentTarget, visible);
       } else {
         return cancel(); // Native vertical scrolling.
       }
@@ -263,7 +325,7 @@ export function usePracticeDrag(
         resetSwipe(start.row);
         setSwipe(null);
         start.mode = "drag";
-        start.slots = captureRowSlots(event.currentTarget, visible);
+        start.zones = captureBucketZones(event.currentTarget, visible);
       } else {
         const next = swipeAt(start, dx, dy);
         const offset = next ? Math.sign(dx) * Math.min(Math.abs(dx), 148) : 0;
@@ -272,7 +334,8 @@ export function usePracticeDrag(
         return;
       }
     }
-    const target = destinationAt(event, start, visible, canReorder);
+    const target = destinationAt(event, start, canReorder);
+    start.lastTarget = target;
     if (!drag || !sameTarget(drag.target, target)) {
       setDrag({ phrase: start.phrase, bucket: start.bucket, rowHeight: start.rowHeight, target });
     }
@@ -289,7 +352,7 @@ export function usePracticeDrag(
     if (!start || event.pointerId !== start.pointerId) return;
     const end = start.mode === "swipe" ? swipeAt(start, event.clientX - start.x, event.clientY - start.y) : null;
     const target: PracticeMoveAction | undefined = start.mode === "drag"
-      ? destinationAt(event, start, visible, canReorder)
+      ? destinationAt(event, start, canReorder)
       : end?.ready
         ? end.action === "remove"
           ? { kind: "remove" }

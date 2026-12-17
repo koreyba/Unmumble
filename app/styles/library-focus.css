@@ -623,16 +623,13 @@
 
 @keyframes practice-row-land {
   0% {
-    background: color-mix(in srgb, var(--play) 16%, transparent);
-    transform: translateY(-4px) scale(.992);
+    background: color-mix(in srgb, var(--play) 15%, transparent);
   }
   38% {
-    background: color-mix(in srgb, var(--play) 11%, transparent);
-    transform: none;
+    background: color-mix(in srgb, var(--play) 10%, transparent);
   }
   100% {
     background: transparent;
-    transform: none;
   }
 }
 

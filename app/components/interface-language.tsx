@@ -2,6 +2,7 @@
 
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import englishCatalog from "@/locales/en.json";
+import { finishHomeStartup } from "@/lib/page-recovery";
 import { SelectInput } from "./ui/field";
 
 type Catalog = Record<string, string>;
@@ -49,6 +50,7 @@ export function InterfaceLanguageProvider({ lang, catalog, children }: Readonly<
     return (id: string) => Object.hasOwn(catalog, id) ? catalog[id] : english(id);
   }, [catalog]);
   useEffect(() => {
+    finishHomeStartup();
     window.unmumbleLanguage?.hydrate?.(lang, catalog, englishCatalog);
   }, [lang, catalog]);
   return <InitialTranslation.Provider value={translate}>{children}</InitialTranslation.Provider>;

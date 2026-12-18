@@ -94,10 +94,13 @@ test("Practice groups phrases by time, collapses persistently, and supports buck
 
 test("signed-in account bucket drag persists updated_at and rolls back on failure", async ({ page, isMobile }) => {
   const user = { id: "learner", email: "practice@example.com", name: "Learner" };
+  const today = daysAgoIso(0);
+  // Leave room above the noon fixture for a single update instead of a batch reorder.
+  await page.clock.setFixedTime(Date.parse(today) + 60_000);
   const phrases = [
     {
       id: "p-today", text: "fresh phrase", status: "learning_now", sourceType: "custom",
-      created_at: daysAgoIso(0), updated_at: daysAgoIso(0),
+      created_at: today, updated_at: today,
       translation: "", pattern: "", ipa: "", context: "", analysis: null,
     },
     {

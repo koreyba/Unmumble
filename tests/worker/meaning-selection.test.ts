@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, expect, it } from "vitest";
 import { editPracticePhrase, readPracticePhrase } from "../../lib/vocabulary/edit-practice-phrase";
 import { readPhraseDetail } from "../../lib/vocabulary/phrase-detail";
 import { changePracticeMeaning, type MeaningAction } from "../../lib/vocabulary/meaning-selection";
+import { savePracticeCards } from "../../lib/vocabulary/practice-cards";
 
 const db = env.DB;
 const now = "2026-01-02T03:04:05.000Z";
@@ -159,4 +160,42 @@ it("rejects a combined edit that duplicates a different translation on the card"
   expect(snapshot.translation).toBe("personal");
   expect(await editPracticePhrase(db, "a", snapshot, { text: "New name", translation: "ORIGINAL" })).toBeNull();
   expect(await detail("own")).toMatchObject({ text: "Owned sample", translation: "personal", meaningCount: 2 });
+});
+
+it.each(["hide", "delete"] as const)("releases a card's translation key after %s", async action => {
+  const text = "independent " + action;
+  const [first] = await savePracticeCards(db, "a", [{ text, translation: "run, manage", context: "first" }]);
+  const initial = await detail(first.phraseId);
+  const [meaning] = initial.meanings;
+  expect(await change(action === "hide" ? { action, version: initial.activeVersion }
+    : { action, version: meaning.version, meaningId: meaning.id }, first.phraseId)).toBe(true);
+  const [second] = await savePracticeCards(db, "a", [{ text, translation: "MANAGE, run", context: "second" }]);
+  expect(second).toMatchObject({ created: true, context: "second" });
+  expect(second.phraseId).not.toBe(first.phraseId);
+  const hidden = await detail(first.phraseId);
+  expect(hidden.translation).toBe("");
+  if (action === "hide") {
+    const restore = { action: "select", version: hidden.meanings[0].version, meaningId: meaning.id } as const;
+    expect(await change(restore, first.phraseId)).toBe(false);
+    await db.prepare("DELETE FROM phrases WHERE id = ?").bind(second.phraseId).run();
+    expect(await change(restore, first.phraseId)).toBe(true);
+    expect(await detail(first.phraseId)).toMatchObject({ translation: "run, manage", context: "first" });
+  }
+});
+
+it("blocks a conflicting restoration when another card appears between the read and write", async () => {
+  const target = (await detail()).meanings[1];
+  const concurrent = {
+    prepare: db.prepare.bind(db),
+    async batch(statements: D1PreparedStatement[]) {
+      await savePracticeCards(db, "a", [{ text: "Shared sample", translation: "first" }]);
+      return db.batch(statements);
+    },
+  } as D1Database;
+  expect(await change({ action: "hide", version: (await detail()).activeVersion })).toBe(true);
+  const hidden = await detail();
+  expect(await changePracticeMeaning(concurrent, "a", "shared", {
+    action: "select", meaningId: target.id, version: hidden.meanings[1].version,
+  })).toBe(false);
+  expect((await detail()).translation).toBe("");
 });

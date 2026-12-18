@@ -467,7 +467,7 @@ test("learning phrases persist and render their translation", async () => {
     "utf8",
   );
   const page = await readWorkspaceSource();
-  assert.match(route, /createVocabularyRepository\(db\)\.addEntry/);
+  assert.match(route, /savePracticeCards\(db, user.subject/);
   assert.match(repository, /createVocabularyMutationPlanner/);
   assert.match(repository, /await db\.batch\(plan\.statements\)/);
   assert.match(route, /translateEnglishToNativeLanguage/);

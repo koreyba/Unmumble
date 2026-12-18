@@ -177,7 +177,7 @@ it("searches 240 Unicode characters without truncating the query or treating it 
   expect(added.structuredContent).toMatchObject({ added: 1 });
   for (const value of [query, text.toUpperCase()]) {
     const result = await call("search_phrases", { query: value });
-    expect(result.structuredContent).toMatchObject({ entries: [{ text, meanings: [{ translation }] }] });
+    expect(result.structuredContent).toMatchObject({ entries: [{ text, translation }] });
     expect((await call("search_phrases", { query: value + "x" })).isError).toBe(true);
   }
   for (const value of ["a".repeat(240), "%".repeat(240), "я".repeat(237) + "%x🚀"]) {
@@ -204,24 +204,23 @@ it("keeps reads, edits, moves and deletion scoped to one learner", async () => {
   await call("add_phrases", { phrases: [{ text: "take off", translation: "взлететь", context: "plane" }] });
   const found = await call("search_phrases", { query: "взлететь" });
   expect(found.structuredContent).toMatchObject({ entries: [{ text: "take off", category: "to_learn" }] });
-  const { phraseId, meanings } = (found.structuredContent as {
-    entries: { phraseId: string; meanings: { id: string }[] }[];
+  const { phraseId, activeMeaningId } = (found.structuredContent as {
+    entries: { phraseId: string; activeMeaningId: string }[];
   }).entries[0];
-  const changes = { phraseId, meaningId: meanings[0].id, translation: "снять", context: "coat" };
+  const changes = { phraseId, meaningId: activeMeaningId, translation: "снять", context: "coat" };
   expect((await other.call("list_phrases", {})).structuredContent).toMatchObject({ entries: [] });
   expect((await other.call("get_phrase", { phraseId })).isError).toBe(true);
   expect((await other.call("get_vocabulary_stats", {})).structuredContent).toMatchObject({ total: 0 });
   expect((await call("get_phrase", { phraseId })).structuredContent).toMatchObject({
-    phraseId, text: "take off", category: "to_learn", activeMeaningId: meanings[0].id,
-    translation: "взлететь", context: "plane", exampleCount: 0, meaningCount: 1, analysis: null,
-    hasMore: false, nextCursor: null,
+    phraseId, text: "take off", category: "to_learn", activeMeaningId,
+    translation: "взлететь", context: "plane", exampleCount: 0, analysis: null,
   });
   expect((await other.call("update_phrases", changes)).isError).toBe(true);
   for (const [tool, args] of [["delete_phrases", {}], ["move_phrases", { category: "learning" }]] as const) {
     expect((await other.call(tool, { phraseIds: [phraseId], ...args })).isError).toBe(true);
   }
   expect((await call("update_phrases", changes)).structuredContent)
-    .toMatchObject({ meanings: [{ translation: "снять", context: "coat" }] });
+    .toMatchObject({ translation: "снять", context: "coat" });
   expect((await call("update_phrases", { phraseId, text: "take it off" })).structuredContent)
     .toMatchObject({ text: "take it off" });
   expect((await call("delete_phrases", { phraseIds: [phraseId] })).isError).toBeFalsy();
@@ -242,51 +241,39 @@ it("plays unsaved text without adding it until an explicit add_phrases call", as
   expect((await call("list_phrases", {})).structuredContent).toMatchObject({ entries: [{ text: phrase }] });
 });
 
-it("selects, hides, restores and deletes a specific meaning with fresh versions and no implicit translation", async () => {
+it("hides, restores and deletes a card translation using an opaque target and fresh versions", async () => {
   const { call } = await connect("select-owner");
   const other = await connect("select-other");
   const text = "translation sample bank";
   const phrases = [{ text, translation: "берег", context: "river" }, { text, translation: "банк", context: "account" }];
   const saved = await call("add_phrases", { category: "learning", phrases });
-  const { phraseId } = (saved.structuredContent as { rows: { phraseId: string }[] }).rows[0];
+  const [shore, { phraseId }] = (saved.structuredContent as { rows: { phraseId: string }[] }).rows;
   const read = async () => (await call("get_phrase", { phraseId })).structuredContent as {
-    activeVersion: string; meanings: { id: string; version: string; translation: string }[];
+    activeVersion: string; meaningTarget: { meaningId: string; version: string };
   };
   const initial = await read();
-  const target = (card: typeof initial, translation: string) => {
-    const item = card.meanings.find(m => m.translation === translation)!;
-    return { phraseId, meaningId: item.id, version: item.version };
-  };
-  const bank = target(initial, "банк");
+  const bank = { phraseId, ...initial.meaningTarget };
   expect((await other.call("delete_meaning", bank)).isError).toBe(true);
   expect((await other.call("select_meaning", bank)).isError).toBe(true);
   expect((await other.call("hide_translation", { phraseId, activeVersion: initial.activeVersion })).isError).toBe(true);
   expect((await call("delete_meaning", { phraseId, meaningId: bank.meaningId })).isError).toBe(true);
-  expect((await call("select_meaning", bank)).structuredContent)
-    .toMatchObject({ activeMeaningId: bank.meaningId, category: "learning", translation: "банк", context: "account" });
+  const hidden = (await call("hide_translation", { phraseId, activeVersion: initial.activeVersion })).structuredContent;
+  expect(hidden).toMatchObject({ activeMeaningId: null, translation: "", context: "" });
+  expect(hidden).not.toHaveProperty("meanings");
+  expect(JSON.stringify(hidden)).not.toContain("банк");
   expect((await call("delete_meaning", bank)).isError).toBe(true);
   expect((await call("hide_translation", { phraseId, activeVersion: initial.activeVersion })).isError).toBe(true);
-  const selected = await read();
-  expect((await call("hide_translation", { phraseId, activeVersion: selected.activeVersion })).structuredContent)
-    .toMatchObject({ activeMeaningId: null, translation: "", meaningCount: 2 });
-  const translate = vi.spyOn(globalThis, "fetch");
-  try {
-    await call("add_phrases", { phrases: [{ text, context: "another sentence" }] });
-    expect(translate).not.toHaveBeenCalled();
-  } finally {
-    translate.mockRestore();
-  }
-  const hidden = await read();
-  expect(hidden).toMatchObject({ activeMeaningId: null, translation: "", meaningCount: 2 });
-  expect((await call("select_meaning", target(hidden, "берег"))).structuredContent)
-    .toMatchObject({ translation: "берег", context: "river", meaningCount: 2 });
-  const remove = target(await read(), "берег");
+  expect((await call("search_phrases", { query: "банк" })).structuredContent).toMatchObject({ entries: [] });
+  expect((await call("search_phrases", { query: "account" })).structuredContent).toMatchObject({ entries: [] });
+  expect((await call("select_meaning", { phraseId, ...(await read()).meaningTarget })).structuredContent)
+    .toMatchObject({ activeMeaningId: bank.meaningId, category: "learning", translation: "банк", context: "account" });
+  const remove = { phraseId, ...(await read()).meaningTarget };
   expect((await call("delete_meaning", remove)).structuredContent).toMatchObject({
-    category: "learning", activeMeaningId: null, translation: "", meaningCount: 1, meanings: [{ id: bank.meaningId }],
+    category: "learning", activeMeaningId: null, translation: "", meaningTarget: null,
   });
   expect((await call("delete_meaning", remove)).isError).toBe(true);
-  expect((await call("search_phrases", { query: "берег" })).structuredContent).toMatchObject({ entries: [] });
-  expect((await call("get_vocabulary_stats", {})).structuredContent).toMatchObject({ total: 1, byCategory: { learning: 1 } });
+  expect((await call("get_phrase", shore)).structuredContent).toMatchObject({ translation: "берег", context: "river" });
+  expect((await call("get_vocabulary_stats", {})).structuredContent).toMatchObject({ total: 2, byCategory: { learning: 2 } });
 });
 
 it("separates actions for client approvals and exposes the practice widget and URL", async () => {
@@ -350,7 +337,7 @@ it("translates only missing terms in the learner’s language and links to a sav
     expect((await call("start_practice", { phraseId })).structuredContent)
       .toMatchObject({ url: origin + "/trainer?phrase=something&phraseId=" + phraseId + "&play=1" });
     expect((await call("search_phrases", { query: "etwas" })).structuredContent)
-      .toMatchObject({ entries: [{ phraseId, meanings: [{ translation: "etwas" }] }] });
+      .toMatchObject({ entries: [{ phraseId, translation: "etwas" }] });
   } finally {
     translate.mockRestore();
     vi.unstubAllEnvs();
@@ -377,7 +364,7 @@ it("reports the HTTPS requirement on a non-local HTTP deployment", async () => {
 const river = "We sat on the river bank.";
 const account = "I have an account at the bank.";
 
-it.each([true, false])("preserves both senses of a word across contexts (same import: %s)", async sameImport => {
+it.each([true, false])("gives each translation its own card across contexts (same import: %s)", async sameImport => {
   const { call } = await connect("bank-" + sameImport);
   vi.stubEnv("DEEPL_DEFAULT_API_KEY", "worker-test");
   const translate = vi.spyOn(globalThis, "fetch").mockImplementation(async (_, init) => {
@@ -389,26 +376,60 @@ it.each([true, false])("preserves both senses of a word across contexts (same im
     const second = { text: "bank", context: account };
     if (sameImport) {
       expect((await call("add_phrases", { phrases: [first, second] })).structuredContent)
-        .toMatchObject({ added: 1, existing: 1, failed: 0 });
+        .toMatchObject({ added: 2, existing: 0, failed: 0 });
     } else {
       await call("add_phrases", { phrases: [first] });
       await call("add_phrases", { phrases: [second] });
     }
-    await call("add_phrases", { phrases: [second, first] });
+    const reimport = await call("add_phrases", { phrases: [second, first] });
+    expect(reimport.structuredContent).toMatchObject({ added: 0, existing: 2, failed: 0 });
+    const [money, shore] = (reimport.structuredContent as { rows: { phraseId: string }[] }).rows;
+    expect(money.phraseId).not.toBe(shore.phraseId);
     expect(translate).toHaveBeenCalledTimes(2);
     const requests = translate.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
     expect(requests).toEqual(expect.arrayContaining([river, account].map(context =>
       expect.objectContaining({ text: ["bank"], context }))));
     expect((await call("list_phrases", {})).structuredContent).toMatchObject({
-      entries: [{ meaningCount: 2, meanings: expect.arrayContaining([
-        expect.objectContaining({ translation: "берег", context: river }),
-        expect.objectContaining({ translation: "банк", context: account }),
-      ]) }],
+      entries: expect.arrayContaining([
+        expect.objectContaining({ phraseId: shore.phraseId, translation: "берег", context: river }),
+        expect.objectContaining({ phraseId: money.phraseId, translation: "банк", context: account }),
+      ]),
     });
   } finally {
     translate.mockRestore();
     vi.unstubAllEnvs();
   }
+});
+
+it("updates a specific translation or adds a separate card with its own progress", async () => {
+  const { call } = await connect("independent-cards");
+  const other = await connect("independent-peer");
+  const bank = { text: "bank", translation: "банк, финучреждение", context: account };
+  const added = await call("add_phrases", { phrases: [bank], category: "learned" });
+  const phraseId = (added.structuredContent as { rows: { phraseId: string }[] }).rows[0].phraseId;
+  const newCard = { phraseId, translation: "берег", context: river };
+  expect((await other.call("update_phrases", newCard)).isError).toBe(true);
+  const saved = await call("update_phrases", newCard);
+  expect(saved.structuredContent).toMatchObject({
+    category: "to_learn", translation: "берег", context: river,
+  });
+  const shore = saved.structuredContent as { phraseId: string; activeMeaningId: string };
+  expect(shore).not.toHaveProperty("meanings");
+  expect(shore.phraseId).not.toBe(phraseId);
+  expect((await call("update_phrases", { phraseId: shore.phraseId, translation: "банк", context: river }))
+    .structuredContent).toMatchObject({ phraseId, category: "learned", translation: bank.translation, context: account });
+  const edit = { phraseId: shore.phraseId, meaningId: shore.activeMeaningId };
+  expect((await call("update_phrases", { ...edit, translation: "финучреждение, БАНК" })).isError).toBe(true);
+  expect((await call("update_phrases", { ...edit, context: "A grassy bank." })).structuredContent)
+    .toMatchObject({ phraseId: shore.phraseId, translation: "берег", context: "A grassy bank." });
+  expect((await call("get_phrase", { phraseId })).structuredContent).toMatchObject({
+    ...bank, category: "learned",
+  });
+  const phraseIds = [phraseId, shore.phraseId];
+  expect((await call("move_phrases", { phraseIds, category: "learning" })).isError).toBeFalsy();
+  expect((await call("get_vocabulary_stats", {})).structuredContent).toMatchObject({ total: 2, byCategory: { learning: 2 } });
+  expect((await call("delete_phrases", { phraseIds: [shore.phraseId] })).isError).toBeFalsy();
+  expect((await call("get_phrase", { phraseId })).structuredContent).toMatchObject({ ...bank, category: "learning" });
 });
 
 it("reports conflicting contexts for the same translation without overwriting the first one", async () => {
@@ -420,7 +441,7 @@ it("reports conflicting contexts for the same translation without overwriting th
     added: 1, existing: 1, failed: 0, rows: [{ status: "added" }, { index: 1, warning: "context_conflict" }],
   });
   expect((await call("list_phrases", {})).structuredContent)
-    .toMatchObject({ entries: [{ meaningCount: 1, meanings: [{ context: account }] }] });
+    .toMatchObject({ entries: [{ context: account }] });
 });
 
 it("does not translate a manually cleared card on reimport, including a new context", async () => {
@@ -437,50 +458,41 @@ it("does not translate a manually cleared card on reimport, including a new cont
     const report = await call("add_phrases", { phrases: [{ text }, { text, context: "Another sentence" }] });
     expect(report.structuredContent).toMatchObject({ existing: 2, failed: 0 });
     expect(translate).not.toHaveBeenCalled();
-    expect((await call("list_phrases", {})).structuredContent).toMatchObject({ entries: [{ meaningCount: 0 }] });
+    expect((await call("list_phrases", {})).structuredContent).toMatchObject({ entries: [{ translation: "", activeMeaningId: null }] });
     expect(await readPracticePhrase(env.DB, subject, id)).toMatchObject({ translation: "", practice_meaning_id: "" });
     expect((await call("get_phrase", { phraseId: id })).structuredContent)
-      .toMatchObject({ translation: "", activeMeaningId: null, meanings: [], meaningCount: 0 });
+      .toMatchObject({ translation: "", activeMeaningId: null, meaningTarget: null });
   } finally {
     translate.mockRestore();
     vi.unstubAllEnvs();
   }
 });
 
-it("returns the matching meaning ID beyond the first seven so the learner can edit it", async () => {
+it("returns only the selected translation even when a legacy card has many stored alternatives", async () => {
   const subject = "many-meanings";
   const { call } = await connect(subject);
   const text = "sample audit phrase";
   const report = await call("add_phrases", { phrases: [{ text, translation: "first" }] });
   const phraseId = (report.structuredContent as { rows: { phraseId: string }[] }).rows[0].phraseId;
   const repo = createVocabularyRepository(env.DB);
-  for (let i = 2; i <= 51; i++) await repo.addMeaning(subject, { phraseId, translation: "meaning-" + i });
-  const all = await env.DB.prepare("SELECT id, translation FROM phrase_meanings WHERE user_id = ? AND phrase_id = ? ORDER BY created_at, id")
-    .bind(subject, phraseId).all<{ id: string; translation: string }>();
-  let cursor: object | null = null;
-  let lastVersion = "";
-  for (const offset of [0, 20, 40]) {
-    const response = await call("get_phrase", { phraseId, ...(cursor && { cursor }) });
-    const page = response.structuredContent as { nextCursor: object | null; meanings: { version: string }[] };
-    lastVersion = page.meanings.at(-1)!.version;
-    expect(page).toMatchObject({ meaningCount: 51, hasMore: offset < 40, meanings: all.results.slice(offset, offset + 20) });
-    cursor = page.nextCursor;
-    if (cursor) expect((await call("get_phrase", { phraseId, cursor: { ...cursor, phraseId: "other" } })).isError).toBe(true);
+  for (let i = 2; i <= 25; i++) await repo.addMeaning(subject, { phraseId, translation: "meaning-" + i });
+  const selected = await repo.addMeaning(subject, { phraseId, translation: "selected", context: "selected example" });
+  await env.DB.prepare("UPDATE phrase_progress SET practice_meaning_id = ? WHERE user_id = ? AND phrase_id = ?")
+    .bind(selected.id, subject, phraseId).run();
+  const card = { phraseId, text, translation: "selected", context: "selected example", activeMeaningId: selected.id };
+  const detail = await call("get_phrase", { phraseId });
+  expect(detail.structuredContent).toMatchObject({ ...card, meaningTarget: { meaningId: selected.id, version: expect.any(String) } });
+  expect(detail.structuredContent).not.toHaveProperty("meanings");
+  for (const [tool, args] of [["list_phrases", {}], ["search_phrases", { query: "selected" }]] as const) {
+    const page = await call(tool, args);
+    expect(page.structuredContent).toMatchObject({ entries: [card] });
+    expect(page.structuredContent).not.toHaveProperty("entries.0.meanings");
+    expect(JSON.stringify(page)).not.toContain("meaning-22");
   }
-  expect(cursor).toBeNull();
-  const last = all.results[50];
-  expect((await call("select_meaning", { phraseId, meaningId: last.id, version: lastVersion })).structuredContent)
-    .toMatchObject({ activeMeaningId: last.id, translation: last.translation, meaningCount: 51 });
-  for (const index of [7, 50]) {
-    const target = all.results[index];
-    const found = await call("search_phrases", { query: target.translation });
-    expect(found.structuredContent).toMatchObject({
-      entries: [{ phraseId, meaningCount: 51, meanings: expect.arrayContaining([expect.objectContaining(target)]) }],
-    });
-    const updated = await call("update_phrases", { phraseId, meaningId: target.id, translation: "edited-" + index });
-    expect(updated.isError).toBeFalsy();
-    expect((await repo.getEntryForMeaning(subject, target.id))?.selectedMeaning.translation).toBe("edited-" + index);
-  }
+  expect((await call("search_phrases", { query: "meaning-22" })).structuredContent).toMatchObject({ entries: [] });
+  const edited = await call("update_phrases", { phraseId, meaningId: selected.id, translation: "edited" });
+  expect(edited.structuredContent).toMatchObject({ ...card, translation: "edited" });
+  expect(edited.structuredContent).not.toHaveProperty("meanings");
 }, 15000);
 
 it("respects a manual clear while a new context is being translated", async () => {
@@ -499,7 +511,7 @@ it("respects a manual clear while a new context is being translated", async () =
     const report = await call("add_phrases", { phrases: [{ text, context: account }] });
     expect(translate).toHaveBeenCalledTimes(1);
     expect(report.structuredContent).toMatchObject({ existing: 1, rows: [{ warning: "context_not_saved" }] });
-    expect((await call("list_phrases", {})).structuredContent).toMatchObject({ entries: [{ meaningCount: 0 }] });
+    expect((await call("list_phrases", {})).structuredContent).toMatchObject({ entries: [{ translation: "", activeMeaningId: null }] });
     expect(await readPracticePhrase(env.DB, subject, id)).toMatchObject({ translation: "", practice_meaning_id: "" });
   } finally {
     translate.mockRestore();
@@ -519,8 +531,10 @@ it("edits a saved catalog phrase and its active meaning together, keeping each l
     { text, translation: "сообщи ему", context: "second" },
   ];
   for (const [user, client] of [[subject, call], ["copy-peer", other.call]] as const) {
-    const saved = await client("add_phrases", { phrases, category: "learning" });
-    expect(saved.structuredContent).toMatchObject({ added: 1, existing: 1, rows: [{ phraseId }, { phraseId }] });
+    const saved = await client("add_phrases", { phrases: [phrases[0]], category: "learning" });
+    expect(saved.structuredContent).toMatchObject({ added: 1, existing: 0, rows: [{ phraseId }] });
+    // Simulate an existing catalog card with a second, previously saved meaning.
+    await createVocabularyRepository(db).addMeaning(user, { phraseId, ...phrases[1] });
     await db.batch([
       db.prepare(`INSERT INTO phrase_examples (id, user_id, phrase_id, provider, external_id, query, created_at)
         VALUES (?, ?, ?, 'youglish', 'example0001', ?, 0)`).bind(user, user, phraseId, text),
@@ -533,29 +547,28 @@ it("edits a saved catalog phrase and its active meaning together, keeping each l
     ]);
   }
   const peer = await other.call("get_phrase", { phraseId });
-  const original = (await call("get_phrase", { phraseId })).structuredContent as {
-    activeVersion: string; meanings: { id: string; version: string; translation: string; context: string }[];
-  };
-  // Both meanings can share a timestamp. Edit the second in the returned order.
-  const [first, second] = original.meanings;
-  const selection = await call("select_meaning", { phraseId, meaningId: second.id, version: second.version });
+  const original = await call("get_phrase", { phraseId });
+  const first = original.structuredContent as { activeVersion: string; activeMeaningId: string; translation: string };
+  const second = await db.prepare("SELECT id FROM phrase_meanings WHERE user_id = ? AND phrase_id = ? AND id <> ?")
+    .bind(subject, phraseId, first.activeMeaningId).first<{ id: string }>();
+  await db.prepare("UPDATE phrase_progress SET practice_meaning_id = ? WHERE user_id = ? AND phrase_id = ?")
+    .bind(second!.id, subject, phraseId).run();
+  const selection = await call("get_phrase", { phraseId });
   const { activeVersion } = selection.structuredContent as { activeVersion: string };
   const before = await createVocabularyRepository(db).getEntry(subject, phraseId);
   const edit = { phraseId, activeVersion, text: "  tell   him later ", translation: "сообщи ему позже", context: "later" };
   for (const invalid of [
-    { ...edit, activeVersion: undefined }, { ...edit, activeVersion: original.activeVersion },
-    { ...edit, translation: first.translation.toUpperCase() }, { ...edit, text: "DID YOU" },
-    { ...edit, meaningId: first.id },
+    { ...edit, activeVersion: undefined }, { ...edit, activeVersion: first.activeVersion },
+    { ...edit, translation: first.translation.toUpperCase() },
+    { ...edit, meaningId: first.activeMeaningId },
   ]) expect((await call("update_phrases", invalid)).isError).toBe(true);
   expect((await other.call("update_phrases", edit)).isError).toBe(true);
   expect((await call("get_phrase", { phraseId })).structuredContent).toEqual(selection.structuredContent);
   const saved = (await call("update_phrases", edit)).structuredContent as { phraseId: string; activeVersion: string };
   expect(saved).toMatchObject({
     sourceType: "custom", text: "tell him later", category: "learning", translation: edit.translation,
-    addedAt: before!.addedAt, updatedAt: before!.updatedAt, context: "later", activeMeaningId: second.id,
-    meaningCount: 2, exampleCount: 1, analysis: null,
-    meanings: [{ id: first.id, translation: first.translation, context: first.context },
-      { id: second.id, translation: edit.translation, context: "later" }],
+    addedAt: before!.addedAt, updatedAt: before!.updatedAt, context: "later", activeMeaningId: second!.id,
+    exampleCount: 1, analysis: null,
   });
   expect(saved.phraseId).not.toBe(phraseId);
   expect((await call("get_phrase", { phraseId: saved.phraseId })).structuredContent).toEqual(saved);
@@ -574,7 +587,7 @@ it("edits a saved catalog phrase and its active meaning together, keeping each l
   const revise = { phraseId: saved.phraseId, text: "tell him soon", translation: "сообщи ему скоро" };
   expect((await call("update_phrases", revise)).isError).toBe(true);
   expect((await call("update_phrases", { ...revise, activeVersion: saved.activeVersion })).structuredContent)
-    .toMatchObject({ ...revise, activeMeaningId: second.id, context: "later", meaningCount: 2 });
+    .toMatchObject({ ...revise, activeMeaningId: second!.id, context: "later" });
   expect((await call("update_phrases", { ...revise, activeVersion: saved.activeVersion })).isError).toBe(true);
 });
 
@@ -594,9 +607,7 @@ it("renames a catalog phrase without revealing hidden translations or editing th
   expect((await call("update_phrases", { ...edit, context: "cannot attach" })).isError).toBe(true);
   const copy = await call("update_phrases", edit);
   expect(copy.structuredContent).toMatchObject({
-    text: edit.text, sourceType: "custom", activeMeaningId: null, translation: "", meaningCount: 2,
-    meanings: expect.arrayContaining([expect.objectContaining({ translation: "catalog", context: "shared context" }),
-      expect.objectContaining({ translation: "mine", context: "my context" })]),
+    text: edit.text, sourceType: "custom", activeMeaningId: null, translation: "", context: "",
   });
   expect(await env.DB.prepare("SELECT text, translation, context FROM phrases WHERE id = ?").bind(phraseId).first())
     .toEqual({ text, translation: "catalog", context: "shared context" });
@@ -616,7 +627,7 @@ it("keeps the active catalog translation and context when only the wording chang
   const copy = await call("update_phrases", { phraseId, text: "New wording", activeVersion: card.activeVersion });
   expect(copy.structuredContent).toMatchObject({
     sourceType: "custom", text: "New wording", category: "learned", translation: "catalog",
-    context: "shared context", meaningCount: 1, meanings: [{ source: "personal", translation: "catalog" }],
+    context: "shared context", activeMeaningId: expect.any(String),
   });
 });
 
@@ -628,10 +639,13 @@ it("filters and pages the learner's Practice queue and finds context, pattern an
     { text: "First custom", translation: "custom" }, { text: "Second custom", translation: "custom" }];
   await call("add_phrases", { phrases, category: "learning" });
   await peer.call("add_phrases", { phrases: [{ text: "tell him", translation: "foreign", context: "private token" }] });
-  for (let i = 0; i < 9; i++) {
-    await call("update_phrases", { phraseId: "a01", translation: "variant " + i, context: "example marker " + i });
-  }
   const db = env.DB;
+  const repo = createVocabularyRepository(db);
+  for (let i = 0; i < 9; i++) {
+    const added = await repo.addMeaning(subject, { phraseId: "a01", translation: "variant " + i, context: "example marker " + i });
+    if (i === 8) await db.prepare("UPDATE phrase_progress SET practice_meaning_id = ? WHERE user_id = ? AND phrase_id = 'a01'")
+      .bind(added.id, subject).run();
+  }
   await db.prepare(`UPDATE phrase_progress SET updated_at = CASE WHEN phrase_id = 'a01' THEN '2020-03-04 11:00:00'
     WHEN phrase_id = 'a07' THEN '2020-03-04T11:00:00.000Z' ELSE updated_at END WHERE user_id = ?`).bind(subject).run();
   const analysis = await db.prepare(`SELECT a.pattern, a.ipa, m.mechanism FROM catalog_phrase_analysis a
@@ -656,7 +670,7 @@ it("filters and pages the learner's Practice queue and finds context, pattern an
     expect(found.structuredContent).toMatchObject({ entries: expect.arrayContaining([expect.objectContaining({ phraseId: "a01" })]) });
   }
   const found = await call("search_phrases", { query: "marker 8" });
-  expect((found.structuredContent as {entries:{meanings:{context:string}[]}[]}).entries[0].meanings[0].context)
+  expect((found.structuredContent as {entries:{context:string}[]}).entries[0].context)
     .toBe("example marker 8");
   expect((await call("search_phrases", { query: "private token" })).structuredContent).toMatchObject({ entries: [] });
   const search = { query: "custom", sourceType: "custom", sort: "added_desc", limit: 1 };

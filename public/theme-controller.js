@@ -59,7 +59,8 @@
 
   applyTheme(resolvedTheme());
 
-  document.addEventListener("click", (event) => {
+  // Handle the first click before React can stop it while hydrating the page.
+  window.addEventListener("click", (event) => {
     const target = event.target instanceof Element
       ? event.target.closest("[data-theme-toggle], [data-theme-choice]")
       : null;
@@ -68,7 +69,7 @@
     const next = preference === "system" ? (media.matches ? "dark" : "light") : preference;
     writeStoredTheme(preference);
     applyTheme(next, preference);
-  });
+  }, { capture: true });
 
   document.addEventListener("DOMContentLoaded", () => updateControls(resolvedTheme()), { once: true });
   window.addEventListener("unmumble-language", () => updateControls(root.dataset.theme));

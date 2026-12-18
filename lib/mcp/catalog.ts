@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { fail, result } from "./result";
+import { activationGuard } from "@/lib/vocabulary/activation-guard";
 import { mapCatalogRows, type CatalogProjectionRow } from "@/lib/catalog/catalog-api";
 import {
   CONNECTED_SPEECH_MECHANISMS, PRACTICE_FORMATS, type ConnectedSpeechMechanism, type PracticeFormat,
@@ -109,27 +110,29 @@ export function registerCatalog(server: McpServer, db: D1Database, subject: stri
   }, input => listCatalog(db, subject, input));
 
   server.registerTool("add_catalog_phrase", {
-    description: "Save the exact phraseId from list_catalog. New cards default to to_learn. A saved card keeps its category, queue position and translations.",
+    description: "Save the exact phraseId from list_catalog. New cards default to to_learn. A saved card keeps its category, queue position and translation. If another card already covers this translation, use search_phrases to find it.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: z.strictObject({ phraseId, category: z.enum(VOCABULARY_CATEGORIES).optional() }),
   }, async ({ phraseId, category = "to_learn" }) => {
-    const now = new Date().toISOString();
-    // ID lookup bypasses the text importer's preference for personal matches.
-    const [change, read] = await db.batch([
-      db.prepare(`
-        INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
-        SELECT ?, p.id, ?, ?, ? ${activeCatalog} AND p.id = ?
-        ON CONFLICT(user_id, phrase_id) DO UPDATE SET
-          status = excluded.status, created_at = excluded.created_at, updated_at = excluded.updated_at
-        WHERE phrase_progress.status = 'pick'
-      `).bind(subject, vocabularyStatusForCategory(category), now, now, phraseId),
-      db.prepare(`
-        SELECT p.text, (SELECT status FROM phrase_progress WHERE user_id = ? AND phrase_id = p.id) AS status
-        ${activeCatalog} AND p.id = ?
-      `).bind(subject, phraseId),
-    ]);
-    const row = read.results[0] as { text: string; status: VocabularyStatus } | undefined;
+    const row = await db.prepare(`
+      SELECT p.text, (SELECT status FROM phrase_progress WHERE user_id = ? AND phrase_id = p.id) AS status
+      ${activeCatalog} AND p.id = ?
+    `).bind(subject, phraseId).first<{ text: string; status: VocabularyStatus | "pick" | null }>();
     if (!row) return fail("Active catalog phrase not found. Refresh list_catalog.");
-    return result({ phraseId, text: row.text, added: change.meta.changes === 1, category: vocabularyCategoryFromStatus(row.status) });
+    if (row.status && row.status !== "pick") {
+      return result({ phraseId, text: row.text, added: false, category: vocabularyCategoryFromStatus(row.status) });
+    }
+    const guard = await activationGuard(db, subject, phraseId, row.text);
+    if (!guard) return fail("Card already saved or changed. Check search_phrases before retrying.");
+    const now = new Date().toISOString();
+    const change = await db.prepare(`
+      INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
+      SELECT ?, p.id, ?, ?, ? ${activeCatalog} AND p.id = ? AND ${guard.sql}
+      ON CONFLICT(user_id, phrase_id) DO UPDATE SET
+        status = excluded.status, created_at = excluded.created_at, updated_at = excluded.updated_at
+      WHERE phrase_progress.status = 'pick'
+    `).bind(subject, vocabularyStatusForCategory(category), now, now, phraseId, ...guard.bindings).run();
+    if (!change.meta.changes) return fail("Card changed. Refresh list_catalog.");
+    return result({ phraseId, text: row.text, added: true, category });
   });
 }

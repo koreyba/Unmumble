@@ -66,7 +66,11 @@ export function shortMechanismTitle(mechanism: ConnectedSpeechMechanism) {
   return CONNECTED_SPEECH_MECHANISMS[mechanism]?.title.split("&")[0].trim() ?? "";
 }
 
-/** Secondary display line for a Practice phrase (row, lifted drag card, delete ghost). */
+export function phraseTranslationOrIpa(phrase: Phrase): string {
+  return phrase.translation || phrase.analysis?.ipa || phrase.ipa || "";
+}
+
+/** Drag cards and delete animations only have room for one detail. */
 export function phraseDetail(phrase: Phrase): string {
-  return phrase.translation || phrase.analysis?.ipa || phrase.ipa || phrase.context || "";
+  return phraseTranslationOrIpa(phrase) || phrase.context || "";
 }

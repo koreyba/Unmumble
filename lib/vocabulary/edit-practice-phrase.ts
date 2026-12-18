@@ -1,4 +1,5 @@
-import { normalizeVocabularyMeaning } from "./contracts";
+import { normalizeVocabularyMeaning } from "./contracts.ts";
+import { storageKey, translationKey } from "./card-match.ts";
 
 // NULL follows the default meaning. An explicit empty selection must not fall
 // back to another saved meaning, the shared preset, or automatic translation.
@@ -29,6 +30,50 @@ export const selectionSnapshot = `json_array(
   fallback_meaning.id, fallback_meaning.translation, fallback_meaning.context,
   (SELECT COUNT(*) FROM phrase_meanings WHERE user_id = progress.user_id AND phrase_id = p.id)
 )`;
+
+type CardRow = {
+  id: string;
+  sourceType: "preset" | "custom";
+  text: string;
+  translation: string;
+  context: string;
+  status: string;
+  selection: string | null;
+  meaningId: string | null;
+  snapshot: string;
+};
+
+export type PracticeCard = CardRow & { cleared: boolean };
+
+const cardProjection = `
+  SELECT p.id, p.text, p.source_type AS sourceType, coalesce(progress.status, 'pick') AS status,
+         ${practiceTranslation} AS translation, ${practiceContext} AS context,
+         ${practiceMeaningId} AS meaningId, progress.practice_meaning_id AS selection,
+         ${selectionSnapshot} AS snapshot
+  FROM phrases p
+  LEFT JOIN phrase_progress progress ON progress.phrase_id = p.id AND progress.user_id = ?
+  ${personalMeaningJoin}
+  WHERE (p.source_type = 'preset' OR p.owner_id = ?)
+`;
+
+export async function readPracticeCards(db: D1Database, userId: string, texts: string[]): Promise<PracticeCard[]> {
+  if (!texts.length) return [];
+  const { results } = await db.prepare(`${cardProjection}
+    AND p.text COLLATE NOCASE IN (SELECT value FROM json_each(?))
+    ORDER BY coalesce(progress.status, 'pick') = 'pick', p.source_type = 'preset', p.id
+  `).bind(userId, userId, userId, JSON.stringify(texts)).all<CardRow>();
+  return results.map(row => ({ ...row, cleared: row.selection === "" }));
+}
+
+// Recheck the whole group inside the write batch. An edit, new sibling, manual
+// clear or removal between reading and writing must invalidate the decision.
+export function cardGroupGuard(userId: string, text: string, cards: PracticeCard[]) {
+  return {
+    sql: `(SELECT count(*) = ? AND count(*) FILTER (WHERE snapshot IN (SELECT value FROM json_each(?))) = ?
+      FROM (${cardProjection} AND p.text = ? COLLATE NOCASE))`,
+    bindings: [cards.length, JSON.stringify(cards.map(row => row.snapshot)), cards.length, userId, userId, userId, text],
+  };
+}
 
 type PracticeEntry = {
   id: string;
@@ -72,6 +117,13 @@ export async function editPracticePhrase(
   const context = edit.context ?? entry.context;
   const meaningChanged = edit.translation !== entry.translation || context !== entry.context;
   if (!fork && !meaningChanged && edit.text === entry.text) return id;
+  const cards = await readPracticeCards(db, userId, [edit.text]);
+  const key = translationKey(edit.translation);
+  if (edit.translation && !key) return null;
+  const cardKey = key ? storageKey(edit.translation) : "hidden:" + target;
+  if (key && cards.some(card => card.id !== id && (card.status !== "pick" || card.sourceType === "custom")
+      && translationKey(card.translation) === key)) return null;
+  const guard = cardGroupGuard(userId, edit.text, cards);
   // The legacy translation is stored outside the unique index on phrase_meanings.
   if (normalized && normalized !== normalizeVocabularyMeaning(entry.translation)
       && normalized === normalizeVocabularyMeaning(entry.legacy_translation)) return null;
@@ -92,11 +144,7 @@ export async function editPracticePhrase(
         ${personalMeaningJoin}
         WHERE p.id = ? AND (p.source_type = 'preset' OR p.owner_id = ?)
           AND ${selectionSnapshot} = ?
-          AND NOT EXISTS (
-            SELECT 1 FROM phrases AS other
-            WHERE p.text <> ? AND other.id <> p.id AND other.text = ? COLLATE NOCASE
-              AND (other.source_type = 'preset' OR other.owner_id = ?)
-          )
+          AND ${guard.sql}
           AND NOT EXISTS (
             SELECT 1 FROM phrase_meanings AS other
             WHERE other.phrase_id = p.id AND other.user_id = ?
@@ -104,21 +152,21 @@ export async function editPracticePhrase(
           )
       )
   `).bind(nextMeaning, userId, id, userId, userId, id, userId, entry.selection_snapshot,
-    edit.text, edit.text, userId, userId, normalized, meaningId)];
+    ...guard.bindings, userId, normalized, meaningId)];
 
   // Each dependent write runs only if the previous one matched this learner's row.
   if (fork) {
     statements.push(db.prepare(`
-      INSERT INTO phrases (id, text, pattern, source_type, owner_id, created_at, updated_at)
-      SELECT ?, ?, ?, 'custom', ?, ?, ? WHERE changes() = 1
-    `).bind(target, edit.text, edit.text, userId, timestamp, timestamp));
+      INSERT INTO phrases (id, text, pattern, source_type, owner_id, created_at, updated_at, card_key)
+      SELECT ?, ?, ?, 'custom', ?, ?, ?, ? WHERE changes() = 1
+    `).bind(target, edit.text, edit.text, userId, timestamp, timestamp, cardKey));
   } else if (entry.source_type === "custom") {
     statements.push(db.prepare(`
-      UPDATE phrases SET text = ?, pattern = ?, updated_at = ?,
+      UPDATE phrases SET text = ?, pattern = ?, updated_at = ?, card_key = ?,
         translation = CASE WHEN ? = 1 THEN ? ELSE translation END,
         context = CASE WHEN ? = 1 THEN ? ELSE context END
       WHERE id = ? AND owner_id = ? AND source_type = 'custom' AND changes() = 1
-    `).bind(edit.text, edit.text, timestamp, Number(legacy), edit.translation, Number(legacy), context, id, userId));
+    `).bind(edit.text, edit.text, timestamp, cardKey, Number(legacy), edit.translation, Number(legacy), context, id, userId));
   }
 
   if (clearing && meaningId) {

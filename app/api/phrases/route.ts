@@ -5,9 +5,10 @@ import {
   createVocabularyRepository,
   VocabularyRepositoryError,
 } from "@/lib/vocabulary/repository";
-import { VOCABULARY_LIMITS } from "@/lib/vocabulary/contracts";
-import { editPracticePhrase, personalMeaningJoin, practiceContext, practiceTranslation, readPracticePhrase } from "@/lib/vocabulary/edit-practice-phrase";
-import { createVocabularyMutationPlanner } from "@/lib/vocabulary/mutations";
+import { normalizeVocabularyMeaning, VOCABULARY_LIMITS } from "@/lib/vocabulary/contracts";
+import { cardGroupGuard, editPracticePhrase, personalMeaningJoin, practiceContext, practiceTranslation, readPracticePhrase } from "@/lib/vocabulary/edit-practice-phrase";
+import { readPracticeCards, savePracticeCards } from "@/lib/vocabulary/practice-cards";
+import { findCard, storageKey } from "@/lib/vocabulary/card-match";
 import { DeepLError, translateEnglishToNativeLanguage } from "@/lib/deepl";
 import { MIN_PRACTICE_TIMESTAMP_MS } from "@/lib/practice-time-groups";
 
@@ -100,22 +101,13 @@ export async function backfillTranslations(userId: string, request: Request) {
     }>();
     if (!missing.results.length) return;
 
-    const repository = createVocabularyRepository(db);
     for (let offset = 0; offset < missing.results.length; offset += 50) {
       const rows = missing.results.slice(offset, offset + 50);
       const translations = await translateEnglishToNativeLanguage(rows.map((row) => row.text), "", { request });
       for (const [index, row] of rows.entries()) {
-        if (row.source_type === "preset") {
-          await repository.addMeaning(userId, {
-            phraseId: row.id,
-            translation: translations[index],
-          });
-        } else {
-          await repository.addEntry(userId, {
-            text: row.text,
-            translation: translations[index],
-          });
-        }
+        await savePracticeCards(db, userId, [{
+          text: row.text, translation: translations[index], automatic: true, sourceId: row.id,
+        }]);
       }
     }
   } catch (error) {
@@ -266,46 +258,35 @@ export async function POST(request: Request) {
     if (containsCatalogMetadata(payload)) {
       return Response.json({ error: "Catalog analysis cannot be supplied for a custom phrase." }, { status: 400 });
     }
-    const text = cleanText(payload.text);
+    const text = cleanText(payload.text).normalize("NFC");
     const context = cleanText(payload.context).slice(0, 1_000);
-    const suppliedTranslation = cleanText(payload.translation).slice(0, 1_000);
+    const suppliedTranslation = cleanText(payload.translation);
+    if (suppliedTranslation.length > VOCABULARY_LIMITS.meaningCharacters) {
+      return Response.json({ error: "Translation is too long." }, { status: 400 });
+    }
     if (!text) return Response.json({ error: "Enter a phrase." }, { status: 400 });
     if (text.length > 240) return Response.json({ error: "The phrase is too long." }, { status: 400 });
 
     const db = getD1();
-    const existing = await db.prepare(`
-      SELECT ${practiceTranslation} AS translation, progress.practice_meaning_id
-      FROM phrases AS p
-      LEFT JOIN phrase_progress AS progress
-        ON progress.phrase_id = p.id AND progress.user_id = ?
-      ${personalMeaningJoin}
-      WHERE p.text = ? COLLATE NOCASE
-        AND (p.source_type = 'preset' OR p.owner_id = ?)
-      ORDER BY CASE WHEN p.owner_id = ? THEN 0 ELSE 1 END, p.id
-      LIMIT 1
-    `).bind(user.subject, user.subject, text, user.subject, user.subject).first<{
-      translation: string;
-      practice_meaning_id: string | null;
-    }>();
-    const translation = existing?.practice_meaning_id === "" && !suppliedTranslation
+    const previous = suppliedTranslation ? undefined : (await readPracticeCards(db, user.subject, [text]))[0];
+    const translation = previous?.cleared
       ? { text: "", pending: false }
-      : await optionalTranslationForPhrase(text, suppliedTranslation || existing?.translation, request);
-    const saved = await createVocabularyRepository(db).addEntry(user.subject, {
-      text,
-      translation: translation.text,
-      ...(context ? { context } : {}),
-    });
-    const displayMeaning = await readPracticePhrase(db, user.subject, saved.entry.phraseId);
+      : await optionalTranslationForPhrase(text, suppliedTranslation || previous?.translation, request);
+    const [saved] = await savePracticeCards(db, user.subject, [{
+      text, translation: translation.text, automatic: !suppliedTranslation, context: context || undefined,
+    }]);
+    const entry = await createVocabularyRepository(db).getEntry(user.subject, saved.phraseId);
+    if (!entry) return Response.json({ error: "Card changed while saving." }, { status: 409 });
     return Response.json({
-      id: saved.entry.phraseId,
-      sourceType: saved.entry.sourceType,
+      id: entry.phraseId,
+      sourceType: entry.sourceType,
       analysis: null,
-      status: saved.entry.status,
-      translation: displayMeaning?.translation || "",
-      context: displayMeaning?.context || "",
-      created_at: saved.entry.addedAt,
-      updated_at: saved.entry.updatedAt,
-      translationPending: translation.pending,
+      status: entry.status,
+      translation: saved.translation,
+      context: saved.context,
+      created_at: entry.addedAt,
+      updated_at: entry.updatedAt,
+      translationPending: translation.pending && !saved.translation,
       created: saved.created,
     }, { status: saved.created ? 201 : 200 });
   } catch (error) {
@@ -373,12 +354,13 @@ function upsertPhraseProgressStatement(
   status: string,
   createdAt: string,
   updatedAt: string,
+  guard?: ReturnType<typeof cardGroupGuard>,
 ) {
   return db.prepare(`
     INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?)
+    SELECT ?, ?, ?, ?, ? WHERE ${guard?.sql ?? "1"}
     ON CONFLICT(user_id, phrase_id) DO UPDATE SET status = excluded.status, updated_at = excluded.updated_at
-  `).bind(userId, phraseId, status, createdAt, updatedAt);
+  `).bind(userId, phraseId, status, createdAt, updatedAt, ...(guard?.bindings ?? []));
 }
 
 export async function PATCH(request: Request) {
@@ -451,19 +433,30 @@ export async function PATCH(request: Request) {
     const translation = status === "pick" || reorderingOnly || phrase.practice_meaning_id === ""
       ? { text: phrase.translation, pending: false }
       : await optionalTranslationForPhrase(phrase.text, phrase.translation, request);
-    const progressUpdate = upsertPhraseProgressStatement(db, user.subject, id, status, createdAt, updatedAt);
-    const statements = [progressUpdate];
-    if (status !== "pick" && !reorderingOnly && !phrase.legacy_translation && translation.text) {
-      const meaningPlan = await createVocabularyMutationPlanner(db).planAddMeaning(
-        user.subject,
-        {
-          phraseId: id,
-          translation: translation.text,
-        },
-      );
-      statements.push(...meaningPlan.statements);
+    const filling = !phrase.translation && translation.text && status !== "pick";
+    const conflict = () => Response.json({ error: "Phrase already saved or changed." }, { status: 409 });
+    let guard;
+    if (filling || (phrase.status === "pick" && status !== "pick")) {
+      const siblings = await readPracticeCards(db, user.subject, [phrase.text]);
+      const others = siblings.filter(card => card.id !== id && card.status !== "pick");
+      if (!siblings.some(card => card.id === id && card.snapshot === phrase.selection_snapshot)
+          || findCard(others, translation.text)) return conflict();
+      guard = cardGroupGuard(user.subject, phrase.text, siblings);
     }
-    await db.batch(statements);
+    const statements = [upsertPhraseProgressStatement(db, user.subject, id, status, createdAt, updatedAt, guard)];
+    if (filling) {
+      statements.push(db.prepare(`
+        INSERT INTO phrase_meanings (id, user_id, phrase_id, translation, normalized_translation, context, created_at, updated_at)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1
+      `).bind(`meaning-${crypto.randomUUID()}`, user.subject, id, translation.text,
+        normalizeVocabularyMeaning(translation.text), phrase.source_type === "custom" ? phrase.context : "", createdAt, createdAt));
+      if (phrase.source_type === "custom") {
+        statements.push(db.prepare("UPDATE phrases SET card_key = ? WHERE id = ? AND owner_id = ? AND changes() = 1")
+          .bind(storageKey(translation.text), id, user.subject));
+      }
+    }
+    const [progress] = await db.batch(statements);
+    if (!progress.meta.changes) return conflict();
     return Response.json({
       ok: true,
       status,

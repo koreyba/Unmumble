@@ -74,8 +74,9 @@ allows access to saved clips and audio. To enable it, reconnect requesting
 `vocabulary examples` and review the extra permission on the consent screen.
 Existing connections keep their original access.
 
-- `list_phrases` and `search_phrases` return phrase IDs and a preview of the
-  meanings. Filter by `category` (`to_learn`, `learning` or `learned`).
+- `list_phrases` and `search_phrases` return one entry per card with its
+  `phraseId`, `translation` and `context`. Entries with the same spelling can
+  have different IDs. Filter by `category` (`to_learn`, `learning` or `learned`).
   Search accepts up to 240 characters of phrase text, translation, context,
   pronunciation pattern or IPA. Both tools accept `sourceType` (`catalog` or
   `custom`), `mechanism` and `timeGroup` (`today`, `last_7_days`, `last_30_days`,
@@ -83,12 +84,12 @@ Existing connections keep their original access.
   (default UTC). Set `sort` to `added_asc` or `added_desc` for Practice order by
   queue timestamp. Omit it for newest additions first. Search ranks exact
   phrases and translations ahead of other hits.
-- `get_phrase` takes a saved `phraseId` and returns the Practice translation
-  and context, catalog analysis when available, meanings and the count of
-  saved examples. Example contents stay private. A cleared translation
-  stays empty even if other meanings remain.
-- For these three tools, set `limit` to 1–20. To continue, pass `nextCursor`
-  back as `cursor` with the same filters, query or phrase ID.
+  For both tools, set `limit` to 1–20. To continue, pass `nextCursor` back
+  as `cursor` with the same filters and query.
+- `get_phrase` takes a saved `phraseId` and returns its Practice translation
+  and context, catalog analysis when available and the count of saved
+  examples. Example contents stay private. Hidden translations and their
+  contexts do not appear in results or match searches.
 - `get_vocabulary_stats` returns the saved total, category and source counts,
   and the catalog/custom breakdown within each category.
 - `list_catalog` browses active Connected Speech cards with pronunciation
@@ -97,6 +98,8 @@ Existing connections keep their original access.
   filters when passing `nextCursor` as `cursor`.
 - `add_catalog_phrase` saves the exact catalog `phraseId` to an optional
   `category` (default `to_learn`). Existing cards keep their progress.
+  If another saved card already covers the same phrase and translation,
+  this tool rejects the duplicate. Use `search_phrases` to find the saved ID.
 - With the `examples` grant, use `list_examples` for all saved cards or filter
   by `phraseId` and `provider`. Continue with `nextCursor` as `cursor`.
   `save_example` takes a saved `phraseId`, `provider` and the provider's
@@ -105,21 +108,24 @@ Existing connections keep their original access.
   and the returned `exampleId`. Video bookmarks stay intact.
 - `add_phrases` accepts 1–100 objects with `text`, optional `translation` and
   optional `context`. Set `category` alongside `phrases` to choose the
-  destination for new entries. The default is `to_learn`. Existing phrases
-  keep their category. The report lists each input index starting at zero.
+  destination for new entries. The default is `to_learn`. Different translations
+  of the same text get separate cards and `phraseId` values. If one card already
+  contains all the supplied comma-separated alternatives in any order, the
+  import reuses its ID, category and existing example. A different example
+  returns a `context_conflict` warning. The report lists each input index starting at zero.
   If DeepL is unavailable, the phrase is saved with translation pending.
 - To rename a saved phrase, call `update_phrases` with `text`, `phraseId` and
   the latest `activeVersion` from `get_phrase`. Optionally include `translation`
   and `context` to edit the displayed meaning in the same request. Changing
   catalog wording creates a personal copy with your progress, meanings,
   examples and saved video links. Use the returned `phraseId` for future calls.
-  Without `text`, pass `translation` to add a meaning, or `meaningId` with
-  a translation or context to edit that meaning.
-- `select_meaning` shows an existing translation in Practice. Pass `phraseId`
-  and the chosen meaning's `id` (as `meaningId`) and `version` from `get_phrase`.
+  Without `text`, pass `translation` to save a separate card or reuse a matching
+  one. Check the returned `phraseId`. To edit a translation in place, pass
+  the card's `activeMeaningId` as `meaningId` with a translation or context.
+- `select_meaning` restores a hidden translation in Practice. Pass `phraseId`
+  and the `meaningId` and `version` from `get_phrase`'s `meaningTarget`.
 - `hide_translation` takes `phraseId` and `activeVersion` from `get_phrase`.
-  It hides the displayed translation and keeps all meanings. Restore one
-  with `select_meaning`.
+  It hides the displayed translation and keeps it available for restoration.
 - `delete_meaning` permanently removes one learner-owned translation and
   its context. It takes the same arguments as `select_meaning`. Deleting the
   active translation leaves Practice blank. Shared catalog meanings are

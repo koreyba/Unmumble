@@ -243,7 +243,7 @@
 .phrase-row[data-practice-id] * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .phrase-row[data-practice-id]:hover .phrase-row__grip { opacity: 1; }
 .phrase-row[data-swipe] { position: relative; overflow: clip; }
-.phrase-row[data-swipe] :is(.phrase-row__grip, .phrase-row__play, .phrase-row__text, .phrase-row__ipa, .phrase-row__sub, .phrase-row__actions) {
+.phrase-row[data-swipe] :is(.phrase-row__grip, .phrase-row__play, .phrase-row__text, .phrase-row__ipa, .phrase-row__context, .phrase-row__sub, .phrase-row__actions) {
   translate: var(--swipe-x) 0;
   pointer-events: none;
 }

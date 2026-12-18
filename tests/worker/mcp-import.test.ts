@@ -95,10 +95,10 @@ it("uses progress at write time when the learner changes a card after planning",
     { text: "Concurrent save", status: "learning_now" },
   ]);
   expect((await getImportTargets(env.DB, race.subject, [entries[0].text])).get("concurrent save"))
-    .toMatchObject({ cleared: true, meanings: [] });
+    .toMatchObject([{ cleared: true, translation: "" }]);
 });
 
-it("keeps the category across 100 rows with duplicates, multiple meanings and an invalid row", async () => {
+it("keeps the category across 100 rows with duplicates, independent translations and an invalid row", async () => {
   const first = { text: "bank", translation: "банк", context: "account" };
   const other = { text: "BANK", translation: "берег", context: "river" };
   const rest = Array.from({ length: 96 }, (_, i) => ({ text: "term " + i, translation: "слово " + i }));
@@ -107,19 +107,46 @@ it("keeps the category across 100 rows with duplicates, multiple meanings and an
     phrases: [first, other, { text: "x".repeat(241) }, ...rest, { ...first, context: "conflict" }],
   });
   const result = await importPhrases(env.DB, bulk, phrases, category);
-  expect(result).toMatchObject({ added: 97, existing: 2, failed: 1 });
+  expect(result).toMatchObject({ added: 98, existing: 1, failed: 1 });
   const phraseId = result.rows[0].phraseId;
-  expect(result.rows[1]).toMatchObject({ index: 1, status: "existing", phraseId });
+  expect(result.rows[1]).toMatchObject({ index: 1, status: "added" });
+  expect(result.rows[1].phraseId).not.toBe(phraseId);
   expect(result.rows[2]).toMatchObject({ index: 2, status: "error" });
   expect(result.rows[99]).toMatchObject({ index: 99, status: "existing", phraseId, warning: "context_conflict" });
-  expect((await getImportTargets(env.DB, bulk.subject, [first.text])).get(first.text)?.meanings)
+  expect((await getImportTargets(env.DB, bulk.subject, [first.text])).get(first.text))
     .toEqual(expect.arrayContaining([
-      { translation: first.translation, context: first.context }, { translation: other.translation, context: other.context },
+      expect.objectContaining({ id: phraseId, translation: first.translation, context: first.context }),
+      expect.objectContaining({ id: result.rows[1].phraseId, translation: other.translation, context: other.context }),
     ]));
   const counts = await env.DB.prepare(`
     SELECT status, count(*) AS total FROM phrase_progress WHERE user_id = ? GROUP BY status
   `).bind(bulk.subject).all();
-  expect(counts.results).toEqual([{ status: "learnt", total: 97 }]);
+  expect(counts.results).toEqual([{ status: "learnt", total: 98 }]);
+});
+
+it("matches reordered variants and single translations without combining different cards", async () => {
+  const first = { text: "run", translation: "управлять, руководить", context: "They run a café." };
+  const second = { text: "RUN", translation: "бегать", context: "I run every day." };
+  const result = await importPhrases(env.DB, user, [
+    first, second, { ...first, translation: " РУКОВОДИТЬ,   управлять " },
+    { ...first, translation: "управлять", context: "They run a gym." },
+    { text: "run", translation: "управлять, заведовать" },
+  ]);
+  expect(result).toMatchObject({ added: 3, existing: 2, failed: 0 });
+  const [management, jogging, reordered, single, partial] = result.rows;
+  expect(new Set([management.phraseId, jogging.phraseId, partial.phraseId]).size).toBe(3);
+  expect(reordered).toMatchObject({ phraseId: management.phraseId, status: "existing" });
+  expect(reordered.warning).toBeUndefined();
+  expect(single).toMatchObject({ phraseId: management.phraseId, status: "existing", warning: "context_conflict" });
+  const translate = vi.spyOn(globalThis, "fetch");
+  vi.stubEnv("DEEPL_DEFAULT_API_KEY", "worker-test");
+  const again = await importPhrases(env.DB, user, [
+    { text: "run", context: second.context }, { text: "run", context: first.context },
+  ]);
+  expect(translate).not.toHaveBeenCalled();
+  expect(again).toMatchObject({ added: 0, existing: 2, failed: 0,
+    rows: [{ phraseId: jogging.phraseId }, { phraseId: management.phraseId }] });
+  expect(again.rows.every(row => !row.warning && !row.translationPending)).toBe(true);
 });
 
 it("batches 50 distinct texts per context and leaves excess requests pending", async () => {
@@ -158,8 +185,8 @@ it("keeps the original example after a failed translation and a normalized meani
     { translationPending: true, warning: "context_not_saved" },
     { translationPending: false, warning: "context_conflict" },
   ] });
-  expect((await getImportTargets(env.DB, user.subject, [text])).get(text)?.meanings)
-    .toEqual([{ translation: first.translation, context: first.context }]);
+  expect((await getImportTargets(env.DB, user.subject, [text])).get(text))
+    .toMatchObject([{ translation: first.translation, context: first.context }]);
 });
 
 it("recognizes the fallback context saved on a new untranslated phrase", async () => {
@@ -171,6 +198,18 @@ it("recognizes the fallback context saved on a new untranslated phrase", async (
   expect(result.rows.every(row => row.translationPending)).toBe(true);
 });
 
+it("does not attach a new sentence to an unrelated translation after a translation failure", async () => {
+  const text = "ambiguous bank";
+  await importPhrases(env.DB, user, [{ text, translation: "банк" }]);
+  vi.stubEnv("DEEPL_DEFAULT_API_KEY", "worker-test");
+  vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 503 }));
+  const result = await importPhrases(env.DB, user, [{ text, context: "We sat on the river bank." }]);
+  expect(result).toMatchObject({ added: 0, existing: 1, failed: 0,
+    rows: [{ translationPending: true, warning: "context_not_saved" }] });
+  expect((await getImportTargets(env.DB, user.subject, [text])).get(text))
+    .toMatchObject([{ translation: "банк", context: "" }]);
+});
+
 it("can fill a missing context but leaves subsequent changes to explicit edits", async () => {
   const phrase = { text: "separate example", translation: "пример" };
   const existing = { ...phrase, context: "The original." };
@@ -179,6 +218,6 @@ it("can fill a missing context but leaves subsequent changes to explicit edits",
   expect(fill.rows[0].warning).toBeUndefined();
   const conflict = await importPhrases(env.DB, user, [{ ...phrase, context: "A new example." }]);
   expect(conflict.rows[0].warning).toBe("context_conflict");
-  expect((await getImportTargets(env.DB, user.subject, [phrase.text])).get(phrase.text)?.meanings)
-    .toEqual([{ translation: existing.translation, context: existing.context }]);
+  expect((await getImportTargets(env.DB, user.subject, [phrase.text])).get(phrase.text))
+    .toMatchObject([{ translation: existing.translation, context: existing.context }]);
 });

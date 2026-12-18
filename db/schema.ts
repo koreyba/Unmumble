@@ -54,6 +54,7 @@ export const phrases = sqliteTable("phrases", {
   context: text("context").notNull().default(""),
   sourceType: text("source_type").notNull(),
   catalogOrder: integer("catalog_order"),
+  cardKey: text("card_key").notNull().default(""),
   ownerId: text("owner_id").references(() => users.id, { onDelete: "set null" }),
   status: text("status").notNull().default("pick"),
   createdAt: text("created_at").notNull(),
@@ -62,8 +63,8 @@ export const phrases = sqliteTable("phrases", {
   index("idx_phrases_source_catalog").on(table.sourceType, table.catalogOrder),
   index("idx_phrases_owner_updated").on(table.ownerId, table.updatedAt),
   index("idx_phrases_text_nocase").on(sql`${table.text} COLLATE NOCASE`),
-  uniqueIndex("idx_phrases_custom_owner_text_nocase")
-    .on(table.ownerId, sql`${table.text} COLLATE NOCASE`)
+  uniqueIndex("idx_phrases_custom_card")
+    .on(table.ownerId, sql`${table.text} COLLATE NOCASE`, table.cardKey)
     .where(sql`${table.sourceType} = 'custom' AND ${table.ownerId} IS NOT NULL`),
 ]);
 

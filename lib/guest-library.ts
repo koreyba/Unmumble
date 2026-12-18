@@ -1,3 +1,6 @@
+import { findCard, translationKey } from "./vocabulary/card-match.ts";
+import { normalizeVocabularyTarget } from "./vocabulary/contracts.ts";
+
 export {
   readMigratedStorage,
   removeMigratedStorage,
@@ -266,6 +269,20 @@ export function setGuestPhraseStatus(
   return next;
 }
 
+export function guestPhraseForSave<T extends Pick<GuestCustomPhrase, "text" | "translation" | "status">>(
+  phrases: T[],
+  phraseText: string,
+  translation: string,
+) {
+  const target = normalizeVocabularyTarget(phraseText);
+  const matching = phrases.filter(phrase => normalizeVocabularyTarget(phrase.text) === target);
+  const active = matching.filter(phrase => phrase.status !== "pick");
+  if (!translation) return active[0] ?? matching[0];
+  return findCard(active, translation)
+    ?? findCard(matching.filter(phrase => phrase.status === "pick"), translation)
+    ?? active.find(phrase => !phrase.translation);
+}
+
 export function addGuestPhrase(
   state: GuestLibraryState,
   input: GuestPhraseInput,
@@ -274,10 +291,13 @@ export function addGuestPhrase(
   const next = normalizeGuestLibrary(state);
   const phraseText = text(input.text, 240);
   if (!phraseText) return { state: next, phrase: null, created: false };
-  const normalizedText = phraseText.toLocaleLowerCase("en");
-  const existing = next.customPhrases.find((phrase) => phrase.text.toLocaleLowerCase("en") === normalizedText);
+  const translation = text(input.translation, 1_000);
+  const existing = guestPhraseForSave(next.customPhrases, phraseText, translation);
   if (existing) {
-    const updated = setGuestPhraseStatus(next, existing.id, existing.status === "pick" ? "to_learn" : existing.status, createdAt);
+    if (translation) existing.translation ||= translation;
+    existing.context ||= text(input.context, 1_000);
+    if (existing.status !== "pick") return { state: next, phrase: existing, created: false };
+    const updated = setGuestPhraseStatus(next, existing.id, "to_learn", createdAt);
     const phrase = updated.customPhrases.find((item) => item.id === existing.id) || existing;
     return { state: updated, phrase, created: false };
   }
@@ -289,7 +309,7 @@ export function addGuestPhrase(
     pattern: `[${phraseText}]`,
     ipa: "",
     context: text(input.context, 1_000),
-    translation: text(input.translation, 1_000),
+    translation,
     status: "to_learn",
     createdAt: timestamp,
     updatedAt: timestamp,
@@ -305,6 +325,12 @@ export function editGuestPhrase(
 ) {
   const next = normalizeGuestLibrary(state);
   const custom = next.customPhrases.find((item) => item.id === phrase.id);
+  const target = normalizeVocabularyTarget(edit.text);
+  const key = translationKey(edit.translation);
+  if (next.customPhrases.some(item => item.id !== phrase.id && item.status !== "pick"
+    && normalizeVocabularyTarget(item.text) === target && translationKey(item.translation) === key)) {
+    throw new Error("practice.duplicate");
+  }
   if (custom) {
     // updatedAt is the time the phrase entered the queue, not the last spelling correction.
     Object.assign(custom, edit, { pattern: edit.text });

@@ -6,7 +6,8 @@ import {
 } from "@/lib/catalog/connected-speech-catalog";
 import { TrashIcon } from "@/app/components/ai-chat-icons";
 import { Badge, Button, CheckIcon, ChevronRightIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, cx } from "@/app/components/ui";
-import { phraseDetail, type Phrase, type PhraseStatus, type Surface } from "./model";
+import { phraseTranslationOrIpa, type Phrase, type PhraseStatus, type Surface } from "./model";
+import { PhraseContext } from "./phrase-context";
 import type { DropPosition, Swipe } from "./use-practice-drag";
 
 type PatternPart = { text: string; linked: boolean };
@@ -198,7 +199,10 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, landed, restor
   const t = useTranslate();
   const isLibrary = surface === "library";
   const isLearningNow = phrase.status === "learning_now";
-  const detail = phraseDetail(phrase);
+  const practice = focus && !isLibrary;
+  const detail = practice ? phraseTranslationOrIpa(phrase) : "";
+  const context = practice ? phrase.context?.trim() : "";
+  const showContext = context && context !== detail && context.toLowerCase() !== phrase.text.toLowerCase();
   const text = phrase.analysis ? renderPattern(phrase.analysis.pattern) : phrase.text;
 
   return (
@@ -235,28 +239,31 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, landed, restor
 
       <div className="phrase-row__main">
         <span className="sr-only">{screenReaderKind(t, phrase, surface)}</span>
-        {isLibrary ? <span className="phrase-row__text phrase-arc-text" lang="en">{text}</span> : (
-          <button
-            aria-haspopup="dialog"
-            className="phrase-row__text phrase-arc-text"
-            disabled={busy}
-            onClick={() => onEdit(phrase)}
-            title={t("phrase.edit")}
-            type="button"
-          >
-            <span lang="en">{text}</span>
-            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-              <path d="M4 16 16.5 3.5a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4" />
-            </svg>
-          </button>
-        )}
+        <div className={showContext ? "phrase-row__heading" : "contents"}>
+          {isLibrary ? <span className="phrase-row__text phrase-arc-text" lang="en">{text}</span> : (
+            <button
+              aria-haspopup="dialog"
+              className="phrase-row__text phrase-arc-text"
+              disabled={busy}
+              onClick={() => onEdit(phrase)}
+              title={t("phrase.edit")}
+              type="button"
+            >
+              <span lang="en">{text}</span>
+              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+                <path d="M4 16 16.5 3.5a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4" />
+              </svg>
+            </button>
+          )}
+          {detail && <span className="phrase-row__ipa">{detail}</span>}
+        </div>
         <PracticeAction highlighted={isLearningNow} onClick={() => onOpen(phrase)} />
         {!isLibrary && !focus && <span className="phrase-row__sub">{practiceSubtitle(t, phrase, isLearningNow)}</span>}
-        {surface === "practice" && phrase.context && (!focus || detail !== phrase.context) && <span className="sr-only">{phrase.context}</span>}
+        {surface === "practice" && !focus && phrase.context && <span className="sr-only">{phrase.context}</span>}
+        {showContext && <PhraseContext context={context} text={phrase.text} />}
       </div>
 
       {isLibrary && <span className="phrase-row__ipa">{phrase.analysis?.ipa}</span>}
-      {focus && !isLibrary && detail && <span className="phrase-row__ipa">{detail}</span>}
 
       <div className="phrase-row__actions">
         {isLibrary

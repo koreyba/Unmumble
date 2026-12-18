@@ -157,3 +157,45 @@ test("trainer and browser Back restore the originating Practice tab for each vis
   await page.reload();
   await expect(word).toHaveText("learnt");
 });
+
+test("Practice shows the saved sentence with its translation and expands only clipped context", async ({ page, isMobile }) => {
+  const user = { id: "learner", email: "practice@example.com", name: "Learner" };
+  const long = "After the meeting, we took the long way home through the old town because we still had so much to catch up on before the train arrived.";
+  const phrases = [
+    { text: "go", translation: "идти", context: "Go now." },
+    { text: "catch up", translation: "наверстать", context: long },
+    { text: "right", translation: "правильно", context: "" },
+    { text: "bail", translation: "", context: "Let's bail." },
+    { text: "okay", translation: "ладно", context: "Okay" },
+    { text: "deal", translation: "сделка", context: "сделка" },
+  ].map((entry, index) => ({
+    ...entry, id: `custom-${index}`, status: "learning_now", sourceType: "custom",
+    pattern: "", ipa: "", analysis: null,
+  }));
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/phrases", route => route.fulfill({ json: { user, phrases } }));
+  if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/practice");
+  const rows = page.locator(".phrase-row--practice");
+  await expect(rows.first().getByText("идти")).toBeVisible();
+  await expect(rows.first().locator("mark")).toHaveText("Go");
+  await expect(rows.first().getByText("Go now.")).toBeVisible();
+  await expect(rows.first().locator("[aria-expanded]")).toHaveCount(0);
+  await expect(rows.nth(2).locator(".phrase-row__context")).toHaveCount(0);
+  await expect(rows.nth(3).getByText("Let's bail.")).toHaveCount(1);
+  await expect(rows.nth(4).locator(".phrase-row__context")).toHaveCount(0);
+  await expect(rows.nth(5).getByText("сделка")).toBeVisible();
+
+  const sentence = rows.nth(1).getByRole("button", { name: long });
+  await expect(sentence).toHaveAttribute("aria-expanded", "false");
+  await expect(sentence.locator("mark")).toBeInViewport();
+  const collapsed = (await sentence.boundingBox())!.height;
+  if (isMobile) await sentence.tap();
+  else await sentence.press("Enter");
+  await expect(sentence).toHaveAttribute("aria-expanded", "true");
+  expect((await sentence.boundingBox())!.height).toBeGreaterThan(collapsed);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await page.locator("body").evaluate(b => b.scrollWidth <= b.clientWidth)).toBe(true);
+  await sentence.click();
+  await expect(sentence).toHaveAttribute("aria-expanded", "false");
+});

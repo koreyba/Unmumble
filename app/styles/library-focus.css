@@ -241,6 +241,7 @@
 .library-focus[data-surface="practice"] {
   .practice-search {
     position: relative;
+    z-index: 61; /* Keep the focus ring above the sticky queue tabs. */
     flex: 0 1 314px;
     min-width: 0;
   }
@@ -529,6 +530,84 @@
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+  }
+  .phrase-row__heading,
+  .phrase-row__context {
+    grid-column: -3 / -2;
+    min-width: 0;
+  }
+  .phrase-row__heading {
+    grid-row: 1;
+    align-self: end;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    column-gap: 10px;
+  }
+  .phrase-row__heading :is(.phrase-row__text, .phrase-row__ipa) { align-self: baseline; }
+  .phrase-row__heading .phrase-row__ipa {
+    color: color-mix(in srgb, var(--ink) 70%, var(--quiet));
+    font-weight: 500;
+  }
+  .phrase-row__heading .phrase-row__text > svg { display: none; }
+  .phrase-row__heading .phrase-row__text:is(:hover, :focus-visible) { color: var(--accent-ink); }
+  .phrase-row__context {
+    position: relative;
+    grid-row: 2;
+    align-self: start;
+    margin: 3px 0 0 10px;
+    color: var(--quiet);
+    font-size: 14px;
+    font-style: italic;
+    line-height: 1.45;
+  }
+  .phrase-row__context::before {
+    content: "";
+    position: absolute;
+    inset: 3px auto 3px -10px;
+    width: 2px;
+    border-radius: 2px;
+    background: color-mix(in srgb, currentColor 32%, transparent);
+  }
+  @media (max-width: 360px) {
+    .phrase-row__context { font-size: 13px; }
+  }
+  .phrase-row__context button {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+    width: 100%;
+    min-height: 24px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .phrase-row__context svg { flex: none; align-self: center; transform: rotate(90deg); }
+  .phrase-row__context [aria-expanded="true"] svg { transform: rotate(-90deg); }
+  .phrase-context__line {
+    display: grid;
+    min-width: 0;
+    flex: 1;
+    white-space: pre;
+    container-type: inline-size;
+  }
+  /* Leave room for the phrase and clip the sentence at its outer ends. */
+  .phrase-context__line:has(mark) {
+    grid-template-columns: minmax(0, max-content) max-content minmax(0, max-content);
+  }
+  .phrase-context__line > * { overflow: hidden; text-overflow: ellipsis; }
+  /* Ellipsize from the left without moving the space before the matched word. */
+  [aria-expanded="false"] .phrase-context__before { direction: rtl; text-align: left; }
+  [aria-expanded="false"] .phrase-context__before::after { content: "\200e"; }
+  .phrase-context__line mark {
+    max-width: 100cqi;
+    font-weight: 600;
+    color: var(--ink);
+    background: none;
+  }
+  .phrase-row__context [aria-expanded="true"] .phrase-context__line {
+    display: block;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .phrase-row.is-moving-out {
     min-height: 0;

@@ -68,10 +68,13 @@ export default function PrivacyPage() {
           directly to DeepL instead.
         </li>
         <li>
-          <strong>Saved Vocabulary (User-Initiated Only):</strong> When you look up a word or phrase,
-          the Extension retrieves your phrase list (<code>GET /api/phrases</code>) and checks for a
-          match locally. Only when you click Save or Update does it send the selected term, your
-          translation, and the subtitle sentence to your Unmumble account (<code>POST /api/phrases</code>).
+          <strong>Vocabulary lookup and saving.</strong> When you select a word or phrase, the
+          Extension sends it and the proposed translation to Unmumble to check your saved cards
+          (<code>POST /api/phrases/lookup</code>). It repeats this check when you edit the translation.
+          This also applies when you use your own DeepL key. The check does not save a card.
+          When you click Save, the Extension sends the selected text, translation and subtitle
+          sentence to your account (<code>POST /api/phrases</code>). Earlier versions check for
+          saved words locally after retrieving your vocabulary (<code>GET /api/phrases</code>).
         </li>
       </ol>
 

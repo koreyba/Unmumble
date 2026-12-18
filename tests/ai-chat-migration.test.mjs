@@ -239,7 +239,7 @@ test("0017 merges historical duplicates without losing learner-owned references"
   const name = vocabularyUniquenessMigrationName();
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys = ON");
-  for (const migration of migrationNames().filter((migration) => migration !== name)) {
+  for (const migration of migrationNames().filter((migration) => migration < name)) {
     applyMigration(db, migration);
   }
   db.exec(`
@@ -518,4 +518,35 @@ test("0016 foreign keys cascade owned chat data and retain practice snapshots", 
   assert.equal(db.prepare("SELECT count(*) AS count FROM ai_chats").get().count, 0);
   assert.equal(db.prepare("SELECT count(*) AS count FROM ai_chat_practice_items").get().count, 0);
   assert.equal(db.prepare("SELECT count(*) AS count FROM ai_chat_messages").get().count, 0);
+});
+
+test("0028 keeps a selected card's ID and splits extra personal translations without losing progress or context", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys = ON");
+  for (const migration of migrationNames().filter(name => name < "0028_")) applyMigration(db, migration);
+  db.exec(`
+    INSERT INTO users (id, created_at, updated_at) VALUES ('a',0,0), ('b',0,0);
+    INSERT INTO phrases (id,text,pattern,source_type,created_at,updated_at)
+      VALUES ('fixture','Run','Run','preset',0,0);
+    INSERT INTO phrase_progress (user_id,phrase_id,status,practice_meaning_id,created_at,updated_at)
+      VALUES ('a','fixture','learnt','second',0,1), ('b','fixture','learning_now','',2,3);
+    INSERT INTO phrase_meanings (id,user_id,phrase_id,translation,normalized_translation,context,created_at,updated_at)
+      VALUES ('first','a','fixture','бегать','бегать','daily',0,0),
+             ('second','a','fixture','управлять','управлять','company',1,1),
+             ('private','b','fixture','запускать','запускать','app',2,2);
+  `);
+  applyMigration(db, "0028_practice_cards.sql");
+  const rows = db.prepare(`
+    SELECT m.id, m.phrase_id, m.context, p.owner_id, g.user_id, g.status, g.practice_meaning_id
+    FROM phrase_meanings m JOIN phrases p ON p.id=m.phrase_id
+    JOIN phrase_progress g ON g.phrase_id=p.id AND g.user_id=m.user_id ORDER BY m.id
+  `).all().map(row => ({...row}));
+  assert.notEqual(rows[0].phrase_id, "fixture");
+  assert.deepEqual(rows, [
+    {id:"first", phrase_id:rows[0].phrase_id, context:"daily", owner_id:"a", user_id:"a", status:"learnt", practice_meaning_id:"first"},
+    {id:"private", phrase_id:"fixture", context:"app", owner_id:null, user_id:"b", status:"learning_now", practice_meaning_id:""},
+    {id:"second", phrase_id:"fixture", context:"company", owner_id:null, user_id:"a", status:"learnt", practice_meaning_id:"second"},
+  ]);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+  db.close();
 });

@@ -170,3 +170,39 @@ test("all pages consistently use 'Sign in with Google' and SiteNavigation provid
   // Logout page suppresses account widget mid-sign-out
   assert.match(logout, /<SiteNavigation active="library" account=\{null\} \/>/);
 });
+
+test("the standalone trainer saves translated guest selections to the matching card", async t => {
+  const { createTrainer } = await import("./helpers/trainer-harness.mjs");
+  const trainer = await createTrainer({ url: "https://listen-to-learn.test/trainer?phrase=run" });
+  t.after(() => trainer.close());
+  const win = trainer.document.defaultView;
+  const cards = () => JSON.parse(win.localStorage.getItem("unmumble-guest-library-v1")).customPhrases;
+
+  await win.addTextToLearn("run", "I run daily.", "");
+  const first = cards()[0];
+  await win.addTextToLearn("run", "I run today.", "бегать");
+  await win.addTextToLearn("run", "They run a café.", "управлять, руководить");
+  assert.equal(cards().length, 2);
+  assert.equal(cards()[1].id, first.id);
+  assert.equal(cards()[1].translation, "бегать");
+  assert.equal(cards()[1].context, "I run daily.");
+  const [second] = cards();
+  await win.addTextToLearn("RUN", "They run a business.", "РУКОВОДИТЬ");
+  assert.equal(cards().length, 2);
+  assert.deepEqual(cards()[0], second);
+  assert.equal(new URL(trainer.location()).searchParams.get("phraseId"), second.id);
+  await win.addTextToLearn("run", "I run again.", "бегать");
+  assert.equal(new URL(trainer.location()).searchParams.get("phraseId"), first.id);
+});
+
+test("trainer account fallback prefers a saved card to a catalog suggestion with the same text", async t => {
+  const { createTrainer } = await import("./helpers/trainer-harness.mjs");
+  const trainer = await createTrainer({ url: "https://listen-to-learn.test/trainer?phrase=run" });
+  t.after(() => trainer.close());
+  const win = trainer.document.defaultView;
+  await win.resolveViewerPhrase({ phrases: [
+    { id: "suggestion", text: "run", status: "pick" },
+    { id: "saved", text: "RUN", status: "learnt" },
+  ], examples: [] });
+  assert.equal(new URL(trainer.location()).searchParams.get("phraseId"), "saved");
+});

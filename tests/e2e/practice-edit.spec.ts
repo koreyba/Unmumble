@@ -115,3 +115,158 @@ test("a failed account edit keeps the draft for retry and stays in the same queu
   await word.click();
   await expect(editor.getByLabel("Translation", { exact: true })).toHaveValue("");
 });
+
+test("adding another translation creates a distinct guest card and matches variants across queues", async ({ page }) => {
+  await stubCatalog(page);
+  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.addInitScript(() => {
+    const key = "unmumble-guest-library-v1";
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
+      customPhrases: [{
+        id: "original", text: "run", status: "learning_now", translation: "управлять, руководить",
+        context: "They run a café.", updatedAt: "2025-01-01T00:00:00Z",
+      }],
+    }));
+  });
+  await page.goto("/practice");
+  const words = page.locator(".phrase-row__text");
+  await expect(words).toHaveText("run");
+  const search = page.getByRole("searchbox");
+  const editor = page.getByRole("dialog", { name: "Add another translation" });
+  const translation = editor.getByLabel("Translation", { exact: true });
+  await search.fill("run");
+  await search.press("Enter");
+  await expect(translation).toBeFocused();
+  await expect(editor.getByRole("button", { name: "Save" })).toBeDisabled();
+  await translation.fill("бегать");
+  await translation.press("Enter");
+  await expect(page.getByRole("tab", { selected: true })).toContainText("To Learn");
+  await expect(page.locator(".phrase-row__ipa")).toHaveText("бегать");
+  await page.reload();
+  await expect(page.locator(".phrase-row__ipa")).toHaveText("бегать");
+  await words.click();
+  const edit = page.getByRole("dialog", { name: "Edit phrase" });
+  await edit.getByLabel("Translation", { exact: true }).fill("руководить, управлять");
+  await edit.getByRole("button", { name: "Save" }).click();
+  await expect(edit.getByRole("alert")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await search.fill("RUN");
+  await page.getByRole("button", { name: "Add phrase", exact: true }).click();
+  await translation.fill("управлять");
+  await translation.press("Enter");
+  await expect(page.getByRole("tab", { selected: true })).toContainText("Learning Now");
+  await expect(page.locator(".phrase-row__ipa")).toHaveText("управлять, руководить");
+  await expect(page.locator(".phrase-row__context")).toContainText("They run a café.");
+  await expect(page.locator('[data-practice-id="original"]')).toBeVisible();
+});
+
+test("the first translation fills the blank guest card without renaming it", async ({ page }) => {
+  await stubCatalog(page);
+  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.addInitScript(() => {
+    localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
+      customPhrases: [
+        { id: "translated", text: "run", status: "learning_now", translation: "бегать" },
+        { id: "blank", text: "Run", status: "learnt", context: "They run a café." },
+      ],
+    }));
+  });
+  await page.goto("/practice");
+  await expect(page.locator('[data-practice-id="translated"]')).toBeVisible();
+  const search = page.getByRole("searchbox");
+  await search.fill("run");
+  await search.press("Enter");
+  const input = page.getByRole("dialog").getByLabel("Translation", { exact: true });
+  await input.fill("управлять");
+  await input.press("Enter");
+  const card = page.locator('[data-practice-id="blank"]');
+  await expect(card).toContainText("управлять");
+  await expect(card).toContainText("They run a café.");
+  await expect(card.locator(".phrase-row__text")).toHaveText("Run");
+});
+
+test("activating a catalog suggestion cannot duplicate a renamed guest card", async ({ page }) => {
+  await stubCatalog(page);
+  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.addInitScript(() => {
+    localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
+      customPhrases: [{ id: "original", text: "TELL HIM", status: "learnt", translation: "" }],
+    }));
+  });
+  await page.goto("/library");
+  await page.locator(".phrase-row--catalog").first().getByRole("button", { name: "Add to Learn" }).click();
+  await expect(page.getByText("This phrase is already in your library.")).toBeVisible();
+  await expect(page.locator(".phrase-row__added")).toHaveCount(0);
+});
+
+test("another account translation sends a new phrase and preserves the existing card on retry", async ({ page }) => {
+  const user = { id: "learner" };
+  const existing = {
+    id: "first", text: "run", status: "to_learn", sourceType: "custom", translation: "бегать",
+    pattern: "run", ipa: "", context: "I run daily.", analysis: null, updated_at: "2025-01-01T00:00:00Z",
+  };
+  const saves: unknown[] = [];
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/phrases", route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { user, phrases: [existing] } });
+    const data = route.request().postDataJSON();
+    saves.push({ method: route.request().method(), ...data });
+    if (saves.length === 1) return route.fulfill({ status: 500, json: {} });
+    return route.fulfill({ json: {
+      id: "second", created: true, status: "to_learn", translation: data.translation,
+      updated_at: "2026-01-01T00:00:00Z",
+    } });
+  });
+  await page.goto("/practice");
+  await page.getByRole("tab", { name: /To Learn/ }).click();
+  await expect(page.locator('[data-practice-id="first"]')).toBeVisible();
+  const search = page.getByRole("searchbox");
+  await search.fill("run");
+  await search.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Add another translation" });
+  const input = dialog.getByLabel("Translation", { exact: true });
+  await input.fill("  управлять,   руководить  ");
+  const save = dialog.getByRole("button", { name: "Save" });
+  await save.click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(input).toHaveValue("  управлять,   руководить  ");
+  await save.click();
+  await expect(dialog).toBeHidden();
+  const expected = { method: "POST", text: "run", translation: "управлять, руководить" };
+  expect(saves).toEqual([expected, expected]);
+  await expect(page.locator('[data-practice-id="first"]')).toContainText("I run daily.");
+  await expect(page.locator('[data-practice-id="second"]')).toContainText("управлять, руководить");
+  await expect(page.locator(".phrase-row__text")).toHaveText(["run", "run"]);
+});
+
+test("an existing translation saved elsewhere is brought into the current Practice session", async ({ page }) => {
+  const user = { id: "learner" };
+  const initial = {
+    id: "first", text: "run", status: "to_learn", sourceType: "custom", translation: "бегать",
+    pattern: "run", ipa: "", context: "I run daily.", analysis: null, updated_at: "2025-01-01T00:00:00Z",
+  };
+  const saved = {
+    ...initial, id: "other", translation: "управлять, руководить",
+    context: "They run a café.", status: "learnt",
+  };
+  const phrases = [initial];
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/phrases", route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { user, phrases } });
+    phrases.push(saved);
+    return route.fulfill({ json: { ...saved, created: false } });
+  });
+  await page.goto("/practice");
+  await page.getByRole("tab", { name: /To Learn/ }).click();
+  await expect(page.locator('[data-practice-id="first"]')).toBeVisible();
+  const search = page.getByRole("searchbox");
+  await search.fill("run");
+  await search.press("Enter");
+  const input = page.getByRole("dialog").getByLabel("Translation", { exact: true });
+  await input.fill("управлять");
+  await input.press("Enter");
+  await expect(page.getByRole("tab", { selected: true })).toContainText("Learned");
+  await expect(page.locator('[data-practice-id="other"]')).toContainText("They run a café.");
+  await page.getByRole("tab", { name: /To Learn/ }).click();
+  await expect(page.locator('[data-practice-id="first"]')).toContainText("I run daily.");
+});

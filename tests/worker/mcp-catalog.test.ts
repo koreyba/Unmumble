@@ -94,10 +94,13 @@ it("continues across format boundaries and returns each active catalog ID once",
   expect(ids).toEqual(results.map(row => row.phrase_id));
 });
 
-it("adds by exact catalog ID despite identical custom text, without moving existing progress", async () => {
+it("adds by exact catalog ID only for a different translation without moving existing progress", async () => {
   const add = (category: string) => call("add_catalog_phrase", { phraseId: "a01", category });
   const progress = () => db.prepare("SELECT * FROM phrase_progress ORDER BY user_id, phrase_id").all();
   const original = (await progress()).results;
+  expect((await add("learning")).isError).toBe(true);
+  expect((await progress()).results).toEqual(original);
+  await db.prepare("UPDATE phrases SET translation = 'скажи ему' WHERE id = 'personal'").run();
   expect((await add("learning")).structuredContent).toMatchObject({ added: true, phraseId: "a01", category: "learning" });
   const saved = (await progress()).results;
   expect(saved).toHaveLength(original.length + 1);

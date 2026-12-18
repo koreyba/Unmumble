@@ -34,17 +34,17 @@ export function practiceDateRange(group: PracticeTimeBucket, timeZone: string, n
   }
 }
 
-export function pageFilterSql(filters: PageFilters) {
+export function pageFilterSql(filters: PageFilters, table: "phrases" | "p" = "phrases") {
   const clauses: string[] = [];
   const values: string[] = [];
   if (filters.sourceType) {
-    clauses.push("AND phrases.source_type = ?");
+    clauses.push(`AND ${table}.source_type = ?`);
     values.push(filters.sourceType === "catalog" ? "preset" : "custom");
   }
   if (filters.mechanism) {
     clauses.push(`AND EXISTS (
       SELECT 1 FROM phrase_mechanisms m JOIN catalog_phrase_analysis a ON a.phrase_id = m.phrase_id
-      WHERE m.phrase_id = phrases.id AND a.active = 1 AND m.mechanism = ?
+      WHERE m.phrase_id = ${table}.id AND a.active = 1 AND m.mechanism = ?
     )`);
     values.push(filters.mechanism);
   }

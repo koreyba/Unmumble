@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { BottomSheet, Button, Field, TextArea } from "@/app/components/ui";
 import { VOCABULARY_LIMITS } from "@/lib/vocabulary/contracts";
+import { translationKey } from "@/lib/vocabulary/card-match";
 import type { Phrase } from "./model";
 
 export type PhraseEdit = Pick<Phrase, "text" | "translation">;
@@ -10,21 +11,23 @@ function clean(value: string) {
   return value.normalize("NFC").trim().replace(/\s+/gu, " ");
 }
 
-export function PhraseEditor({ phrase, onSave, onClose }: Readonly<{
+export function PhraseEditor({ phrase, adding = false, onSave, onClose }: Readonly<{
   phrase: Phrase;
+  adding?: boolean;
   onSave: (edit: PhraseEdit) => Promise<void>;
   onClose: () => void;
 }>) {
   const t = useTranslate();
   const form = useRef<HTMLFormElement>(null);
   const [text, setText] = useState(phrase.text);
-  const [translation, setTranslation] = useState(phrase.translation);
+  const [translation, setTranslation] = useState(adding ? "" : phrase.translation);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const edit = { text: clean(text), translation: clean(translation) };
   const renamed = edit.text !== clean(phrase.text);
   const changed = renamed || edit.translation !== clean(phrase.translation);
-  const canSave = changed && edit.text && !saving;
+  const validTranslation = edit.translation ? Boolean(translationKey(edit.translation)) : !adding;
+  const canSave = !saving && edit.text && (adding || changed) && validTranslation;
 
   useEffect(() => {
     form.current?.querySelector("textarea")?.focus({ preventScroll: true });
@@ -45,7 +48,12 @@ export function PhraseEditor({ phrase, onSave, onClose }: Readonly<{
   }
 
   return (
-    <BottomSheet open onClose={() => { if (!saving) onClose(); }} title={t("phrase.edit")}>
+    <BottomSheet
+      open
+      onClose={() => { if (!saving) onClose(); }}
+      title={t(adding ? "phrase.addTranslation" : "phrase.edit")}
+      subtitle={adding ? <span lang="en">{phrase.text}</span> : undefined}
+    >
       <form
         className="phrase-editor"
         ref={form}
@@ -57,17 +65,19 @@ export function PhraseEditor({ phrase, onSave, onClose }: Readonly<{
           event.currentTarget.requestSubmit();
         }}
       >
-        <Field htmlFor="edit-text" label={t("practice.phrase")}
-          hint={renamed && phrase.sourceType !== "custom" ? t("phrase.personalCopy") : undefined}>
-          <TextArea
-            id="edit-text" lang="en" rows={1} required readOnly={saving}
-            maxLength={VOCABULARY_LIMITS.entryTextCharacters}
-            onChange={(event) => setText(event.target.value)} value={text}
-          />
-        </Field>
+        {!adding && (
+          <Field htmlFor="edit-text" label={t("practice.phrase")}
+            hint={renamed && phrase.sourceType !== "custom" ? t("phrase.personalCopy") : undefined}>
+            <TextArea
+              id="edit-text" lang="en" rows={1} required readOnly={saving}
+              maxLength={VOCABULARY_LIMITS.entryTextCharacters}
+              onChange={(event) => setText(event.target.value)} value={text}
+            />
+          </Field>
+        )}
         <Field htmlFor="edit-translation" label={t("settings.translation")}>
           <TextArea
-            id="edit-translation" rows={1} readOnly={saving}
+            id="edit-translation" rows={1} readOnly={saving} required={adding}
             maxLength={VOCABULARY_LIMITS.meaningCharacters}
             onChange={(event) => setTranslation(event.target.value)} value={translation}
           />

@@ -348,6 +348,8 @@
   "format.real": "Frasi reali",
   "format.realHint": "Ascolta come più fenomeni fonetici si combinano nella stessa frase.",
   "trainer.back": "Indietro",
+  "trainer.search": "Cerca",
+  "trainer.searchQuery": "Cerca una parola o una frase",
   "trainer.now": "In ascolto",
   "trainer.loading": "Caricamento della frase…",
   "trainer.example": "Esempio di frase",

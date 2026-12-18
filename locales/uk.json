@@ -348,6 +348,8 @@
   "format.real": "Живі фрази",
   "format.realHint": "Послухайте, як в одній фразі поєднуються кілька змін вимови.",
   "trainer.back": "Назад",
+  "trainer.search": "Знайти",
+  "trainer.searchQuery": "Знайти слово або фразу",
   "trainer.now": "Зараз звучить",
   "trainer.loading": "Завантажуємо фразу…",
   "trainer.example": "Приклад із фразою",

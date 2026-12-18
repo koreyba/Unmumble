@@ -10,16 +10,17 @@ body { padding: 0; }
 }
 
 .viewer-header {
+  container: viewer / inline-size;
   gap: 4px;
   padding: 0;
   margin: 0 -10px;
 }
 .viewer-heading {
   position: relative;
-  flex: 1;
   min-width: 0;
-  padding-right: 22px;
 }
+.viewer-heading:has(#phraseDetailButton:not([hidden])) { padding-right: 20px; }
+.viewer-heading:has(+ [hidden]), #addViewerPhraseBtn { margin-right: auto; }
 .viewer-heading > span { display: none; }
 .viewer-phrase {
   margin: 0;
@@ -48,6 +49,55 @@ body { padding: 0; }
 #watchFullVideoBtn { width: auto; padding: 0 12px; border-radius: 12px; }
 #watchFullVideoBtn .button-label { display: block; font-size: 14px; }
 #watchFullVideoBtn .button-icon { width: 18px; }
+
+/* Saving applies to the heading. The search field only changes what plays. */
+#addViewerPhraseBtn {
+  position: relative;
+  width: auto;
+  padding: 0 14px;
+  gap: 4px;
+  margin-left: 6px;
+  color: var(--accent-ink);
+  background: none;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#addViewerPhraseBtn::before {
+  opacity: 1;
+  inset: 6px 0;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--play) 10%, transparent);
+}
+#addViewerPhraseBtn:hover:not(:disabled)::before { background: color-mix(in srgb, var(--play) 17%, transparent); }
+#addViewerPhraseBtn .button-icon { width: 17px; height: 17px; }
+#addViewerPhraseBtn svg { stroke-width: 2.2; }
+#addViewerPhraseBtn .button-label { display: block; }
+#addViewerPhraseBtn.saved { color: var(--quiet); opacity: 1; }
+#addViewerPhraseBtn.saved::before { background: none; }
+#openSearchBtn, #closeSearchBtn, .full-video-mode #viewerSearch { display: none; }
+#viewerSearch { display: flex; flex: 1 0 276px; margin-inline: 8px; }
+#viewerSearch .ui-search {
+  flex: 1;
+  gap: 9px;
+  min-height: 44px;
+  border: none;
+  border-radius: 14px;
+  background: var(--wash);
+  color: var(--quiet);
+}
+#viewerSearch .ui-search:focus-within { box-shadow: 0 0 0 2px var(--mark); }
+#viewerQuery { min-height: 44px; font-size: 14px; font-weight: 420; color: var(--ink); }
+#viewerQuery::placeholder { color: var(--quiet); opacity: 1; }
+#viewerQuery:placeholder-shown + button { display: none; }
+#viewerSearch button[type="submit"] { margin: 0 -8px; background: none; }
+#viewerSearch button[type="submit"] .button-icon {
+  width: 30px;
+  height: 30px;
+  padding: 5px;
+  border-radius: 50%;
+  background: var(--play);
+  color: white;
+}
 
 .trainer-stage { padding: 0; gap: clamp(16px, 3svh, 32px); }
 .learning-workspace { padding: 0; gap: 0; }
@@ -364,13 +414,28 @@ body:has(.focus-panel[open]) { overflow: hidden; }
   --ui-bg-hover: var(--wash);
 }
 .focus-panel .feedback-trigger span { display: inline; }
+@container viewer (max-width: 780px) {
+  #watchFullVideoBtn { width: 44px; padding: 0; }
+  #watchFullVideoBtn .button-icon { width: 21px; }
+  #watchFullVideoBtn .button-label { display: none; }
+}
+@container viewer (max-width: 748px) {
+  #addViewerPhraseBtn { width: 44px; padding: 0; margin-left: 0; }
+  #addViewerPhraseBtn::before { inset: 7px auto; width: 30px; }
+  #addViewerPhraseBtn .button-label { display: none; }
+  #addViewerPhraseBtn .button-icon { width: 19px; height: 19px; }
+}
 @media (max-width: 760px) {
   .app { width: calc(100% - 24px); padding-top: max(8px, env(safe-area-inset-top)); }
   .viewer-header { gap: 0; margin-inline: -6px; }
   .viewer-phrase { font-size: 17px; }
-  #watchFullVideoBtn { width: 44px; padding: 0; }
-  #watchFullVideoBtn .button-icon { width: 21px; }
-  #watchFullVideoBtn .button-label { display: none; }
+  body:not(.full-video-mode) #openSearchBtn, #closeSearchBtn { display: inline-flex; }
+  #viewerSearch { display: none; flex: 1; min-width: 0; margin: 0 6px 0 0; }
+  .viewer-header:has(#openSearchBtn[aria-expanded="true"]) > :not(#viewerSearch) { display: none; }
+  #openSearchBtn[aria-expanded="true"] + #viewerSearch { display: flex; }
+  #viewerSearch .ui-search > .button-icon { display: none; }
+  #viewerQuery { font-size: 16px; }
+  #viewerQuery::placeholder { font-size: 14px; }
   .caption-box { font-size: clamp(21px, 5.7vw, 27px); margin-block: 14px 16px; }
   .caption-text { padding-inline: 12px; }
   #captionNavigation { width: calc(100% + 16px); left: -8px; }
@@ -382,6 +447,14 @@ body:has(.focus-panel[open]) { overflow: hidden; }
   .focus-panel { margin: auto auto max(12px, env(safe-area-inset-bottom)); }
   body:has(> .site-primary-links) { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   .focus-panel .segmented, .focus-panel select.ui-select { width: 66%; }
+}
+@media (max-width: 399px) {
+  /* When the full-video shortcut is available, leave space for a two-line title. */
+  .viewer-header:has(#watchFullVideoBtn:not([hidden])) > button.focus-action {
+    width: clamp(34px, (100vw - 120px) / 6, 44px);
+    min-width: 0;
+  }
+  .viewer-heading:has(#phraseDetailButton:not([hidden])) { padding-right: 16px; }
 }
 @media (max-width: 360px) {
   .app { width: calc(100% - 8px); }

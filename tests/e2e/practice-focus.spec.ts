@@ -34,6 +34,9 @@ for (const view of ["default", "compact"]) {
     await page.goto(view === "default" ? "/trainer?phrase=tell+me" : "/trainer?view=compact&phrase=tell+me");
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await expect(button("Continue in video")).toBeVisible();
+    const search = isMobile ? button("Search") : page.getByRole("searchbox");
+    const field = (await search.boundingBox())!;
+    expect(field.x + field.width).toBeLessThanOrEqual((await button("Continue in video").boundingBox())!.x);
     await expect(page.locator("mark")).toHaveText("tell me");
     await expect(button("Full phrase")).toBeHidden();
     // A first caption has no observed neighbours. Leave both arrows in place.
@@ -48,6 +51,10 @@ for (const view of ["default", "compact"]) {
       const bounds = await nav.boundingBox();
       expect(bounds!.y + bounds!.height).toBeCloseTo(page.viewportSize()!.height, 0);
     } else {
+      const add = (await page.locator("#addViewerPhraseBtn").boundingBox())!;
+      const form = (await page.getByRole("search").boundingBox())!;
+      expect(form.x - (add.x + add.width)).toBeCloseTo(12);
+      expect(form.width).toBeGreaterThan(276);
       await expect(page.locator(".site-navigation .theme-toggle")).toBeVisible();
       await expect(page.locator(".site-navigation #loginLink")).toBeVisible();
       const links = nav.getByRole("link");
@@ -80,6 +87,80 @@ for (const view of ["default", "compact"]) {
     await expect(button("Next video")).toBeVisible();
   });
 }
+
+test("search plays a new phrase and only the heading button adds it to Practice", async ({ page, isMobile }) => {
+  await page.goto("/trainer?phrase=clumsy");
+  await expect(page.locator("mark")).toHaveText("clumsy");
+  const search = page.getByRole("searchbox", { name: "Search for a word or phrase" });
+  const searchButton = page.getByRole("button", { name: "Search", exact: true });
+  const guestCards = () => page.evaluate(() =>
+    JSON.parse(localStorage.getItem("unmumble-guest-library-v1") ?? "{}").customPhrases ?? []);
+  const before = await page.locator("#playPauseBtn").boundingBox();
+  if (isMobile) {
+    await expect(search).toBeHidden();
+    await searchButton.tap();
+    await expect(search).toBeFocused();
+    await expect(page.locator("#addViewerPhraseBtn")).toBeHidden();
+  }
+  await search.fill("cancel this");
+  if (isMobile) await page.getByRole("button", { name: "Cancel" }).tap();
+  else await search.press("Escape");
+  await expect(page.locator("h1")).toHaveText("clumsy");
+  if (isMobile) await searchButton.tap();
+  await expect(search).toHaveValue("");
+  expect((await page.locator("#playPauseBtn").boundingBox())!.y).toBeCloseTo(before!.y);
+  await search.fill("  give  it a shot  ");
+  if (isMobile) await searchButton.tap();
+  else await search.press("Enter");
+  await expect(page.locator("h1")).toHaveText("give it a shot");
+  await expect(page.locator("mark")).toHaveText("give it a shot");
+  expect(new URL(page.url()).searchParams.get("phraseId")).toBeNull();
+  expect(await guestCards()).toEqual([]);
+  await page.getByRole("button", { name: "Add phrase" }).click();
+  const saved = page.getByRole("button", { name: "Phrase saved" });
+  await expect(saved).toBeDisabled();
+  expect(await guestCards()).toMatchObject([{ text: "give it a shot", status: "to_learn" }]);
+  const id = new URL(page.url()).searchParams.get("phraseId");
+  expect(id).toBeTruthy();
+  if (isMobile) await searchButton.tap();
+  await search.fill("Give it a shot");
+  await search.press("Enter");
+  await expect(page.locator("h1")).toHaveText("Give it a shot");
+  await expect(saved).toBeDisabled();
+  expect(new URL(page.url()).searchParams.get("phraseId")).toBe(id);
+  expect(await guestCards()).toHaveLength(1);
+});
+
+test("account search clears the previous card and lets the user retry a failed add", async ({ page, isMobile }) => {
+  const writes: unknown[] = [];
+  await page.route("**/api/session", route => route.fulfill({ json: { user: { id: "learner" } } }));
+  await page.route("**/api/phrases*", route => {
+    if (route.request().method() === "GET") {
+      return route.fulfill({ json: { phrases: [{ id: "first", text: "clumsy", status: "learnt" }], examples: [] } });
+    }
+    writes.push(route.request().postDataJSON());
+    if (writes.length === 1) return route.fulfill({ status: 503, json: { error: "Try again" } });
+    return route.fulfill({ json: { id: "second", status: "to_learn" } });
+  });
+  await page.route("**/api/examples*", route => route.fulfill({ json: { examples: [] } }));
+  await page.goto("/trainer?phrase=clumsy&phraseId=first");
+  await expect(page.getByRole("button", { name: "Phrase saved" })).toBeDisabled();
+  if (isMobile) await page.getByRole("button", { name: "Search" }).tap();
+  const input = page.getByRole("searchbox");
+  await input.fill("almost");
+  await input.press("Enter");
+  await expect(page.locator("mark")).toHaveText("almost");
+  const add = page.getByRole("button", { name: "Add phrase" });
+  await expect(add).toBeEnabled();
+  expect(writes).toEqual([]);
+  expect(new URL(page.url()).searchParams.has("phraseId")).toBe(false);
+  await add.click();
+  await expect(page.locator("#exampleMessage")).toContainText("Try again");
+  await add.click();
+  await expect(page.getByRole("button", { name: "Phrase saved" })).toBeDisabled();
+  expect(writes).toMatchObject([{ text: "almost" }, { text: "almost" }]);
+  expect(new URL(page.url()).searchParams.get("phraseId")).toBe("second");
+});
 
 test("a 240-character heading opens in full without displacing playback", async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 320, height: 568 });

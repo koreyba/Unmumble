@@ -348,6 +348,8 @@
   "format.real": "Echte Ausdrücke",
   "format.realHint": "Hör, wie mehrere Lautveränderungen zusammenwirken.",
   "trainer.back": "Zurück",
+  "trainer.search": "Suchen",
+  "trainer.searchQuery": "Wort oder Ausdruck suchen",
   "trainer.now": "Du hörst gerade",
   "trainer.loading": "Ausdruck wird geladen…",
   "trainer.example": "Beispiel zum Ausdruck",

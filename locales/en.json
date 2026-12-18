@@ -348,6 +348,8 @@
   "format.real": "Real phrases",
   "format.realHint": "Hear several connected-speech processes working together.",
   "trainer.back": "Back",
+  "trainer.search": "Search",
+  "trainer.searchQuery": "Search for a word or phrase",
   "trainer.now": "Now listening",
   "trainer.loading": "Loading phrase…",
   "trainer.example": "Phrase example",

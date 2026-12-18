@@ -348,6 +348,8 @@
   "format.real": "Живые фразы",
   "format.realHint": "Услышьте несколько изменений звуков в одной фразе.",
   "trainer.back": "Назад",
+  "trainer.search": "Найти",
+  "trainer.searchQuery": "Найти слово или фразу",
   "trainer.now": "Сейчас звучит",
   "trainer.loading": "Загружаем фразу…",
   "trainer.example": "Пример с фразой",

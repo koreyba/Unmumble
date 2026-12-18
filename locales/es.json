@@ -348,6 +348,8 @@
   "format.real": "Frases reales",
   "format.realHint": "Escucha cómo se combinan varios cambios de sonido en una frase.",
   "trainer.back": "Volver",
+  "trainer.search": "Buscar",
+  "trainer.searchQuery": "Buscar una palabra o frase",
   "trainer.now": "Estás escuchando",
   "trainer.loading": "Cargando frase…",
   "trainer.example": "Ejemplo de frase",

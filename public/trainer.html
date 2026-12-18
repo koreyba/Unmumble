@@ -825,6 +825,25 @@
         <span data-i18n>Now listening</span>
         <h1 data-i18n lang="en" id="viewerPhrase" class="viewer-phrase">Loading phrase…</h1>
       </div>
+      <button id="addViewerPhraseBtn" class="ui-button focus-action" type="button" aria-label="Add phrase" title="Add phrase" hidden>
+        <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></span>
+        <span data-i18n class="button-label">To Learn</span>
+      </button>
+      <button id="openSearchBtn" class="ui-button focus-action" type="button" aria-label="Search" aria-controls="viewerSearch" aria-expanded="false">
+        <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 5 5" /></svg></span>
+      </button>
+      <form id="viewerSearch" role="search">
+        <button id="closeSearchBtn" class="ui-button focus-action" type="button" aria-label="Cancel">
+          <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6" /></svg></span>
+        </button>
+        <div class="ui-search">
+          <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 5 5" /></svg></span>
+          <input id="viewerQuery" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="240" aria-label="Search for a word or phrase" placeholder="Search for a word or phrase" />
+          <button class="ui-button focus-action" type="submit" aria-label="Search">
+            <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></span>
+          </button>
+        </div>
+      </form>
     </header>
 
     <section class="trainer-stage">
@@ -1227,6 +1246,10 @@
     }
 
     const el = {
+      viewerSearch: document.getElementById("viewerSearch"),
+      viewerQuery: document.getElementById("viewerQuery"),
+      openSearchBtn: document.getElementById("openSearchBtn"),
+      addViewerPhraseBtn: document.getElementById("addViewerPhraseBtn"),
       status: document.getElementById("status"),
       fullVideoRestoreStatus: document.getElementById("fullVideoRestoreStatus"),
       captionText: document.getElementById("captionText"),
@@ -1809,7 +1832,21 @@
       return examplesForCurrentSource().find(example => example.external_id === externalId) || null;
     }
 
+    function renderViewerPhraseButton() {
+      const button = el.addViewerPhraseBtn;
+      button.hidden = fullVideoMode || !trainerReady || VIEWER_PHRASE_STATUS === null;
+      if (button.hidden) return;
+      const saved = Boolean(VIEWER_PHRASE_STATUS && VIEWER_PHRASE_STATUS !== "pick");
+      button.disabled = saved || saveExampleBusy;
+      button.classList.toggle("saved", saved);
+      button.title = uiText(saved ? "Phrase saved" : "Add phrase");
+      button.setAttribute("aria-label", button.title);
+      button.querySelector("path").setAttribute("d", saved ? "m5 12 4 4L19 6" : "M12 5v14M5 12h14");
+      setButtonLabel(button, saved ? "Added" : "To Learn");
+    }
+
     function renderExampleTools() {
+      renderViewerPhraseButton();
       const providerExamples = examplesForCurrentSource();
       const currentExternalId = state.source === "youglish"
         ? currentYouglishVideoId
@@ -1942,6 +1979,7 @@
         }
       } catch (error) {
         if (phraseAtRequest !== VIEWER_PHRASE) return;
+        VIEWER_PHRASE_STATUS = "";
         renderExampleTools();
         showExampleMessage("Could not check the phrase library.", "error");
         console.error(error);
@@ -3326,7 +3364,8 @@
       }
       VIEWER_PHRASE = query;
       VIEWER_PHRASE_ID = "";
-      VIEWER_PHRASE_STATUS = "";
+      VIEWER_PHRASE_STATUS = null;
+      examplesRequest++;
       savedExamples = [];
       savedExampleSequenceKey = "";
       savedExampleIndex = 0;
@@ -3427,7 +3466,11 @@
       const phraseAtRequest = VIEWER_PHRASE;
       const phrase = cleanCaptionText(phraseAtRequest).slice(0, 240);
       if (!phrase) throw new Error("Phrase is missing.");
-      const context = cleanCaptionText(currentCaptionText).slice(0, 1_000);
+      // The learner may press + several lines after hearing the phrase.
+      const matchingLine = captionContainsExactPhrase(currentCaptionText, phrase)
+        ? currentCaptionText
+        : captionHistory.find(entry => captionContainsExactPhrase(entry.text, phrase))?.text;
+      const context = cleanCaptionText(matchingLine).slice(0, 1_000);
       let id = "";
       let status = "";
       if (!isAuthenticated) {
@@ -3455,7 +3498,7 @@
       url.searchParams.set("phraseId", id);
       history.replaceState(null, "", url);
       await loadSavedExamples();
-      return true;
+      return phraseAtRequest === VIEWER_PHRASE && id === VIEWER_PHRASE_ID;
     }
 
     async function toggleSavedExample() {
@@ -3469,11 +3512,13 @@
         ? currentYouglishVideoId
         : String(tatoebaTrack?.audioId || "");
       if (!VIEWER_PHRASE || !externalId) return;
+      const phraseAtRequest = VIEWER_PHRASE;
       const wasSavedMode = usingSavedExamples();
       const itemLabel = state.source === "tatoeba" ? "example" : "clip";
       const mediaLabel = state.source === "tatoeba" ? "Example" : "Clip";
       let addedPhrase = false;
       saveExampleBusy = true;
+      renderViewerPhraseButton();
       el.saveExampleBtn.disabled = true;
       el.saveExampleBtn.setAttribute("aria-busy", "true");
 
@@ -3484,6 +3529,7 @@
           try {
             addedPhrase = await addViewerPhraseToLearn();
           } catch (error) {
+            if (phraseAtRequest !== VIEWER_PHRASE) return;
             console.error(error);
             showExampleMessage(uiText("Could not add the phrase to To Learn: {error}", { error: error.message || error }), "error");
             return;
@@ -3549,6 +3595,7 @@
                 })
               });
           const data = await response.json().catch(() => null);
+          if (phraseAtRequest !== VIEWER_PHRASE) return;
           if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
           savedExamples = existing
             ? savedExamples.filter(example => example.id !== existing.id)
@@ -3565,6 +3612,7 @@
           else fetchPhrase(currentQueryOverride || VIEWER_PHRASE, Boolean(currentQueryOverride));
         }
       } catch (error) {
+        if (phraseAtRequest !== VIEWER_PHRASE) return;
         const reason = error.message || "Could not update saved examples.";
         showExampleMessage(
           addedPhrase ? uiText(`Phrase added to To Learn, but the ${itemLabel} could not be saved: {error}`, { error: reason }) : reason,
@@ -4465,6 +4513,52 @@
         addTextToLearn(lastTranslation.source, lastTranslation.context, lastTranslation.translation);
       }
     });
+    function closeViewerSearch() {
+      el.viewerSearch.reset();
+      el.viewerQuery.blur();
+      if (el.openSearchBtn.getAttribute("aria-expanded") === "true") {
+        el.openSearchBtn.setAttribute("aria-expanded", "false");
+        el.openSearchBtn.focus({ preventScroll: true });
+      }
+    }
+
+    el.openSearchBtn.addEventListener("click", () => {
+      el.openSearchBtn.setAttribute("aria-expanded", "true");
+      el.viewerQuery.focus();
+    });
+    document.getElementById("closeSearchBtn").addEventListener("click", closeViewerSearch);
+    el.viewerSearch.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      closeViewerSearch();
+    });
+    el.viewerSearch.addEventListener("submit", event => {
+      event.preventDefault();
+      const query = cleanCaptionText(el.viewerQuery.value);
+      if (!query || !trainerReady) return;
+      closeViewerSearch();
+      exampleMode = "all";
+      listenToText(query);
+    });
+    el.addViewerPhraseBtn.addEventListener("click", async () => {
+      if (saveExampleBusy || el.addViewerPhraseBtn.disabled) return;
+      const phrase = VIEWER_PHRASE;
+      saveExampleBusy = true;
+      el.addViewerPhraseBtn.setAttribute("aria-busy", "true");
+      renderExampleTools();
+      showExampleMessage("");
+      try {
+        await addViewerPhraseToLearn();
+      } catch (error) {
+        if (phrase === VIEWER_PHRASE) {
+          showExampleMessage(uiText("Could not add the phrase to To Learn: {error}", { error: error.message }), "error");
+        }
+      } finally {
+        saveExampleBusy = false;
+        el.addViewerPhraseBtn.removeAttribute("aria-busy");
+        renderExampleTools();
+      }
+    });
     el.saveExampleBtn.addEventListener("click", toggleSavedExample);
     el.watchFullVideoBtn.addEventListener("click", watchCurrentFullVideo);
     el.exampleMode.addEventListener("click", event => {
@@ -4591,7 +4685,8 @@
     let VIEWER_PHRASE_ID = fullVideoMode
       ? fullVideoOrigin.originPhraseId
       : viewerParams.get("phraseId")?.trim() || "";
-    let VIEWER_PHRASE_STATUS = "";
+    // null while resolving the card, "" if the search has no matching card.
+    let VIEWER_PHRASE_STATUS = null;
     el.viewerPhrase = document.getElementById("viewerPhrase");
     el.backBtn = document.getElementById("backBtn");
     el.viewerPhrase.textContent = VIEWER_PHRASE;

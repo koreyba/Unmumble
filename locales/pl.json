@@ -348,6 +348,8 @@
   "format.real": "Naturalne frazy",
   "format.realHint": "Posłuchaj, jak w jednej frazie nakłada się kilka zmian wymowy.",
   "trainer.back": "Wstecz",
+  "trainer.search": "Szukaj",
+  "trainer.searchQuery": "Wyszukaj słowo lub frazę",
   "trainer.now": "Teraz słuchasz",
   "trainer.loading": "Wczytywanie frazy…",
   "trainer.example": "Przykład użycia frazy",

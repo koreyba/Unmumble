@@ -348,6 +348,8 @@
   "format.real": "Doğal ifadeler",
   "format.realHint": "Birden çok ses değişiminin birlikte nasıl gerçekleştiğini dinle.",
   "trainer.back": "Geri",
+  "trainer.search": "Ara",
+  "trainer.searchQuery": "Kelime veya ifade ara",
   "trainer.now": "Şimdi dinliyorsun",
   "trainer.loading": "İfade yükleniyor…",
   "trainer.example": "Örnek ifade",

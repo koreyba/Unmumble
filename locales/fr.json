@@ -348,6 +348,8 @@
   "format.real": "Expressions réelles",
   "format.realHint": "Écoutez comment plusieurs phénomènes sonores se combinent.",
   "trainer.back": "Retour",
+  "trainer.search": "Rechercher",
+  "trainer.searchQuery": "Chercher un mot ou une phrase",
   "trainer.now": "À l’écoute",
   "trainer.loading": "Chargement de l’expression…",
   "trainer.example": "Exemple d’expression",

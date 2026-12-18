@@ -1,0 +1,135 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import { fail, result } from "./result";
+import { mapCatalogRows, type CatalogProjectionRow } from "@/lib/catalog/catalog-api";
+import {
+  CONNECTED_SPEECH_MECHANISMS, PRACTICE_FORMATS, type ConnectedSpeechMechanism, type PracticeFormat,
+} from "@/lib/catalog/connected-speech-catalog";
+import {
+  VOCABULARY_CATEGORIES, VOCABULARY_LIMITS, vocabularyCategoryFromStatus, vocabularyStatusForCategory,
+  type VocabularyStatus,
+} from "@/lib/vocabulary/contracts";
+
+const phraseId = z.string().trim().min(1).max(120);
+const format = z.enum(Object.keys(PRACTICE_FORMATS) as PracticeFormat[]);
+const mechanism = z.enum(Object.keys(CONNECTED_SPEECH_MECHANISMS) as ConnectedSpeechMechanism[]);
+const category = z.enum([...VOCABULARY_CATEGORIES, "saved", "unsaved"]);
+const query = z.string().trim().min(1).max(VOCABULARY_LIMITS.entryTextCharacters);
+const filters = {
+  query: query.optional(), format: format.optional(), mechanism: mechanism.optional(), category: category.optional(),
+};
+const listing = z.strictObject({
+  ...filters,
+  limit: z.number().int().min(1).max(VOCABULARY_LIMITS.readEntries).optional(),
+  cursor: z.strictObject({ ...filters, section: z.number().int().min(1).max(3), rank: z.number().int(), phraseId }).optional(),
+});
+
+type ListInput = z.infer<typeof listing>;
+
+type CatalogRow = CatalogProjectionRow & {
+  section: number;
+  analysis_rank: number;
+  status: VocabularyStatus | "pick";
+};
+
+// Browsing and saving must agree about which IDs are in the public catalog.
+const activeCatalog = `
+  FROM catalog_phrase_analysis AS a JOIN phrases AS p ON p.id = a.phrase_id
+  WHERE a.active = 1 AND p.source_type = 'preset' AND p.owner_id IS NULL
+`;
+
+function catalogFilters({ query, format, mechanism, category, cursor }: ListInput) {
+  const conditions: string[] = [];
+  const values: (string | number)[] = [];
+  if (format) {
+    conditions.push("analysis_kind = ?");
+    values.push(format);
+  }
+  if (mechanism) {
+    conditions.push("EXISTS (SELECT 1 FROM phrase_mechanisms WHERE phrase_id = cards.id AND mechanism = ?)");
+    values.push(mechanism);
+  }
+  if (category === "unsaved") conditions.push("status = 'pick'");
+  else if (category === "saved") conditions.push("status <> 'pick'");
+  else if (category === "learned") conditions.push("status IN ('learnt', 'learned')");
+  else if (category) {
+    conditions.push("status = ?");
+    values.push(vocabularyStatusForCategory(category));
+  }
+  if (query) {
+    const fields = ["text", "analysis_pattern", "analysis_ipa", "analysis_search_query", "analysis_alternate_query"];
+    conditions.push("(" + fields.map(field => `instr(lower(${field}), lower(?))`).join(" OR ") + ")");
+    const needle = query.normalize("NFC").replace(/\s+/gu, " ");
+    values.push(...fields.map(() => needle));
+  }
+  if (cursor) {
+    conditions.push("(section, analysis_rank, id) > (?, ?, ?)");
+    values.push(cursor.section, cursor.rank, cursor.phraseId);
+  }
+  return { where: conditions.length ? "WHERE " + conditions.join(" AND ") : "", values };
+}
+
+async function listCatalog(db: D1Database, subject: string, input: ListInput) {
+  const { limit = VOCABULARY_LIMITS.readEntries, cursor, ...current } = input;
+  if (cursor && (cursor.query !== current.query || cursor.format !== current.format ||
+      cursor.mechanism !== current.mechanism || cursor.category !== current.category)) {
+    return fail("Use nextCursor with the same catalog filters, or restart the search.");
+  }
+
+  const { where, values } = catalogFilters(input);
+  const { results } = await db.prepare(`
+    WITH cards AS (
+      SELECT p.id, p.text, a.kind AS analysis_kind, a.rank AS analysis_rank, a.pattern AS analysis_pattern,
+             a.ipa AS analysis_ipa, a.search_query AS analysis_search_query, a.alternate_query AS analysis_alternate_query,
+             CASE a.kind WHEN 'atom' THEN 1 WHEN 'lexicon' THEN 2 ELSE 3 END AS section,
+             COALESCE((SELECT status FROM phrase_progress WHERE user_id = ? AND phrase_id = p.id), 'pick') AS status
+      ${activeCatalog}
+    )
+    SELECT cards.*, (SELECT json_group_array(json_array(mechanism, display_order))
+                     FROM phrase_mechanisms WHERE phrase_id = cards.id) AS mechanisms_json
+    FROM cards
+    ${where}
+    ORDER BY section, analysis_rank, id LIMIT ?
+  `).bind(subject, ...values, limit + 1).all<CatalogRow>();
+  const entries = results.slice(0, limit).flatMap(row => mapCatalogRows([row]).map(({ id, ...card }) => ({
+    phraseId: id, ...card, category: row.status === "pick" ? "unsaved" : vocabularyCategoryFromStatus(row.status),
+  })));
+  const last = results[limit - 1];
+  const nextCursor = results.length > limit
+    ? { ...current, section: last.section, rank: last.analysis_rank, phraseId: last.id }
+    : null;
+  return result({ entries, hasMore: nextCursor !== null, nextCursor });
+}
+
+export function registerCatalog(server: McpServer, db: D1Database, subject: string) {
+  server.registerTool("list_catalog", {
+    description: "Browse the active Connected Speech catalog or search by words, pattern or IPA with query. Filter by format, mechanism and your category (saved, unsaved or a learning category). Pass nextCursor as cursor with the same filters. Use phraseId to add a card.",
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    inputSchema: listing,
+  }, input => listCatalog(db, subject, input));
+
+  server.registerTool("add_catalog_phrase", {
+    description: "Save the exact phraseId from list_catalog. New cards default to to_learn. A saved card keeps its category, queue position and translations.",
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: z.strictObject({ phraseId, category: z.enum(VOCABULARY_CATEGORIES).optional() }),
+  }, async ({ phraseId, category = "to_learn" }) => {
+    const now = new Date().toISOString();
+    // ID lookup bypasses the text importer's preference for personal matches.
+    const [change, read] = await db.batch([
+      db.prepare(`
+        INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
+        SELECT ?, p.id, ?, ?, ? ${activeCatalog} AND p.id = ?
+        ON CONFLICT(user_id, phrase_id) DO UPDATE SET
+          status = excluded.status, created_at = excluded.created_at, updated_at = excluded.updated_at
+        WHERE phrase_progress.status = 'pick'
+      `).bind(subject, vocabularyStatusForCategory(category), now, now, phraseId),
+      db.prepare(`
+        SELECT p.text, (SELECT status FROM phrase_progress WHERE user_id = ? AND phrase_id = p.id) AS status
+        ${activeCatalog} AND p.id = ?
+      `).bind(subject, phraseId),
+    ]);
+    const row = read.results[0] as { text: string; status: VocabularyStatus } | undefined;
+    if (!row) return fail("Active catalog phrase not found. Refresh list_catalog.");
+    return result({ phraseId, text: row.text, added: change.meta.changes === 1, category: vocabularyCategoryFromStatus(row.status) });
+  });
+}

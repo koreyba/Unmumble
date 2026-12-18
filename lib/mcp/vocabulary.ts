@@ -1,5 +1,8 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { CONNECTED_SPEECH_MECHANISMS, type ConnectedSpeechMechanism } from "@/lib/catalog/connected-speech-catalog";
+import { PRACTICE_TIME_BUCKETS } from "@/lib/practice-time-groups";
+import { practiceDateRange } from "@/lib/vocabulary/page-filters";
 import type { AuthenticatedUser } from "@/lib/user-context";
 import {
   isVocabularyStoredTimestamp, scopedLegacyMeaningId, VOCABULARY_CATEGORIES, VOCABULARY_LIMITS, vocabularyCategoryFromStatus,
@@ -12,6 +15,7 @@ import { readPhraseDetail } from "@/lib/vocabulary/phrase-detail";
 import {
   createVocabularyRepository, VocabularyRepositoryError, VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS,
 } from "@/lib/vocabulary/repository";
+import { fail, result } from "./result";
 import { importPhrases, importSchema } from "./import";
 
 const read = { readOnlyHint: true, openWorldHint: false };
@@ -22,6 +26,22 @@ const limit = z.number().int().min(1).max(VOCABULARY_LIMITS.readEntries).optiona
 const category = z.enum(VOCABULARY_CATEGORIES);
 const searchQuery = z.string().trim().min(1).max(VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS);
 const timestamp = z.string().max(64).refine(isVocabularyStoredTimestamp);
+const pageFilters = {
+  category: category.optional(), limit,
+  sourceType: z.enum(["catalog", "custom"]).optional(),
+  mechanism: z.enum(Object.keys(CONNECTED_SPEECH_MECHANISMS) as ConnectedSpeechMechanism[]).optional(),
+  sort: z.enum(["added_asc", "added_desc"]).optional(),
+  timeGroup: z.enum(PRACTICE_TIME_BUCKETS).optional(),
+  timeZone: z.string().trim().min(1).max(64).optional(),
+};
+const pageCursor = { phraseId: id, addedAt: timestamp, updatedAt: timestamp.optional(), filters: z.string().max(512).optional() };
+const listInput = z.strictObject({ ...pageFilters, cursor: z.strictObject(pageCursor).optional() });
+const searchInput = z.strictObject({
+  ...pageFilters, query: searchQuery,
+  cursor: z.strictObject({ ...pageCursor, rank: z.number().int().min(0).max(2), query: searchQuery,
+    category: z.enum([...VOCABULARY_CATEGORIES, "all"]) }).optional(),
+});
+const filterHelp = "Filter by category, sourceType, mechanism or timeGroup (local calendar, IANA timeZone, default UTC). Set sort for Practice order by updatedAt. Pass nextCursor with the same filters and query.";
 const version = z.string().regex(/^[a-f0-9]{64}$/u);
 const meaningTarget = { phraseId: id, meaningId: z.string().min(1).max(140), version };
 const selection = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
@@ -38,45 +58,46 @@ function present({ status, ...entry }: VocabularyEntry) {
   return { ...entry, category: vocabularyCategoryFromStatus(status) };
 }
 
-function fail(text: string) {
-  return { isError: true, content: [{ type: "text" as const, text }] };
-}
-
-function result(data: Record<string, unknown>) {
-  return { structuredContent: data, content: [{ type: "text" as const, text: JSON.stringify(data) }] };
-}
-
 export function registerVocabulary(server: McpServer, db: D1Database, user: AuthenticatedUser) {
   const subject = user.subject;
   const repo = createVocabularyRepository(db);
   const planner = createVocabularyMutationPlanner(db);
-  server.registerTool("list_phrases", {
-    description: "List your vocabulary newest first. Pass nextCursor as cursor for the next page.",
-    annotations: read,
-    inputSchema: { category: category.optional(), limit,
-      cursor: z.object({ phraseId: id, addedAt: z.string().max(64) }).optional() },
-  }, async args => {
-    const page = await repo.listPage(subject, args);
-    return result({ ...page, entries: page.entries.map(present) });
-  });
-
-  server.registerTool("search_phrases", {
-    description: "Search saved phrases by text or translation, optionally within one category. Exact matches come first. Pass nextCursor as cursor with the same query and category for more results. Use get_phrase for all meanings.",
-    annotations: read,
-    inputSchema: { query: searchQuery, category: category.optional(), limit,
-      cursor: z.strictObject({ phraseId: id, addedAt: timestamp, rank: z.number().int().min(0).max(2),
-        query: searchQuery, category: z.enum([...VOCABULARY_CATEGORIES, "all"]) }).optional() },
-  }, async args => {
+  async function pageResult(args: z.infer<typeof listInput> | z.infer<typeof searchInput>) {
+    const { category, sourceType, mechanism, sort, timeGroup, timeZone = "UTC", cursor } = args;
+    let range;
     try {
-      const page = await repo.searchPage(subject, args);
-      return result({ ...page, entries: page.entries.map(present) });
+      range = timeGroup ? practiceDateRange(timeGroup, timeZone) : {};
+    } catch (error) {
+      if (error instanceof RangeError) return fail("Use a valid IANA timeZone such as Europe/Zagreb.");
+      throw error;
+    }
+    const filters = JSON.stringify([category, sourceType, mechanism, sort, timeGroup, timeZone, range]);
+    // Accept old cursors for the original unfiltered ordering only.
+    if (cursor && (cursor.filters !== undefined || sourceType || mechanism || sort || timeGroup)
+        && cursor.filters !== filters) return fail("Use nextCursor with the same filters or restart the list.");
+    try {
+      const page = "query" in args
+        ? await repo.searchPage(subject, { ...args, ...range, practice: true })
+        : await repo.listPage(subject, { ...args, ...range });
+      return result({ ...page, entries: page.entries.map(present),
+        nextCursor: page.nextCursor && { ...page.nextCursor, filters } });
     } catch (error) {
       if (error instanceof VocabularyRepositoryError && error.code === "invalid_target") {
-        return fail("Use nextCursor with the same query and category, or restart the search.");
+        return fail("Use nextCursor with the same query and filters, or restart the list.");
       }
       throw error;
     }
-  });
+  }
+
+  server.registerTool("list_phrases", {
+    description: "List your vocabulary newest first. " + filterHelp,
+    annotations: read, inputSchema: listInput,
+  }, pageResult);
+
+  server.registerTool("search_phrases", {
+    description: "Search saved phrases by text, translation, context, pattern or IPA. Exact text and translations come first. Use get_phrase for all meanings. " + filterHelp,
+    annotations: read, inputSchema: searchInput,
+  }, pageResult);
 
   async function phraseResult(input: Parameters<typeof readPhraseDetail>[2]) {
     const detail = await readPhraseDetail(db, subject, input);

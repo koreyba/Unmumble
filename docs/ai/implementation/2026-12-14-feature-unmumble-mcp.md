@@ -8,7 +8,15 @@ description: Remote vocabulary and practice tools
 
 The Worker routes OAuth and MCP separately from the browser API. Consent binds the connection to the signed-in subject. Each call looks up the current learner in D1. No new D1 schema.
 
-The twelve tools in `lib/mcp` use the shared vocabulary domain. Imports validate each row, reuse existing translations and group up to 50 distinct missing texts per DeepL request. D1 writes use at most ten distinct phrases per group. Existing state survives repeated imports. Practice returns an encoded URL and a static MCP Apps resource that hosts the regular trainer.
+The fourteen base tools in `lib/mcp` use the shared vocabulary domain. The optional `examples` grant adds three tools for the learner's saved clips. Imports validate each row, reuse existing translations and group up to 50 distinct missing texts per DeepL request. D1 writes use at most ten distinct phrases per group. Existing state survives repeated imports. Practice returns an encoded URL and a static MCP Apps resource that hosts the regular trainer.
+
+## Catalog, filters and saved examples
+
+`list_phrases` and `search_phrases` accept Practice queue ordering and local time groups. A cursor includes the filter set and calendar boundaries. Changing filters or passing midnight requires restarting the query. Existing default lists retain creation order. `list_catalog` includes the caller's progress and only active catalog analyses. `add_catalog_phrase` resolves the selected ID directly, including when a personal phrase has the same text.
+
+The OAuth server advertises `examples` as optional and shows its permissions on the consent page when requested. Existing vocabulary grants stay valid. `save_example` requires an active card. The first save keeps its metadata on repeat calls. Deletion checks the learner, current phrase and example ID.
+
+Both the direct link and widget receive the same trainer URL. A saved launch validates the example on the server and checks the signed-in browser's own card before loading a provider. The URL carries IDs and playback choices. Captions, attribution and access tokens stay out of it.
 
 ## Listening and translation selection
 

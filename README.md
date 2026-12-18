@@ -69,11 +69,20 @@ After deploying the Worker, add `https://<your-host>/mcp` as a remote
 Streamable HTTP connector. Choose OAuth, sign in with your Unmumble account,
 verify the destination shown on the connection page and select **Connect**.
 Each connection can manage that learner’s entire vocabulary. Configure
-individual tool approvals in the client.
+individual tool approvals in the client. The optional OAuth scope `examples`
+allows access to saved clips and audio. To enable it, reconnect requesting
+`vocabulary examples` and review the extra permission on the consent screen.
+Existing connections keep their original access.
 
 - `list_phrases` and `search_phrases` return phrase IDs and a preview of the
   meanings. Filter by `category` (`to_learn`, `learning` or `learned`).
-  Search accepts up to 240 characters of phrase text or translation.
+  Search accepts up to 240 characters of phrase text, translation, context,
+  pronunciation pattern or IPA. Both tools accept `sourceType` (`catalog` or
+  `custom`), `mechanism` and `timeGroup` (`today`, `last_7_days`, `last_30_days`,
+  `earlier`). Groups use local calendar days in the supplied IANA `timeZone`
+  (default UTC). Set `sort` to `added_asc` or `added_desc` for Practice order by
+  queue timestamp. Omit it for newest additions first. Search ranks exact
+  phrases and translations ahead of other hits.
 - `get_phrase` takes a saved `phraseId` and returns the Practice translation
   and context, catalog analysis when available, meanings and the count of
   saved examples. Example contents stay private. A cleared translation
@@ -82,6 +91,18 @@ individual tool approvals in the client.
   back as `cursor` with the same filters, query or phrase ID.
 - `get_vocabulary_stats` returns the saved total, category and source counts,
   and the catalog/custom breakdown within each category.
+- `list_catalog` browses active Connected Speech cards with pronunciation
+  details and your progress. Use `query` to search. Filter by `format`,
+  `mechanism` or `category` (including `saved` and `unsaved`). Use the same
+  filters when passing `nextCursor` as `cursor`.
+- `add_catalog_phrase` saves the exact catalog `phraseId` to an optional
+  `category` (default `to_learn`). Existing cards keep their progress.
+- With the `examples` grant, use `list_examples` for all saved cards or filter
+  by `phraseId` and `provider`. Continue with `nextCursor` as `cursor`.
+  `save_example` takes a saved `phraseId`, `provider` and the provider's
+  `externalId` (YouGlish video ID or Tatoeba audio ID). Repeat saves preserve
+  existing captions and attribution. `delete_example` requires `phraseId`
+  and the returned `exampleId`. Video bookmarks stay intact.
 - `add_phrases` accepts 1–100 objects with `text`, optional `translation` and
   optional `context`. Set `category` alongside `phrases` to choose the
   destination for new entries. The default is `to_learn`. Existing phrases
@@ -108,9 +129,14 @@ individual tool approvals in the client.
   personal phrase removes it permanently.
 - `start_practice` with `{"text":"bank"}` returns a direct listening link
   that requests playback without saving the word. Call `add_phrases`
-  separately if the learner asks to save it later. A saved `phraseId` is
-  also requests playback. Hosts that support MCP Apps and allow embedded
-  frames can display the trainer. If the browser blocks sound, press Play.
+  separately if the learner asks to save it later. A saved `phraseId`
+  also requests playback. Optionally choose `provider` (`youglish` or
+  `tatoeba`) and a YouGlish `accent` (`us`, `uk`, `aus` or `all`). These
+  settings apply to the link only. With example access, supply `phraseId`
+  and `saved: true`, or use `phraseId` and `exampleId` for one saved clip.
+  Sign in to the same Unmumble account to play private examples. If the
+  widget cannot use your session, open the direct link. If the browser
+  blocks sound, press Play.
 
 Use a separate `OAUTH_KV` namespace for each environment. The Wrangler
 configs declare this binding for automatic provisioning. If deploying with

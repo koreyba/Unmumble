@@ -135,3 +135,16 @@ test("planPracticeTimeReorder cleanly rebalances colliding or missing timestamps
   const untimedUpdates = planPracticeTimeReorder("earlier", untimed, "z", 0, "added_desc", now);
   assert.deepEqual(applyAndSort(untimed, untimedUpdates, "added_desc").map((i) => i.id), ["z", "x", "y"]);
 });
+
+test("MCP uses the learner's local midnight across daylight saving and the date line", async () => {
+  const { practiceDateRange } = await import("../lib/vocabulary/page-filters.ts");
+  const now = new Date("2026-03-30T00:15:00Z");
+  assert.deepEqual(practiceDateRange("last_7_days", "Europe/Zagreb", now), {
+    updatedFrom: "2026-03-22T23:00:00.000Z",
+    updatedBefore: "2026-03-29T22:00:00.000Z",
+  });
+  assert.deepEqual(practiceDateRange("today", "Pacific/Kiritimati", now), { updatedFrom: "2026-03-29T10:00:00.000Z" });
+  assert.equal(practiceDateRange("earlier", "UTC", now).updatedBefore,
+    practiceDateRange("last_30_days", "UTC", now).updatedFrom);
+  assert.throws(() => practiceDateRange("today", "bad-zone", now), RangeError);
+});

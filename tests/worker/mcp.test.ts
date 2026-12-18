@@ -26,7 +26,7 @@ function send(path: string, init?: RequestInit) {
   return worker.fetch(new Request(new URL(path, origin), init), env, createExecutionContext());
 }
 
-async function consent(subject: string) {
+async function consent(subject: string, examples = false) {
   const identity = { subject, name: "Test", email: "student@example.org" };
   await ensureUser(identity);
   const session = await issueAppSession(new Request(origin), identity, d1AppSessionStore(env.DB));
@@ -40,6 +40,7 @@ async function consent(subject: string) {
   const { client_id } = await registration.json<{ client_id: string }>();
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   const path = "/oauth/authorize?" + new URLSearchParams({
+    ...(examples ? { scope: "vocabulary examples offline_access" } : {}),
     client_id, redirect_uri: redirect, resource, response_type: "code", state: "roundtrip",
     code_challenge_method: "S256", code_challenge: Buffer.from(hash).toString("base64url"),
   });
@@ -48,6 +49,7 @@ async function consent(subject: string) {
   expect(page.headers.get("referrer-policy")).toBe("same-origin");
   const html = await page.text();
   expect(html).toContain("client.example");
+  expect(html.includes("saved examples")).toBe(examples);
   const handle = html.match(/name="handle" value="([^"]+)"/)?.[1];
   expect(handle).toBeTruthy();
   const binding = page.headers.get("set-cookie")!.split(";")[0];
@@ -60,8 +62,8 @@ async function consent(subject: string) {
   return { decide, client_id, path };
 }
 
-async function connect(subject: string) {
-  const { decide, client_id } = await consent(subject);
+async function connect(subject: string, examples = false) {
+  const { decide, client_id } = await consent(subject, examples);
   const approved = await decide("allow");
   expect(approved.status).toBe(303);
   const callback = new URL(approved.headers.get("location")!);
@@ -320,7 +322,8 @@ it("supports the official client over Streamable HTTP and advertises a single ac
   try {
     await client.connect(transport);
     const tools = await client.listTools();
-    expect(tools.tools).toHaveLength(12);
+    expect(tools.tools).toHaveLength(14);
+    expect(tools.tools.map(tool => tool.name)).toEqual(expect.arrayContaining(["list_catalog", "add_catalog_phrase"]));
     const result = await client.callTool({ name: "start_practice", arguments: { text: "how are you" } });
     expect(result.structuredContent).toMatchObject({ url: resource.replace("/mcp", "/trainer?phrase=how+are+you&play=1") });
     expect(await (await send("/.well-known/oauth-protected-resource/mcp")).json())
@@ -615,4 +618,142 @@ it("keeps the active catalog translation and context when only the wording chang
     sourceType: "custom", text: "New wording", category: "learned", translation: "catalog",
     context: "shared context", meaningCount: 1, meanings: [{ source: "personal", translation: "catalog" }],
   });
+});
+
+it("filters and pages the learner's Practice queue and finds context, pattern and IPA", async () => {
+  const subject = "practice-filters";
+  const { call } = await connect(subject);
+  const peer = await connect("practice-filters-peer");
+  const phrases = [{ text: "tell him", translation: "первое" }, { text: "did you", translation: "второе" },
+    { text: "First custom", translation: "custom" }, { text: "Second custom", translation: "custom" }];
+  await call("add_phrases", { phrases, category: "learning" });
+  await peer.call("add_phrases", { phrases: [{ text: "tell him", translation: "foreign", context: "private token" }] });
+  for (let i = 0; i < 9; i++) {
+    await call("update_phrases", { phraseId: "a01", translation: "variant " + i, context: "example marker " + i });
+  }
+  const db = env.DB;
+  await db.prepare(`UPDATE phrase_progress SET updated_at = CASE WHEN phrase_id = 'a01' THEN '2020-03-04 11:00:00'
+    WHEN phrase_id = 'a07' THEN '2020-03-04T11:00:00.000Z' ELSE updated_at END WHERE user_id = ?`).bind(subject).run();
+  const analysis = await db.prepare(`SELECT a.pattern, a.ipa, m.mechanism FROM catalog_phrase_analysis a
+    JOIN phrase_mechanisms m ON m.phrase_id = a.phrase_id WHERE a.phrase_id = 'a01' LIMIT 1`)
+    .first<{pattern: string; ipa: string; mechanism: string}>();
+  expect(analysis).toBeTruthy();
+  const filters = { category: "learning", sourceType: "catalog", sort: "added_asc", timeGroup: "earlier", timeZone: "Europe/Zagreb" };
+  const page = (await call("list_phrases", { ...filters, limit: 1 })).structuredContent as { nextCursor: object };
+  expect(page).toMatchObject({ entries: [{ phraseId: "a01" }], hasMore: true });
+  const cursor = page.nextCursor;
+  expect((await call("list_phrases", { ...filters, cursor })).structuredContent)
+    .toMatchObject({ entries: [{ phraseId: "a07" }], hasMore: false });
+  for (const change of [{ sourceType: "custom" }, { sort: "added_desc" }, { category: "learned" },
+    { timeGroup: "today" }, { timeZone: "UTC" }, { mechanism: "elision" }]) {
+    expect((await call("list_phrases", { ...filters, cursor, ...change })).isError).toBe(true);
+  }
+  expect((await call("list_phrases", { ...filters, timeZone: "bad-zone" })).isError).toBe(true);
+  expect((await call("list_phrases", { sourceType: "custom", timeGroup: "today" })).structuredContent)
+    .toMatchObject({ entries: [{ sourceType: "custom" }, { sourceType: "custom" }] });
+  for (const query of [analysis!.ipa, analysis!.pattern, "marker 8"]) {
+    const found = await call("search_phrases", { query, ...filters, mechanism: analysis!.mechanism });
+    expect(found.structuredContent).toMatchObject({ entries: expect.arrayContaining([expect.objectContaining({ phraseId: "a01" })]) });
+  }
+  const found = await call("search_phrases", { query: "marker 8" });
+  expect((found.structuredContent as {entries:{meanings:{context:string}[]}[]}).entries[0].meanings[0].context)
+    .toBe("example marker 8");
+  expect((await call("search_phrases", { query: "private token" })).structuredContent).toMatchObject({ entries: [] });
+  const search = { query: "custom", sourceType: "custom", sort: "added_desc", limit: 1 };
+  const first = (await call("search_phrases", search)).structuredContent as { nextCursor: object; entries: object[] };
+  const next = await call("search_phrases", { ...search, cursor: first.nextCursor });
+  expect(next.structuredContent).toMatchObject({ hasMore: false });
+  expect((next.structuredContent as { entries: object[] }).entries).not.toEqual(first.entries);
+  expect((await call("search_phrases", { ...search, cursor: first.nextCursor, sort: "added_asc" })).isError).toBe(true);
+});
+
+it("keeps example access opt-in and scoped to the current learner, card and provider", async () => {
+  const subject = "example-reader";
+  const old = await connect(subject);
+  const { call, rpc } = await connect(subject, true);
+  const peer = await connect("example-peer", true);
+  const tools = ["list_examples", "save_example", "delete_example"];
+  const names = async (client: typeof rpc) => ((await client("tools/list")).tools as { name: string }[]).map(t => t.name);
+  expect(await names(rpc)).toEqual(expect.arrayContaining(tools));
+  for (const name of tools) expect(await names(old.rpc)).not.toContain(name);
+  const phraseId = "a01";
+  const audio = { phraseId, provider: "tatoeba", externalId: "12345", caption: "Tell him!", metadata: {
+    author: "Speaker", license: "CC BY", sentenceId: "301", attributionUrl: "https://tatoeba.org/en/sentences/show/301",
+  } };
+  expect((await call("save_example", audio)).isError).toBe(true);
+  for (const client of [call, peer.call]) {
+    await client("add_phrases", { phrases: [{ text: "tell him", translation: "тест" }] });
+    await client("add_phrases", { phrases: [{ text: "did you", translation: "второй" }] });
+  }
+  expect((await old.call("save_example", audio)).isError).toBe(true);
+  expect((await old.call("list_examples", { phraseId })).isError).toBe(true);
+  const before = (await call("get_phrase", { phraseId })).structuredContent as object;
+  for (const invalid of [{ externalId: "bad" }, { externalId: "0" }, { metadata: { attributionUrl: "bad" } },
+    { provider: "youtube" }, { accent: "uk" }]) expect((await call("save_example", { ...audio, ...invalid })).isError).toBe(true);
+  const saved = (await call("save_example", audio)).structuredContent as { example: { exampleId: string } };
+  expect(saved).toMatchObject({ created: true, example: { ...audio, query: "tell him", exampleId: expect.any(String) } });
+  const { exampleId } = saved.example;
+  const duplicate = await call("save_example", { ...audio, caption: "must not replace" });
+  expect(duplicate.structuredContent).toMatchObject({ created: false, example: saved.example });
+  const clip = { phraseId, provider: "youglish", externalId: "videoTest01", query: "tell him", accent: "us" };
+  expect((await call("save_example", clip)).structuredContent).toMatchObject({ created: true, example: clip });
+  expect((await call("get_phrase", { phraseId })).structuredContent).toMatchObject({ ...before, exampleCount: 2 });
+  expect((await peer.call("list_examples", {})).structuredContent).toMatchObject({ examples: [] });
+  const first = (await call("list_examples", { limit: 1 })).structuredContent as { nextCursor: object; examples: object[] };
+  const last = (await call("list_examples", { cursor: first.nextCursor })).structuredContent as { examples: object[] };
+  expect(first).toMatchObject({ hasMore: true });
+  expect(last).toMatchObject({ hasMore: false, nextCursor: null });
+  expect([...first.examples, ...last.examples]).toContainEqual(saved.example);
+  expect(first.examples).not.toEqual(last.examples);
+  expect((await call("list_examples", { cursor: first.nextCursor, phraseId })).isError).toBe(true);
+  expect((await call("list_examples", { provider: "tatoeba", phraseId })).structuredContent)
+    .toMatchObject({ examples: [saved.example] });
+  const remove = { phraseId, exampleId };
+  expect((await peer.call("delete_example", remove)).isError).toBe(true);
+  expect((await old.call("delete_example", remove)).isError).toBe(true);
+  expect((await call("delete_example", { ...remove, phraseId: "a07" })).isError).toBe(true);
+  expect((await call("delete_example", remove)).structuredContent).toMatchObject({ deleted: true });
+  expect((await call("delete_example", remove)).isError).toBe(true);
+  expect((await call("get_phrase", { phraseId })).structuredContent).toMatchObject({ ...before, exampleCount: 1 });
+});
+
+it("builds direct and widget links for providers, accents and exact saved examples", async () => {
+  const subject = "start-saved";
+  const { call } = await connect(subject, true);
+  const old = await connect(subject);
+  const peer = await connect("start-peer", true);
+  const phraseId = "a01";
+  const launch = async (input: object) => {
+    const response = await call("start_practice", input);
+    const { url } = response.structuredContent as { url: string };
+    expect(JSON.stringify(response.content)).toContain(url);
+    return new URL(url).searchParams;
+  };
+  for (const accent of ["us", "uk", "aus", "all"]) {
+    const params = await launch({ text: "bank", accent });
+    expect(Object.fromEntries(params)).toMatchObject({ phrase: "bank", play: "1", accent, provider: "youglish" });
+  }
+  expect((await launch({ text: "bank", provider: "tatoeba" })).get("provider")).toBe("tatoeba");
+  expect((await call("get_vocabulary_stats", {})).structuredContent).toMatchObject({ total: 0 });
+  for (const client of [call, peer.call]) {
+    await client("add_phrases", { phrases: [{ text: "tell him", translation: "тест" }] });
+    await client("add_phrases", { phrases: [{ text: "did you", translation: "другой" }] });
+  }
+  expect((await call("start_practice", { phraseId, saved: true })).isError).toBe(true);
+  const saved = await call("save_example", { phraseId, provider: "tatoeba", externalId: "12345", caption: "Private caption" });
+  const { exampleId } = (saved.structuredContent as {example: {exampleId:string}}).example;
+  const target = { phraseId, exampleId };
+  const params = await launch(target);
+  expect(Object.fromEntries(params)).toEqual({ phrase: "tell him", phraseId, play: "1", provider: "tatoeba", saved: "1", exampleId });
+  expect((await launch({ phraseId, saved: true })).get("provider")).toBe("tatoeba");
+  expect((await launch({ phraseId, saved: false })).get("saved")).toBe("0");
+  for (const input of [{ text: "bank", saved: true }, { text: "bank", exampleId }, { text: "bank", phraseId },
+    { ...target, provider: "youglish" }, { ...target, saved: false }, { ...target, phraseId: "a07" },
+    { text: "bank", provider: "tatoeba", accent: "uk" }]) {
+    expect((await call("start_practice", input)).isError).toBe(true);
+  }
+  expect((await old.call("start_practice", target)).isError).toBe(true);
+  expect((await peer.call("start_practice", target)).isError).toBe(true);
+  await call("delete_example", target);
+  expect((await call("start_practice", target)).isError).toBe(true);
 });

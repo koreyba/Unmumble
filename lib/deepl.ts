@@ -100,7 +100,7 @@ export async function listDeeplTargetLanguages(userId: string) {
 export async function translateEnglishToNativeLanguage(
   texts: string[],
   context = "",
-  options: { request?: Request; targetLanguage?: string } = {},
+  options: { request?: Request; targetLanguage?: string; preferQuality?: boolean } = {},
 ): Promise<string[]> {
   const cleaned = texts.map(cleanTranslationText).filter(Boolean);
   if (!cleaned.length) return [];
@@ -124,7 +124,7 @@ export async function translateEnglishToNativeLanguage(
         text: cleaned,
         source_lang: "EN",
         target_lang: targetLanguage,
-        model_type: "prefer_quality_optimized",
+        ...(options.preferQuality ? { model_type: "prefer_quality_optimized" } : {}),
         ...(cleanTranslationText(context) ? { context: cleanTranslationText(context) } : {}),
       }),
       signal: controller.signal,

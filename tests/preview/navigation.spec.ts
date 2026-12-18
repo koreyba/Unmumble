@@ -12,6 +12,21 @@ test("guests get the Subtitle Companion privacy policy without a redirect", asyn
   expect(html).toContain('href="mailto:koreybadenis@gmail.com"');
 });
 
+test.describe("extension privacy disclosure", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("guests can reach the Limited Use statement in one click from home", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Extension privacy policy" }).click();
+    await expect(page).toHaveURL("/privacy");
+    await expect(page.getByRole("heading", { name: "Limited Use", exact: true })).toBeVisible();
+    await expect(page.getByText(/complies with the Chrome Web Store User Data Policy/)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Limited Use requirements" })).toHaveAttribute(
+      "href", "https://developer.chrome.com/docs/webstore/program-policies/limited-use",
+    );
+  });
+});
+
 test("navigation always checks for the current HTML build", async ({ request }) => {
   for (const path of ["/", "/settings", "/library", "/chat", "/practice", "/videos", "/privacy"]) {
     const response = await request.get(path);

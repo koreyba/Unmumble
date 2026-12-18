@@ -146,7 +146,10 @@ function Landing({ view, landing }: { view?: string; landing?: string }) {
   const HomeLink = focus ? "a" : Link;
   const footer = (
     <footer className="landing-footer">
-      <HomeLink href="/">Unmumble</HomeLink>
+      <div className="landing-footer-links">
+        <HomeLink href="/">Unmumble</HomeLink>
+        <HomeLink href="/privacy"><Message id="home.extensionPrivacy" /></HomeLink>
+      </div>
       <span><Message id="home.trainer" /></span>
       <span><Message id="home.steps" /></span>
     </footer>

@@ -27,8 +27,25 @@ export default function PrivacyPage() {
         vocabulary to your account on <a href="https://unmumble.online">https://unmumble.online</a>.
       </p>
 
+      <h2>Limited Use</h2>
+      <p>
+        Unmumble Subtitle Companion complies with the Chrome Web Store User Data Policy, including
+        its <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use">Limited Use requirements</a>.
+        We use your data only to verify your account, display interactive subtitles, translate text
+        you select, and manage your vocabulary. We share data only with the services described below
+        for these purposes. We do not sell or rent your data or use it for advertising, credit checks,
+        or lending decisions.
+      </p>
+
       <h2>What Data Is Handled</h2>
       <ol>
+        <li>
+          <strong>Unmumble Account:</strong> The Extension automatically checks whether you are
+          signed in (<code>GET /api/me</code>), even before you select text. It uses your existing
+          session cookie for <code>unmumble.online</code> to verify your account, access your vocabulary,
+          and use the built-in translator. Unmumble returns your account ID, name, and email address.
+          The popup shows your email address.
+        </li>
         <li>
           <strong>Extension Preferences (Stored Locally):</strong> Subtitle appearance settings
           (font size, backdrop opacity, text color, width, position, freeze lock, auto-pause preference,
@@ -53,19 +70,17 @@ export default function PrivacyPage() {
         <li>
           <strong>Saved Vocabulary (User-Initiated Only):</strong> When you look up a word or phrase,
           the Extension retrieves your phrase list (<code>GET /api/phrases</code>) and checks for a
-          match locally. Only when you click Save does it send the selected term, your translation,
-          and the subtitle sentence to your Unmumble account (<code>POST /api/phrases</code>).
-          The Extension uses your existing browser session cookie for <code>unmumble.online</code> to
-          verify your account (<code>GET /api/me</code>), access your vocabulary, and use the built-in
-          translator. The popup displays your account email.
+          match locally. Only when you click Save or Update does it send the selected term, your
+          translation, and the subtitle sentence to your Unmumble account (<code>POST /api/phrases</code>).
         </li>
       </ol>
 
       <h2>What Data Is NOT Collected</h2>
       <p>
-        The Extension does not collect browsing history, analytics, telemetry, advertising identifiers,
-        or passive webpage content. It only reads active video subtitle text on pages with HTML5{" "}
-        <code>&lt;video&gt;</code> players and can be disabled per site or globally at any time.
+        The Extension does not collect browsing history, analytics, telemetry, or advertising identifiers.
+        It detects HTML5 video players and reads captions in your browser. If you open a local SRT or
+        VTT file, the file stays on your device. The same translation and vocabulary rules apply to
+        text you select from it. You can disable the Extension per site or globally at any time.
       </p>
 
       <h2>Third-Party Services</h2>
@@ -80,12 +95,6 @@ export default function PrivacyPage() {
           provides the default translation service through DeepL, and stores vocabulary you choose to save.
         </li>
       </ul>
-
-      <h2>Data Sharing</h2>
-      <p>
-        We do not sell, rent, or share your data with any third parties outside the account verification,
-        translation, and vocabulary actions described above.
-      </p>
 
       <h2>Data Retention and Deletion</h2>
       <ul>

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 
 const title = "Privacy Policy for Unmumble Subtitle Companion";
 
@@ -12,9 +11,10 @@ export default function PrivacyPage() {
   return (
     <main className="privacy-policy" lang="en">
       <header className="site-navigation" data-focus>
-        <Link aria-label="Unmumble" className="site-brand" href="/">
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- The guest Worker serves / but rejects the /.rsc prefetch. */}
+        <a aria-label="Unmumble" className="site-brand" href="/">
           <span aria-hidden="true" className="site-brand-logo" />
-        </Link>
+        </a>
       </header>
 
       <h1>{title}</h1>
@@ -64,15 +64,15 @@ export default function PrivacyPage() {
       <h2>What Data Is NOT Collected</h2>
       <p>
         The Extension does not collect browsing history, analytics, telemetry, advertising identifiers,
-        or passive webpage content. It only reads active video subtitle text on pages with HTML5
-        <code> &lt;video&gt;</code> players and can be disabled per site or globally at any time.
+        or passive webpage content. It only reads active video subtitle text on pages with HTML5{" "}
+        <code>&lt;video&gt;</code> players and can be disabled per site or globally at any time.
       </p>
 
       <h2>Third-Party Services</h2>
       <ul>
         <li>
           <strong><a href="https://www.deepl.com/en/privacy">DeepL SE</a></strong> receives the text
-          you request to translate, subtitle context, and target language through Unmumble or directly
+          you select for translation, subtitle context, and target language through Unmumble or directly
           from the Extension when you use your own DeepL API key.
         </li>
         <li>

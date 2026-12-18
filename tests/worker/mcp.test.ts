@@ -345,7 +345,7 @@ it("translates only missing terms in the learner’s language and links to a sav
     const rows = (report.structuredContent as { rows: { phraseId: string }[] }).rows;
     const phraseId = rows[1].phraseId;
     expect((await call("start_practice", { phraseId })).structuredContent)
-      .toMatchObject({ url: origin + "/trainer?phrase=something&phraseId=" + phraseId });
+      .toMatchObject({ url: origin + "/trainer?phrase=something&phraseId=" + phraseId + "&play=1" });
     expect((await call("search_phrases", { query: "etwas" })).structuredContent)
       .toMatchObject({ entries: [{ phraseId, meanings: [{ translation: "etwas" }] }] });
   } finally {

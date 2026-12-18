@@ -88,6 +88,12 @@ individual tool approvals in the client.
   back as `cursor` with the same filters, query or phrase ID.
 - `get_vocabulary_stats` returns the saved total, category and source counts,
   and the catalog/custom breakdown within each category.
+- `list_catalog` browses active Connected Speech cards with pronunciation
+  details and your progress. Use `query` to search. Filter by `format`,
+  `mechanism` or `category` (including `saved` and `unsaved`). Use the same
+  filters when passing `nextCursor` as `cursor`.
+- `add_catalog_phrase` saves the exact catalog `phraseId` to an optional
+  `category` (default `to_learn`). Existing cards keep their progress.
 - `add_phrases` accepts 1–100 objects with `text`, optional `translation` and
   optional `context`. Set `category` alongside `phrases` to choose the
   destination for new entries. The default is `to_learn`. Existing phrases

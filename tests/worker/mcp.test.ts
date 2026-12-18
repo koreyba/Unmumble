@@ -320,7 +320,8 @@ it("supports the official client over Streamable HTTP and advertises a single ac
   try {
     await client.connect(transport);
     const tools = await client.listTools();
-    expect(tools.tools).toHaveLength(12);
+    expect(tools.tools).toHaveLength(14);
+    expect(tools.tools.map(tool => tool.name)).toEqual(expect.arrayContaining(["list_catalog", "add_catalog_phrase"]));
     const result = await client.callTool({ name: "start_practice", arguments: { text: "how are you" } });
     expect(result.structuredContent).toMatchObject({ url: resource.replace("/mcp", "/trainer?phrase=how+are+you&play=1") });
     expect(await (await send("/.well-known/oauth-protected-resource/mcp")).json())

@@ -15,6 +15,7 @@ import { readPhraseDetail } from "@/lib/vocabulary/phrase-detail";
 import {
   createVocabularyRepository, VocabularyRepositoryError, VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS,
 } from "@/lib/vocabulary/repository";
+import { fail, result } from "./result";
 import { importPhrases, importSchema } from "./import";
 
 const read = { readOnlyHint: true, openWorldHint: false };
@@ -55,14 +56,6 @@ const editSchema = z.strictObject({
 
 function present({ status, ...entry }: VocabularyEntry) {
   return { ...entry, category: vocabularyCategoryFromStatus(status) };
-}
-
-function fail(text: string) {
-  return { isError: true, content: [{ type: "text" as const, text }] };
-}
-
-function result(data: Record<string, unknown>) {
-  return { structuredContent: data, content: [{ type: "text" as const, text: JSON.stringify(data) }] };
 }
 
 export function registerVocabulary(server: McpServer, db: D1Database, user: AuthenticatedUser) {

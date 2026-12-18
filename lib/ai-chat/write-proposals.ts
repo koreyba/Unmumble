@@ -354,7 +354,7 @@ export function createAiChatWriteProposalRepository(
         plan = await mutationPlanner.planChangeSet(
           userId,
           envelope.args as VocabularyChangeSetMutationArgs,
-          readPublicPayload(row.public_json)?.items.map(item => item.text),
+          readPublicPayload(row.public_json)?.items,
         );
         break;
       default:

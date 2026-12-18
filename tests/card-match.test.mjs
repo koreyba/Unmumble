@@ -5,6 +5,7 @@ import { translationKey, translationMatch } from "../lib/vocabulary/card-match.t
 test("translations are sets of complete comma-separated alternatives", () => {
   const saved = "Управлять, руководить";
   assert.equal(translationKey(" руководить, УПРАВЛЯТЬ, управлять , "), translationKey(saved));
+  assert.equal(translationKey("Я, Z, ä, A"), "a,z,ä,я");
   for (const [candidate, expected] of [
     ["руководить, управлять", "saved"], ["управлять", "saved"], ["бегать", "none"],
     ["управлять, заведовать", "partial"], ["править", "none"], ["управлять компанией", "none"],

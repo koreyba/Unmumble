@@ -5,6 +5,7 @@ import {
 } from "../vocabulary/edit-practice-phrase.ts";
 import { createVocabularyMutationPlanner, VocabularyMutationPlanError } from "../vocabulary/mutations.ts";
 import { planCard, readPracticeCards } from "../vocabulary/practice-cards.ts";
+import { sha256Hex } from "./tool-trace.ts";
 
 function conflict(): never {
   throw new VocabularyMutationPlanError("The target card changed.", "conflicting_changes");
@@ -17,8 +18,9 @@ async function rejectLegacyWrite(): Promise<never> {
 }
 
 type Planner = ReturnType<typeof createVocabularyMutationPlanner>;
+type ProposedItem = { text: string; context?: string };
 export type AiCardPlanner = Omit<Planner, "planChangeSet"> & {
-  planChangeSet(...args: [...Parameters<Planner["planChangeSet"]>, proposedTexts?: string[]]):
+  planChangeSet(...args: [...Parameters<Planner["planChangeSet"]>, proposedItems?: ProposedItem[]]):
     ReturnType<Planner["planChangeSet"]>;
 };
 
@@ -31,22 +33,23 @@ export function createAiCardPlanner(db: D1Database): AiCardPlanner {
     planAddEntry: rejectLegacyWrite,
     planAddMeaning: rejectLegacyWrite,
     planUpdateMeaning: rejectLegacyWrite,
-    async planChangeSet(userId, input, proposedTexts) {
+    async planChangeSet(userId, input, proposedItems) {
       const plan = await base.planChangeSet(userId, input);
       const { actions } = plan.canonicalArgs;
       const preview = "changes" in input;
       // Meaning tuples store an ID only. Resolve against the confirmed wording
       // so a rename since the preview cannot attach a translation to another word.
-      const texts = preview ? plan.publicItems.map(item => item.text) : proposedTexts;
-      if (!texts || texts.length !== actions.length) conflict();
-      const cards = await readPracticeCards(db, userId, texts);
+      const items = preview ? plan.publicItems : proposedItems;
+      if (!items || items.length !== actions.length) conflict();
+      const cards = await readPracticeCards(db, userId, items.map(item => item.text));
+      const selected: [string | null, boolean, string, string][] = [];
       const seen = new Set<string>();
       const bulk: typeof actions = [];
       const statements: D1PreparedStatement[] = [];
       const expected: { phraseId: string; translation: string; context: string }[] = [];
       const keys: [string, string][] = [];
       for (const [index, action] of actions.entries()) {
-        const text = texts[index];
+        const { text, context: shownContext = "" } = items[index];
         const key = normalizeVocabularyTarget(text);
         const group = cards.filter(card => normalizeVocabularyTarget(card.text) === key);
         const source = group.find(card => card.id === action[1]);
@@ -82,16 +85,33 @@ export function createAiCardPlanner(db: D1Database): AiCardPlanner {
           continue;
         }
         if (!source || (action[0] === "meaning+" && source.status === "pick")) conflict();
-        // The persisted add guard compares the source spelling byte-for-byte.
-        if (preview && action[0] === "add") action[2] = source.text;
+        // The legacy planner may inherit the source example. Save only the
+        // learner's request in the action and show the actual result separately.
+        if (preview) {
+          if (action[0] === "add") {
+            action[2] = source.text;
+            action[7] = shownContext;
+          } else action[6] = shownContext;
+        }
         const context = action[0] === "add" ? action[7] ?? "" : action[6];
         const card = planCard(db, userId, { text, translation, context }, group);
         statements.push(...card.statements);
         expected.push(card.result);
-        if (preview && context !== card.result.context) {
+        if (shownContext !== card.result.context) {
+          if (!preview) conflict();
           plan.publicItems[index].context = card.result.context;
         }
+        // A newly allocated UUID differs between preview and confirmation.
+        const target = group.find(row => row.id === card.result.phraseId);
+        selected.push([target?.id ?? null, card.result.created, card.result.translation, card.result.context]);
       }
+
+      // Bind the chosen cards to the proposal without storing full snapshots
+      // or random IDs in the bounded mutation envelope.
+      const cardSelectionHash = selected.length ? await sha256Hex(JSON.stringify(selected)) : null;
+      if (!preview && cardSelectionHash
+        && (!("cardSelectionHash" in input) || input.cardSelectionHash !== cardSelectionHash)) conflict();
+      const canonicalArgs = cardSelectionHash ? { ...plan.canonicalArgs, cardSelectionHash } : plan.canonicalArgs;
 
       // Check the original proposal before replacing the old nested-meaning
       // statements. planCard rechecks its snapshot inside the write batch.
@@ -127,7 +147,7 @@ export function createAiCardPlanner(db: D1Database): AiCardPlanner {
         )`,
         bindings: [...guard.bindings, JSON.stringify(expected), userId, userId],
       } : guard;
-      return { ...plan, receiptGuard, statements };
+      return { ...plan, canonicalArgs, receiptGuard, statements };
     },
   };
 }

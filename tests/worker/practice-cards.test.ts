@@ -67,3 +67,16 @@ it("never inherits another translation's catalog context or reveals another pers
   expect(await readPracticePhrase(db, "a", first.phraseId)).toMatchObject({ context: first.context, translation: first.translation });
   expect(await readPracticePhrase(db, "b", "shared-card")).toMatchObject({ context: "I run daily.", translation: "бегать" });
 });
+
+it("does not backfill a translation now covered by a different card", async () => {
+  const text = "delayed backfill";
+  const [pending] = await savePracticeCards(db, "a", [{ text, context: "Original example." }]);
+  const [other] = await savePracticeCards(db, "a", [{ text: "different spelling", translation: "one, two" }]);
+  const sibling = (await readPracticePhrase(db, "a", other.phraseId))!;
+  expect(await editPracticePhrase(db, "a", sibling, { text, translation: "one, two" })).toBe(other.phraseId);
+  for (const translation of ["one", "two, one"]) {
+    const [result] = await savePracticeCards(db, "a", [{ text, translation, automatic: true, sourceId: pending.phraseId }]);
+    expect(result).toMatchObject({ phraseId: pending.phraseId, translation: "", context: "Original example." });
+  }
+  expect(await readPracticePhrase(db, "a", pending.phraseId)).toMatchObject({ translation: "", context: "Original example." });
+});

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import { canonicalTraceJson, sha256Hex } from "../lib/ai-chat/tool-trace.ts";
 import { createAiCardPlanner } from "../lib/ai-chat/card-proposals.ts";
+import { editPracticePhrase, readPracticePhrase } from "../lib/vocabulary/edit-practice-phrase.ts";
 import { readPracticeCards, savePracticeCards } from "../lib/vocabulary/practice-cards.ts";
 import { createVocabularyMutationPlanner } from "../lib/vocabulary/mutations.ts";
 
@@ -791,5 +792,51 @@ test("AI cannot attach a proposed meaning after its source word was renamed", as
   fixture.sqlite.exec("UPDATE phrases SET text = 'walk' WHERE owner_id = 'user-a'");
   assert.equal((await confirmCards(fixture)).errorCode, "mutation_conflict");
   assert.equal(fixture.sqlite.prepare("SELECT count(*) n FROM phrases WHERE owner_id='user-a'").get().n, 1);
+  fixture.sqlite.close();
+});
+
+for (const action of ["add_entry", "add_meaning"]) {
+  test(`AI ${action} cannot save an unseen example after a matched card changes`, async () => {
+    const fixture = createFixture(createAiCardPlanner);
+    const [saved] = await savePracticeCards(fixture.database, "user-a", [savedRun]);
+    const plan = await proposeCards(fixture,
+      { action, text: "run", translation: "управлять", context: "New unapproved context." },
+      { action: "add_entry", text: "unrelated", translation: "другой" },
+    );
+    assert.equal(plan.publicItems[0].context, savedRun.context);
+    const before = await readPracticePhrase(fixture.database, "user-a", saved.phraseId);
+    assert.equal(await editPracticePhrase(fixture.database, "user-a", before,
+      { text: "run", translation: "бегать" }), saved.phraseId);
+    assert.equal((await confirmCards(fixture)).errorCode, "mutation_conflict");
+    const rows = await readPracticeCards(fixture.database, "user-a", ["run", "unrelated"]);
+    assert.deepEqual(rows.map(row => [row.translation, row.context]), [["бегать", savedRun.context]]);
+    assert.equal(fixture.sqlite.prepare("SELECT count(*) n FROM ai_chat_tool_mutation_receipts").get().n, 0);
+    fixture.sqlite.close();
+  });
+
+  test(`AI ${action} does not carry an old example into a new card when no example was requested`, async () => {
+    const fixture = createFixture(createAiCardPlanner);
+    await savePracticeCards(fixture.database, "user-a", [{ text: "run", context: savedRun.context }]);
+    await savePracticeCards(fixture.database, "user-a", [{ text: "run", translation: "управлять" }]);
+    const plan = await proposeCards(fixture, { action, text: "run", translation: "бегать" });
+    assert.equal(plan.publicItems[0].context ?? "", "");
+    assert.equal((await confirmCards(fixture)).status, "confirmed");
+    const rows = await readPracticeCards(fixture.database, "user-a", ["run"]);
+    assert.deepEqual(rows.map(row => [row.translation, row.context]).sort(),
+      [["бегать", ""], ["управлять", savedRun.context]]);
+    fixture.sqlite.close();
+  });
+}
+
+test("AI confirmation cannot switch from an existing card to a new one with the same example", async () => {
+  const fixture = createFixture(createAiCardPlanner);
+  const [saved] = await savePracticeCards(fixture.database, "user-a", [savedRun]);
+  await proposeCards(fixture,
+    { action: "add_entry", text: "run", translation: "управлять", context: savedRun.context },
+  );
+  const before = await readPracticePhrase(fixture.database, "user-a", saved.phraseId);
+  await editPracticePhrase(fixture.database, "user-a", before, { text: "run", translation: "бегать" });
+  assert.equal((await confirmCards(fixture)).errorCode, "mutation_conflict");
+  assert.equal((await readPracticeCards(fixture.database, "user-a", ["run"])).length, 1);
   fixture.sqlite.close();
 });

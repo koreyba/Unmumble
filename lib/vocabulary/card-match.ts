@@ -5,7 +5,8 @@ function alternatives(value: string) {
 }
 
 export function translationKey(value: string): string {
-  return [...alternatives(value)].sort().join(",");
+  // Storage keys must sort identically across locales, browsers and Workers.
+  return [...alternatives(value)].sort((a, b) => a < b ? -1 : Number(a > b)).join(",");
 }
 
 // Separate stable migration and hidden-card identifiers from user text.

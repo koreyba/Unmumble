@@ -45,6 +45,21 @@ function chooseTarget(cards: PracticeCard[], input: CardInput) {
     ?? eligible.find(card => card.status === "pick" && card.sourceType === "preset" && card.selection === null && !card.meaningId);
 }
 
+// DeepL may finish after a manual edit or a rename of another card. Never
+// overwrite the target or copy a translation now covered by its sibling.
+function cardFields(input: CardInput, target: PracticeCard | undefined, cards: PracticeCard[]) {
+  const matched = target && input.translation && translationMatch(input.translation, target.translation) === "saved";
+  const skipBackfill = input.automatic && input.sourceId && (target?.translation ||
+    cards.some(card => card.id !== target?.id && (card.status !== "pick" || card.sourceType === "custom")
+      && translationMatch(input.translation ?? "", card.translation) === "saved"));
+  const fill = !skipBackfill && !matched && !target?.cleared && input.translation;
+  const translation = fill || target?.translation || "";
+  const context = (fill && target?.sourceType === "preset" ? input.context : target?.context)
+    || (!skipBackfill && input.context) || "";
+  const addExample = matched && context && !target?.context;
+  return { fill, translation, context, addExample };
+}
+
 export function planCard(db: D1Database, userId: string, input: CardInput, cards: PracticeCard[]) {
   const target = chooseTarget(cards, input);
   const created = !target || target.status === "pick";
@@ -53,13 +68,7 @@ export function planCard(db: D1Database, userId: string, input: CardInput, cards
   const status = vocabularyStatusForCategory(input.category ?? "to_learn");
   const guard = cardGroupGuard(userId, input.text, cards);
   const statements: D1PreparedStatement[] = [];
-  const matched = target && input.translation && translationMatch(input.translation, target.translation) === "saved";
-  const skipBackfill = input.automatic && input.sourceId && target?.translation;
-  const fill = !skipBackfill && !matched && !target?.cleared && input.translation;
-  const translation = fill || target?.translation || "";
-  const context = (fill && target?.sourceType === "preset" ? input.context : target?.context)
-    || (!skipBackfill && input.context) || "";
-  const addExample = matched && context && !target?.context;
+  const { fill, translation, context, addExample } = cardFields(input, target, cards);
 
   if (!target) {
     statements.push(db.prepare(`

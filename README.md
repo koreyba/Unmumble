@@ -88,13 +88,23 @@ individual tool approvals in the client.
   keep their category. The report lists each input index starting at zero.
   If DeepL is unavailable, the phrase is saved with translation pending.
 - `update_phrases` renames one personal phrase or adds or edits a meaning.
+- `select_meaning` shows an existing translation in Practice. Pass `phraseId`
+  and the chosen meaning's `id` (as `meaningId`) and `version` from `get_phrase`.
+- `hide_translation` takes `phraseId` and `activeVersion` from `get_phrase`.
+  It hides the displayed translation and keeps all meanings. Restore one
+  with `select_meaning`.
+- `delete_meaning` permanently removes one learner-owned translation and
+  its context. It takes the same arguments as `select_meaning`. Deleting the
+  active translation leaves Practice blank. Shared catalog meanings are
+  protected. Refresh the card if the selection or target has changed.
 - `move_phrases` and `delete_phrases` accept up to 10 IDs at a time.
   Removing a catalog entry keeps it in the shared catalog. Deleting a
   personal phrase removes it permanently.
-- `start_practice` returns the trainer link for English text or a saved
-  phrase ID. Hosts that support MCP Apps and allow embedded frames can also
-  display the trainer. Video availability and autoplay depend on the host
-  and player.
+- `start_practice` with `{"text":"bank"}` returns a direct listening link
+  that requests playback without saving the word. Call `add_phrases`
+  separately if the learner asks to save it later. A saved `phraseId` is
+  also requests playback. Hosts that support MCP Apps and allow embedded
+  frames can display the trainer. If the browser blocks sound, press Play.
 
 Use a separate `OAUTH_KV` namespace for each environment. The Wrangler
 configs declare this binding for automatic provisioning. If deploying with

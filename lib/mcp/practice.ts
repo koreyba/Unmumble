@@ -12,7 +12,7 @@ export function registerPractice(server: McpServer, db: D1Database, subject: str
     contents: [{ uri: resourceUri, mimeType: RESOURCE_MIME_TYPE, text: practiceHtml(origin), _meta: { ui } }],
   }));
   registerAppTool(server, "start_practice", {
-    description: "Open listening practice by saved phraseId or English text. Always show the learner the direct link.",
+    description: "Use text to listen to any English word or phrase without saving it first, or phraseId for a saved phrase. Always show the direct link. Call add_phrases separately only if the learner explicitly asks to save it.",
     annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema: { phraseId: z.string().min(1).max(120).optional(), text: z.string().trim().min(1).max(240).optional() },
     _meta: { ui: { resourceUri }, "openai/outputTemplate": resourceUri },
@@ -22,6 +22,7 @@ export function registerPractice(server: McpServer, db: D1Database, subject: str
     const target = new URL("/trainer", origin);
     target.searchParams.set("phrase", phrase);
     if (phraseId) target.searchParams.set("phraseId", phraseId);
+    target.searchParams.set("play", "1");
     return {
       structuredContent: { url: target.href, phrase },
       content: [{ type: "text", text: "[Practice in Unmumble](" + target.href + ")" }],

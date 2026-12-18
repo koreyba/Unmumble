@@ -1183,6 +1183,8 @@
     let fullVideoMode = initialViewerParams.get("fullVideo") === "1";
     let phrasePlayPending = Boolean(practiceView && !fullVideoMode && initialViewerParams.get("play") === "1");
     let phrasePlayTimer = null;
+    const phrasePlayDelays = [250, 750, 1500];
+    let phrasePlayAttempt = 0;
     let fullVideoReturnSource = "youglish";
     let fullVideoResumeVideoVerified = false;
     let fullVideoResumePositionObserved = false;
@@ -4033,19 +4035,28 @@
 
     function cancelPhrasePlay() {
       phrasePlayPending = false;
+      phrasePlayAttempt = 0;
       clearTimeout(phrasePlayTimer);
       phrasePlayTimer = null;
     }
 
-    // autoStart can leave a newly cued clip idle. Give it a moment to report
-    // PLAYING, then send one play command for the original Listen action.
+    // The widget can report ready before the video accepts play(). Wait for
+    // PLAYING, or leave Play available after a bounded number of attempts.
     function requestPhrasePlay() {
       if (!phrasePlayPending || !youglishPlayerReady || !currentYouglishVideoId || phrasePlayTimer !== null) return;
-      phrasePlayTimer = setTimeout(() => {
+      if (state.source !== "youglish" || fullVideoMode || phrasePlayAttempt >= phrasePlayDelays.length) {
         cancelPhrasePlay();
-        if (state.source !== "youglish" || fullVideoMode || playerState === 1 || playerState === 3) return;
-        callWidget("play");
-      }, 250);
+        return;
+      }
+      if (playerState === 3) return; // A state change will resume the request after buffering.
+      phrasePlayTimer = setTimeout(() => {
+        phrasePlayTimer = null;
+        if (state.source !== "youglish" || fullVideoMode || playerState === 1) return cancelPhrasePlay();
+        if (playerState === 3) return;
+        phrasePlayAttempt += 1;
+        if (callWidget("play")) requestPhrasePlay();
+        else cancelPhrasePlay();
+      }, phrasePlayDelays[phrasePlayAttempt]);
     }
 
     function onPlayerStateChange(event) {
@@ -4076,6 +4087,7 @@
         beginCurrentYouglishRestoreAnchorClock();
       }
       renderPlaybackControl();
+      if (phrasePlayPending) requestPhrasePlay();
       if (fullVideoMode && nextState === 1) advanceFullVideoResume();
       if (fullVideoMode && nextState !== 1) {
         persistFullVideoProgress({ flush: true });

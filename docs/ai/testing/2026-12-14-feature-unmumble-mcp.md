@@ -29,4 +29,8 @@ With the real YouGlish widget, the trainer showed captions in both a simulated c
 - `tests/worker/phrase-detail.test.ts` compares the active translation with Practice, including after clearing, and covers legacy meanings, the 51st meaning, analysis, learner isolation and example counts.
 - `tests/ai-chat-repository.test.mjs` exercises search ranking, timestamp ties, category filters and counts across current and legacy statuses.
 - `tests/worker/mcp-import.test.ts` covers re-adding removed entries and preserving changes made between planning and saving.
-- `tests/worker/mcp.test.ts` verifies nine tools with the SDK, a single 100-phrase import to Learned, mixed imports, scoped reads and cursor validation through MCP.
+- `tests/worker/mcp.test.ts` verifies twelve tools with the SDK, a single 100-phrase import to Learned, mixed imports, scoped reads and cursor validation through MCP.
+- `tests/worker/meaning-selection.test.ts` covers shared and personal translations, including old custom cards, stale requests, concurrent edits and preservation of the Practice queue.
+- `tests/worker/mcp.test.ts` checks the 51st meaning, hide and restore, explicit deletion and a listening request followed by a separate save.
+- `tests/e2e/mcp-practice.spec.ts` uses a simulated chat and player to check playback requests, direct links and an unchanged guest vocabulary.
+- `tests/e2e/listening-autoplay.spec.ts` checks an ignored first command, buffering followed by a cued video, manual pause and a provider requiring a user gesture. Verify real media separately by watching the playhead or captions advance before touching the page.

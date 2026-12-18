@@ -226,6 +226,67 @@ it("keeps reads, edits, moves and deletion scoped to one learner", async () => {
   expect((await call("list_phrases", {})).structuredContent).toMatchObject({ entries: [] });
 });
 
+it("plays unsaved text without adding it until an explicit add_phrases call", async () => {
+  const { call } = await connect("listen-only");
+  const phrase = "C++ & C#";
+  const result = await call("start_practice", { text: `  ${phrase}  ` });
+  const url = origin + "/trainer?phrase=C%2B%2B+%26+C%23&play=1";
+  expect(result.structuredContent).toEqual({ phrase, url });
+  expect(result.content).toEqual([{ type: "text", text: `[Practice in Unmumble](${url})` }]);
+  expect((await call("list_phrases", {})).structuredContent).toMatchObject({ entries: [] });
+
+  const saved = await call("add_phrases", { phrases: [{ text: phrase, translation: "Языки программирования" }] });
+  expect(saved.structuredContent).toMatchObject({ added: 1, existing: 0, failed: 0 });
+  expect((await call("list_phrases", {})).structuredContent).toMatchObject({ entries: [{ text: phrase }] });
+});
+
+it("selects, hides, restores and deletes a specific meaning with fresh versions and no implicit translation", async () => {
+  const { call } = await connect("select-owner");
+  const other = await connect("select-other");
+  const text = "translation sample bank";
+  const phrases = [{ text, translation: "берег", context: "river" }, { text, translation: "банк", context: "account" }];
+  const saved = await call("add_phrases", { category: "learning", phrases });
+  const { phraseId } = (saved.structuredContent as { rows: { phraseId: string }[] }).rows[0];
+  const read = async () => (await call("get_phrase", { phraseId })).structuredContent as {
+    activeVersion: string; meanings: { id: string; version: string; translation: string }[];
+  };
+  const initial = await read();
+  const target = (card: typeof initial, translation: string) => {
+    const item = card.meanings.find(m => m.translation === translation)!;
+    return { phraseId, meaningId: item.id, version: item.version };
+  };
+  const bank = target(initial, "банк");
+  expect((await other.call("delete_meaning", bank)).isError).toBe(true);
+  expect((await other.call("select_meaning", bank)).isError).toBe(true);
+  expect((await other.call("hide_translation", { phraseId, activeVersion: initial.activeVersion })).isError).toBe(true);
+  expect((await call("delete_meaning", { phraseId, meaningId: bank.meaningId })).isError).toBe(true);
+  expect((await call("select_meaning", bank)).structuredContent)
+    .toMatchObject({ activeMeaningId: bank.meaningId, category: "learning", translation: "банк", context: "account" });
+  expect((await call("delete_meaning", bank)).isError).toBe(true);
+  expect((await call("hide_translation", { phraseId, activeVersion: initial.activeVersion })).isError).toBe(true);
+  const selected = await read();
+  expect((await call("hide_translation", { phraseId, activeVersion: selected.activeVersion })).structuredContent)
+    .toMatchObject({ activeMeaningId: null, translation: "", meaningCount: 2 });
+  const translate = vi.spyOn(globalThis, "fetch");
+  try {
+    await call("add_phrases", { phrases: [{ text, context: "another sentence" }] });
+    expect(translate).not.toHaveBeenCalled();
+  } finally {
+    translate.mockRestore();
+  }
+  const hidden = await read();
+  expect(hidden).toMatchObject({ activeMeaningId: null, translation: "", meaningCount: 2 });
+  expect((await call("select_meaning", target(hidden, "берег"))).structuredContent)
+    .toMatchObject({ translation: "берег", context: "river", meaningCount: 2 });
+  const remove = target(await read(), "берег");
+  expect((await call("delete_meaning", remove)).structuredContent).toMatchObject({
+    category: "learning", activeMeaningId: null, translation: "", meaningCount: 1, meanings: [{ id: bank.meaningId }],
+  });
+  expect((await call("delete_meaning", remove)).isError).toBe(true);
+  expect((await call("search_phrases", { query: "берег" })).structuredContent).toMatchObject({ entries: [] });
+  expect((await call("get_vocabulary_stats", {})).structuredContent).toMatchObject({ total: 1, byCategory: { learning: 1 } });
+});
+
 it("separates actions for client approvals and exposes the practice widget and URL", async () => {
   const { call, rpc } = await connect("practice");
   const { tools } = await rpc("tools/list");
@@ -234,9 +295,13 @@ it("separates actions for client approvals and exposes the practice widget and U
     expect.objectContaining({ name: "list_phrases", annotations: expect.objectContaining({ readOnlyHint: true }) }),
     expect.objectContaining({ name: "get_phrase", annotations: expect.objectContaining({ readOnlyHint: true }) }),
     expect.objectContaining({ name: "get_vocabulary_stats", annotations: expect.objectContaining({ readOnlyHint: true }) }),
+    ...["select_meaning", "hide_translation"].map(name => expect.objectContaining({
+      name, annotations: expect.objectContaining({ readOnlyHint: false, destructiveHint: false }),
+    })),
+    expect.objectContaining({ name: "delete_meaning", annotations: expect.objectContaining({ destructiveHint: true }) }),
   ]));
   const result = await call("start_practice", { text: "rock & roll?" });
-  expect(result.structuredContent).toMatchObject({ url: origin + "/trainer?phrase=rock+%26+roll%3F" });
+  expect(result.structuredContent).toMatchObject({ url: origin + "/trainer?phrase=rock+%26+roll%3F&play=1" });
   expect(JSON.stringify(result.content)).toContain("/trainer?phrase=");
   const uri = (tools as { name: string; _meta: { ui: { resourceUri: string } } }[])
     .find(tool => tool.name === "start_practice")!._meta.ui.resourceUri;
@@ -255,9 +320,9 @@ it("supports the official client over Streamable HTTP and advertises a single ac
   try {
     await client.connect(transport);
     const tools = await client.listTools();
-    expect(tools.tools).toHaveLength(9);
+    expect(tools.tools).toHaveLength(12);
     const result = await client.callTool({ name: "start_practice", arguments: { text: "how are you" } });
-    expect(result.structuredContent).toMatchObject({ url: resource.replace("/mcp", "/trainer?phrase=how+are+you") });
+    expect(result.structuredContent).toMatchObject({ url: resource.replace("/mcp", "/trainer?phrase=how+are+you&play=1") });
     expect(await (await send("/.well-known/oauth-protected-resource/mcp")).json())
       .toMatchObject({ scopes_supported: ["vocabulary"] });
   } finally {
@@ -280,7 +345,7 @@ it("translates only missing terms in the learner’s language and links to a sav
     const rows = (report.structuredContent as { rows: { phraseId: string }[] }).rows;
     const phraseId = rows[1].phraseId;
     expect((await call("start_practice", { phraseId })).structuredContent)
-      .toMatchObject({ url: origin + "/trainer?phrase=something&phraseId=" + phraseId });
+      .toMatchObject({ url: origin + "/trainer?phrase=something&phraseId=" + phraseId + "&play=1" });
     expect((await call("search_phrases", { query: "etwas" })).structuredContent)
       .toMatchObject({ entries: [{ phraseId, meanings: [{ translation: "etwas" }] }] });
   } finally {
@@ -390,14 +455,19 @@ it("returns the matching meaning ID beyond the first seven so the learner can ed
   const all = await env.DB.prepare("SELECT id, translation FROM phrase_meanings WHERE user_id = ? AND phrase_id = ? ORDER BY created_at, id")
     .bind(subject, phraseId).all<{ id: string; translation: string }>();
   let cursor: object | null = null;
+  let lastVersion = "";
   for (const offset of [0, 20, 40]) {
     const response = await call("get_phrase", { phraseId, ...(cursor && { cursor }) });
-    const page = response.structuredContent as { nextCursor: object | null };
+    const page = response.structuredContent as { nextCursor: object | null; meanings: { version: string }[] };
+    lastVersion = page.meanings.at(-1)!.version;
     expect(page).toMatchObject({ meaningCount: 51, hasMore: offset < 40, meanings: all.results.slice(offset, offset + 20) });
     cursor = page.nextCursor;
     if (cursor) expect((await call("get_phrase", { phraseId, cursor: { ...cursor, phraseId: "other" } })).isError).toBe(true);
   }
   expect(cursor).toBeNull();
+  const last = all.results[50];
+  expect((await call("select_meaning", { phraseId, meaningId: last.id, version: lastVersion })).structuredContent)
+    .toMatchObject({ activeMeaningId: last.id, translation: last.translation, meaningCount: 51 });
   for (const index of [7, 50]) {
     const target = all.results[index];
     const found = await call("search_phrases", { query: target.translation });

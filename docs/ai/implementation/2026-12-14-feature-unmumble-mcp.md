@@ -8,7 +8,17 @@ description: Remote vocabulary and practice tools
 
 The Worker routes OAuth and MCP separately from the browser API. Consent binds the connection to the signed-in subject. Each call looks up the current learner in D1. No new D1 schema.
 
-The nine tools in `lib/mcp` use the shared vocabulary repository and mutation planner. Imports validate each row, reuse existing translations and group up to 50 distinct missing texts per DeepL request. D1 writes use at most ten distinct phrases per group. Existing state survives repeated imports. Practice returns an encoded URL and a static MCP Apps resource that hosts the regular trainer.
+The twelve tools in `lib/mcp` use the shared vocabulary domain. Imports validate each row, reuse existing translations and group up to 50 distinct missing texts per DeepL request. D1 writes use at most ten distinct phrases per group. Existing state survives repeated imports. Practice returns an encoded URL and a static MCP Apps resource that hosts the regular trainer.
+
+## Listening and translation selection
+
+`start_practice` includes `play=1` for both text and saved phrase IDs. The direct link and embedded trainer use the same URL. The tool does not write vocabulary.
+
+On a listening request, the trainer waits for the widget and clip. If native autoplay leaves the clip idle, the trainer tries `play()` up to three times. It waits during buffering and cancels pending attempts on playback, manual Play or Pause, errors or a source switch. If the browser requires a gesture for sound, Play remains available. Restoring a saved full video keeps its separate playback rules.
+
+`get_phrase` returns `activeVersion` for `hide_translation` and a `version` per meaning for `select_meaning` and `delete_meaning`. Each version covers the learner, phrase, progress, active selection and meaning count. Per-meaning versions also cover the target text and context. Each command returns an updated card. Fetch the relevant page again before changing a meaning outside the returned page.
+
+Selection writes only `practice_meaning_id`. An explicit personal ID takes precedence over a custom phrase's older translation. A blank selection hides the translation and suppresses automatic translation. Deleting the active meaning leaves a blank selection. Deleting any other meaning preserves the current selection. The queue timestamp is unchanged.
 
 ## Saved vocabulary
 

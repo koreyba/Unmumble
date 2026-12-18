@@ -100,14 +100,15 @@ export async function listDeeplTargetLanguages(userId: string) {
 export async function translateEnglishToNativeLanguage(
   texts: string[],
   context = "",
-  options: { request?: Request } = {},
+  options: { request?: Request; targetLanguage?: string } = {},
 ): Promise<string[]> {
   const cleaned = texts.map(cleanTranslationText).filter(Boolean);
   if (!cleaned.length) return [];
 
   const user = options.request ? getAuthenticatedUser(options.request) : null;
   const apiKey = await deeplApiKey(user?.subject);
-  const targetLanguage = user ? await getNativeLanguage(user.subject) : DEFAULT_NATIVE_LANGUAGE;
+  const targetLanguage =
+    options.targetLanguage || (user ? await getNativeLanguage(user.subject) : DEFAULT_NATIVE_LANGUAGE);
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), DEEPL_TIMEOUT_MS);
@@ -123,6 +124,7 @@ export async function translateEnglishToNativeLanguage(
         text: cleaned,
         source_lang: "EN",
         target_lang: targetLanguage,
+        model_type: "prefer_quality_optimized",
         ...(cleanTranslationText(context) ? { context: cleanTranslationText(context) } : {}),
       }),
       signal: controller.signal,

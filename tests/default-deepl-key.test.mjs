@@ -227,3 +227,72 @@ test("POST /api/translate allows guest request and uses default key", async () =
     delete globalThis.__mockWorkerEnv;
   }
 });
+
+test("POST /api/translate allows authenticated chrome-extension origin, blocks unauthenticated extension and third-party origins", async () => {
+  const route = await compileEntry("app/api/translate/route.ts");
+  globalThis.__mockWorkerEnv = { DEEPL_DEFAULT_API_KEY: "default-ext-key:fx" };
+  globalThis.__mockUserSecrets = {};
+
+  try {
+    // 1. Third-party web origin -> 403 Forbidden even when authenticated
+    globalThis.__mockAuthUser = { subject: "user-1" };
+    const crossSiteRes = await route.POST(new Request("https://unmumble.online/api/translate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "https://evil.example",
+      },
+      body: JSON.stringify({ text: "Hello" }),
+    }));
+    assert.equal(crossSiteRes.status, 403);
+
+    // 2. Unauthenticated chrome-extension origin -> 401 Unauthorized
+    delete globalThis.__mockAuthUser;
+    const unauthExtRes = await route.POST(new Request("https://unmumble.online/api/translate", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "chrome-extension://abcdefghijklmnop",
+      },
+      body: JSON.stringify({ text: "Hello" }),
+    }));
+    assert.equal(unauthExtRes.status, 401);
+
+    // 3. Authenticated chrome-extension origin -> 200 OK with targetLang override
+    globalThis.__mockAuthUser = { subject: "user-1" };
+    const originalFetch = globalThis.fetch;
+    let capturedBody = null;
+    globalThis.fetch = async (_url, init) => {
+      capturedBody = JSON.parse(init.body);
+      return new Response(JSON.stringify({ translations: [{ text: "Hallo" }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    };
+    try {
+      const okExtRes = await route.POST(new Request("https://unmumble.online/api/translate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "chrome-extension://abcdefghijklmnop",
+        },
+        body: JSON.stringify({
+          text: "Hello",
+          context: "Hello there!",
+          targetLang: "DE",
+        }),
+      }));
+      assert.equal(okExtRes.status, 200);
+      assert.deepEqual(await okExtRes.json(), { translation: "Hallo" });
+      assert.equal(capturedBody.target_lang, "DE");
+      assert.equal(capturedBody.context, "Hello there!");
+      assert.equal(capturedBody.model_type, "prefer_quality_optimized");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  } finally {
+    delete globalThis.__mockWorkerEnv;
+    delete globalThis.__mockAuthUser;
+    delete globalThis.__mockUserSecrets;
+  }
+});

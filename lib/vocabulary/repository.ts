@@ -137,34 +137,12 @@ function validPageCursor(value: VocabularyPageCursor | null | undefined) {
   return true;
 }
 
-function escapeLike(value: string) {
-  return value.replace(/[\\%_]/gu, (character) => `\\${character}`);
-}
+export const VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS = VOCABULARY_LIMITS.entryTextCharacters;
 
-export const VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS = 48;
-export const VOCABULARY_SEARCH_MAX_PATTERN_BYTES = 50;
-
-type VocabularySearchPattern = {
-  query: string;
-  normalizedQuery: string;
-  pattern: string;
-};
-
-export function createVocabularySearchPattern(value: unknown): VocabularySearchPattern | null {
+export function cleanVocabularySearchQuery(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const query = cleanSingleLine(value);
-  if (!query || [...query].length > VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS) {
-    return null;
-  }
-  const pattern = `%${escapeLike(query)}%`;
-  if (new TextEncoder().encode(pattern).byteLength > VOCABULARY_SEARCH_MAX_PATTERN_BYTES) {
-    return null;
-  }
-  return {
-    query,
-    normalizedQuery: normalizeVocabularyMeaning(query),
-    pattern,
-  };
+  return query && [...query].length <= VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS ? query : null;
 }
 
 function defaultCreateId(kind: "meaning" | "phrase") {
@@ -297,15 +275,15 @@ export function createVocabularyRepository(
   async function attachMeanings(
     userId: string,
     rows: readonly VocabularyEntryRow[],
-    searchPattern?: VocabularySearchPattern,
+    search?: { query: string; normalizedQuery: string },
   ): Promise<VocabularyEntry[]> {
     if (!rows.length) return [];
     const phraseIds = [...new Set(rows.map((row) => row.phrase_id))];
     const placeholders = phraseIds.map(() => "?").join(", ");
-    const matchOrder = searchPattern
+    const matchOrder = search
       ? `CASE
           WHEN normalized_translation = ? THEN 0
-          WHEN translation LIKE ? ESCAPE '\\' COLLATE NOCASE THEN 1
+          WHEN instr(lower(translation), lower(?)) > 0 THEN 1
           ELSE 2
         END,`
       : "";
@@ -327,7 +305,7 @@ export function createVocabularyRepository(
       WHERE meaning_rank <= ?
       ORDER BY phrase_id, meaning_rank
     `).bind(
-      ...(searchPattern ? [searchPattern.normalizedQuery, searchPattern.pattern] : []),
+      ...(search ? [search.normalizedQuery, search.query] : []),
       userId,
       ...phraseIds,
       VOCABULARY_LIMITS.repositoryPersonalMeanings,
@@ -594,14 +572,11 @@ export function createVocabularyRepository(
     })).entries;
   }
 
-  async function search(userId: string, query: string, requestedLimit = 10) {
-    const searchPattern = createVocabularySearchPattern(query);
-    if (!searchPattern) return [];
-    const {
-      query: cleanedQuery,
-      normalizedQuery,
-      pattern,
-    } = searchPattern;
+  async function search(userId: string, value: string, requestedLimit = 10) {
+    const query = cleanVocabularySearchQuery(value);
+    if (!query) return [];
+    const normalizedQuery = normalizeVocabularyMeaning(query);
+    // D1 caps LIKE patterns at 50 bytes. instr searches literal text and lower preserves ASCII case folding.
     const limit = boundedLimit(requestedLimit, 10);
     const result = await db.prepare(`
       SELECT
@@ -620,15 +595,15 @@ export function createVocabularyRepository(
         AND progress.status IN ('to_learn', 'learning_now', 'learnt', 'learned')
         AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
         AND (
-          phrases.text LIKE ? ESCAPE '\\' COLLATE NOCASE
-          OR phrases.translation LIKE ? ESCAPE '\\' COLLATE NOCASE
+          instr(lower(phrases.text), lower(?)) > 0
+          OR instr(lower(phrases.translation), lower(?)) > 0
           OR EXISTS (
             SELECT 1
             FROM phrase_meanings AS matching_meanings
             WHERE matching_meanings.user_id = ?
               AND matching_meanings.phrase_id = phrases.id
               AND (
-                matching_meanings.translation LIKE ? ESCAPE '\\' COLLATE NOCASE
+                instr(lower(matching_meanings.translation), lower(?)) > 0
                 OR matching_meanings.normalized_translation = ?
               )
           )
@@ -652,18 +627,18 @@ export function createVocabularyRepository(
     `).bind(
       userId,
       userId,
-      pattern,
-      pattern,
+      query,
+      query,
       userId,
-      pattern,
+      query,
       normalizedQuery,
-      cleanedQuery,
-      cleanedQuery,
+      query,
+      query,
       userId,
       normalizedQuery,
       limit,
     ).all<VocabularyEntryRow>();
-    return attachMeanings(userId, result.results, searchPattern);
+    return attachMeanings(userId, result.results, { query, normalizedQuery });
   }
 
   async function findVisibleByText(userId: string, text: string) {

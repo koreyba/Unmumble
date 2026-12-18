@@ -18,7 +18,7 @@ import {
   VOCABULARY_BULK_ENTRY_LIMIT,
   VocabularyMutationPlanError,
 } from "../../../vocabulary/mutations.ts";
-import { createVocabularySearchPattern } from "../../../vocabulary/repository.ts";
+import { cleanVocabularySearchQuery } from "../../../vocabulary/repository.ts";
 import type { AiChatToolExecutionScope } from "../../tool-trace.ts";
 
 import {
@@ -140,13 +140,13 @@ export function createAiVocabularyToolHandlers(input: {
     }>> {
       const budgetError = reserveToolCall();
       if (budgetError) return budgetError;
-      const searchPattern = createVocabularySearchPattern(query);
-      if (!searchPattern) return { ok: false, error: "invalid_input" };
+      const searchQuery = cleanVocabularySearchQuery(query);
+      if (!searchQuery) return { ok: false, error: "invalid_input" };
       return {
         ok: true,
         entries: boundedToolEntries(await repository.search(
           userId,
-          searchPattern.query,
+          searchQuery,
           boundedLimit(limit, 10),
         )),
       };

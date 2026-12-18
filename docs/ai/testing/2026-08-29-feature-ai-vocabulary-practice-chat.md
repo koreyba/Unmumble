@@ -79,8 +79,8 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   meanings per entry and 7,800 JSON characters with honest truncation. Two calls per
   turn preserve D1 headroom, while the latest completed list exposes only a validated
   `{ category, cursor }` to a later turn for continuation.
-- [x] Search rejects queries over 48 characters and escaped wildcard patterns over
-  50 UTF-8 bytes, including Unicode and escape-expansion boundaries.
+- [x] Search accepts 240 Unicode code points and rejects 241. Tests cover
+  Cyrillic, Latin, Chinese, emoji, literal wildcard characters and backslashes.
 - [x] Legacy, unregistered direct-write compatibility handlers still reject
   practice sentences, examples, negation, implied/history-only intent, and values
   absent from the current message; active provider tools use reviewable proposals

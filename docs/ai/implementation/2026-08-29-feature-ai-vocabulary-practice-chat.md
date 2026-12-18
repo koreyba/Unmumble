@@ -116,10 +116,11 @@ description: Implemented chat-only tools, attempts, ledger, and mutation receipt
   unlimited overall listing through validated category-bound pages. The boundary
   retains the raw stored SQLite/ISO-seconds/ISO-milliseconds timestamp, while SQL
   compares its chronology through `julianday`.
-- `find_vocabulary({ query, limit? })`: default/max 10; SQLite-`NOCASE` search over
-  phrase text, legacy translation, and only the current owner's personal saved
-  translations, with exact match first and then deterministic recency. Queries are
-  at most 48 characters and the escaped wildcard pattern at most 50 UTF-8 bytes.
+- `find_vocabulary({ query, limit? })` returns up to ten matches, searching
+  phrase text, legacy translation and the current owner's personal translations.
+  It ranks exact matches first, then orders by recency. Both the schema and the
+  handler accept up to 240 Unicode code points. The repository uses `instr`
+  with bound parameters and ASCII case folding for literal substring matches.
 - `propose_vocabulary_change_set({ changes })` accepts one closed mixed union of
   `add_entry`, `add_meaning`, `update_meaning`, `change_state`, and
   `change_recent_state`. One request may resolve at most 30 concrete changes;

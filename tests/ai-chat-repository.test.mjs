@@ -560,24 +560,24 @@ test("state-change targets resolve an exact batch owner-scoped with owned custom
   sqlite.close();
 });
 
-test("vocabulary search rejects LIKE patterns above 50 UTF-8 bytes after escaping", async () => {
-  assert.equal(typeof vocabularyModule.createVocabularySearchPattern, "function");
-  assert.deepEqual(vocabularyModule.createVocabularySearchPattern(`  ${"%".repeat(24)}  `), {
-    query: "%".repeat(24),
-    normalizedQuery: "%".repeat(24),
-    pattern: `%${"\\%".repeat(24)}%`,
-  });
-  assert.equal(
-    new TextEncoder().encode(vocabularyModule.createVocabularySearchPattern("\ud83d\ude80".repeat(12)).pattern).byteLength,
-    50,
-  );
-  assert.equal(vocabularyModule.createVocabularySearchPattern("%".repeat(25)), null);
-  assert.equal(vocabularyModule.createVocabularySearchPattern("％".repeat(25)), null);
-  assert.equal(vocabularyModule.createVocabularySearchPattern("\ud83d\ude80".repeat(13)), null);
+test("vocabulary search handles 240 literal characters in phrases and legacy or personal translations", async (t) => {
+  const { vocabulary, sqlite } = createFixture();
+  t.after(() => sqlite.close());
+  const text = "A".repeat(239) + "b";
+  const legacy = "б".repeat(239) + "я";
+  const literal = "%_\\".repeat(80);
+  sqlite.prepare("UPDATE phrases SET text = ?, translation = ? WHERE id = 'phrase-shared'")
+    .run(text, legacy);
+  await vocabulary.addMeaning("user-a", { phraseId: "phrase-shared", translation: `до ${literal} после` });
 
-  const { vocabulary } = createFixture();
-  assert.deepEqual(await vocabulary.search("user-a", "%".repeat(25), 5), []);
-  assert.deepEqual(await vocabulary.search("user-a", "\ud83d\ude80".repeat(13), 5), []);
+  for (const query of [text.toLowerCase(), legacy, literal]) {
+    const results = await vocabulary.search("user-a", query);
+    assert.deepEqual(results.map(entry => entry.phraseId), ["phrase-shared"]);
+    assert.deepEqual(await vocabulary.search("user-a", query.slice(0, -1) + "x"), []);
+  }
+  assert.deepEqual(await vocabulary.search("user-a", "%".repeat(240)), []);
+  assert.deepEqual(await vocabulary.search("user-b", literal), []);
+  assert.deepEqual(await vocabulary.search("user-a", "о " + literal), []);
 });
 
 test("provider-facing vocabulary reads bound meanings at the D1 query", async () => {

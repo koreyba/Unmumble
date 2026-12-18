@@ -21,4 +21,5 @@ With the real YouGlish widget, the trainer showed captions in both a simulated c
 - `tests/worker/mcp.test.ts` exercises two senses of one word in one or two imports, repeated imports, explicit clears before and during translation, and editing a search hit beyond the first seven meanings.
 - `tests/worker/mcp-import.test.ts` covers the request limit, provider failure, partial results and context conflicts.
 - `tests/worker/import-targets.test.ts` checks user isolation, preset and custom phrase precedence, unsaved entries and 100-row reads.
-- `tests/vocabulary-domain.test.mjs` covers exact and partial translation ranking, escaped wildcard characters and unchanged list order.
+- `tests/vocabulary-domain.test.mjs` covers exact and partial translation ranking, literal wildcard characters and unchanged list order.
+- `tests/worker/mcp.test.ts` checks the advertised 240-character limit, long literal searches in English and Cyrillic with emoji, and rejection of 241 characters.

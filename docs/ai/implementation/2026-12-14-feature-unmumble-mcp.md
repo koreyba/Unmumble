@@ -16,4 +16,4 @@ The seven tools in `lib/mcp` use the shared vocabulary repository and mutation p
 
 Each personal meaning stores one context. A different translation can have its own context. For an existing translation, imports can fill an empty context. A conflict preserves the saved context and returns `context_conflict` on that row. A context that could not be stored returns `context_not_saved`. Use `update_phrases` with a meaning ID to deliberately replace a saved context.
 
-`search_phrases` ranks exact personal translation matches before partial matches when selecting the seven personal meanings to return. The list order and total meaning count are unchanged.
+`search_phrases` and the chat tool `find_vocabulary` accept queries up to 240 Unicode code points. Both use literal substring matching for phrases and translations. The repository ranks exact personal translation matches before partial matches when selecting the seven personal meanings to return. The list order and total meaning count are unchanged.

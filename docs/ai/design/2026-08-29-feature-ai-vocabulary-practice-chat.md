@@ -175,8 +175,9 @@ The model later receives two read tools:
 - `find_vocabulary({ query, limit? })`: default/maximum 10; owner-scoped substring
   search over phrase text, legacy translation, and the current learner's personal
   translations, with exact matches first, then recency and phrase-ID tie-breaker.
-  Query text is capped at 48 characters and its escaped wildcard `LIKE` pattern at
-  50 UTF-8 bytes.
+  Chat and MCP share a limit of 240 Unicode code points. Literal substring
+  matching uses SQLite `instr` with ASCII case folding to avoid D1's 50-byte
+  limit on `LIKE` patterns.
 
 Both read only account-visible vocabulary. The public category mapping is
 `to_learn -> to_learn`, `learning_now -> learning`, and `learnt|learned -> learned`.

@@ -128,6 +128,29 @@ it("imports 95 valid rows out of 100, paginates and preserves progress on reimpo
     .toMatchObject({ entries: [{ phraseId: entry.phraseId, category: "learned" }] });
 }, 15000);
 
+it("searches 240 Unicode characters without truncating the query or treating it as a wildcard", async () => {
+  const { call, rpc } = await connect("long-search");
+  const text = "a".repeat(239) + "b";
+  const query = "я".repeat(237) + "%_🚀";
+  const translation = "before " + query + " after";
+  const added = await call("add_phrases", { phrases: [{ text, translation }] });
+  expect(added.structuredContent).toMatchObject({ added: 1 });
+  for (const value of [query, text.toUpperCase()]) {
+    const result = await call("search_phrases", { query: value });
+    expect(result.structuredContent).toMatchObject({ entries: [{ text, meanings: [{ translation }] }] });
+    expect((await call("search_phrases", { query: value + "x" })).isError).toBe(true);
+  }
+  for (const value of ["a".repeat(240), "%".repeat(240), "я".repeat(237) + "%x🚀"]) {
+    expect((await call("search_phrases", { query: value })).structuredContent).toMatchObject({ entries: [] });
+  }
+  expect((await rpc("tools/list")).tools).toContainEqual(expect.objectContaining({
+    name: "search_phrases",
+    inputSchema: expect.objectContaining({ properties: expect.objectContaining({
+      query: expect.objectContaining({ maxLength: 240 }),
+    }) }),
+  }));
+});
+
 it("keeps untranslated words when DeepL is unavailable and reports duplicates", async () => {
   const { call } = await connect("pending");
   const report = await call("add_phrases", { phrases: [{ text: "take it easy" }, { text: "TAKE it easy" }] });

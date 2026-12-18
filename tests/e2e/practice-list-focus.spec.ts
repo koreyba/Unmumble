@@ -4,6 +4,8 @@ import { catalogFixture, stubCatalog } from "./helpers/catalog";
 test("the first visit suggests real phrases without saving them, then keeps the focused navigation", async ({ page, isMobile }) => {
   const suggested = {
     ...catalogFixture[0],
+    id: "preset-0",
+    text: "I don't know if it's",
     analysis: { ...catalogFixture[0].analysis, kind: "stack" },
   };
   await page.route("**/api/catalog", route => route.fulfill({ json: { cards: [suggested] } }));
@@ -20,11 +22,16 @@ test("the first visit suggests real phrases without saving them, then keeps the 
   if (isMobile) expect(box.y + box.height).toBeCloseTo(page.viewportSize()!.height, 0);
   else expect(box.y).toBeLessThan(80);
 
+  await page.getByRole("button", { name: "Open in trainer" }).click();
+  await expect(page.getByRole("button", { name: "Add phrase" })).toBeEnabled();
+  await nav.getByRole("link", { name: "Practice" }).click();
   await page.getByRole("button", { name: "Add to Learn" }).click();
   await expect(page.locator(".phrase-row--practice")).toHaveCount(1);
   await expect(page.getByRole("tab", { selected: true })).toContainText("To Learn");
   await page.getByRole("button", { name: "Open in trainer" }).click();
   await expect(page).toHaveURL(/\/trainer\?.*play=1/);
+  await expect(page.getByRole("button", { name: "Phrase saved" })).toBeDisabled();
+  await expect(page).toHaveURL(/phraseId=preset-0/);
   await nav.getByRole("link", { name: "Practice" }).click();
   await expect(page).toHaveURL(/\/practice/);
   await expect(page.locator(".phrase-row--practice")).toHaveCount(1);

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { stubCatalog } from "./helpers/catalog";
 
 // Simulate the missing timestamp on the first caption of one search result.
 test.beforeEach(async ({ page }) => {
@@ -177,6 +178,41 @@ test("search plays a new phrase and only the heading button adds it to Practice"
   await expect(saved).toBeDisabled();
   expect(new URL(page.url()).searchParams.get("phraseId")).toBe(id);
   expect(await guestCards()).toHaveLength(1);
+});
+
+test("older guest trainer cards keep their saved clips", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
+    version: 2, statuses: { "base-1": "learning_now" },
+    savedExamples: [{
+      id: "clip-1", phraseId: "base-1", provider: "youglish", externalId: "example0001", query: "you know what I mean",
+    }],
+  })));
+  await page.goto("/trainer?phrase=you+know+what+I+mean&phraseId=base-1");
+  await expect(page.getByRole("button", { name: "Phrase saved" })).toBeDisabled();
+  await expect(page.locator("#savedExampleCount")).toHaveText("1");
+});
+
+test("text-only links and searches recognise saved guest catalog phrases", async ({ page, isMobile }) => {
+  await stubCatalog(page);
+  await page.addInitScript(() => localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
+    version: 2, statuses: { "fixture-atom-4": "to_learn", "fixture-atom-2": "pick" },
+  })));
+  await page.goto("/trainer?phrase=I+can+see&play=1");
+  const saved = page.getByRole("button", { name: "Phrase saved" });
+  await expect(saved).toBeDisabled();
+  await expect(page).toHaveURL(/phraseId=fixture-atom-4/);
+  const search = async (text: string) => {
+    if (isMobile) await page.getByRole("button", { name: "Search", exact: true }).tap();
+    const input = page.getByRole("searchbox");
+    await input.fill(text);
+    await input.press("Enter");
+    await expect(page.locator("h1")).toHaveText(text);
+  };
+  await search("a couple of");
+  await expect(page.getByRole("button", { name: "Add phrase" })).toBeEnabled();
+  await search("i can see");
+  await expect(saved).toBeDisabled();
+  await expect(page).toHaveURL(/phraseId=fixture-atom-4/);
 });
 
 test("account search clears the previous card and lets the user retry a failed add", async ({ page, isMobile }) => {

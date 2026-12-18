@@ -1585,7 +1585,12 @@
       if (presetMatch) {
         const index = Number(presetMatch[1]);
         const phrase = BASE_PHRASES[index];
-        if (phrase) return { id: `preset-${index}`, ...phrase, translation: guestLibrary.catalogTranslations[`preset-${index}`] || phrase.translation, source: "preset" };
+        if (phrase) {
+          const presetId = `preset-${index}`;
+          // Practice uses preset-N. Older trainer saves and their clips can still use base-N.
+          const storedId = guestLibrary.statuses[phrase.id] && !guestLibrary.statuses[presetId] ? phrase.id : presetId;
+          return { ...phrase, id: storedId, translation: guestLibrary.catalogTranslations[storedId] || phrase.translation, source: "preset" };
+        }
       }
       const custom = guestLibrary.customPhrases.find((phrase) => phrase.id === phraseId);
       // Current catalog cards live in Practice, outside the legacy BASE_PHRASES list.
@@ -1605,15 +1610,18 @@
       } : null;
     }
 
+    function guestPhraseKey(value) {
+      return guestText(value, 240).normalize("NFC").replace(/[A-Z]/g, c => c.toLowerCase());
+    }
+
     function guestPhraseByText(text, translation = "", activeMatchOnly = false) {
-      const key = value => guestText(value, 240).normalize("NFC").replace(/[A-Z]/g, c => c.toLowerCase());
-      const normalized = key(text);
+      const normalized = guestPhraseKey(text);
       if (!normalized) return null;
       const current = guestPhraseRecord(VIEWER_PHRASE_ID);
-      const candidates = guestLibrary.customPhrases.filter(phrase => key(phrase.text) === normalized);
-      const index = BASE_PHRASES.findIndex(phrase => key(phrase.q) === normalized);
+      const candidates = guestLibrary.customPhrases.filter(phrase => guestPhraseKey(phrase.text) === normalized);
+      const index = BASE_PHRASES.findIndex(phrase => guestPhraseKey(phrase.q) === normalized);
       if (index >= 0) candidates.push(guestPhraseRecord(`preset-${index}`));
-      if (current && key(current.q) === normalized && !candidates.some(item => item.id === current.id)) {
+      if (current && guestPhraseKey(current.q) === normalized && !candidates.some(item => item.id === current.id)) {
         candidates.push(current);
       }
       const active = candidates.filter(item => guestPhraseStatus(item.id) !== "pick");
@@ -1952,9 +1960,33 @@
       }
     }
 
+    // Guest storage keeps only IDs for catalog cards. Text-only searches need the public catalog.
+    let guestCatalogRequest;
+    async function savedGuestCatalogPhrase(text) {
+      const { statuses } = guestLibrary;
+      if (!Object.keys(statuses).some(id => statuses[id] !== "pick" && !guestPhraseRecord(id))) return null;
+      try {
+        guestCatalogRequest ??= fetch("/api/catalog").then(async response => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return (await response.json()).cards;
+        });
+        const cards = await guestCatalogRequest;
+        const key = guestPhraseKey(text);
+        return cards.find(card => {
+          const status = guestLibrary.statuses[card.id];
+          return status && status !== "pick" && guestPhraseKey(card.text) === key;
+        });
+      } catch (error) {
+        guestCatalogRequest = null;
+        console.warn("Could not check the guest catalog:", error);
+        return null;
+      }
+    }
+
     async function resolveGuestViewerPhrase() {
       const phraseAtRequest = VIEWER_PHRASE;
-      const requested = guestPhraseRecord(VIEWER_PHRASE_ID);
+      const idAtRequest = VIEWER_PHRASE_ID;
+      const requested = guestPhraseRecord(idAtRequest);
       const normalized = phraseAtRequest.toLocaleLowerCase("en");
       let phrase = requested && requested.q.toLocaleLowerCase("en") === normalized
         ? requested
@@ -1963,7 +1995,10 @@
         // Saving an example promotes its card. Prefer an existing matching card.
         phrase = guestPhraseByText(phraseAtRequest, phrase.translation, true) || phrase;
       }
-      if (phraseAtRequest !== VIEWER_PHRASE) return;
+      if (!fullVideoMode && !requested && (!phrase || guestPhraseStatus(phrase.id) === "pick")) {
+        phrase = await savedGuestCatalogPhrase(phraseAtRequest) || phrase;
+      }
+      if (phraseAtRequest !== VIEWER_PHRASE || idAtRequest !== VIEWER_PHRASE_ID) return;
 
       VIEWER_PHRASE_ID = phrase ? phrase.id : "";
       VIEWER_PHRASE_STATUS = phrase ? guestPhraseStatus(phrase.id) : "";

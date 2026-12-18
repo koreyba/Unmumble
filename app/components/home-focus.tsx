@@ -30,6 +30,10 @@ export function HomeFocus({ children }: { children?: React.ReactNode }) {
                 </svg>
                 {t("home.browse")}
               </ButtonLink>
+              <ButtonLink native href="/ai" className="home-mcp" aria-label={t("home.mcp")}>
+                <span aria-hidden="true" className="home-mcp-logo" />
+                <span>{t("home.mcp")}</span>
+              </ButtonLink>
               <InstallApp />
             </div>
           </div>

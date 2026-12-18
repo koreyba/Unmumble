@@ -1,5 +1,6 @@
 import { Message } from "@/app/components/interface-language";
 import Link from "next/link";
+import { AssistantArt } from "./components/assistant-art";
 import { HomeFocus } from "./components/home-focus";
 import { isFocusView } from "./components/focus-view";
 import { SpeechWave, StepIcon } from "./components/landing-art";
@@ -40,6 +41,21 @@ function LearningLoop() {
         <i aria-hidden="true" />
         <strong><Message id="home.identify" /></strong>
       </div>
+    </aside>
+  );
+}
+
+function AssistantPromo() {
+  return (
+    <aside className="home-assistant" id="ai-assistant" aria-labelledby="home-assistant-heading">
+      <AssistantArt />
+      <div>
+        <h2 id="home-assistant-heading"><Message id="home.assistantHeading" /></h2>
+        <p><Message id="home.assistantDescription" /></p>
+      </div>
+      <ButtonLink native href="/ai" variant="primary">
+        <Message id="home.assistantLink" /> <ArrowUpRightIcon size={18} />
+      </ButtonLink>
     </aside>
   );
 }
@@ -148,6 +164,7 @@ function Landing({ view, landing }: { view?: string; landing?: string }) {
     <footer className="landing-footer">
       <div className="landing-footer-links">
         <HomeLink href="/">Unmumble</HomeLink>
+        <HomeLink href="/ai"><Message id="connect.link" /></HomeLink>
         <HomeLink href="/privacy"><Message id="home.extensionPrivacy" /></HomeLink>
       </div>
       <span><Message id="home.trainer" /></span>
@@ -161,6 +178,7 @@ function Landing({ view, landing }: { view?: string; landing?: string }) {
         <HomeFocus>
           <div className="home-story">
             <LearningLoop />
+            <AssistantPromo />
             <LandingDetails focus />
           </div>
         </HomeFocus>

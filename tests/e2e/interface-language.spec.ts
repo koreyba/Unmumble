@@ -80,7 +80,7 @@ test("a partial live catalog supplies UI messages on each main screen, with Engl
     await page.evaluate(() => window.dispatchEvent(new Event("languagechange")));
   }
   await visit("/");
-  await expect(page.locator(".home-actions a")).toHaveText("[browse]");
+  await expect(page.locator(".home-actions a[href='/library']")).toHaveText("[browse]");
   await expect(page.locator(".landing-problem .landing-section-label")).toContainText("[why]");
   await visit("/library");
   await expect(page.getByPlaceholder("[search]")).toBeVisible();

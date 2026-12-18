@@ -44,7 +44,7 @@ test("discovery files allow read-only guest access and list canonical public pag
   const document = new JSDOM(sitemap, { contentType: "application/xml" }).window.document;
   assert.equal(document.documentElement.namespaceURI, "http://www.sitemaps.org/schemas/sitemap/0.9");
   assert.deepEqual([...document.querySelectorAll("loc")].map((loc) => loc.textContent), [
-    "https://unmumble.online/", "https://unmumble.online/library",
+    "https://unmumble.online/", "https://unmumble.online/library", "https://unmumble.online/ai",
   ]);
   const robots = await readFile(new URL("../public/robots.txt", import.meta.url), "utf8");
   assert.match(robots, /^User-agent: \*$/m);

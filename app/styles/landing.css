@@ -405,7 +405,7 @@
 
 .landing-footer-links { display: grid; justify-items: start; gap: 6px; text-transform: none; }
 .landing-footer-links a:first-child { color: var(--color-text-primary); font-size: 17px; font-weight: 850; letter-spacing: -.025em; text-decoration: none; }
-.landing-footer-links a:last-child { color: inherit; text-decoration: underline; text-underline-offset: .18em; }
+.landing-footer-links a:not(:first-child) { color: inherit; text-decoration: underline; text-underline-offset: .18em; }
 .landing-footer span:last-child { justify-self: end; }
 
 @media (max-width: 1060px) {

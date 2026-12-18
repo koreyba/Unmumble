@@ -11,6 +11,7 @@ import { ensureUser } from "../../lib/auth";
 import { editPracticePhrase, readPracticePhrase } from "../../lib/vocabulary/edit-practice-phrase";
 import { createVocabularyRepository } from "../../lib/vocabulary/repository";
 import worker from "../../worker/index";
+import { exampleFeatures, vocabularyFeatures } from "../../app/ai/features";
 
 vi.mock("vinext/server/app-router-entry", () => ({ default: { fetch: () => new Response("app") } }));
 const origin = "https://unmumble.online";
@@ -309,7 +310,7 @@ it("supports the official client over Streamable HTTP and advertises a single ac
   try {
     await client.connect(transport);
     const tools = await client.listTools();
-    expect(tools.tools).toHaveLength(14);
+    expect(tools.tools.map(tool => tool.name).sort()).toEqual(Object.values(vocabularyFeatures).flat().sort());
     expect(tools.tools.map(tool => tool.name)).toEqual(expect.arrayContaining(["list_catalog", "add_catalog_phrase"]));
     const result = await client.callTool({ name: "start_practice", arguments: { text: "how are you" } });
     expect(result.structuredContent).toMatchObject({ url: resource.replace("/mcp", "/trainer?phrase=how+are+you&play=1") });
@@ -679,6 +680,19 @@ it("filters and pages the learner's Practice queue and finds context, pattern an
   expect(next.structuredContent).toMatchObject({ hasMore: false });
   expect((next.structuredContent as { entries: object[] }).entries).not.toEqual(first.entries);
   expect((await call("search_phrases", { ...search, cursor: first.nextCursor, sort: "added_asc" })).isError).toBe(true);
+});
+
+it("keeps the public AI guide in sync with all tools and its first read-only request", async () => {
+  const { rpc } = await connect("guide-examples", true);
+  const { tools } = await rpc("tools/list");
+  const names = (tools as { name: string }[]).map(tool => tool.name);
+  expect(names.sort()).toEqual(Object.values({ ...vocabularyFeatures, ...exampleFeatures }).flat().sort());
+
+  const { call } = await connect("guide-reader");
+  const count = async () => (await call("get_vocabulary_stats", {})).structuredContent;
+  expect(await count()).toMatchObject({ total: 0 });
+  await call("add_phrases", { phrases: [{ text: "fine", translation: "штраф" }] });
+  expect(await count()).toMatchObject({ total: 1 });
 });
 
 it("keeps example access opt-in and scoped to the current learner, card and provider", async () => {

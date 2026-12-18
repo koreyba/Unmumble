@@ -24,6 +24,8 @@ const backfillInFlight = new Map<string, Promise<void>>();
 
 const PUBLIC_DOCUMENT_PATHS = new Set([
   "/",
+  "/ai",
+  "/ai/",
   "/library",
   "/library/",
   "/trainer",

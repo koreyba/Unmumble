@@ -5,6 +5,7 @@ import { JSDOM, VirtualConsole } from "jsdom";
 const trainerPath = new URL("../../public/trainer.html", import.meta.url);
 const navigationPath = new URL("../../public/caption-navigation.js", import.meta.url);
 const videoRestorePath = new URL("../../public/youglish-video-restore.js", import.meta.url);
+const videoProgressSyncPath = new URL("../../public/video-progress-sync.js", import.meta.url);
 const liveTracePath = new URL("../fixtures/youglish-live-caption-traces.json", import.meta.url);
 
 export async function nextTurn() {
@@ -48,10 +49,11 @@ export async function createTrainer({
   url = "",
 } = {}) {
   let nowMs = 1_000;
-  const [rawTrainerSource, navigationSource, videoRestoreSource] = await Promise.all([
+  const [rawTrainerSource, navigationSource, videoRestoreSource, videoProgressSyncSource] = await Promise.all([
     readFile(trainerPath, "utf8"),
     readFile(navigationPath, "utf8"),
     readFile(videoRestorePath, "utf8"),
+    readFile(videoProgressSyncPath, "utf8"),
   ]);
   const overrides = { ...constants };
   if (controlledTimeoutMs !== null) overrides.CONTROLLED_CAPTION_TIMEOUT_MS = controlledTimeoutMs;
@@ -64,6 +66,10 @@ export async function createTrainer({
     .replace(
       '<script src="/youglish-video-restore.js"></script>',
       `<script>${videoRestoreSource}</script>`,
+    )
+    .replace(
+      '<script src="/video-progress-sync.js"></script>',
+      `<script>${videoProgressSyncSource}</script>`,
     );
   const widgetCalls = {
     close: 0,

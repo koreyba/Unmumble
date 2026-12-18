@@ -382,10 +382,7 @@ test("Full Video Mode keeps learning controls and removes result-only controls",
   assert.match(trainer, /body\.full-video-mode[^}]*\.video-navigation/s);
   assert.match(trainer, /body\.full-video-mode[^}]*#exampleTools/s);
   assert.match(trainer, /el\.accentControl\.hidden = tatoeba \|\| fullVideoMode;/);
-  const warmTransition = trainer.match(/function watchCurrentFullVideo\(\) \{([\s\S]*?)\n    \}\n\n    function setExampleMode/)?.[1] || "";
-  assert.doesNotMatch(warmTransition, /widget\.pause\(\)/);
-  assert.match(warmTransition, /history\.pushState\(\{ fullVideo: true \}/);
-  assert.doesNotMatch(warmTransition, /fetchPhrase|fetchYouglish|widget\.fetch|window\.location/);
+  assert.doesNotMatch(trainer, /history\.pushState\(\{ fullVideo: true \}/);
 
   const listenTransition = trainer.match(/function listenToText\(text\) \{([\s\S]*?)\n    \}\n\n    async function addTextToLearn/)?.[1] || "";
   assert.match(listenTransition, /persistFullVideoProgress\(\{ flush: true \}\)/);
@@ -395,7 +392,7 @@ test("Full Video Mode keeps learning controls and removes result-only controls",
   assert.match(trainer, /event\.state && event\.state\.listenFromFullVideo[\s\S]*?fetchPhrase\(VIEWER_PHRASE, true\)/);
 });
 
-test("YouGlish results keep clip filters aligned and record history on Full Video entry", async () => {
+test("YouGlish results keep clip filters aligned and save videos without navigation", async () => {
   const trainer = await readFile(
     new URL("../public/trainer.html", import.meta.url),
     "utf8",
@@ -412,7 +409,7 @@ test("YouGlish results keep clip filters aligned and record history on Full Vide
   const watchFullVideo = trainer.indexOf('id="watchFullVideoBtn"');
   assert.ok(
     exampleTools < saveClip && saveClip < watchFullVideo && watchFullVideo < controls,
-    "Full Video must sit beside Save clip before the shared toolbar",
+    "Save to Videos must sit beside Save clip before the shared toolbar",
   );
   assert.doesNotMatch(trainer, /expandMediaBtn|media-expanded|Expand player|Collapse player/);
   assert.doesNotMatch(trainer, /class="media-heading"/);
@@ -420,7 +417,7 @@ test("YouGlish results keep clip filters aligned and record history on Full Vide
   assert.match(trainer, /Save clip/);
   assert.match(trainer, /fetch\("\/api\/videos"/);
   assert.match(trainer, /savedVideos/);
-  assert.match(trainer, /history\.pushState\([^;]+fullVideo/s);
+  assert.match(trainer, /el\.watchFullVideoBtn\.addEventListener\("click", saveCurrentVideo\)/);
   assert.match(trainer, /currentYouglishVideoId/);
   assert.match(trainer, /\^\[A-Za-z0-9_-\]\{11\}\$/);
   assert.match(trainer, /const itemLabel = state\.source === "tatoeba" \? "example" : "clip"/);
@@ -429,13 +426,7 @@ test("YouGlish results keep clip filters aligned and record history on Full Vide
   assert.equal(
     [...trainer.matchAll(/recordCurrentVideoHistory\(/g)].length,
     2,
-    "history must be written only by the Full Video action",
-  );
-  const warmTransition = trainer.match(/function watchCurrentFullVideo\(\) \{([\s\S]*?)\n    \}/)?.[1] || "";
-  assert.match(warmTransition, /void recordCurrentVideoHistory\(origin, progress\)/);
-  assert.ok(
-    warmTransition.indexOf("recordCurrentVideoHistory(origin, progress)") < warmTransition.indexOf("fullVideoMode = true"),
-    "history upsert must start before entering Full Video Mode",
+    "initial history must use a single save path",
   );
   assert.match(page, /<SiteNavigation\s+active=\{surface\}/);
   assert.match(navigation, /href: "\/videos"/);
@@ -557,7 +548,7 @@ test("trainer has English fallbacks for localizable interface labels", async () 
   assert.match(trainer, /<span data-i18n>Phrase example<\/span>/);
   assert.match(trainer, /aria-label="Phrase example"/);
   assert.match(trainer, /class="button-label">Previous<\/span>/);
-  assert.match(trainer, /class="button-label">Continue in video<\/span>/);
+  assert.match(trainer, /class="button-label">Save to Videos<\/span>/);
   assert.doesNotMatch(trainer, /[\u0400-\u04FF]/);
 });
 
@@ -630,7 +621,7 @@ test("trainer controls use one polished visual system", async () => {
   assert.ok(buttons.length >= 20);
   for (const tag of buttons) assert.match(tag, /\bui-button\b/, `bespoke button: ${tag}`);
 
-  // One primary action on the screen (Play); Continue in video and Save clip are neutral secondary buttons.
+  // One primary action on the screen (Play); Save to Videos and Save clip are neutral secondary buttons.
   assert.match(trainer, /id="playPauseBtn" class="player-play ui-button ui-button--primary"/);
   assert.match(trainer, /id="watchFullVideoBtn" class="media-full-video-btn ui-button"/);
   const stage = trainer.slice(trainer.indexOf('class="trainer-stage"'), trainer.indexOf("</section>", trainer.indexOf('class="trainer-stage"')));
@@ -752,7 +743,7 @@ test("phones get a compact workspace: paired example buttons, hint on the label 
   assert.match(phones, /\.source-row \{ padding-bottom: 0; border-bottom: 0; \}/);
   assert.match(phones, /\.caption-label \{ flex-wrap: nowrap; margin-bottom: 4px; \}/);
   assert.match(phones, /text-overflow: ellipsis; white-space: nowrap;/);
-  // All|Saved on its own row; Save clip and Continue in video share the next one in two equal columns.
+  // All|Saved on its own row; Save clip and Save to Videos share the next one in two equal columns.
   assert.match(
     trainer,
     /@media \(max-width: 560px\) \{\s*\.example-tools \{ display: grid; grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); gap: 8px; \}\s*\.example-settings \{ grid-column: 1 \/ -1; \}/,
@@ -810,7 +801,9 @@ test("Save clip works for a phrase outside the library and Back falls back to th
   assert.doesNotMatch(trainer, /learningPhrase|To save examples, first add the phrase to To Learn/);
   assert.match(trainer, /async function addViewerPhraseToLearn\(\)/);
   assert.match(trainer, /if \(!VIEWER_PHRASE_ID\) \{\s*showExampleMessage\(`Adding phrase to To Learn and saving \$\{itemLabel\}…`\);/);
-  assert.match(trainer, /el\.backBtn\.addEventListener\("click", \(\) => \{\s*if \(history\.length > 1\) history\.back\(\);\s*else window\.location\.href = "\/library";/);
+  const backAction = trainer.match(/el\.backBtn\.addEventListener\("click", \(\) => \{([\s\S]*?)\n    \}\);/)?.[1] || "";
+  assert.match(backAction, /if \(fullVideoMode && .*?\) \{\s*window\.location\.href = "\/videos";/);
+  assert.match(backAction, /if \(history\.length > 1\) history\.back\(\);\s*else window\.location\.href = "\/library";/);
 });
 
 test("trainer renders a prominent non-blocking restoring banner inside the video", async () => {
@@ -878,14 +871,14 @@ test("mobile example controls align to two columns and collapse Tatoeba actions"
   assert.match(trainer, /data-example-mode="saved" aria-label="Saved examples" title="Saved examples"/);
   assert.doesNotMatch(trainer, /aria-label="Random order"/);
   assert.doesNotMatch(trainer, /aria-label="Ordered"/);
-  assert.match(trainer, /id="watchFullVideoBtn"[^>]*aria-label="Continue in video"[^>]*title="Continue in video"/);
+  assert.match(trainer, /id="watchFullVideoBtn"[^>]*aria-label="Save to Videos"[^>]*title="Save to Videos"/);
   // 44px touch targets come from the kit's md button; small buttons are promoted on touch screens.
   assert.match(trainer, /\.player-controls \.ui-button \{[\s\S]*?min-width: var\(--control-md\);/);
   const ui = await readFile(new URL("../public/ui.css", import.meta.url), "utf8");
   assert.match(ui, /@media \(max-width: 760px\), \(pointer: coarse\) \{\s*\.ui-button--sm \{ --ui-height: var\(--control-md\); \}/);
   assert.match(trainer, /\.segmented \.ui-button \{\s*flex: 1 0 auto;/);
-  // Wider screens: one wrapping row. Phones: All|Saved, then Save clip and Continue in video side by side;
-  // Continue in video simply disappears (hidden) when there is nothing to continue and Save clip takes the row.
+  // Wider screens: one wrapping row. Phones: All|Saved, then Save clip and Save to Videos side by side;
+  // Save to Videos simply disappears (hidden) when there is nothing to continue and Save clip takes the row.
   assert.match(
     trainer,
     /\.example-tools \{[\s\S]*?display: flex;[\s\S]*?flex-wrap: wrap;[\s\S]*?\.example-settings \{ flex: 0 0 auto; \}/,
@@ -896,11 +889,8 @@ test("mobile example controls align to two columns and collapse Tatoeba actions"
   );
   assert.match(await readFile(new URL("../public/app-theme.css", import.meta.url), "utf8"), /\[hidden\] \{ display: none !important; \}/);
   assert.match(trainer, /const validYouTubeVideo = isYouGlish && \/\^\[A-Za-z0-9_-\]\{11\}\$\//);
-  assert.match(
-    trainer,
-    /const canRestoreFullVideo = validYouTubeVideo\s*&& Boolean\(currentYouglishRestoreQuery\)\s*&& currentYouglishRestoreAnchorTime !== null;/,
-  );
-  assert.match(trainer, /el\.watchFullVideoBtn\.hidden = fullVideoMode \|\| !canRestoreFullVideo;/);
+  assert.match(trainer, /const canSaveVideo = validYouTubeVideo && Boolean\(currentYouglishRestoreQuery\);/);
+  assert.match(trainer, /button\.hidden = fullVideoMode \|\| !canSaveVideo;/);
 });
 
 test("saved example button names the remove action", async () => {

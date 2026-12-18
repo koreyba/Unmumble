@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createTrainer, nextTurn } from "./helpers/trainer-harness.mjs";
+import { caption, createTrainer, nextTurn, observeVideo } from "./helpers/trainer-harness.mjs";
 
 async function until(predicate, turns = 40) {
   for (let turn = 0; turn < turns; turn += 1) {
@@ -11,6 +11,26 @@ async function until(predicate, turns = 40) {
 }
 
 const NEW_PHRASE_URL = "https://listen-to-learn.test/trainer?phrase=fresh%20phrase";
+
+test("the heading adds the matching line even after playback moves on, without bookmarking a clip", async () => {
+  const trainer = await createTrainer({ url: NEW_PHRASE_URL });
+  try {
+    const button = trainer.document.getElementById("addViewerPhraseBtn");
+    await until(() => !button.hidden);
+    observeVideo(trainer, "abcdefghijk", [
+      caption("one", 10, "Here is a [[[fresh phrase]]]."),
+      caption("two", 12, "Did you hear that?"),
+    ]);
+    assert.equal(trainer.controls.captionText.textContent, "Did you hear that?");
+    button.click();
+    await until(() => button.classList.contains("saved"));
+    const library = JSON.parse(trainer.document.defaultView.localStorage.getItem("unmumble-guest-library-v1"));
+    assert.equal(library.customPhrases[0].context, "Here is a fresh phrase.");
+    assert.deepEqual(library.savedExamples, []);
+  } finally {
+    trainer.close();
+  }
+});
 
 test("Save clip is enabled for a phrase that is not in the library yet", async () => {
   const trainer = await createTrainer({ url: NEW_PHRASE_URL });

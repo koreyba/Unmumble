@@ -41,6 +41,13 @@ test("Library keeps the five sections and shows each spoken form once", async ({
   await expect(page.locator(".phrase-row__added")).toBeVisible();
 });
 
+test("an unsaved phrase opened from Library can be added in the trainer", async ({ page }) => {
+  await page.route("https://youglish.com/**", route => route.fulfill({ contentType: "application/javascript", body: "" }));
+  await page.locator(".phrase-row").filter({ hasText: "a couple of" }).getByRole("button", { name: "Open in trainer" }).click();
+  await expect(page.locator("h1")).toHaveText("a couple of");
+  await expect(page.getByRole("button", { name: "Add phrase" })).toBeEnabled();
+});
+
 test("Library supports sound search, empty results, filters and sorting", async ({ page }) => {
   const search = page.getByRole("searchbox", { name: "Search the catalog" });
   await search.fill("tɛlɪm");

@@ -736,8 +736,8 @@
     }
 
     /*
-     * Phones: All|Saved fills the first row; Save clip and Continue in video share the second in two equal
-     * columns (Save clip takes the whole row while Continue in video is hidden).
+     * Phones: All|Saved fills the first row; Save clip and Save to Videos share the second in two equal
+     * columns (Save clip takes the whole row while Save to Videos is hidden).
      */
     @media (max-width: 560px) {
       .example-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -749,7 +749,7 @@
       .caption-actions .ui-button { flex: 1 1 0; padding: 0 10px; }
     }
 
-    /* The longer Continue in video label gets a little more room than Save clip on the narrowest phones. */
+    /* The longer Save to Videos label gets a little more room than Save clip on the narrowest phones. */
     @media (max-width: 374px) {
       .example-tools { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
     }
@@ -825,6 +825,25 @@
         <span data-i18n>Now listening</span>
         <h1 data-i18n lang="en" id="viewerPhrase" class="viewer-phrase">Loading phrase…</h1>
       </div>
+      <button id="addViewerPhraseBtn" class="ui-button focus-action" type="button" aria-label="Add phrase" title="Add phrase" hidden>
+        <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></span>
+        <span data-i18n class="button-label">To Learn</span>
+      </button>
+      <button id="openSearchBtn" class="ui-button focus-action" type="button" aria-label="Search" aria-controls="viewerSearch" aria-expanded="false">
+        <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 5 5" /></svg></span>
+      </button>
+      <form id="viewerSearch" role="search">
+        <button id="closeSearchBtn" class="ui-button focus-action" type="button" aria-label="Cancel">
+          <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 12H5M11 18l-6-6 6-6" /></svg></span>
+        </button>
+        <div class="ui-search">
+          <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 5 5" /></svg></span>
+          <input id="viewerQuery" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="240" aria-label="Search for a word or phrase" placeholder="Search for a word or phrase" />
+          <button class="ui-button focus-action" type="submit" aria-label="Search">
+            <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></span>
+          </button>
+        </div>
+      </form>
     </header>
 
     <section class="trainer-stage">
@@ -855,9 +874,9 @@
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3z" /></svg></span>
               <span data-i18n class="button-label">Save clip</span>
             </button>
-            <button id="watchFullVideoBtn" class="media-full-video-btn ui-button" type="button" aria-label="Continue in video" title="Continue in video" disabled hidden>
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m9 7 8 5-8 5V7zM4 4h16v16H4z" /></svg></span>
-              <span data-i18n class="button-label">Continue in video</span>
+            <button id="watchFullVideoBtn" class="media-full-video-btn ui-button" type="button" aria-label="Save to Videos" title="Save to Videos" disabled hidden>
+              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 19H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v4.5"/><path d="M9 8.5v6l5-3z" stroke-width="1.45" fill="currentColor"/><path class="video-action" d="M18.5 14.5v7m-3.5-3.5h7" stroke-width="2.1"/></svg></span>
+              <span data-i18n class="button-label">Save to Videos</span>
             </button>
           </div>
         </div>
@@ -1007,6 +1026,7 @@
     }
 
     const initialViewerParams = new URLSearchParams(window.location.search);
+    let fromPractice = initialViewerParams.get("from") === "practice";
     const practiceView = document.documentElement.dataset.practiceView;
     let YOUTUBE_PROGRESS_STORAGE_KEY = "unmumble-youtube-progress-v1:anonymous";
     let LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS = [
@@ -1180,6 +1200,10 @@
     let exactSearchValidResultCount = 0;
     let accountPhraseData = null;
     let accountVideoProgressSync = null;
+    const accountSavedVideoIds = new Set();
+    const savingVideoIds = new Set();
+    let accountVideosRequest = null;
+    let pendingVideoSave = null;
     let fullVideoMode = initialViewerParams.get("fullVideo") === "1";
     let phrasePlayPending = Boolean(practiceView && !fullVideoMode && initialViewerParams.get("play") === "1");
     let phrasePlayTimer = null;
@@ -1227,6 +1251,10 @@
     }
 
     const el = {
+      viewerSearch: document.getElementById("viewerSearch"),
+      viewerQuery: document.getElementById("viewerQuery"),
+      openSearchBtn: document.getElementById("openSearchBtn"),
+      addViewerPhraseBtn: document.getElementById("addViewerPhraseBtn"),
       status: document.getElementById("status"),
       fullVideoRestoreStatus: document.getElementById("fullVideoRestoreStatus"),
       captionText: document.getElementById("captionText"),
@@ -1545,8 +1573,11 @@
           LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
           JSON.stringify(guestLibrary)
         );
+        return true;
       } catch (error) {
+        console.warn("Could not write guest library:", error);
         showExampleMessage("Could not save to this browser's storage.", "error");
+        return false;
       }
     }
 
@@ -1556,7 +1587,12 @@
       if (presetMatch) {
         const index = Number(presetMatch[1]);
         const phrase = BASE_PHRASES[index];
-        if (phrase) return { id: `preset-${index}`, ...phrase, translation: guestLibrary.catalogTranslations[`preset-${index}`] || phrase.translation, source: "preset" };
+        if (phrase) {
+          const presetId = `preset-${index}`;
+          // Practice uses preset-N. Older trainer saves and their clips can still use base-N.
+          const storedId = guestLibrary.statuses[phrase.id] && !guestLibrary.statuses[presetId] ? phrase.id : presetId;
+          return { ...phrase, id: storedId, translation: guestLibrary.catalogTranslations[storedId] || phrase.translation, source: "preset" };
+        }
       }
       const custom = guestLibrary.customPhrases.find((phrase) => phrase.id === phraseId);
       // Current catalog cards live in Practice, outside the legacy BASE_PHRASES list.
@@ -1576,15 +1612,18 @@
       } : null;
     }
 
+    function guestPhraseKey(value) {
+      return guestText(value, 240).normalize("NFC").replace(/[A-Z]/g, c => c.toLowerCase());
+    }
+
     function guestPhraseByText(text, translation = "", activeMatchOnly = false) {
-      const key = value => guestText(value, 240).normalize("NFC").replace(/[A-Z]/g, c => c.toLowerCase());
-      const normalized = key(text);
+      const normalized = guestPhraseKey(text);
       if (!normalized) return null;
       const current = guestPhraseRecord(VIEWER_PHRASE_ID);
-      const candidates = guestLibrary.customPhrases.filter(phrase => key(phrase.text) === normalized);
-      const index = BASE_PHRASES.findIndex(phrase => key(phrase.q) === normalized);
+      const candidates = guestLibrary.customPhrases.filter(phrase => guestPhraseKey(phrase.text) === normalized);
+      const index = BASE_PHRASES.findIndex(phrase => guestPhraseKey(phrase.q) === normalized);
       if (index >= 0) candidates.push(guestPhraseRecord(`preset-${index}`));
-      if (current && key(current.q) === normalized && !candidates.some(item => item.id === current.id)) {
+      if (current && guestPhraseKey(current.q) === normalized && !candidates.some(item => item.id === current.id)) {
         candidates.push(current);
       }
       const active = candidates.filter(item => guestPhraseStatus(item.id) !== "pick");
@@ -1809,7 +1848,22 @@
       return examplesForCurrentSource().find(example => example.external_id === externalId) || null;
     }
 
+    function renderViewerPhraseButton() {
+      const button = el.addViewerPhraseBtn;
+      const saved = Boolean(VIEWER_PHRASE_STATUS && VIEWER_PHRASE_STATUS !== "pick");
+      // Practice also offers previews. Keep their save action on the list until a new search.
+      button.hidden = fullVideoMode || !trainerReady || VIEWER_PHRASE_STATUS === null || (fromPractice && !saved);
+      if (button.hidden) return;
+      button.disabled = saved || saveExampleBusy;
+      button.classList.toggle("saved", saved);
+      button.title = uiText(saved ? "Phrase saved" : "Add phrase");
+      button.setAttribute("aria-label", button.title);
+      button.querySelector("path").setAttribute("d", saved ? "m5 12 4 4L19 6" : "M12 5v14M5 12h14");
+      setButtonLabel(button, saved ? "Added" : "To Learn");
+    }
+
     function renderExampleTools() {
+      renderViewerPhraseButton();
       const providerExamples = examplesForCurrentSource();
       const currentExternalId = state.source === "youglish"
         ? currentYouglishVideoId
@@ -1831,13 +1885,49 @@
       el.saveExampleBtn.title = saveLabel;
       el.saveExampleBtn.disabled = !currentExternalId || saveExampleBusy;
 
+      renderSaveVideoButton();
+    }
+
+    function videoIsSaved(videoId) {
+      return isAuthenticated
+        ? accountSavedVideoIds.has(videoId)
+        : guestLibrary.savedVideos.some(video => video.videoId === videoId);
+    }
+
+    function renderVideoSaveHint() {
+      const hint = "Press Play to finish saving.";
+      if (pendingVideoSave && playerState !== 1 && playerState !== 3) {
+        showExampleMessage(hint);
+      } else if (trainerLabels.get(el.exampleMessage)?.message === hint) {
+        showExampleMessage("");
+      }
+    }
+
+    function renderSaveVideoButton() {
+      renderVideoSaveHint();
+      const button = el.watchFullVideoBtn;
       const isYouGlish = state.source === "youglish";
       const validYouTubeVideo = isYouGlish && /^[A-Za-z0-9_-]{11}$/.test(currentYouglishVideoId);
-      const canRestoreFullVideo = validYouTubeVideo
-        && Boolean(currentYouglishRestoreQuery)
-        && currentYouglishRestoreAnchorTime !== null;
-      el.watchFullVideoBtn.hidden = fullVideoMode || !canRestoreFullVideo;
-      el.watchFullVideoBtn.disabled = !canRestoreFullVideo;
+      const canSaveVideo = validYouTubeVideo && Boolean(currentYouglishRestoreQuery);
+      button.hidden = fullVideoMode || !canSaveVideo;
+      if (button.hidden) {
+        button.disabled = true;
+        return;
+      }
+      const saved = videoIsSaved(currentYouglishVideoId);
+      const busy = !saved && (pendingVideoSave?.origin.videoId === currentYouglishVideoId
+        || savingVideoIds.has(currentYouglishVideoId));
+      button.disabled = saved || busy;
+      button.classList.toggle("saved", saved);
+      button.setAttribute("aria-busy", String(busy));
+      let label = "Save to Videos";
+      if (saved) label = "Saved to Videos";
+      else if (busy) label = "Saving…";
+      button.title = uiText(label);
+      button.setAttribute("aria-label", button.title);
+      button.querySelector(".video-action").setAttribute("d", saved
+        ? "m14.5 18 2.5 2.5 5.5-6" : "M18.5 14.5v7m-3.5-3.5h7");
+      setButtonLabel(button, label);
     }
 
     async function loadSavedExamples() {
@@ -1875,9 +1965,33 @@
       }
     }
 
+    // Guest storage keeps only IDs for catalog cards. Text-only searches need the public catalog.
+    let guestCatalogRequest;
+    async function savedGuestCatalogPhrase(text) {
+      const { statuses } = guestLibrary;
+      if (!Object.keys(statuses).some(id => statuses[id] !== "pick" && !guestPhraseRecord(id))) return null;
+      try {
+        guestCatalogRequest ??= fetch("/api/catalog").then(async response => {
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          return (await response.json()).cards;
+        });
+        const cards = await guestCatalogRequest;
+        const key = guestPhraseKey(text);
+        return cards.find(card => {
+          const status = guestLibrary.statuses[card.id];
+          return status && status !== "pick" && guestPhraseKey(card.text) === key;
+        });
+      } catch (error) {
+        guestCatalogRequest = null;
+        console.warn("Could not check the guest catalog:", error);
+        return null;
+      }
+    }
+
     async function resolveGuestViewerPhrase() {
       const phraseAtRequest = VIEWER_PHRASE;
-      const requested = guestPhraseRecord(VIEWER_PHRASE_ID);
+      const idAtRequest = VIEWER_PHRASE_ID;
+      const requested = guestPhraseRecord(idAtRequest);
       const normalized = phraseAtRequest.toLocaleLowerCase("en");
       let phrase = requested && requested.q.toLocaleLowerCase("en") === normalized
         ? requested
@@ -1886,7 +2000,10 @@
         // Saving an example promotes its card. Prefer an existing matching card.
         phrase = guestPhraseByText(phraseAtRequest, phrase.translation, true) || phrase;
       }
-      if (phraseAtRequest !== VIEWER_PHRASE) return;
+      if (!fullVideoMode && !requested && (!phrase || guestPhraseStatus(phrase.id) === "pick")) {
+        phrase = await savedGuestCatalogPhrase(phraseAtRequest) || phrase;
+      }
+      if (phraseAtRequest !== VIEWER_PHRASE || idAtRequest !== VIEWER_PHRASE_ID) return;
 
       VIEWER_PHRASE_ID = phrase ? phrase.id : "";
       VIEWER_PHRASE_STATUS = phrase ? guestPhraseStatus(phrase.id) : "";
@@ -1942,6 +2059,7 @@
         }
       } catch (error) {
         if (phraseAtRequest !== VIEWER_PHRASE) return;
+        VIEWER_PHRASE_STATUS = "";
         renderExampleTools();
         showExampleMessage("Could not check the phrase library.", "error");
         console.error(error);
@@ -3018,6 +3136,7 @@
       exactSearchValidResultCount = 0;
       currentCaptionRaw = "";
       currentCaptionText = "";
+      pendingVideoSave = null;
       currentYouglishRestoreQuery = "";
       resetCurrentYouglishRestoreAnchor();
       currentYouglishVideoId = fullVideoMode ? fullVideoOrigin.videoId : "";
@@ -3325,8 +3444,10 @@
         state.source = fullVideoReturnSource || "youglish";
       }
       VIEWER_PHRASE = query;
+      fromPractice = false;
       VIEWER_PHRASE_ID = "";
-      VIEWER_PHRASE_STATUS = "";
+      VIEWER_PHRASE_STATUS = null;
+      examplesRequest++;
       savedExamples = [];
       savedExampleSequenceKey = "";
       savedExampleIndex = 0;
@@ -3419,6 +3540,14 @@
       }
     }
 
+    // The learner may press + several lines after hearing the phrase.
+    function matchingCaptionContext(phrase) {
+      const line = captionContainsExactPhrase(currentCaptionText, phrase)
+        ? currentCaptionText
+        : captionHistory.find(entry => captionContainsExactPhrase(entry.text, phrase))?.text;
+      return cleanCaptionText(line).slice(0, 1_000);
+    }
+
     /*
      * Puts the phrase being practised into To Learn (same rules as addTextToLearn) and adopts its id.
      * Resolves true once the phrase has an id, false when the viewer moved to another phrase meanwhile.
@@ -3427,7 +3556,7 @@
       const phraseAtRequest = VIEWER_PHRASE;
       const phrase = cleanCaptionText(phraseAtRequest).slice(0, 240);
       if (!phrase) throw new Error("Phrase is missing.");
-      const context = cleanCaptionText(currentCaptionText).slice(0, 1_000);
+      const context = matchingCaptionContext(phrase);
       let id = "";
       let status = "";
       if (!isAuthenticated) {
@@ -3455,7 +3584,7 @@
       url.searchParams.set("phraseId", id);
       history.replaceState(null, "", url);
       await loadSavedExamples();
-      return true;
+      return phraseAtRequest === VIEWER_PHRASE && id === VIEWER_PHRASE_ID;
     }
 
     async function toggleSavedExample() {
@@ -3469,11 +3598,13 @@
         ? currentYouglishVideoId
         : String(tatoebaTrack?.audioId || "");
       if (!VIEWER_PHRASE || !externalId) return;
+      const phraseAtRequest = VIEWER_PHRASE;
       const wasSavedMode = usingSavedExamples();
       const itemLabel = state.source === "tatoeba" ? "example" : "clip";
       const mediaLabel = state.source === "tatoeba" ? "Example" : "Clip";
       let addedPhrase = false;
       saveExampleBusy = true;
+      renderViewerPhraseButton();
       el.saveExampleBtn.disabled = true;
       el.saveExampleBtn.setAttribute("aria-busy", "true");
 
@@ -3484,6 +3615,7 @@
           try {
             addedPhrase = await addViewerPhraseToLearn();
           } catch (error) {
+            if (phraseAtRequest !== VIEWER_PHRASE) return;
             console.error(error);
             showExampleMessage(uiText("Could not add the phrase to To Learn: {error}", { error: error.message || error }), "error");
             return;
@@ -3549,6 +3681,7 @@
                 })
               });
           const data = await response.json().catch(() => null);
+          if (phraseAtRequest !== VIEWER_PHRASE) return;
           if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
           savedExamples = existing
             ? savedExamples.filter(example => example.id !== existing.id)
@@ -3565,6 +3698,7 @@
           else fetchPhrase(currentQueryOverride || VIEWER_PHRASE, Boolean(currentQueryOverride));
         }
       } catch (error) {
+        if (phraseAtRequest !== VIEWER_PHRASE) return;
         const reason = error.message || "Could not update saved examples.";
         showExampleMessage(
           addedPhrase ? uiText(`Phrase added to To Learn, but the ${itemLabel} could not be saved: {error}`, { error: reason }) : reason,
@@ -3582,33 +3716,15 @@
       return String(value || "").trim().replace(/\s+/g, " ").slice(0, limit);
     }
 
-    function readFullVideoProgress(videoId) {
-      try {
-        const parsed = JSON.parse(
-          readMigratedStorage(YOUTUBE_PROGRESS_STORAGE_KEY, LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS) || "null"
-        );
-        const entry = parsed && parsed.videos && parsed.videos[videoId];
-        if (!entry || !Number.isFinite(Number(entry.seconds))) return null;
-        return {
-          seconds: Number(entry.seconds),
-          captionId: cleanFullVideoText(entry.captionId, 160),
-          captionText: cleanFullVideoText(entry.captionText, 1000),
-          updatedAt: String(entry.updatedAt || "")
-        };
-      } catch (_) {
-        return null;
-      }
-    }
-
     function writeFullVideoProgress(videoId, seconds, captionId, captionText) {
-      if (!/^[A-Za-z0-9_-]{11}$/.test(videoId) || !Number.isFinite(Number(seconds))) return null;
+      if (!/^[A-Za-z0-9_-]{11}$/.test(videoId) || !Number.isFinite(seconds)) return null;
       try {
         const parsed = JSON.parse(
           readMigratedStorage(YOUTUBE_PROGRESS_STORAGE_KEY, LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS) || "null"
         );
         const videos = parsed && parsed.videos && typeof parsed.videos === "object" ? parsed.videos : {};
         const progress = {
-          seconds: Math.max(0, Number(seconds)),
+          seconds: Math.max(0, seconds),
           captionId: cleanFullVideoText(captionId, 160),
           captionText: cleanFullVideoText(captionText, 1000),
           updatedAt: new Date().toISOString()
@@ -3660,34 +3776,19 @@
       return progress;
     }
 
-    function fullVideoUrl(origin, progress = null) {
-      const query = new URLSearchParams({
-        fullVideo: "1",
-        video: origin.videoId,
-        query: origin.originalQuery,
-        restoreQuery: origin.restoreQuery,
-        language: origin.language || "english"
-      });
-      if (origin.originPhraseId) query.set("phraseId", origin.originPhraseId);
-      if (origin.originCaption) query.set("caption", origin.originCaption);
-      if (origin.accent) query.set("accent", origin.accent);
-      if (progress && progress.captionId) query.set("resumeCaptionId", progress.captionId);
-      if (progress && progress.captionText) query.set("resumeCaption", progress.captionText);
-      if (progress && Number.isFinite(Number(progress.seconds))) query.set("resumeTime", String(progress.seconds));
-      const restoreAnchorTime = normalizeFullVideoRestoreAnchorTime(origin.restoreAnchorTime);
-      if (restoreAnchorTime !== null) {
-        query.set("restoreAnchorTime", String(restoreAnchorTime));
-      }
-      return `/trainer?${query.toString()}`;
-    }
-
     function renderViewerLabel() {
       const headingLabel = document.querySelector(".viewer-heading span");
       if (headingLabel) headingLabel.textContent = uiText(fullVideoMode ? "Full video" : "Now listening");
     }
 
     function applyFullVideoMode() {
-      document.body.classList.toggle("full-video-mode", fullVideoMode);
+      if (isAuthenticated && !fullVideoMode && !accountVideosRequest) {
+        accountVideosRequest = loadAccountVideoIds();
+      }
+      if (document.body.classList.contains("full-video-mode") !== fullVideoMode) {
+        document.body.classList.toggle("full-video-mode", fullVideoMode);
+        window.dispatchEvent(new Event("unmumble-full-video-change"));
+      }
       renderViewerLabel();
       if (fullVideoMode) {
         el.viewerPhrase.textContent = fullVideoOrigin.originalQuery;
@@ -3709,74 +3810,78 @@
         restoreAnchorTime: currentYouglishRestoreAnchorTime,
         originCaption: currentCaptionText,
         language: "english",
-        accent: state.accent
+        accent: ["us", "uk"].includes(state.accent) ? state.accent : ""
       };
     }
 
-    async function recordCurrentVideoHistory(origin, progress) {
+    async function loadAccountVideoIds() {
       try {
-        if (!isAuthenticated) {
-          saveGuestVideo(origin);
-          saveGuestLibrary();
-          return;
-        }
-        if (accountVideoProgressSync) {
-          accountVideoProgressSync.update({ origin, progress });
-          return;
-        }
-        const response = await fetch("/api/videos", {
-          method: "POST",
-          headers: { "Content-Type": "application/json; charset=utf-8" },
-          body: JSON.stringify(progress ? { ...origin, progress } : origin)
-        });
-        const data = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
-      } catch (error) {
-        showExampleMessage("Full video opened, but it could not be added to Continue watching.", "error");
-        console.error(error);
+        const response = await fetch("/api/videos", { cache: "no-store" });
+        if (!response.ok) return;
+        const data = await response.json();
+        for (const video of data.videos || []) accountSavedVideoIds.add(video.videoId);
+        renderSaveVideoButton();
+      } catch {
+        // A failed history lookup must not prevent an explicit save.
       }
     }
 
-    function watchCurrentFullVideo() {
-      const origin = currentVideoOrigin();
-      if (state.source !== "youglish"
-          || !/^[A-Za-z0-9_-]{11}$/.test(origin.videoId)
-          || !origin.originQuery
-          || !origin.restoreQuery
-          || origin.restoreAnchorTime === null) return;
-      const current = currentCaptionEntry();
-      const progress = writeFullVideoProgress(
-        origin.videoId,
-        current ? estimatedCaptionTime(current) : 0,
-        current ? current.id : "",
-        current ? current.text : currentCaptionText
-      );
+    async function recordCurrentVideoHistory(origin, progress) {
+      const { videoId } = origin;
+      savingVideoIds.add(videoId);
+      renderSaveVideoButton();
+      try {
+        if (isAuthenticated) {
+          await accountVideosRequest;
+          if (accountSavedVideoIds.has(videoId)) return;
+          const response = await fetch("/api/videos", {
+            method: "POST",
+            headers: { "Content-Type": "application/json; charset=utf-8" },
+            body: JSON.stringify({ ...origin, progress }),
+            keepalive: true
+          });
+          if (!response.ok) throw new Error("Video save failed");
+          accountSavedVideoIds.add(videoId);
+        } else {
+          const previous = guestLibrary.savedVideos;
+          if (!saveGuestVideo(origin) || !saveGuestLibrary()) {
+            guestLibrary.savedVideos = previous;
+            return;
+          }
+        }
+        writeFullVideoProgress(videoId, progress.seconds, progress.captionId, progress.captionText);
+      } catch {
+        if (currentYouglishVideoId === videoId) showExampleMessage("Could not save the video. Try again.", "error");
+      } finally {
+        savingVideoIds.delete(videoId);
+        renderSaveVideoButton();
+      }
+    }
+
+    // Snapshot the visible caption at the click. A later timestamp supplies
+    // the missing anchor only, even if Repeat intercepts that next caption.
+    function finishPendingVideoSave() {
+      if (!pendingVideoSave || currentYouglishRestoreAnchorTime === null) return;
+      const { origin, progress } = pendingVideoSave;
+      pendingVideoSave = null;
+      if (origin.videoId !== currentYouglishVideoId || videoIsSaved(origin.videoId)) return;
+      origin.restoreAnchorTime = currentYouglishRestoreAnchorTime;
+      progress.seconds ??= origin.restoreAnchorTime;
       void recordCurrentVideoHistory(origin, progress);
-      fullVideoReturnSource = state.source;
-      fullVideoOrigin = {
-        videoId: origin.videoId,
-        originPhraseId: origin.originPhraseId,
-        originalQuery: origin.originQuery,
-        restoreQuery: origin.restoreQuery,
-        restoreAnchorTime: origin.restoreAnchorTime,
-        originCaption: origin.originCaption,
-        resumeCaptionId: currentCaptionEntry() ? currentCaptionEntry().id : "",
-        resumeCaption: currentCaptionText,
-        resumeTime: currentCaptionEntry() ? estimatedCaptionTime(currentCaptionEntry()) : 0,
-        language: origin.language,
-        accent: origin.accent
+    }
+
+    function saveCurrentVideo() {
+      if (el.watchFullVideoBtn.disabled || fullVideoMode || state.source !== "youglish") return;
+      const origin = currentVideoOrigin();
+      if (!/^[A-Za-z0-9_-]{11}$/.test(origin.videoId) || !origin.originQuery || !origin.restoreQuery) return;
+      const entry = currentCaptionEntry();
+      showExampleMessage("");
+      pendingVideoSave = {
+        origin,
+        progress: { seconds: estimatedCaptionTime(entry), captionId: entry?.id || "", captionText: origin.originCaption }
       };
-      fullVideoMode = true;
-      fullVideoResumePending = false;
-      fullVideoResumeVideoVerified = false;
-      fullVideoResumePositionObserved = false;
-      fullVideoResumeObservedTime = null;
-      fullVideoResumePlayRequested = false;
-      fullVideoResumeMoveAwaitingConfirmation = false;
-      fullVideoResumeMoveAttempts = 0;
-      fullVideoResumeProgressBlocked = false;
-      history.pushState({ fullVideo: true }, "", fullVideoUrl(fullVideoOrigin, readFullVideoProgress(origin.videoId)));
-      applyFullVideoMode();
+      if (origin.restoreAnchorTime === null) renderSaveVideoButton();
+      else finishPendingVideoSave();
     }
 
     function setExampleMode(mode) {
@@ -3983,7 +4088,6 @@
         beginCurrentYouglishRestoreAnchorClock();
       }
       const currentTime = finiteCaptionTime(event && event.current_time);
-      captureCurrentYouglishRestoreAnchor(currentTime);
       const captionId = resolveCaptionId(event, nextCaptionText, currentTime);
       const tracedCaption = captionTraceToken(captionTraceCaptionTokens, captionId, "caption");
       recordCaptionTrace("widget.caption", {
@@ -4001,6 +4105,13 @@
         renderCaptionNavigation();
         return;
       }
+      // Discard the partial pass only when Replay actually returns to the match.
+      if (replayPendingTargetId && currentYouglishRestoreAnchorTime === null) {
+        resetCurrentYouglishRestoreAnchor();
+        beginCurrentYouglishRestoreAnchorClock();
+      }
+      captureCurrentYouglishRestoreAnchor(currentTime);
+      finishPendingVideoSave();
       if (repeatCaptionEnabled
           && interceptRepeatCaption(captionId, nextCaptionRaw, nextCaptionText, currentTime, tracedCaption)) {
         renderCaptionNavigation();
@@ -4144,6 +4255,7 @@
         beginCurrentYouglishRestoreAnchorClock();
       }
       renderPlaybackControl();
+      if (pendingVideoSave) renderVideoSaveHint();
       if (phrasePlayPending) requestPhrasePlay();
       if (fullVideoMode && nextState === 1) advanceFullVideoResume();
       if (fullVideoMode && nextState !== 1) {
@@ -4231,6 +4343,7 @@
       activateCaptionVideo(nextVideoId);
       requestPhrasePlay();
       if (previousVideoId && previousVideoId !== nextVideoId) {
+        pendingVideoSave = null;
         currentYouglishRestoreQuery = "";
         resetCurrentYouglishRestoreAnchor();
         controlledCaptionTargetId = "";
@@ -4274,11 +4387,18 @@
       }
     }
 
+    function updatePlaybackSpeed(speed) {
+      if (state.speed === speed) return;
+      pauseCurrentYouglishRestoreAnchorClock();
+      state.speed = speed;
+      beginCurrentYouglishRestoreAnchorClock();
+    }
+
     function onSpeedChange(event) {
       if (state.source !== "youglish") return;
       const speed = Number(event.speed);
       if (Number.isFinite(speed)) {
-        state.speed = speed;
+        updatePlaybackSpeed(speed);
         saveState();
         renderPlaybackSettings();
         recordCaptionTrace("widget.speed", { speed });
@@ -4360,7 +4480,7 @@
     function setSpeed(speed) {
       const rate = Number(speed);
       if (!Number.isFinite(rate)) return;
-      state.speed = rate;
+      updatePlaybackSpeed(rate);
       saveState();
       renderPlaybackSettings();
       el.tatoebaAudio.playbackRate = rate;
@@ -4465,8 +4585,54 @@
         addTextToLearn(lastTranslation.source, lastTranslation.context, lastTranslation.translation);
       }
     });
+    function closeViewerSearch() {
+      el.viewerSearch.reset();
+      el.viewerQuery.blur();
+      if (el.openSearchBtn.getAttribute("aria-expanded") === "true") {
+        el.openSearchBtn.setAttribute("aria-expanded", "false");
+        el.openSearchBtn.focus({ preventScroll: true });
+      }
+    }
+
+    el.openSearchBtn.addEventListener("click", () => {
+      el.openSearchBtn.setAttribute("aria-expanded", "true");
+      el.viewerQuery.focus();
+    });
+    document.getElementById("closeSearchBtn").addEventListener("click", closeViewerSearch);
+    el.viewerSearch.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      event.preventDefault();
+      closeViewerSearch();
+    });
+    el.viewerSearch.addEventListener("submit", event => {
+      event.preventDefault();
+      const query = cleanCaptionText(el.viewerQuery.value);
+      if (!query || !trainerReady) return;
+      closeViewerSearch();
+      exampleMode = "all";
+      listenToText(query);
+    });
+    el.addViewerPhraseBtn.addEventListener("click", async () => {
+      if (saveExampleBusy || el.addViewerPhraseBtn.disabled) return;
+      const phrase = VIEWER_PHRASE;
+      saveExampleBusy = true;
+      el.addViewerPhraseBtn.setAttribute("aria-busy", "true");
+      renderExampleTools();
+      showExampleMessage("");
+      try {
+        await addViewerPhraseToLearn();
+      } catch (error) {
+        if (phrase === VIEWER_PHRASE) {
+          showExampleMessage(uiText("Could not add the phrase to To Learn: {error}", { error: error.message }), "error");
+        }
+      } finally {
+        saveExampleBusy = false;
+        el.addViewerPhraseBtn.removeAttribute("aria-busy");
+        renderExampleTools();
+      }
+    });
     el.saveExampleBtn.addEventListener("click", toggleSavedExample);
-    el.watchFullVideoBtn.addEventListener("click", watchCurrentFullVideo);
+    el.watchFullVideoBtn.addEventListener("click", saveCurrentVideo);
     el.exampleMode.addEventListener("click", event => {
       const btn = event.target.closest("button[data-example-mode]");
       if (btn) setExampleMode(btn.dataset.exampleMode);
@@ -4591,13 +4757,16 @@
     let VIEWER_PHRASE_ID = fullVideoMode
       ? fullVideoOrigin.originPhraseId
       : viewerParams.get("phraseId")?.trim() || "";
-    let VIEWER_PHRASE_STATUS = "";
+    // null while resolving the card, "" if the search has no matching card.
+    let VIEWER_PHRASE_STATUS = null;
     el.viewerPhrase = document.getElementById("viewerPhrase");
     el.backBtn = document.getElementById("backBtn");
     el.viewerPhrase.textContent = VIEWER_PHRASE;
     document.title = `${VIEWER_PHRASE} · Unmumble`;
     el.backBtn.addEventListener("click", () => {
-      if (history.length > 1) history.back();
+      if (fullVideoMode && (history.length <= 1 || !document.referrer.startsWith(location.origin + "/"))) {
+        window.location.href = "/videos";
+      } else if (history.length > 1) history.back();
       else window.location.href = "/library";
     });
 
@@ -4653,6 +4822,10 @@
       }
     });
     window.addEventListener("pagehide", () => {
+      if (pendingVideoSave) {
+        pendingVideoSave = null;
+        renderSaveVideoButton();
+      }
       persistFullVideoProgress({ flush: true, keepalive: true });
     });
 

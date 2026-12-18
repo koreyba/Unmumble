@@ -144,11 +144,13 @@ function escapeLike(value: string) {
 export const VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS = 48;
 export const VOCABULARY_SEARCH_MAX_PATTERN_BYTES = 50;
 
-export function createVocabularySearchPattern(value: unknown): {
+type VocabularySearchPattern = {
   query: string;
   normalizedQuery: string;
   pattern: string;
-} | null {
+};
+
+export function createVocabularySearchPattern(value: unknown): VocabularySearchPattern | null {
   if (typeof value !== "string") return null;
   const query = cleanSingleLine(value);
   if (!query || [...query].length > VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS) {
@@ -295,10 +297,18 @@ export function createVocabularyRepository(
   async function attachMeanings(
     userId: string,
     rows: readonly VocabularyEntryRow[],
+    searchPattern?: VocabularySearchPattern,
   ): Promise<VocabularyEntry[]> {
     if (!rows.length) return [];
     const phraseIds = [...new Set(rows.map((row) => row.phrase_id))];
     const placeholders = phraseIds.map(() => "?").join(", ");
+    const matchOrder = searchPattern
+      ? `CASE
+          WHEN normalized_translation = ? THEN 0
+          WHEN translation LIKE ? ESCAPE '\\' COLLATE NOCASE THEN 1
+          ELSE 2
+        END,`
+      : "";
     const personalResult = await db.prepare(`
       SELECT phrase_id, id, translation, context, total_count
       FROM (
@@ -308,7 +318,7 @@ export function createVocabularyRepository(
           translation,
           context,
           ROW_NUMBER() OVER (
-            PARTITION BY phrase_id ORDER BY created_at, id
+            PARTITION BY phrase_id ORDER BY ${matchOrder} created_at, id
           ) AS meaning_rank,
           COUNT(*) OVER (PARTITION BY phrase_id) AS total_count
         FROM phrase_meanings
@@ -317,6 +327,7 @@ export function createVocabularyRepository(
       WHERE meaning_rank <= ?
       ORDER BY phrase_id, meaning_rank
     `).bind(
+      ...(searchPattern ? [searchPattern.normalizedQuery, searchPattern.pattern] : []),
       userId,
       ...phraseIds,
       VOCABULARY_LIMITS.repositoryPersonalMeanings,
@@ -652,7 +663,7 @@ export function createVocabularyRepository(
       normalizedQuery,
       limit,
     ).all<VocabularyEntryRow>();
-    return attachMeanings(userId, result.results);
+    return attachMeanings(userId, result.results, searchPattern);
   }
 
   async function findVisibleByText(userId: string, text: string) {

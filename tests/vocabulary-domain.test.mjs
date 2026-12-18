@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 const repositoryModule = await import("../lib/vocabulary/repository.ts").catch(() => ({}));
@@ -32,6 +33,53 @@ test("vocabulary target keys match SQLite NOCASE instead of overclaiming Unicode
     contractsModule.normalizeVocabularyTarget("СЛОВО"),
     contractsModule.normalizeVocabularyTarget("слово"),
   );
+});
+
+test("vocabulary search includes matching IDs and translations beyond the personal meaning limit", async (t) => {
+  const sqlite = new DatabaseSync(":memory:");
+  t.after(() => sqlite.close());
+  const migrations = new URL("../drizzle/", import.meta.url);
+  for (const file of (await readdir(migrations)).filter((name) => /^\d{4}_.+\.sql$/u.test(name)).sort()) {
+    sqlite.exec(await readFile(new URL(file, migrations), "utf8"));
+  }
+  sqlite.exec(`
+    INSERT INTO users (id, email, display_name, created_at, updated_at)
+    VALUES ('learner', 'a@example.com', 'A', 'now', 'now');
+    INSERT INTO phrases (id, text, pattern, source_type, created_at, updated_at)
+    VALUES ('share', 'share', '', 'preset', 'now', 'now');
+    INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
+    VALUES ('learner', 'share', 'to_learn', 'now', 'now');
+  `);
+  const insert = sqlite.prepare(`
+    INSERT INTO phrase_meanings
+      (id, user_id, phrase_id, translation, normalized_translation, context, created_at, updated_at)
+    VALUES (?, 'learner', 'share', ?, ?, 'example', 'now', 'now')
+  `);
+  for (let i = 1; i <= 49; i++) {
+    const text = `доля 50x ${i}`;
+    insert.run(String(i).padStart(2, "0"), text, text);
+  }
+  insert.run("50", "доля 50%_год роста", "доля 50%_год роста");
+  insert.run("51", "доля 50%_год", "доля 50%_год");
+  const repo = repositoryModule.createVocabularyRepository({
+    prepare(sql) {
+      const statement = sqlite.prepare(sql);
+      return { bind: (...args) => ({ all: () => ({ results: statement.all(...args) }) }) };
+    },
+  });
+
+  for (const query of ["доля 50%_год", "ДОЛЯ 50%_ГОД"]) {
+    const [entry] = await repo.search("learner", query);
+    assert.equal(entry.meaningCount, 51);
+    assert.equal(entry.meanings.length, 7);
+    assert.deepEqual(entry.meanings[0], {
+      id: "51", source: "personal", translation: "доля 50%_год", context: "example",
+    });
+  }
+  const [partial] = await repo.search("learner", "50%_");
+  assert.deepEqual(partial.meanings.map(({ id }) => id), ["50", "51", "01", "02", "03", "04", "05"]);
+  const [recent] = await repo.listRecent("learner");
+  assert.deepEqual(recent.meanings.map(({ id }) => id), ["01", "02", "03", "04", "05", "06", "07"]);
 });
 
 test("AI chat delegates saved-target resolution and practice projection to a read-only vocabulary boundary", async () => {

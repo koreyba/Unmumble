@@ -1026,6 +1026,7 @@
     }
 
     const initialViewerParams = new URLSearchParams(window.location.search);
+    let fromPractice = initialViewerParams.get("from") === "practice";
     const practiceView = document.documentElement.dataset.practiceView;
     let YOUTUBE_PROGRESS_STORAGE_KEY = "unmumble-youtube-progress-v1:anonymous";
     let LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS = [
@@ -1848,9 +1849,10 @@
 
     function renderViewerPhraseButton() {
       const button = el.addViewerPhraseBtn;
-      button.hidden = fullVideoMode || !trainerReady || VIEWER_PHRASE_STATUS === null;
-      if (button.hidden) return;
       const saved = Boolean(VIEWER_PHRASE_STATUS && VIEWER_PHRASE_STATUS !== "pick");
+      // Practice also offers previews. Keep their save action on the list until a new search.
+      button.hidden = fullVideoMode || !trainerReady || VIEWER_PHRASE_STATUS === null || (fromPractice && !saved);
+      if (button.hidden) return;
       button.disabled = saved || saveExampleBusy;
       button.classList.toggle("saved", saved);
       button.title = uiText(saved ? "Phrase saved" : "Add phrase");
@@ -3439,6 +3441,7 @@
         state.source = fullVideoReturnSource || "youglish";
       }
       VIEWER_PHRASE = query;
+      fromPractice = false;
       VIEWER_PHRASE_ID = "";
       VIEWER_PHRASE_STATUS = null;
       examplesRequest++;

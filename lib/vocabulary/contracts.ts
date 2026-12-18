@@ -90,7 +90,7 @@ export type VocabularyEntry = {
   meaningCount: number;
 };
 
-export type VocabularyPageCursor = Pick<VocabularyEntry, "phraseId" | "addedAt">;
+export type VocabularyPageCursor = Pick<VocabularyEntry, "phraseId" | "addedAt"> & { updatedAt?: string };
 
 const VOCABULARY_SQLITE_TIMESTAMP =
   /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})(?:\.\d{1,9})?$/u;

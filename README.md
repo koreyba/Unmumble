@@ -73,7 +73,13 @@ individual tool approvals in the client.
 
 - `list_phrases` and `search_phrases` return phrase IDs and a preview of the
   meanings. Filter by `category` (`to_learn`, `learning` or `learned`).
-  Search accepts up to 240 characters of phrase text or translation.
+  Search accepts up to 240 characters of phrase text, translation, context,
+  pronunciation pattern or IPA. Both tools accept `sourceType` (`catalog` or
+  `custom`), `mechanism` and `timeGroup` (`today`, `last_7_days`, `last_30_days`,
+  `earlier`). Groups use local calendar days in the supplied IANA `timeZone`
+  (default UTC). Set `sort` to `added_asc` or `added_desc` for Practice order by
+  queue timestamp. Omit it for newest additions first. Search ranks exact
+  phrases and translations ahead of other hits.
 - `get_phrase` takes a saved `phraseId` and returns the Practice translation
   and context, catalog analysis when available, meanings and the count of
   saved examples. Example contents stay private. A cleared translation

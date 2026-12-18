@@ -616,3 +616,50 @@ it("keeps the active catalog translation and context when only the wording chang
     context: "shared context", meaningCount: 1, meanings: [{ source: "personal", translation: "catalog" }],
   });
 });
+
+it("filters and pages the learner's Practice queue and finds context, pattern and IPA", async () => {
+  const subject = "practice-filters";
+  const { call } = await connect(subject);
+  const peer = await connect("practice-filters-peer");
+  const phrases = [{ text: "tell him", translation: "первое" }, { text: "did you", translation: "второе" },
+    { text: "First custom", translation: "custom" }, { text: "Second custom", translation: "custom" }];
+  await call("add_phrases", { phrases, category: "learning" });
+  await peer.call("add_phrases", { phrases: [{ text: "tell him", translation: "foreign", context: "private token" }] });
+  for (let i = 0; i < 9; i++) {
+    await call("update_phrases", { phraseId: "a01", translation: "variant " + i, context: "example marker " + i });
+  }
+  const db = env.DB;
+  await db.prepare(`UPDATE phrase_progress SET updated_at = CASE WHEN phrase_id = 'a01' THEN '2020-03-04 11:00:00'
+    WHEN phrase_id = 'a07' THEN '2020-03-04T11:00:00.000Z' ELSE updated_at END WHERE user_id = ?`).bind(subject).run();
+  const analysis = await db.prepare(`SELECT a.pattern, a.ipa, m.mechanism FROM catalog_phrase_analysis a
+    JOIN phrase_mechanisms m ON m.phrase_id = a.phrase_id WHERE a.phrase_id = 'a01' LIMIT 1`)
+    .first<{pattern: string; ipa: string; mechanism: string}>();
+  expect(analysis).toBeTruthy();
+  const filters = { category: "learning", sourceType: "catalog", sort: "added_asc", timeGroup: "earlier", timeZone: "Europe/Zagreb" };
+  const page = (await call("list_phrases", { ...filters, limit: 1 })).structuredContent as { nextCursor: object };
+  expect(page).toMatchObject({ entries: [{ phraseId: "a01" }], hasMore: true });
+  const cursor = page.nextCursor;
+  expect((await call("list_phrases", { ...filters, cursor })).structuredContent)
+    .toMatchObject({ entries: [{ phraseId: "a07" }], hasMore: false });
+  for (const change of [{ sourceType: "custom" }, { sort: "added_desc" }, { category: "learned" },
+    { timeGroup: "today" }, { timeZone: "UTC" }, { mechanism: "elision" }]) {
+    expect((await call("list_phrases", { ...filters, cursor, ...change })).isError).toBe(true);
+  }
+  expect((await call("list_phrases", { ...filters, timeZone: "bad-zone" })).isError).toBe(true);
+  expect((await call("list_phrases", { sourceType: "custom", timeGroup: "today" })).structuredContent)
+    .toMatchObject({ entries: [{ sourceType: "custom" }, { sourceType: "custom" }] });
+  for (const query of [analysis!.ipa, analysis!.pattern, "marker 8"]) {
+    const found = await call("search_phrases", { query, ...filters, mechanism: analysis!.mechanism });
+    expect(found.structuredContent).toMatchObject({ entries: expect.arrayContaining([expect.objectContaining({ phraseId: "a01" })]) });
+  }
+  const found = await call("search_phrases", { query: "marker 8" });
+  expect((found.structuredContent as {entries:{meanings:{context:string}[]}[]}).entries[0].meanings[0].context)
+    .toBe("example marker 8");
+  expect((await call("search_phrases", { query: "private token" })).structuredContent).toMatchObject({ entries: [] });
+  const search = { query: "custom", sourceType: "custom", sort: "added_desc", limit: 1 };
+  const first = (await call("search_phrases", search)).structuredContent as { nextCursor: object; entries: object[] };
+  const next = await call("search_phrases", { ...search, cursor: first.nextCursor });
+  expect(next.structuredContent).toMatchObject({ hasMore: false });
+  expect((next.structuredContent as { entries: object[] }).entries).not.toEqual(first.entries);
+  expect((await call("search_phrases", { ...search, cursor: first.nextCursor, sort: "added_asc" })).isError).toBe(true);
+});

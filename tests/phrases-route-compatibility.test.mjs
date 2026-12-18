@@ -693,7 +693,7 @@ test("PUT corrects the displayed meaning and text without moving the phrase or r
   const changes = { text: "sleep like a log", translation: "Спать как сурок" };
   const response = await edit(id, previous, changes);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { id, ...changes });
+  assert.deepEqual(await response.json(), { id, ...changes, context: "last night" });
   const result = await practicePhrase(id);
   assert.equal(result.text, changes.text);
   assert.equal(result.translation, changes.translation);
@@ -783,10 +783,10 @@ test("clearing a translation survives backfill, re-adding the same text and movi
   const previous = { text: "awe", translation: "трепет" };
   seedPhrase(sqlite, { id: "awe", text: previous.text, sourceType: "custom", ownerId: "user-a" });
   seedProgress(sqlite, "user-a", "awe", "learning_now");
-  seedMeaning(sqlite, { id: "primary", userId: "user-a", phraseId: "awe", translation: previous.translation });
+  seedMeaning(sqlite, { id: "primary", userId: "user-a", phraseId: "awe", translation: previous.translation, context: "in awe" });
   const result = await edit("awe", previous, { translation: "   " });
   assert.equal(result.status, 200);
-  assert.equal((await result.json()).translation, "");
+  assert.deepEqual(await result.json(), { id: "awe", text: "awe", translation: "", context: "" });
   const cleared = await route.GET(new Request(url));
   assert.equal(cleared.headers.get("X-Unmumble-Backfill"), null);
   assert.equal((await cleared.json()).phrases.find(item => item.id === "awe").translation, "");
@@ -808,10 +808,12 @@ test("clearing a translation survives backfill, re-adding the same text and movi
 test("clearing a shared translation is personal, and replacing it leaves other meanings intact", async () => {
   const { sqlite } = createFixture();
   const original = { text: "sense of wonder", translation: "чувство удивления" };
-  seedPhrase(sqlite, { id: "wonder", ...original });
+  seedPhrase(sqlite, { id: "wonder", ...original, context: "a shared example" });
   for (const user of ["user-a", "user-b"]) seedProgress(sqlite, user, "wonder", "to_learn");
   const blank = { ...original, translation: "" };
-  assert.equal((await edit("wonder", original, blank)).status, 200);
+  const cleared = await edit("wonder", original, blank);
+  assert.equal(cleared.status, 200);
+  assert.equal((await cleared.json()).context, "a shared example");
   assert.equal((await practicePhrase("wonder")).translation, "");
   globalThis.__phrasesRouteUser.subject = "user-b";
   assert.equal((await practicePhrase("wonder")).translation, original.translation);
@@ -821,7 +823,8 @@ test("clearing a shared translation is personal, and replacing it leaves other m
   assert.equal((await practicePhrase("wonder")).translation, "восхищение");
   const updated = await edit("wonder", { ...original, translation: "восхищение" }, { text: "full of wonder", translation: "" });
   assert.equal(updated.status, 200);
-  const { id } = await updated.json();
+  const { id, context } = await updated.json();
+  assert.equal(context, "");
   assert.equal((await practicePhrase(id)).translation, "");
   assert.deepEqual(sqlite.prepare("SELECT translation FROM phrase_meanings WHERE phrase_id = ?").all(id)
     .map(row => row.translation), ["другой смысл"]);

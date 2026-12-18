@@ -28,13 +28,14 @@ type PracticeEntry = {
   translation: string;
   context: string;
   legacy_translation: string;
+  legacy_context: string;
   meaning_id: string | null;
   practice_meaning_id: string | null;
 };
 
 export function readPracticePhrase(db: D1Database, userId: string, id: string) {
   return db.prepare(`
-    SELECT p.id, p.text, p.source_type, p.translation AS legacy_translation,
+    SELECT p.id, p.text, p.source_type, p.translation AS legacy_translation, p.context AS legacy_context,
            COALESCE(progress.status, 'pick') AS status, progress.practice_meaning_id,
            ${practiceMeaningId} AS meaning_id, ${practiceTranslation} AS translation, ${practiceContext} AS context
     FROM phrases AS p

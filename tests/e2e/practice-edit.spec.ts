@@ -69,7 +69,7 @@ test("a failed account edit keeps the draft for retry and stays in the same queu
   const user = { id: "learner", email: "practice@example.com", name: "Learner" };
   const phrase = {
     id: "old", text: "tommorow", status: "learnt", sourceType: "custom",
-    translation: "завтра", pattern: "", ipa: "", context: "", analysis: null,
+    translation: "завтра", pattern: "", ipa: "", context: "See you tomorrow.", analysis: null,
   };
   const saves: unknown[] = [];
   await page.route("**/api/session", route => route.fulfill({ json: { user } }));
@@ -80,6 +80,7 @@ test("a failed account edit keeps the draft for retry and stays in the same queu
     if (saves.length === 1) return route.fulfill({ status: 500, json: {} });
     phrase.text = data.text;
     phrase.translation = data.translation;
+    if (!data.translation) phrase.context = "";
     return route.fulfill({ json: phrase });
   });
   await page.goto("/practice");
@@ -103,11 +104,13 @@ test("a failed account edit keeps the draft for retry and stays in the same queu
     previous: { text: "tommorow", translation: "завтра" },
   };
   expect(saves).toEqual([expected, expected]);
+  await expect(page.getByText("See you tomorrow.", { exact: true })).toHaveCount(1);
   await word.click();
   await editor.getByLabel("Translation", { exact: true }).clear();
   await save.click();
   await expect(editor).toBeHidden();
   expect(saves[2]).toMatchObject({ translation: "", previous: { text: "tomorrow", translation: "завтра" } });
+  await expect(page.getByText("See you tomorrow.", { exact: true })).toHaveCount(0);
   await page.reload();
   await word.click();
   await expect(editor.getByLabel("Translation", { exact: true })).toHaveValue("");

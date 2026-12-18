@@ -1575,6 +1575,7 @@
         );
         return true;
       } catch (error) {
+        console.warn("Could not write guest library:", error);
         showExampleMessage("Could not save to this browser's storage.", "error");
         return false;
       }
@@ -1919,7 +1920,9 @@
       button.disabled = saved || busy;
       button.classList.toggle("saved", saved);
       button.setAttribute("aria-busy", String(busy));
-      const label = saved ? "Saved to Videos" : busy ? "Saving…" : "Save to Videos";
+      let label = "Save to Videos";
+      if (saved) label = "Saved to Videos";
+      else if (busy) label = "Saving…";
       button.title = uiText(label);
       button.setAttribute("aria-label", button.title);
       button.querySelector(".video-action").setAttribute("d", saved
@@ -3537,6 +3540,14 @@
       }
     }
 
+    // The learner may press + several lines after hearing the phrase.
+    function matchingCaptionContext(phrase) {
+      const line = captionContainsExactPhrase(currentCaptionText, phrase)
+        ? currentCaptionText
+        : captionHistory.find(entry => captionContainsExactPhrase(entry.text, phrase))?.text;
+      return cleanCaptionText(line).slice(0, 1_000);
+    }
+
     /*
      * Puts the phrase being practised into To Learn (same rules as addTextToLearn) and adopts its id.
      * Resolves true once the phrase has an id, false when the viewer moved to another phrase meanwhile.
@@ -3545,11 +3556,7 @@
       const phraseAtRequest = VIEWER_PHRASE;
       const phrase = cleanCaptionText(phraseAtRequest).slice(0, 240);
       if (!phrase) throw new Error("Phrase is missing.");
-      // The learner may press + several lines after hearing the phrase.
-      const matchingLine = captionContainsExactPhrase(currentCaptionText, phrase)
-        ? currentCaptionText
-        : captionHistory.find(entry => captionContainsExactPhrase(entry.text, phrase))?.text;
-      const context = cleanCaptionText(matchingLine).slice(0, 1_000);
+      const context = matchingCaptionContext(phrase);
       let id = "";
       let status = "";
       if (!isAuthenticated) {

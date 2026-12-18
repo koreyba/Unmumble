@@ -6,6 +6,7 @@ import {
   type VocabularyCategory, type VocabularyEntry,
 } from "@/lib/vocabulary/contracts";
 import { createVocabularyMutationPlanner, VOCABULARY_BULK_ENTRY_LIMIT } from "@/lib/vocabulary/mutations";
+import { changePracticeMeaning, type MeaningAction } from "@/lib/vocabulary/meaning-selection";
 import { readPhraseDetail } from "@/lib/vocabulary/phrase-detail";
 import {
   createVocabularyRepository, VocabularyRepositoryError, VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS,
@@ -20,6 +21,9 @@ const limit = z.number().int().min(1).max(VOCABULARY_LIMITS.readEntries).optiona
 const category = z.enum(VOCABULARY_CATEGORIES);
 const searchQuery = z.string().trim().min(1).max(VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS);
 const timestamp = z.string().max(64).refine(isVocabularyStoredTimestamp);
+const version = z.string().regex(/^[a-f0-9]{64}$/u);
+const meaningTarget = { phraseId: id, meaningId: z.string().min(1).max(140), version };
+const selection = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 const editSchema = z.strictObject({
   phraseId: id,
   text: z.string().trim().min(1).max(VOCABULARY_LIMITS.entryTextCharacters).optional(),
@@ -72,21 +76,47 @@ export function registerVocabulary(server: McpServer, db: D1Database, user: Auth
     }
   });
 
+  async function phraseResult(input: Parameters<typeof readPhraseDetail>[2]) {
+    const detail = await readPhraseDetail(db, subject, input);
+    return detail ? result({ ...detail, hasMore: detail.nextCursor !== null }) : fail("Phrase not found.");
+  }
+
   server.registerTool("get_phrase", {
-    description: "Read a saved phrase by ID, including its Practice translation and context, analysis, meaning and example counts. Pass nextCursor as cursor with the same phraseId for more meanings. Example content is not shared.",
+    description: "Read the Practice translation, context, analysis, meanings and example count of a saved phrase. Pass nextCursor as cursor with the same phraseId for more meanings. Use a meaning's id and version to select or delete it. Use activeVersion to hide the displayed translation.",
     annotations: read,
     inputSchema: { phraseId: id, limit,
       cursor: z.strictObject({ phraseId: id, createdAt: timestamp, meaningId: id }).optional() },
   }, async args => {
     if (args.cursor && args.cursor.phraseId !== args.phraseId) return fail("Use nextCursor from this phrase.");
-    const detail = await readPhraseDetail(db, subject, args);
-    return detail ? result({ ...detail, hasMore: detail.nextCursor !== null }) : fail("Phrase not found.");
+    return phraseResult(args);
   });
 
   server.registerTool("get_vocabulary_stats", {
     description: "Count your saved phrases by category and source (catalog or custom), including source counts within each category.",
     annotations: read, inputSchema: {},
   }, async () => result(await repo.getStats(subject)));
+
+  async function changeMeaning(phraseId: string, input: MeaningAction) {
+    if (!await changePracticeMeaning(db, subject, phraseId, input)) {
+      return fail("Phrase or meaning unavailable, shared or changed. Read get_phrase again before retrying.");
+    }
+    return phraseResult({ phraseId });
+  }
+
+  server.registerTool("select_meaning", {
+    description: "Show one existing translation in Practice without deleting others. From a fresh get_phrase result pass phraseId and the chosen meaning's id as meaningId and its version as version.",
+    annotations: selection, inputSchema: meaningTarget,
+  }, ({ phraseId, meaningId, version }) => changeMeaning(phraseId, { action: "select", meaningId, version }));
+
+  server.registerTool("hide_translation", {
+    description: "Hide the Practice translation without deleting any meanings. Pass phraseId and activeVersion from get_phrase. Use select_meaning to show a translation again.",
+    annotations: selection, inputSchema: { phraseId: id, activeVersion: version },
+  }, ({ phraseId, activeVersion }) => changeMeaning(phraseId, { action: "hide", version: activeVersion }));
+
+  server.registerTool("delete_meaning", {
+    description: "Permanently delete only one learner-owned translation and its context. Pass phraseId and that meaning's id as meaningId and its version from get_phrase. Shared catalog translations cannot be deleted. Deleting the active meaning leaves Practice blank. Use hide_translation to keep the meaning.",
+    annotations: write, inputSchema: meaningTarget,
+  }, ({ phraseId, meaningId, version }) => changeMeaning(phraseId, { action: "delete", meaningId, version }));
 
   server.registerTool("add_phrases", {
     description: "Import 1–100 phrases. Optional category applies to all newly saved phrases (default to_learn). Existing phrases keep their progress. Supply optional translation and context per row. DeepL translates missing meanings by context unless manually cleared. Check zero-based rows for errors, translationPending and warnings. context_conflict keeps the earlier example for the same translation. context_not_saved means the example could not be saved without a translation.",

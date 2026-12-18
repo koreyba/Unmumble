@@ -12,7 +12,9 @@ export const personalMeaningJoin = `
     )
 `;
 
-const personalFirst = `fallback_meaning.id IS NOT NULL AND (p.source_type = 'preset' OR p.translation = '')`;
+const personalFirst = `fallback_meaning.id IS NOT NULL AND (
+  progress.practice_meaning_id = fallback_meaning.id OR p.source_type = 'preset' OR p.translation = ''
+)`;
 export const practiceTranslation = `CASE
   WHEN progress.practice_meaning_id = '' THEN ''
   WHEN ${personalFirst} THEN fallback_meaning.translation
@@ -52,7 +54,7 @@ export async function editPracticePhrase(
   edit: { text: string; translation: string },
 ) {
   const { id, meaning_id: meaningId } = entry;
-  const legacy = entry.source_type === "custom" && Boolean(entry.legacy_translation);
+  const legacy = entry.source_type === "custom" && !meaningId && Boolean(entry.translation);
   const fork = entry.source_type === "preset" && edit.text !== entry.text;
   const target = fork ? `phrase-${crypto.randomUUID()}` : id;
   const timestamp = new Date().toISOString();
@@ -93,9 +95,9 @@ export async function editPracticePhrase(
   } else if (entry.source_type === "custom") {
     statements.push(db.prepare(`
       UPDATE phrases SET text = ?, pattern = ?, updated_at = ?,
-        translation = CASE WHEN translation <> '' THEN ? ELSE '' END
+        translation = CASE WHEN ? = 1 THEN ? ELSE translation END
       WHERE id = ? AND owner_id = ? AND source_type = 'custom' AND changes() = 1
-    `).bind(edit.text, edit.text, timestamp, edit.translation, id, userId));
+    `).bind(edit.text, edit.text, timestamp, Number(legacy), edit.translation, id, userId));
   }
 
   if (meaningId && !edit.translation) {

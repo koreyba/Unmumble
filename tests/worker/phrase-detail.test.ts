@@ -77,7 +77,9 @@ it("returns active catalog analysis and counts only the learner's visible exampl
     analysis: { kind: "stack", rank: 8, pattern: "pattern", ipa: "ʃ", searchQuery: "search",
       alternateQuery: "alt", mechanisms: ["linking", "elision"] },
     activeMeaningId: "legacy", translation: "shared translation", context: "shared context",
-    meaningCount: 1, meanings: [{ id: "legacy", source: "legacy", translation: "shared translation", context: "shared context" }],
+    activeVersion: expect.any(String),
+    meaningCount: 1, meanings: [{ id: "legacy", source: "legacy", translation: "shared translation", context: "shared context",
+      version: expect.any(String) }],
     exampleCount: 2, nextCursor: null,
   });
   await db.prepare("UPDATE catalog_phrase_analysis SET active = 0 WHERE phrase_id = 'shared'").run();
@@ -134,7 +136,8 @@ it("returns editable custom legacy and personal IDs even when the first page con
     meanings: [{ id: "personal", source: "personal", translation: "translation personal", context: "context personal" }],
   });
   const repo = createVocabularyRepository(db);
-  for (const item of [...first!.meanings, ...second!.meanings]) {
+  for (const { id, source, translation, context } of [...first!.meanings, ...second!.meanings]) {
+    const item = { id, source, translation, context };
     expect(await repo.getEntryForMeaning("alice", item.id)).toMatchObject({ phraseId, selectedMeaning: item });
   }
   expect(await readPhraseDetail(db, "alice", { phraseId: "shared", cursor: first!.nextCursor })).toBeNull();

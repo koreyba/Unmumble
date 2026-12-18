@@ -9,6 +9,7 @@ import {
   type VocabularyStatus,
 } from "./contracts.ts";
 import { personalMeaningJoin, practiceContext, practiceMeaningId, practiceTranslation } from "./edit-practice-phrase.ts";
+import { meaningVersion, selectionSnapshot } from "./meaning-selection.ts";
 
 // Inclusive key of the first personal meaning on the next page. A legacy
 // meaning is always first and never needs a synthetic creation timestamp.
@@ -26,6 +27,7 @@ type DetailRow = CatalogProjectionRow & {
   legacy_translation: string;
   legacy_context: string;
   personal_id: string | null;
+  selection_snapshot: string;
   personal_count: number;
   personal_json: string;
   example_count: number;
@@ -53,6 +55,7 @@ export async function readPhraseDetail(
            p.translation AS legacy_translation, p.context AS legacy_context,
            ${practiceTranslation} AS translation, ${practiceContext} AS context,
            ${practiceMeaningId} AS personal_id,
+           ${selectionSnapshot} AS selection_snapshot,
            analysis.kind AS analysis_kind, analysis.rank AS analysis_rank,
            analysis.pattern AS analysis_pattern, analysis.ipa AS analysis_ipa,
            analysis.search_query AS analysis_search_query, analysis.alternate_query AS analysis_alternate_query,
@@ -95,6 +98,7 @@ export async function readPhraseDetail(
     meanings.push({ id, source: "personal", translation, context });
   }
   const next = personal.at(slots);
+  const activeVersion = await meaningVersion(row.selection_snapshot);
   return {
     phraseId: row.id,
     text: row.text,
@@ -102,10 +106,14 @@ export async function readPhraseDetail(
     sourceType: row.source_type,
     analysis: mapCatalogRows([row]).at(0)?.analysis ?? null,
     activeMeaningId: row.translation.trim() ? row.personal_id ?? legacyId : null,
+    activeVersion,
     translation: row.translation,
     context: row.context,
     meaningCount: row.personal_count + Number(hasLegacy),
-    meanings,
+    meanings: await Promise.all(meanings.map(async meaning => ({
+      ...meaning,
+      version: await meaningVersion(row.selection_snapshot, meaning),
+    }))),
     nextCursor: next ? { phraseId: row.id, createdAt: next.createdAt, meaningId: next.id } : null,
     exampleCount: row.example_count,
   };

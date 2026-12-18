@@ -49,3 +49,15 @@ test("theme preference synchronizes from another tab", () => {
   }));
   assert.equal(dom.window.document.documentElement.dataset.theme, "light");
 });
+
+test("the first theme click works even if hydration stops propagation", () => {
+  const { dom, button } = setup();
+  const { document, localStorage } = dom.window;
+  document.addEventListener("click", event => event.stopPropagation(), { capture: true, once: true });
+  button.querySelector("[data-theme-icon]").click();
+  assert.equal(document.documentElement.dataset.theme, "dark");
+  assert.equal(localStorage.getItem("unmumble:theme"), "dark");
+  button.click();
+  assert.equal(document.documentElement.dataset.theme, "light");
+  dom.window.close();
+});

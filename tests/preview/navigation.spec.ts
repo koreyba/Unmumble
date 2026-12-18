@@ -3,8 +3,32 @@ import { expect, test } from "@playwright/test";
 // Exercise the page boundary independently of service worker recovery.
 test.use({ serviceWorkers: "block" });
 
+test("guests get the Subtitle Companion privacy policy without a redirect", async ({ request }) => {
+  const response = await request.get("/privacy", { maxRedirects: 0 });
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toContain("text/html");
+  const html = await response.text();
+  expect(html).toContain("Privacy Policy for Unmumble Subtitle Companion");
+  expect(html).toContain('href="mailto:koreybadenis@gmail.com"');
+});
+
+test.describe("extension privacy disclosure", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("guests can reach the Limited Use statement in one click from home", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Extension privacy policy" }).click();
+    await expect(page).toHaveURL("/privacy");
+    await expect(page.getByRole("heading", { name: "Limited Use", exact: true })).toBeVisible();
+    await expect(page.getByText(/complies with the Chrome Web Store User Data Policy/)).toBeVisible();
+    await expect(page.getByRole("link", { name: "Limited Use requirements" })).toHaveAttribute(
+      "href", "https://developer.chrome.com/docs/webstore/program-policies/limited-use",
+    );
+  });
+});
+
 test("navigation always checks for the current HTML build", async ({ request }) => {
-  for (const path of ["/", "/settings", "/library", "/chat", "/practice", "/videos"]) {
+  for (const path of ["/", "/settings", "/library", "/chat", "/practice", "/videos", "/privacy"]) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
     const policy = response.headers()["cache-control"];

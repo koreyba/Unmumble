@@ -39,6 +39,8 @@ const PUBLIC_DOCUMENT_PATHS = new Set([
   "/settings/",
   "/integrations",
   "/integrations/",
+  "/privacy",
+  "/privacy/",
 ]);
 const PUBLIC_DISCOVERY_PATHS = new Set([
   "/robots.txt",

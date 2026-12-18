@@ -63,6 +63,8 @@ export function isPublicGuestRequest(request: Request) {
     || pathname === "/settings/"
     || pathname === "/integrations"
     || pathname === "/integrations/"
+    || pathname === "/privacy"
+    || pathname === "/privacy/"
     || pathname === "/logout"
     || pathname === "/api/session"
     || pathname === "/api/catalog"

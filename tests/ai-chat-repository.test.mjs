@@ -416,6 +416,66 @@ test("recent and searched vocabulary stay owner-scoped and include saved meaning
   assert.equal((await vocabulary.search("user-a", "get away", 5)).length, 0);
 });
 
+test("vocabulary search pages retain relevance across ties, timestamp formats and category filters", async () => {
+  const { vocabulary, sqlite } = createFixture();
+  sqlite.exec(`
+    WITH sample (id, text, source_type, owner_id, translation) AS (VALUES
+      ('exact', 'go running', 'custom', 'user-a', 'run'),
+      ('partial-a', 'a run', 'custom', 'user-a', ''),
+      ('partial-b', 'b run', 'custom', 'user-a', ''),
+      ('newest', 'morning run', 'custom', 'user-a', ''),
+      ('unsaved', 'evening run', 'preset', NULL, ''))
+    INSERT INTO phrases (id, text, source_type, owner_id, translation, pattern, created_at, updated_at)
+      SELECT *, '', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP FROM sample;
+    WITH saved (user_id, phrase_id, status, created_at) AS (VALUES
+      ('user-a', 'exact', 'learnt', '2026-08-29 08:00:00'),
+      ('user-a', 'partial-a', 'learnt', '2026-08-29T14:00:00Z'),
+      ('user-a', 'partial-b', 'learned', '2026-08-29 14:00:00'),
+      ('user-a', 'newest', 'to_learn', '2026-08-29 15:00:00'),
+      ('user-a', 'unsaved', 'pick', '2026-08-29 16:00:00'))
+    INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
+      SELECT *, created_at FROM saved;
+  `);
+  const ids = (entries) => entries.map(({ phraseId }) => phraseId);
+  assert.deepEqual(ids(await vocabulary.search("user-a", "RUN")),
+    ["phrase-shared", "exact", "newest", "partial-b", "partial-a"]);
+  const input = { query: "RUN", category: "learned", limit: 1 };
+  let page = await vocabulary.searchPage("user-a", input);
+  for (const id of ["phrase-shared", "exact", "partial-b"]) {
+    assert.deepEqual(ids(page.entries), [id]);
+    assert.equal(page.hasMore, true);
+    const cursor = page.nextCursor;
+    for (const change of [{ query: "walk" }, { category: "learning" }, { cursor: { ...cursor, rank: -1 } }]) {
+      await assert.rejects(vocabulary.searchPage("user-a", { ...input, cursor, ...change }), hasCode("invalid_target"));
+    }
+    page = await vocabulary.searchPage("user-a", { ...input, cursor });
+  }
+  assert.deepEqual(ids(page.entries), ["partial-a"]);
+  assert.equal(page.hasMore, false);
+  assert.equal(page.nextCursor, null);
+});
+
+test("vocabulary stats count saved entries once per tab and source, scoped to the current learner", async () => {
+  const { vocabulary, sqlite } = createFixture();
+  sqlite.exec(`
+    INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at) VALUES
+      ('user-a', 'phrase-a', 'learnt', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('user-a', 'phrase-b', 'learning_now', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      ('user-b', 'phrase-b', 'pick', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+  `);
+  assert.deepEqual(await vocabulary.getStats("user-a"), {
+    total: 2,
+    byCategory: { to_learn: 0, learning: 0, learned: 2 },
+    bySource: { catalog: 1, custom: 1 },
+    sourcesByCategory: {
+      to_learn: { catalog: 0, custom: 0 },
+      learning: { catalog: 0, custom: 0 },
+      learned: { catalog: 1, custom: 1 },
+    },
+  });
+  assert.equal((await vocabulary.getStats("user-b")).total, 1);
+});
+
 test("vocabulary pages traverse every owned entry without duplicates and filter canonical categories", async () => {
   const { vocabulary, sqlite } = createFixture();
   const insertPhrase = sqlite.prepare(`

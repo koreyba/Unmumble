@@ -1,0 +1,112 @@
+import { mapCatalogRows, type CatalogProjectionRow } from "../catalog/catalog-api.ts";
+import {
+  scopedLegacyMeaningId,
+  VOCABULARY_LEGACY_MEANING_ID,
+  VOCABULARY_LIMITS,
+  vocabularyCategoryFromStatus,
+  type VocabularyEntry,
+  type VocabularyMeaning,
+  type VocabularyStatus,
+} from "./contracts.ts";
+import { personalMeaningJoin, practiceContext, practiceMeaningId, practiceTranslation } from "./edit-practice-phrase.ts";
+
+// Inclusive key of the first personal meaning on the next page. A legacy
+// meaning is always first and never needs a synthetic creation timestamp.
+export type PhraseDetailCursor = {
+  phraseId: string;
+  createdAt: string;
+  meaningId: string;
+};
+
+type DetailRow = CatalogProjectionRow & {
+  source_type: VocabularyEntry["sourceType"];
+  status: VocabularyStatus;
+  translation: string;
+  context: string;
+  legacy_translation: string;
+  legacy_context: string;
+  personal_id: string | null;
+  personal_count: number;
+  personal_json: string;
+  example_count: number;
+};
+
+type PersonalRow = { id: string; createdAt: string; translation: string; context: string };
+
+export async function readPhraseDetail(
+  db: D1Database,
+  userId: string,
+  { phraseId, limit = VOCABULARY_LIMITS.readEntries, cursor }: {
+    phraseId: string;
+    limit?: number;
+    cursor?: PhraseDetailCursor | null;
+  },
+) {
+  if (cursor && cursor.phraseId !== phraseId) return null;
+  const pageSize = Number.isSafeInteger(limit) && limit > 0
+    ? Math.min(limit, VOCABULARY_LIMITS.readEntries)
+    : VOCABULARY_LIMITS.readEntries;
+
+  // Keep the Practice selection, counts and bounded page in one D1 snapshot.
+  const row = await db.prepare(`
+    SELECT p.id, p.text, p.source_type, progress.status,
+           p.translation AS legacy_translation, p.context AS legacy_context,
+           ${practiceTranslation} AS translation, ${practiceContext} AS context,
+           ${practiceMeaningId} AS personal_id,
+           analysis.kind AS analysis_kind, analysis.rank AS analysis_rank,
+           analysis.pattern AS analysis_pattern, analysis.ipa AS analysis_ipa,
+           analysis.search_query AS analysis_search_query, analysis.alternate_query AS analysis_alternate_query,
+           (SELECT json_group_array(json_array(mechanism, display_order))
+            FROM phrase_mechanisms WHERE phrase_id = p.id) AS mechanisms_json,
+           (SELECT COUNT(*) FROM phrase_examples
+            WHERE user_id = progress.user_id AND phrase_id = p.id
+              AND provider IN ('youglish', 'tatoeba') AND id <> '' AND external_id <> '' AND query <> '') AS example_count,
+           (SELECT COUNT(*) FROM phrase_meanings
+            WHERE user_id = progress.user_id AND phrase_id = p.id) AS personal_count,
+           (SELECT json_group_array(json_object(
+              'id', id, 'createdAt', created_at, 'translation', translation, 'context', context
+            )) FROM (
+              SELECT id, created_at, translation, context FROM phrase_meanings
+              WHERE user_id = progress.user_id AND phrase_id = p.id
+                ${cursor ? "AND (created_at, id) >= (?, ?)" : ""}
+              ORDER BY created_at, id LIMIT ?
+            )) AS personal_json
+    FROM phrases AS p
+    JOIN phrase_progress AS progress ON progress.phrase_id = p.id AND progress.user_id = ?
+    ${personalMeaningJoin}
+    LEFT JOIN catalog_phrase_analysis AS analysis ON analysis.phrase_id = p.id AND analysis.active = 1
+    WHERE p.id = ? AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+      AND progress.status IN ('to_learn', 'learning_now', 'learnt', 'learned')
+  `).bind(
+    ...(cursor ? [cursor.createdAt, cursor.meaningId] : []),
+    pageSize + 1, userId, userId, phraseId,
+  ).first<DetailRow>();
+  if (!row) return null;
+
+  const legacyId = row.source_type === "custom" ? scopedLegacyMeaningId(row.id) : VOCABULARY_LEGACY_MEANING_ID;
+  const hasLegacy = Boolean(row.legacy_translation.trim());
+  const meanings: (VocabularyMeaning & { id: string })[] = [];
+  if (hasLegacy && !cursor) {
+    meanings.push({ id: legacyId, source: "legacy", translation: row.legacy_translation, context: row.legacy_context });
+  }
+  const personal = JSON.parse(row.personal_json) as PersonalRow[];
+  const slots = pageSize - meanings.length;
+  for (const { id, translation, context } of personal.slice(0, slots)) {
+    meanings.push({ id, source: "personal", translation, context });
+  }
+  const next = personal.at(slots);
+  return {
+    phraseId: row.id,
+    text: row.text,
+    category: vocabularyCategoryFromStatus(row.status),
+    sourceType: row.source_type,
+    analysis: mapCatalogRows([row]).at(0)?.analysis ?? null,
+    activeMeaningId: row.translation.trim() ? row.personal_id ?? legacyId : null,
+    translation: row.translation,
+    context: row.context,
+    meaningCount: row.personal_count + Number(hasLegacy),
+    meanings,
+    nextCursor: next ? { phraseId: row.id, createdAt: next.createdAt, meaningId: next.id } : null,
+    exampleCount: row.example_count,
+  };
+}

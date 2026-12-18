@@ -858,6 +858,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       const data = await response.json().catch(() => null) as PhraseMutationResponse | null;
       if (typeof data?.id !== "string" || !data.id) throw new Error("phrase.editError");
       edited.id = data.id;
+      if (typeof data.context === "string") edited.context = data.context;
       setPhrases((items) => items.flatMap((item): Phrase[] => {
         if (item.id !== phrase.id) return [item];
         return personalCopy ? [{ ...item, status: "pick", translation: "" }, edited] : [edited];

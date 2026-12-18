@@ -2,11 +2,14 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { AuthenticatedUser } from "@/lib/user-context";
 import {
-  scopedLegacyMeaningId, VOCABULARY_CATEGORIES, VOCABULARY_LIMITS, vocabularyCategoryFromStatus,
+  isVocabularyStoredTimestamp, scopedLegacyMeaningId, VOCABULARY_CATEGORIES, VOCABULARY_LIMITS, vocabularyCategoryFromStatus,
   type VocabularyCategory, type VocabularyEntry,
 } from "@/lib/vocabulary/contracts";
 import { createVocabularyMutationPlanner, VOCABULARY_BULK_ENTRY_LIMIT } from "@/lib/vocabulary/mutations";
-import { createVocabularyRepository, VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS } from "@/lib/vocabulary/repository";
+import { readPhraseDetail } from "@/lib/vocabulary/phrase-detail";
+import {
+  createVocabularyRepository, VocabularyRepositoryError, VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS,
+} from "@/lib/vocabulary/repository";
 import { importPhrases, importSchema } from "./import";
 
 const read = { readOnlyHint: true, openWorldHint: false };
@@ -14,6 +17,9 @@ const write = { readOnlyHint: false, destructiveHint: true, openWorldHint: false
 const id = z.string().trim().min(1).max(120);
 const phraseIds = z.array(id).min(1).max(VOCABULARY_BULK_ENTRY_LIMIT);
 const limit = z.number().int().min(1).max(VOCABULARY_LIMITS.readEntries).optional();
+const category = z.enum(VOCABULARY_CATEGORIES);
+const searchQuery = z.string().trim().min(1).max(VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS);
+const timestamp = z.string().max(64).refine(isVocabularyStoredTimestamp);
 const editSchema = z.strictObject({
   phraseId: id,
   text: z.string().trim().min(1).max(VOCABULARY_LIMITS.entryTextCharacters).optional(),
@@ -41,7 +47,7 @@ export function registerVocabulary(server: McpServer, db: D1Database, user: Auth
   server.registerTool("list_phrases", {
     description: "List your vocabulary newest first. Pass nextCursor as cursor for the next page.",
     annotations: read,
-    inputSchema: { category: z.enum(VOCABULARY_CATEGORIES).optional(), limit,
+    inputSchema: { category: category.optional(), limit,
       cursor: z.object({ phraseId: id, addedAt: z.string().max(64) }).optional() },
   }, async args => {
     const page = await repo.listPage(subject, args);
@@ -49,17 +55,44 @@ export function registerVocabulary(server: McpServer, db: D1Database, user: Auth
   });
 
   server.registerTool("search_phrases", {
-    description: "Search the learner’s saved phrases by text or translation. Results include phrase and meaning IDs.",
-    annotations: read, inputSchema: { query: z.string().trim().min(1).max(VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS), limit },
+    description: "Search saved phrases by text or translation, optionally within one category. Exact matches come first. Pass nextCursor as cursor with the same query and category for more results. Use get_phrase for all meanings.",
+    annotations: read,
+    inputSchema: { query: searchQuery, category: category.optional(), limit,
+      cursor: z.strictObject({ phraseId: id, addedAt: timestamp, rank: z.number().int().min(0).max(2),
+        query: searchQuery, category: z.enum([...VOCABULARY_CATEGORIES, "all"]) }).optional() },
   }, async args => {
-    return result({ entries: (await repo.search(subject, args.query, args.limit)).map(present) });
+    try {
+      const page = await repo.searchPage(subject, args);
+      return result({ ...page, entries: page.entries.map(present) });
+    } catch (error) {
+      if (error instanceof VocabularyRepositoryError && error.code === "invalid_target") {
+        return fail("Use nextCursor with the same query and category, or restart the search.");
+      }
+      throw error;
+    }
   });
 
+  server.registerTool("get_phrase", {
+    description: "Read a saved phrase by ID, including its Practice translation and context, analysis, meaning and example counts. Pass nextCursor as cursor with the same phraseId for more meanings. Example content is not shared.",
+    annotations: read,
+    inputSchema: { phraseId: id, limit,
+      cursor: z.strictObject({ phraseId: id, createdAt: timestamp, meaningId: id }).optional() },
+  }, async args => {
+    if (args.cursor && args.cursor.phraseId !== args.phraseId) return fail("Use nextCursor from this phrase.");
+    const detail = await readPhraseDetail(db, subject, args);
+    return detail ? result({ ...detail, hasMore: detail.nextCursor !== null }) : fail("Phrase not found.");
+  });
+
+  server.registerTool("get_vocabulary_stats", {
+    description: "Count your saved phrases by category and source (catalog or custom), including source counts within each category.",
+    annotations: read, inputSchema: {},
+  }, async () => result(await repo.getStats(subject)));
+
   server.registerTool("add_phrases", {
-    description: "Import 1–100 phrases into To Learn, keeping progress. Supply optional translation and context per row. DeepL translates missing meanings by context unless manually cleared. Check zero-based rows for errors, translationPending and warnings. context_conflict keeps the earlier example for the same translation. context_not_saved means the example could not be saved without a translation.",
+    description: "Import 1–100 phrases. Optional category applies to all newly saved phrases (default to_learn). Existing phrases keep their progress. Supply optional translation and context per row. DeepL translates missing meanings by context unless manually cleared. Check zero-based rows for errors, translationPending and warnings. context_conflict keeps the earlier example for the same translation. context_not_saved means the example could not be saved without a translation.",
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     inputSchema: importSchema,
-  }, async ({ phrases }) => result(await importPhrases(db, user, phrases)));
+  }, async ({ phrases, category }) => result(await importPhrases(db, user, phrases, category)));
 
   async function change(ids: string[], destination: VocabularyCategory | "removed") {
     const entries = [];
@@ -76,7 +109,7 @@ export function registerVocabulary(server: McpServer, db: D1Database, user: Auth
 
   server.registerTool("move_phrases", {
     description: "Move up to 10 saved phrases to a learning category.",
-    annotations: write, inputSchema: { phraseIds, category: z.enum(VOCABULARY_CATEGORIES) },
+    annotations: write, inputSchema: { phraseIds, category },
   }, ({ phraseIds, category }) => change(phraseIds, category));
 
   server.registerTool("delete_phrases", {

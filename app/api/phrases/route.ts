@@ -347,7 +347,11 @@ export async function PUT(request: Request) {
     }
     const savedId = await editPracticePhrase(db, user.subject, current, { text, translation });
     if (!savedId) return Response.json({ error: "phrase.editConflict" }, { status: 409 });
-    return Response.json({ id: savedId, text, translation });
+    // Clearing removes the personal meaning. Practice then shows the phrase's
+    // own context, which starts empty on a newly forked copy.
+    const phraseContext = savedId === id ? current.legacy_context : "";
+    const context = translation ? current.context : phraseContext;
+    return Response.json({ id: savedId, text, translation, context });
   } catch {
     return Response.json({ error: "phrase.editError" }, { status: 500 });
   }

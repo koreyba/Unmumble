@@ -23,3 +23,10 @@ With the real YouGlish widget, the trainer showed captions in both a simulated c
 - `tests/worker/import-targets.test.ts` checks user isolation, preset and custom phrase precedence, unsaved entries and 100-row reads.
 - `tests/vocabulary-domain.test.mjs` covers exact and partial translation ranking, literal wildcard characters and unchanged list order.
 - `tests/worker/mcp.test.ts` checks the advertised 240-character limit, long literal searches in English and Cyrillic with emoji, and rejection of 241 characters.
+
+## Saved vocabulary regression coverage
+
+- `tests/worker/phrase-detail.test.ts` compares the active translation with Practice, including after clearing, and covers legacy meanings, the 51st meaning, analysis, learner isolation and example counts.
+- `tests/ai-chat-repository.test.mjs` exercises search ranking, timestamp ties, category filters and counts across current and legacy statuses.
+- `tests/worker/mcp-import.test.ts` covers re-adding removed entries and preserving changes made between planning and saving.
+- `tests/worker/mcp.test.ts` verifies nine tools with the SDK, a single 100-phrase import to Learned, mixed imports, scoped reads and cursor validation through MCP.

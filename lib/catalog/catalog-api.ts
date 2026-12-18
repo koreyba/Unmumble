@@ -36,7 +36,7 @@ export type CatalogJoinedRow = CatalogProjectionRow & {
   context: string;
   source_type: "preset" | "custom";
   catalog_order: number | null;
-  status: PhraseStatus;
+  status: PhraseStatus | "learned";
   created_at: string;
   updated_at: string;
 };
@@ -111,6 +111,10 @@ function determineSourceType(hasAnalysis: boolean, sourceType: string | null): "
   return "legacy";
 }
 
+function practiceStatus(status: CatalogJoinedRow["status"]): PhraseStatus {
+  return status === "learned" ? "learnt" : status;
+}
+
 export function mapPhraseRows(rows: CatalogJoinedRow[]) {
   if (rows.length > 0 && "mechanisms_json" in rows[0]) {
     return rows.map((row) => {
@@ -126,7 +130,7 @@ export function mapPhraseRows(rows: CatalogJoinedRow[]) {
         source_type: row.source_type,
         sourceType: determineSourceType(Boolean(analysis), row.source_type),
         catalog_order: row.catalog_order,
-        status: row.status,
+        status: practiceStatus(row.status),
         created_at: row.created_at,
         updated_at: row.updated_at,
         analysis,
@@ -148,7 +152,7 @@ export function mapPhraseRows(rows: CatalogJoinedRow[]) {
       source_type: row.source_type,
       sourceType: determineSourceType(Boolean(analysis), row.source_type),
       catalog_order: row.catalog_order,
-      status: row.status,
+      status: practiceStatus(row.status),
       created_at: row.created_at,
       updated_at: row.updated_at,
       analysis,

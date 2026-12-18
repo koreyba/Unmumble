@@ -71,11 +71,22 @@ verify the destination shown on the connection page and select **Connect**.
 Each connection can manage that learner’s entire vocabulary. Configure
 individual tool approvals in the client.
 
-- `list_phrases` and `search_phrases` return phrase IDs and meanings.
+- `list_phrases` and `search_phrases` return phrase IDs and a preview of the
+  meanings. Filter by `category` (`to_learn`, `learning` or `learned`).
+  Search accepts up to 240 characters of phrase text or translation.
+- `get_phrase` takes a saved `phraseId` and returns the Practice translation
+  and context, catalog analysis when available, meanings and the count of
+  saved examples. Example contents stay private. A cleared translation
+  stays empty even if other meanings remain.
+- For these three tools, set `limit` to 1–20. To continue, pass `nextCursor`
+  back as `cursor` with the same filters, query or phrase ID.
+- `get_vocabulary_stats` returns the saved total, category and source counts,
+  and the catalog/custom breakdown within each category.
 - `add_phrases` accepts 1–100 objects with `text`, optional `translation` and
-  optional `context`. The report lists each input index starting at zero.
-  Existing phrases keep their category. If DeepL is unavailable, the phrase
-  is saved with translation pending.
+  optional `context`. Set `category` alongside `phrases` to choose the
+  destination for new entries. The default is `to_learn`. Existing phrases
+  keep their category. The report lists each input index starting at zero.
+  If DeepL is unavailable, the phrase is saved with translation pending.
 - `update_phrases` renames one personal phrase or adds or edits a meaning.
 - `move_phrases` and `delete_phrases` accept up to 10 IDs at a time.
   Removing a catalog entry keeps it in the shared catalog. Deleting a

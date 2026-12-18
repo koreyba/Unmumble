@@ -11,7 +11,8 @@ test("feedback widget loads on both React pages and the standalone trainer", asy
     readFile(new URL("../public/feedback-widget.css", import.meta.url), "utf8").catch(() => ""),
   ]);
 
-  assert.match(layout, /<Script src="\/feedback-widget\.js" strategy="afterInteractive" \/>/);
+  assert.match(layout, /import feedbackScript from ".*\/feedback-widget\.js\?url&no-inline"/);
+  assert.match(layout, /<Script src=\{scriptUrl\(feedbackScript\)\} strategy="afterInteractive" \/>/);
   assert.match(globals, /@import "\.\.\/public\/feedback-widget\.css";/);
   assert.match(trainer, /<link rel="stylesheet" href="\/feedback-widget\.css" \/>/);
   assert.match(trainer, /<script src="\/feedback-widget\.js" defer><\/script>/);

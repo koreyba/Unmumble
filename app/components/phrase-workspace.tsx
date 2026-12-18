@@ -1,5 +1,7 @@
 "use client";
 
+import "../styles/workspace.css";
+import "../styles/library-focus.css";
 import { type Translate, useTranslate } from "@/app/components/interface-language";
 import { type CSSProperties, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GuestSignInLink } from "@/app/components/default-account-widget";

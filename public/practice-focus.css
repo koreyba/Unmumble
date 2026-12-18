@@ -87,8 +87,9 @@ body { padding: 0; }
 #addViewerPhraseBtn.saved { color: var(--quiet); opacity: 1; }
 #addViewerPhraseBtn.saved::before { background: none; }
 #openSearchBtn, #closeSearchBtn, .full-video-mode #viewerSearch { display: none; }
-#viewerSearch { display: flex; flex: 1 0 276px; margin-inline: 8px; }
+#viewerSearch { display: flex; flex: 1 1 276px; min-width: 0; margin-inline: 8px; }
 #viewerSearch .ui-search {
+  container: search / inline-size;
   flex: 1;
   gap: 9px;
   min-height: 44px;
@@ -99,6 +100,7 @@ body { padding: 0; }
 }
 #viewerSearch .ui-search:focus-within { box-shadow: 0 0 0 2px var(--mark); }
 #viewerQuery { min-height: 44px; font-size: 14px; font-weight: 420; color: var(--ink); }
+#viewerQuery:placeholder-shown { text-overflow: ellipsis; }
 #viewerQuery::placeholder { color: var(--quiet); opacity: 1; }
 #viewerQuery:placeholder-shown + button { display: none; }
 #viewerSearch button[type="submit"] { margin: 0 -8px; background: none; }
@@ -428,6 +430,13 @@ body:has(.focus-panel[open]) { overflow: hidden; }
   --ui-bg-hover: var(--wash);
 }
 .focus-panel .feedback-trigger span { display: inline; }
+@container search (max-width: 230px) {
+  #viewerSearch .ui-search > .button-icon { display: none; }
+}
+@media (min-width: 761px) {
+  /* Share tight space with search, but keep the add button next to short phrases. */
+  .viewer-heading { flex-basis: 196px; max-width: max-content; }
+}
 @container viewer (max-width: 780px) {
   #watchFullVideoBtn { width: 44px; padding: 0; }
   #watchFullVideoBtn .button-icon { width: 21px; }

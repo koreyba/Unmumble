@@ -612,40 +612,15 @@ test("explicit update can target an owner-scoped legacy custom meaning", async (
   }]);
 });
 
-test("find handler enforces the escaped D1 LIKE pattern byte budget for ASCII and Unicode", async () => {
-  const acceptedEscapes = createHarness("Найди слова.");
-  assert.equal((await acceptedEscapes.handlers.findVocabulary({
-    query: "%".repeat(24),
-    limit: 10,
-  })).ok, true);
-  assert.equal(new TextEncoder().encode(`%${"\\%".repeat(24)}%`).byteLength, 50);
-  assert.deepEqual(acceptedEscapes.calls, [{
-    method: "search",
-    userId: "user-a",
-    query: "%".repeat(24),
-    limit: 10,
-  }]);
-
-  const rejectedEscapes = createHarness("Найди слова.");
-  assert.deepEqual(await rejectedEscapes.handlers.findVocabulary({
-    query: "%".repeat(25),
-    limit: 10,
-  }), { ok: false, error: "invalid_input" });
-  assert.deepEqual(rejectedEscapes.calls, []);
-
-  const acceptedUnicode = createHarness("Найди слова.");
-  assert.equal((await acceptedUnicode.handlers.findVocabulary({
-    query: "🚀".repeat(12),
-    limit: 10,
-  })).ok, true);
-  assert.equal(new TextEncoder().encode(`%${"🚀".repeat(12)}%`).byteLength, 50);
-
-  const rejectedUnicode = createHarness("Найди слова.");
-  assert.deepEqual(await rejectedUnicode.handlers.findVocabulary({
-    query: "🚀".repeat(13),
-    limit: 10,
-  }), { ok: false, error: "invalid_input" });
-  assert.deepEqual(rejectedUnicode.calls, []);
+test("find handler accepts 240 Unicode code points and rejects 241 before reading the database", async () => {
+  for (const character of ["a", "я", "界", "🚀", "%"]) {
+    const { handlers, calls } = createHarness("Найди слова.");
+    const query = character.repeat(240);
+    assert.equal((await handlers.findVocabulary({ query, limit: 10 })).ok, true);
+    assert.deepEqual(await handlers.findVocabulary({ query: query + character, limit: 10 }),
+      { ok: false, error: "invalid_input" });
+    assert.deepEqual(calls, [{ method: "search", userId: "user-a", query, limit: 10 }]);
+  }
 });
 
 test("write handlers require an explicit command and literal values from that turn", async () => {
@@ -999,7 +974,7 @@ test("AI SDK tool set exposes reads and confirmation-gated proposal capabilities
   assert.deepEqual([...toolsModule.AI_VOCABULARY_TOOL_NAMES].sort(), Object.keys(tools).sort());
   assert.equal(
     tools.find_vocabulary.inputSchema.jsonSchema.properties.query.maxLength,
-    48,
+    240,
   );
 
   const schema = tools.propose_vocabulary_change_set.inputSchema.jsonSchema;

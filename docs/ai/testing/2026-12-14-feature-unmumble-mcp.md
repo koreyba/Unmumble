@@ -15,3 +15,11 @@ The official SDK client connects to the Worker through a local fetch adapter. Wo
 On 2026-12-14, all 768 Node tests, 14 Worker tests and 64 Playwright cases passed. Type checking, ESLint, the production build and Wrangler's production dry run passed. The built preview Worker returned the OAuth challenge and protected resource metadata locally.
 
 With the real YouGlish widget, the trainer showed captions in both a simulated chat and a standalone tab. The YouTube playhead stayed at zero in local headless Chrome. One Chromium run reported YouGlish error 1. Playback and sign-in from Claude, ChatGPT and Muse remain unverified. The local OAuth suite uses a test account session in place of live Google sign-in.
+
+## Import and search regression coverage
+
+- `tests/worker/mcp.test.ts` exercises two senses of one word in one or two imports, repeated imports, explicit clears before and during translation, and editing a search hit beyond the first seven meanings.
+- `tests/worker/mcp-import.test.ts` covers the request limit, provider failure, partial results and context conflicts.
+- `tests/worker/import-targets.test.ts` checks user isolation, preset and custom phrase precedence, unsaved entries and 100-row reads.
+- `tests/vocabulary-domain.test.mjs` covers exact and partial translation ranking, literal wildcard characters and unchanged list order.
+- `tests/worker/mcp.test.ts` checks the advertised 240-character limit, long literal searches in English and Cyrillic with emoji, and rejection of 241 characters.

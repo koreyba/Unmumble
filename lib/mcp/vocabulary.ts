@@ -6,7 +6,7 @@ import {
   type VocabularyCategory, type VocabularyEntry,
 } from "@/lib/vocabulary/contracts";
 import { createVocabularyMutationPlanner, VOCABULARY_BULK_ENTRY_LIMIT } from "@/lib/vocabulary/mutations";
-import { createVocabularyRepository, createVocabularySearchPattern } from "@/lib/vocabulary/repository";
+import { createVocabularyRepository, VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS } from "@/lib/vocabulary/repository";
 import { importPhrases, importSchema } from "./import";
 
 const read = { readOnlyHint: true, openWorldHint: false };
@@ -50,14 +50,13 @@ export function registerVocabulary(server: McpServer, db: D1Database, user: Auth
 
   server.registerTool("search_phrases", {
     description: "Search the learner’s saved phrases by text or translation. Results include phrase and meaning IDs.",
-    annotations: read, inputSchema: { query: z.string().min(1).max(48), limit },
+    annotations: read, inputSchema: { query: z.string().trim().min(1).max(VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS), limit },
   }, async args => {
-    if (!createVocabularySearchPattern(args.query)) return fail("Use a shorter, non-empty search.");
     return result({ entries: (await repo.search(subject, args.query, args.limit)).map(present) });
   });
 
   server.registerTool("add_phrases", {
-    description: "Import 1–100 phrases into To Learn. Keep existing progress. Optional translations and context. Missing translations use DeepL. Check each zero-based row for errors.",
+    description: "Import 1–100 phrases into To Learn, keeping progress. Supply optional translation and context per row. DeepL translates missing meanings by context unless manually cleared. Check zero-based rows for errors, translationPending and warnings. context_conflict keeps the earlier example for the same translation. context_not_saved means the example could not be saved without a translation.",
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     inputSchema: importSchema,
   }, async ({ phrases }) => result(await importPhrases(db, user, phrases)));

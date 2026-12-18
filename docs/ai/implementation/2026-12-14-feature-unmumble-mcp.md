@@ -9,3 +9,11 @@ description: Remote vocabulary and practice tools
 The Worker routes OAuth and MCP separately from the browser API. Consent binds the connection to the signed-in subject. Each call looks up the current learner in D1. No new D1 schema.
 
 The seven tools in `lib/mcp` use the shared vocabulary repository and mutation planner. Imports validate each row, reuse existing translations and group up to 50 distinct missing texts per DeepL request. D1 writes use at most ten distinct phrases per group. Existing state survives repeated imports. Practice returns an encoded URL and a static MCP Apps resource that hosts the regular trainer.
+
+## Context and meaning selection
+
+`add_phrases` groups missing translations by context, then by normalized English text. A single import waits up to eight seconds for at most ten DeepL requests. Unfinished translations return `translationPending`. A manual clear blocks automatic translation, including results that arrive while the learner clears the card.
+
+Each personal meaning stores one context. A different translation can have its own context. For an existing translation, imports can fill an empty context. A conflict preserves the saved context and returns `context_conflict` on that row. A context that could not be stored returns `context_not_saved`. Use `update_phrases` with a meaning ID to deliberately replace a saved context.
+
+`search_phrases` and the chat tool `find_vocabulary` accept queries up to 240 Unicode code points. Both use literal substring matching for phrases and translations. The repository ranks exact personal translation matches before partial matches when selecting the seven personal meanings to return. The list order and total meaning count are unchanged.

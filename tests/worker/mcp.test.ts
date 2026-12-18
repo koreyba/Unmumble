@@ -8,6 +8,8 @@ import { appSessionCookie, issueAppSession } from "../../lib/app-session";
 import { d1AppSessionStore } from "../../lib/d1-app-sessions";
 import { guestLoginRedirect } from "../../lib/guest-access";
 import { ensureUser } from "../../lib/auth";
+import { editPracticePhrase, readPracticePhrase } from "../../lib/vocabulary/edit-practice-phrase";
+import { createVocabularyRepository } from "../../lib/vocabulary/repository";
 import worker from "../../worker/index";
 
 vi.mock("vinext/server/app-router-entry", () => ({ default: { fetch: () => new Response("app") } }));
@@ -126,6 +128,29 @@ it("imports 95 valid rows out of 100, paginates and preserves progress on reimpo
     .toMatchObject({ entries: [{ phraseId: entry.phraseId, category: "learned" }] });
 }, 15000);
 
+it("searches 240 Unicode characters without truncating the query or treating it as a wildcard", async () => {
+  const { call, rpc } = await connect("long-search");
+  const text = "a".repeat(239) + "b";
+  const query = "я".repeat(237) + "%_🚀";
+  const translation = "before " + query + " after";
+  const added = await call("add_phrases", { phrases: [{ text, translation }] });
+  expect(added.structuredContent).toMatchObject({ added: 1 });
+  for (const value of [query, text.toUpperCase()]) {
+    const result = await call("search_phrases", { query: value });
+    expect(result.structuredContent).toMatchObject({ entries: [{ text, meanings: [{ translation }] }] });
+    expect((await call("search_phrases", { query: value + "x" })).isError).toBe(true);
+  }
+  for (const value of ["a".repeat(240), "%".repeat(240), "я".repeat(237) + "%x🚀"]) {
+    expect((await call("search_phrases", { query: value })).structuredContent).toMatchObject({ entries: [] });
+  }
+  expect((await rpc("tools/list")).tools).toContainEqual(expect.objectContaining({
+    name: "search_phrases",
+    inputSchema: expect.objectContaining({ properties: expect.objectContaining({
+      query: expect.objectContaining({ maxLength: 240 }),
+    }) }),
+  }));
+});
+
 it("keeps untranslated words when DeepL is unavailable and reports duplicates", async () => {
   const { call } = await connect("pending");
   const report = await call("add_phrases", { phrases: [{ text: "take it easy" }, { text: "TAKE it easy" }] });
@@ -232,4 +257,121 @@ it("reports the HTTPS requirement on a non-local HTTP deployment", async () => {
   const response = await send("http://unmumble.online/mcp", { method: "POST" });
   expect(response.status).toBe(400);
   expect(await response.text()).toContain("HTTPS");
+});
+
+const river = "We sat on the river bank.";
+const account = "I have an account at the bank.";
+
+it.each([true, false])("preserves both senses of a word across contexts (same import: %s)", async sameImport => {
+  const { call } = await connect("bank-" + sameImport);
+  vi.stubEnv("DEEPL_DEFAULT_API_KEY", "worker-test");
+  const translate = vi.spyOn(globalThis, "fetch").mockImplementation(async (_, init) => {
+    const { context } = JSON.parse(String(init?.body));
+    return Response.json({ translations: [{ text: context === river ? "берег" : "банк" }] });
+  });
+  try {
+    const first = { text: "bank", context: river };
+    const second = { text: "bank", context: account };
+    if (sameImport) {
+      expect((await call("add_phrases", { phrases: [first, second] })).structuredContent)
+        .toMatchObject({ added: 1, existing: 1, failed: 0 });
+    } else {
+      await call("add_phrases", { phrases: [first] });
+      await call("add_phrases", { phrases: [second] });
+    }
+    await call("add_phrases", { phrases: [second, first] });
+    expect(translate).toHaveBeenCalledTimes(2);
+    const requests = translate.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+    expect(requests).toEqual(expect.arrayContaining([river, account].map(context =>
+      expect.objectContaining({ text: ["bank"], context }))));
+    expect((await call("list_phrases", {})).structuredContent).toMatchObject({
+      entries: [{ meaningCount: 2, meanings: expect.arrayContaining([
+        expect.objectContaining({ translation: "берег", context: river }),
+        expect.objectContaining({ translation: "банк", context: account }),
+      ]) }],
+    });
+  } finally {
+    translate.mockRestore();
+    vi.unstubAllEnvs();
+  }
+});
+
+it("reports conflicting contexts for the same translation without overwriting the first one", async () => {
+  const { call } = await connect("identical-meaning");
+  const first = { text: "bank", translation: "банк", context: account };
+  const second = { ...first, context: "The bank is closed." };
+  const result = await call("add_phrases", { phrases: [first, second] });
+  expect(result.structuredContent).toMatchObject({
+    added: 1, existing: 1, failed: 0, rows: [{ status: "added" }, { index: 1, warning: "context_conflict" }],
+  });
+  expect((await call("list_phrases", {})).structuredContent)
+    .toMatchObject({ entries: [{ meaningCount: 1, meanings: [{ context: account }] }] });
+});
+
+it("does not translate a manually cleared card on reimport, including a new context", async () => {
+  const subject = "manual-clear";
+  const { call } = await connect(subject);
+  const text = "an uncommon trial phrase";
+  const added = await call("add_phrases", { phrases: [{ text, translation: "тест" }] });
+  const id = (added.structuredContent as { rows: { phraseId: string }[] }).rows[0].phraseId;
+  const before = await readPracticePhrase(env.DB, subject, id);
+  expect(await editPracticePhrase(env.DB, subject, before!, { text, translation: "" })).toBe(id);
+  vi.stubEnv("DEEPL_DEFAULT_API_KEY", "worker-test");
+  const translate = vi.spyOn(globalThis, "fetch").mockResolvedValue(Response.json({ translations: [{ text: "заново" }] }));
+  try {
+    const report = await call("add_phrases", { phrases: [{ text }, { text, context: "Another sentence" }] });
+    expect(report.structuredContent).toMatchObject({ existing: 2, failed: 0 });
+    expect(translate).not.toHaveBeenCalled();
+    expect((await call("list_phrases", {})).structuredContent).toMatchObject({ entries: [{ meaningCount: 0 }] });
+    expect(await readPracticePhrase(env.DB, subject, id)).toMatchObject({ translation: "", practice_meaning_id: "" });
+  } finally {
+    translate.mockRestore();
+    vi.unstubAllEnvs();
+  }
+});
+
+it("returns the matching meaning ID beyond the first seven so the learner can edit it", async () => {
+  const subject = "many-meanings";
+  const { call } = await connect(subject);
+  const text = "sample audit phrase";
+  const report = await call("add_phrases", { phrases: [{ text, translation: "first" }] });
+  const phraseId = (report.structuredContent as { rows: { phraseId: string }[] }).rows[0].phraseId;
+  const repo = createVocabularyRepository(env.DB);
+  for (let i = 2; i <= 51; i++) await repo.addMeaning(subject, { phraseId, translation: "meaning-" + i });
+  const all = await env.DB.prepare("SELECT id, translation FROM phrase_meanings WHERE user_id = ? AND phrase_id = ? ORDER BY created_at, id")
+    .bind(subject, phraseId).all<{ id: string; translation: string }>();
+  for (const index of [7, 50]) {
+    const target = all.results[index];
+    const found = await call("search_phrases", { query: target.translation });
+    expect(found.structuredContent).toMatchObject({
+      entries: [{ phraseId, meaningCount: 51, meanings: expect.arrayContaining([expect.objectContaining(target)]) }],
+    });
+    const updated = await call("update_phrases", { phraseId, meaningId: target.id, translation: "edited-" + index });
+    expect(updated.isError).toBeFalsy();
+    expect((await repo.getEntryForMeaning(subject, target.id))?.selectedMeaning.translation).toBe("edited-" + index);
+  }
+}, 15000);
+
+it("respects a manual clear while a new context is being translated", async () => {
+  const subject = "clear-in-flight";
+  const { call } = await connect(subject);
+  const text = "bank";
+  const added = await call("add_phrases", { phrases: [{ text, translation: "берег", context: river }] });
+  const id = (added.structuredContent as { rows: { phraseId: string }[] }).rows[0].phraseId;
+  const before = await readPracticePhrase(env.DB, subject, id);
+  vi.stubEnv("DEEPL_DEFAULT_API_KEY", "worker-test");
+  const translate = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+    await editPracticePhrase(env.DB, subject, before!, { text, translation: "" });
+    return Response.json({ translations: [{ text: "банк" }] });
+  });
+  try {
+    const report = await call("add_phrases", { phrases: [{ text, context: account }] });
+    expect(translate).toHaveBeenCalledTimes(1);
+    expect(report.structuredContent).toMatchObject({ existing: 1, rows: [{ warning: "context_not_saved" }] });
+    expect((await call("list_phrases", {})).structuredContent).toMatchObject({ entries: [{ meaningCount: 0 }] });
+    expect(await readPracticePhrase(env.DB, subject, id)).toMatchObject({ translation: "", practice_meaning_id: "" });
+  } finally {
+    translate.mockRestore();
+    vi.unstubAllEnvs();
+  }
 });

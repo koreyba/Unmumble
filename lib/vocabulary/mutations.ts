@@ -469,6 +469,7 @@ export function createVocabularyMutationPlanner(
   async function planAddEntries(
     userId: string,
     input: AddVocabularyEntriesMutationArgs,
+    importPolicy?: { automaticTranslationRows: number[] },
   ): Promise<VocabularyMutationPlan<
     typeof VOCABULARY_MUTATION_OPERATIONS.addEntries,
     AddVocabularyEntriesMutationArgs,
@@ -575,6 +576,14 @@ export function createVocabularyMutationPlanner(
       ordinal, phrase_id, meaning_id, text, translation,
       normalized_translation, context, context_supplied
     ) AS (VALUES ${inputValuesSql})`;
+    // Recheck at write time. Translation can overlap a manual clear or another import.
+    // Explicit edits outside bulk import retain their existing upsert behavior.
+    const importGuard = importPolicy ? `
+      AND (progress.practice_meaning_id IS NOT ''
+        OR input.ordinal NOT IN (SELECT value FROM json_each(?)))
+      AND (existing_meaning.id IS NULL
+        OR (existing_meaning.context = '' AND input.context_supplied = 1))
+    ` : "";
     const statements = [
       db.prepare(`
         WITH ${inputCte}
@@ -677,6 +686,7 @@ export function createVocabularyMutationPlanner(
           AND existing_meaning.normalized_translation = input.normalized_translation
         WHERE input.translation IS NOT NULL
           AND progress.status IN (${ACTIVE_STATUS_SQL})
+          ${importGuard}
         ORDER BY input.ordinal
         ON CONFLICT(user_id, phrase_id, normalized_translation) DO UPDATE SET
           updated_at = CASE
@@ -696,6 +706,7 @@ export function createVocabularyMutationPlanner(
         userId,
         userId,
         userId,
+        ...(importPolicy ? [JSON.stringify(importPolicy.automaticTranslationRows)] : []),
       ),
     ];
     const expectedValuesSql = rows.map(() => "(?, ?, ?, ?, ?)").join(", ");

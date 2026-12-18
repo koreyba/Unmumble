@@ -80,8 +80,8 @@ reverse translation, or answer checks.
 - `find_vocabulary` performs an owner-scoped search across phrase text, legacy
   translation, and that learner's personal saved translations. It defaults to ten
   results, caps at ten, ranks exact matches first, then uses the same recency order.
-- A search query is at most 48 characters. After `%`, `_`, and `\` are escaped for
-  D1 `LIKE`, the complete wildcard pattern must be at most 50 UTF-8 bytes.
+- A search query accepts up to 240 Unicode code points in any language. Search
+  treats `%`, `_`, and `\` literally and rejects overlong queries without truncation.
 - Read results contain bounded text, read-only status, legacy meaning when present,
   owned personal meanings, total meaning count, and an honest
   truncation marker. Their complete `{ ok, entries }` JSON stays at or below 7,800

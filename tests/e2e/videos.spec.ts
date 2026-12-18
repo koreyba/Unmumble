@@ -41,7 +41,36 @@ test.describe("Videos (guest)", () => {
     }, library);
   });
 
-  test("theme stays accessible from Videos through full video playback", async ({ page }) => {
+  test("a direct full video link offers a way back to Videos", async ({ page }) => {
+    await page.route("https://youglish.com/**", route => route.abort());
+    await page.goto("/trainer?fullVideo=1&video=dQw4w9WgXcQ&query=gonna&restoreQuery=gonna&restoreAnchorTime=4");
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(page).toHaveURL(/\/videos$/);
+  });
+
+  test("full video keeps Back and settings beside playback without a header row", async ({ page, isMobile }) => {
+    await page.route("https://youglish.com/**", route => route.abort());
+    await page.goto("/videos");
+    await page.getByRole("button", { name: "Continue gonna wanna" }).click();
+    await expect(page.locator(".viewer-header")).toBeHidden();
+    await expect(page.locator('a[href="/videos"][aria-current="page"]')).toBeVisible();
+    const controls = page.locator("#playerControls");
+    const back = controls.getByRole("button", { name: "Back", exact: true });
+    const settings = controls.getByRole("button", { name: "Practice settings" });
+    await expect(back).toBeVisible();
+    await expect(settings).toBeVisible();
+    const play = (await page.locator("#playPauseBtn").boundingBox())!;
+    expect(play.x + play.width / 2).toBeCloseTo(page.viewportSize()!.width / 2, 0);
+    if (isMobile) {
+      await settings.click();
+      await expect(page.locator("dialog [data-theme-toggle]")).toBeVisible();
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+    }
+    await back.click();
+    await expect(page).toHaveURL(/\/videos$/);
+  });
+
+  test("theme stays accessible from Videos through full video playback", async ({ page, isMobile }) => {
     await page.route("https://youglish.com/**", route => route.abort());
     await page.goto("/videos");
     const toggle = page.locator("[data-theme-toggle]:visible");
@@ -51,6 +80,7 @@ test.describe("Videos (guest)", () => {
     await page.getByRole("button", { name: "Continue gonna wanna" }).click();
     await expect(page).toHaveURL(/fullVideo=1/);
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme!);
+    if (isMobile) await page.getByRole("button", { name: "Practice settings" }).click();
     await expect(toggle).toHaveCount(1);
     await toggle.click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", theme === "dark" ? "light" : "dark");

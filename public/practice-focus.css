@@ -49,6 +49,18 @@ body { padding: 0; }
 #watchFullVideoBtn { width: auto; padding: 0 12px; border-radius: 12px; }
 #watchFullVideoBtn .button-label { display: block; font-size: 14px; }
 #watchFullVideoBtn .button-icon { width: 18px; }
+#watchFullVideoBtn:disabled { opacity: 1; color: var(--quiet); }
+#watchFullVideoBtn[aria-busy="true"] .button-icon {
+  border: 2px solid var(--hairline);
+  border-top-color: currentColor;
+  border-radius: 50%;
+  animation: saving-video .8s linear infinite;
+}
+#watchFullVideoBtn[aria-busy="true"] svg { display: none; }
+@keyframes saving-video { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  #watchFullVideoBtn[aria-busy="true"] .button-icon { animation: none; }
+}
 
 /* Saving applies to the heading. The search field only changes what plays. */
 #addViewerPhraseBtn {
@@ -258,7 +270,7 @@ mark {
   background: var(--wash);
 }
 .no-results button { max-width: 100%; }
-.trainer-stage:has(.no-results.visible) :is(#playerControls, .media-panel) { display: none; }
+body:not(.full-video-mode) .trainer-stage:has(.no-results.visible) :is(#playerControls, .media-panel) { display: none; }
 .no-results, .no-results button, .status.error, .selection-preview { overflow-wrap: anywhere; min-width: 0; }
 .status.error, .no-results.visible, .example-message:not(:empty) {
   margin-block: 12px;
@@ -329,7 +341,9 @@ body .focus-action:active:not(:disabled) { transform: scale(.93); }
 #replayBtn, #repeatCaptionBtn, #saveExampleBtn, #slowPlaybackBtn { color: var(--quiet); }
 #repeatCaptionBtn .button-icon { width: 21px; }
 .full-video-mode :is(#prevVideoBtn, #nextVideoBtn, #saveExampleBtn) { display: none; }
-.full-video-mode .viewer-heading > span { display: block; font-size: 10px; }
+.full-video-mode .viewer-header { display: none; }
+.full-video-mode #playerControls #backBtn { margin-right: auto; }
+.full-video-mode #playerControls #practiceSettingsButton { margin-left: auto; }
 @media (min-width: 761px) and (max-height: 850px) {
   /* Leave room for the header and controls above a 16:9 video on laptops. */
   .app {

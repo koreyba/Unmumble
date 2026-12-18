@@ -52,13 +52,11 @@
   back.setAttribute("aria-label", "Back");
   back.title = "Back";
   save.querySelector(".button-icon").outerHTML = icon("M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4Z");
-  watch.querySelector(".button-icon").outerHTML = icon("M4.5 4.5h15A2.5 2.5 0 0 1 22 7v10a2.5 2.5 0 0 1-2.5 2.5h-15A2.5 2.5 0 0 1 2 17V7a2.5 2.5 0 0 1 2.5-2.5ZM10 8.5l5 3.5-5 3.5z");
   speed.innerHTML = '<span class="normal-rate">1×</span><span class="slow-rate">0.75×</span>';
   find("#prevVideoBtn .button-icon").outerHTML = icon("M5 5v14m14-14L9 12l10 7Z");
   find("#nextVideoBtn .button-icon").outerHTML = icon("M19 5v14M5 5l10 7-10 7Z");
 
   const theme = find(".theme-toggle");
-  watch.querySelector(".button-label").textContent = "Full video";
   header.append(watch, options.open);
 
   // Let the heading wrap once. Longer phrases are readable without moving
@@ -100,10 +98,24 @@
   // Keep the five destinations in reach while the player scrolls on phones.
   const phone = matchMedia("(max-width: 760px)");
   function arrangeNavigation() {
+    const fullVideo = document.body.classList.contains("full-video-mode");
+    const active = fullVideo ? "/videos" : "/practice";
+    for (const link of nav.querySelectorAll("a")) {
+      if (link.getAttribute("href") === active) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+    }
+    if (fullVideo) {
+      controls.prepend(back);
+      controls.append(options.open);
+    } else {
+      header.prepend(back);
+      header.append(options.open);
+    }
     site.hidden = phone.matches;
     if (phone.matches) {
       document.body.prepend(nav);
-      options.open.before(theme);
+      if (fullVideo) options.dialog.querySelector("header").prepend(theme);
+      else options.open.before(theme);
       options.dialog.append(account);
     } else {
       find("#loginLink").before(theme);
@@ -117,6 +129,7 @@
     arrangeNavigation();
   });
   phone.addEventListener("change", arrangeNavigation);
+  window.addEventListener("unmumble-full-video-change", arrangeNavigation);
 
   const caption = find(".caption-box");
   // Chromium confines a drag that starts on a focusable word. Restore its

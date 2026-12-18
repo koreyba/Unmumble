@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-// Keep provider timing and the presence of the full-video shortcut deterministic.
+// Simulate the missing timestamp on the first caption of one search result.
 test.beforeEach(async ({ page }) => {
   await page.route("https://youglish.com/public/emb/widget.js", route => route.fulfill({
     contentType: "application/javascript",
@@ -14,13 +14,20 @@ test.beforeEach(async ({ page }) => {
             this.events.onVideoChange({ video, trackNumber: 0 });
             this.events.onPlayerReady();
             this.pause();
+            this.untimed = query.includes("relentless");
             this.events.onCaptionChange({
-              id: "c1", video, current_time: 15,
+              id: "c1", video, current_time: this.untimed ? null : 15,
               caption: "Can you [[[ " + query.replaceAll('"', '').trim() + " ]]] today?"
             });
           });
         }
-        play() { this.events.onPlayerStateChange({ state: 1 }); }
+        play() {
+          this.events.onPlayerStateChange({ state: 1 });
+          if (this.untimed) {
+            this.untimed = false;
+            this.events.onCaptionChange({ id: "c2", video: "example0001", current_time: 19, caption: "Keep going." });
+          }
+        }
         pause() { this.events.onPlayerStateChange({ state: 2 }); }
         setSpeed(speed) { this.events.onSpeedChange({ speed }); }
       } };
@@ -33,10 +40,10 @@ for (const view of ["default", "compact"]) {
   test(`${view} keeps the toolbar above the video and the navigation reachable`, async ({ page, isMobile }) => {
     await page.goto(view === "default" ? "/trainer?phrase=tell+me" : "/trainer?view=compact&phrase=tell+me");
     const button = (name: string) => page.getByRole("button", { name, exact: true });
-    await expect(button("Continue in video")).toBeVisible();
+    await expect(button("Save to Videos")).toBeVisible();
     const search = isMobile ? button("Search") : page.getByRole("searchbox");
     const field = (await search.boundingBox())!;
-    expect(field.x + field.width).toBeLessThanOrEqual((await button("Continue in video").boundingBox())!.x);
+    expect(field.x + field.width).toBeLessThanOrEqual((await button("Save to Videos").boundingBox())!.x);
     await expect(page.locator("mark")).toHaveText("tell me");
     await expect(button("Full phrase")).toBeHidden();
     // A first caption has no observed neighbours. Leave both arrows in place.
@@ -78,15 +85,56 @@ for (const view of ["default", "compact"]) {
     await expect(button("Slow playback")).toHaveAttribute("aria-pressed", "true");
     await button("Save current clip").click();
     await expect(button("Remove current clip from saved")).toBeEnabled();
-    await button("Continue in video").click();
-    await expect(page).toHaveURL(/fullVideo=1/);
-    expect(new URL(page.url()).searchParams.get("view")).toBeNull();
-    await expect(button("Next video")).toBeHidden();
+    const practice = page.url();
+    await button("Save to Videos").click();
+    await expect(button("Saved to Videos")).toBeDisabled();
+    await expect(page).toHaveURL(practice);
     await expect(button("Play playback")).toBeVisible();
-    await button("Back").click();
     await expect(button("Next video")).toBeVisible();
+    await expect(search).toBeVisible();
   });
 }
+
+test("saving the first untimed caption waits for playback and keeps Practice open", async ({ page }) => {
+  await page.goto("/trainer?phrase=relentless");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect(page.locator("mark")).toHaveText("relentless");
+  await button("Save to Videos").click();
+  await expect(page.locator("#watchFullVideoBtn")).toHaveAttribute("aria-busy", "true");
+  await expect(page.getByText("Press Play to finish saving.", { exact: true })).toBeVisible();
+  await expect(button("Play playback")).toBeVisible();
+  await button("Play playback").click();
+  await expect(button("Saved to Videos")).toBeDisabled();
+  await expect(page.getByText("Press Play to finish saving.", { exact: true })).toBeHidden();
+  await expect(button("Pause playback")).toBeVisible();
+  await expect(button("Next video")).toBeVisible();
+  await expect(page).toHaveURL(/trainer\?phrase=relentless$/);
+  await page.reload();
+  await expect(button("Saved to Videos")).toBeDisabled();
+  await page.goto("/videos");
+  await expect(button("Continue relentless")).toBeVisible();
+});
+
+test("a failed account video save stays in Practice and can be retried", async ({ page }) => {
+  let posts = 0;
+  await page.route("**/api/session", route => route.fulfill({ json: { user: { id: "learner" } } }));
+  await page.route("**/api/phrases*", route => route.fulfill({ json: { phrases: [], examples: [] } }));
+  await page.route("**/api/videos", route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { videos: [] } });
+    posts++;
+    return posts === 1 ? route.fulfill({ status: 503, json: { error: "Try again" } })
+      : route.fulfill({ json: { video: { videoId: "example0001" } } });
+  });
+  await page.goto("/trainer?phrase=clumsy");
+  const save = page.getByRole("button", { name: "Save to Videos", exact: true });
+  await save.click();
+  await expect(page.locator("#exampleMessage")).toContainText("Could not save");
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(page.getByRole("button", { name: "Saved to Videos" })).toBeDisabled();
+  await expect(page.locator("#exampleMessage")).toBeEmpty();
+  expect(posts).toBe(2);
+});
 
 test("search plays a new phrase and only the heading button adds it to Practice", async ({ page, isMobile }) => {
   await page.goto("/trainer?phrase=clumsy");
@@ -322,6 +370,7 @@ test("changing the interface in another tab preserves playback and English capti
   await settings.goto("/settings");
   await settings.getByRole("combobox", { name: "Interface language" }).selectOption("ru");
   await expect(play).toHaveAccessibleName("Пауза");
+  await expect(page.locator("#watchFullVideoBtn")).toHaveAccessibleName("Сохранить в «Видео»");
   await expect(page.locator("#practiceSettingsButton")).toHaveAccessibleName("Настройки тренажёра");
   await expect(caption).toHaveText(original);
   await settings.getByRole("combobox", { name: "Язык интерфейса" }).selectOption("en");

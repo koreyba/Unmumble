@@ -76,6 +76,12 @@ type VocabularyEntryRow = {
   updated_at: string;
 };
 
+type VocabularySearchCursor = VocabularyPageCursor & {
+  query: string;
+  category: VocabularyCategoryFilter;
+  rank: number;
+};
+
 type VisibleVocabularyRow = Omit<VocabularyEntryRow, "status" | "added_at"> & {
   status: VocabularyStatus | "pick";
   added_at: string | null;
@@ -572,73 +578,117 @@ export function createVocabularyRepository(
     })).entries;
   }
 
-  async function search(userId: string, value: string, requestedLimit = 10) {
-    const query = cleanVocabularySearchQuery(value);
-    if (!query) return [];
-    const normalizedQuery = normalizeVocabularyMeaning(query);
-    // D1 caps LIKE patterns at 50 bytes. instr searches literal text and lower preserves ASCII case folding.
-    const limit = boundedLimit(requestedLimit, 10);
-    const result = await db.prepare(`
-      SELECT
-        phrases.id AS phrase_id,
-        phrases.text,
-        phrases.translation,
-        phrases.context,
-        phrases.source_type,
-        phrases.owner_id,
-        progress.status,
-        progress.created_at AS added_at,
-        progress.updated_at
+  async function getStats(userId: string) {
+    // Practice groups legacy presets with catalog phrases. Count progress rows,
+    // independent of the number of saved meanings and examples.
+    const rows = await db.prepare(`
+      SELECT progress.status, phrases.source_type, COUNT(*) AS count
       FROM phrase_progress AS progress
       JOIN phrases ON phrases.id = progress.phrase_id
       WHERE progress.user_id = ?
         AND progress.status IN ('to_learn', 'learning_now', 'learnt', 'learned')
         AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
-        AND (
-          instr(lower(phrases.text), lower(?)) > 0
-          OR instr(lower(phrases.translation), lower(?)) > 0
-          OR EXISTS (
-            SELECT 1
-            FROM phrase_meanings AS matching_meanings
-            WHERE matching_meanings.user_id = ?
-              AND matching_meanings.phrase_id = phrases.id
-              AND (
-                instr(lower(matching_meanings.translation), lower(?)) > 0
-                OR matching_meanings.normalized_translation = ?
-              )
+      GROUP BY progress.status, phrases.source_type
+    `).bind(userId, userId).all<{ status: VocabularyStatus; source_type: VocabularyEntry["sourceType"]; count: number }>();
+    const byCategory = { to_learn: 0, learning: 0, learned: 0 };
+    const bySource = { catalog: 0, custom: 0 };
+    const sourcesByCategory = {
+      to_learn: { ...bySource }, learning: { ...bySource }, learned: { ...bySource },
+    };
+    let total = 0;
+    for (const row of rows.results) {
+      const category = vocabularyCategoryFromStatus(row.status);
+      const source = row.source_type === "custom" ? "custom" : "catalog";
+      total += row.count;
+      bySource[source] += row.count;
+      byCategory[category] += row.count;
+      sourcesByCategory[category][source] += row.count;
+    }
+    return { total, byCategory, bySource, sourcesByCategory };
+  }
+
+  async function searchPage(userId: string, input: {
+    query: string;
+    category?: VocabularyCategoryFilter;
+    cursor?: VocabularySearchCursor | null;
+    limit?: number;
+  }) {
+    const query = cleanVocabularySearchQuery(input.query);
+    const { category = "all", cursor } = input;
+    if (!isVocabularyCategoryFilter(category) || !validPageCursor(cursor)
+      || (cursor && (cursor.query !== query || cursor.category !== category || ![0, 1, 2].includes(cursor.rank)))) {
+      fail("invalid_target", "Search cursor or category is invalid.");
+    }
+    if (!query) return { entries: [], hasMore: false, nextCursor: null };
+    const statuses = statusesForCategory(category);
+    const normalizedQuery = normalizeVocabularyMeaning(query);
+    const limit = boundedLimit(input.limit ?? 10, 10);
+    const cursorPredicate = cursor
+      ? `WHERE match_rank > ? OR (
+          match_rank = ? AND (julianday(added_at), phrase_id) < (julianday(?), ?)
+        )`
+      : "";
+    // D1 caps LIKE patterns at 50 bytes. instr searches literal text and lower preserves ASCII case folding.
+    const result = await db.prepare(`
+      WITH matches AS (
+        SELECT phrases.id AS phrase_id, phrases.text, phrases.translation, phrases.context,
+          phrases.source_type, phrases.owner_id, progress.status,
+          progress.created_at AS added_at, progress.updated_at,
+          CASE
+            WHEN phrases.text = ? COLLATE NOCASE THEN 0
+            WHEN phrases.translation = ? COLLATE NOCASE THEN 1
+            WHEN EXISTS (
+              SELECT 1 FROM phrase_meanings AS exact_meanings
+              WHERE exact_meanings.user_id = progress.user_id
+                AND exact_meanings.phrase_id = phrases.id
+                AND exact_meanings.normalized_translation = ?
+            ) THEN 1
+            ELSE 2
+          END AS match_rank
+        FROM phrase_progress AS progress
+        JOIN phrases ON phrases.id = progress.phrase_id
+        WHERE progress.user_id = ?
+          AND progress.status IN (${statuses.map(() => "?").join(", ")})
+          AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+          AND (
+            instr(lower(phrases.text), lower(?)) > 0
+            OR instr(lower(phrases.translation), lower(?)) > 0
+            OR EXISTS (
+              SELECT 1 FROM phrase_meanings AS matching_meanings
+              WHERE matching_meanings.user_id = progress.user_id
+                AND matching_meanings.phrase_id = phrases.id
+                AND (
+                  instr(lower(matching_meanings.translation), lower(?)) > 0
+                  OR matching_meanings.normalized_translation = ?
+                )
+            )
           )
-        )
-      ORDER BY
-        CASE
-          WHEN phrases.text = ? COLLATE NOCASE THEN 0
-          WHEN phrases.translation = ? COLLATE NOCASE THEN 1
-          WHEN EXISTS (
-            SELECT 1
-            FROM phrase_meanings AS exact_meanings
-            WHERE exact_meanings.user_id = ?
-              AND exact_meanings.phrase_id = phrases.id
-              AND exact_meanings.normalized_translation = ?
-          ) THEN 1
-          ELSE 2
-        END,
-        progress.created_at DESC,
-        phrases.id DESC
+      )
+      SELECT * FROM matches
+      ${cursorPredicate}
+      ORDER BY match_rank, julianday(added_at) DESC, phrase_id DESC
       LIMIT ?
     `).bind(
-      userId,
-      userId,
-      query,
-      query,
-      userId,
-      query,
-      normalizedQuery,
-      query,
-      query,
-      userId,
-      normalizedQuery,
-      limit,
-    ).all<VocabularyEntryRow>();
-    return attachMeanings(userId, result.results, { query, normalizedQuery });
+      query, query, normalizedQuery,
+      userId, ...statuses, userId,
+      query, query, query, normalizedQuery,
+      ...(cursor ? [cursor.rank, cursor.rank, cursor.addedAt, cursor.phraseId] : []),
+      limit + 1,
+    ).all<VocabularyEntryRow & { match_rank: number }>();
+    const rows = result.results.slice(0, limit);
+    const last = rows.at(-1);
+    const hasMore = result.results.length > limit;
+    return {
+      entries: await attachMeanings(userId, rows, { query, normalizedQuery }),
+      hasMore,
+      nextCursor: hasMore && last
+        ? { query, category, rank: last.match_rank, addedAt: last.added_at, phraseId: last.phrase_id }
+        : null,
+    };
+  }
+
+  async function search(userId: string, query: string, limit = 10) {
+    return (await searchPage(userId, { query, limit })).entries;
   }
 
   async function findVisibleByText(userId: string, text: string) {
@@ -805,10 +855,12 @@ export function createVocabularyRepository(
     getStateTargets,
     getEntry,
     getEntryForMeaning,
+    getStats,
     listMeanings,
     listPage,
     listRecent,
     search,
+    searchPage,
     updateMeaning,
   };
 }

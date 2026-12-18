@@ -128,6 +128,44 @@ it("imports 95 valid rows out of 100, paginates and preserves progress on reimpo
     .toMatchObject({ entries: [{ phraseId: entry.phraseId, category: "learned" }] });
 }, 15000);
 
+it("saves all 100 phrases in the requested category in a single tool call", async () => {
+  const { call } = await connect("batch-category");
+  const phrases = Array.from({ length: 100 }, (_, i) => ({ text: "term " + i, translation: "слово " + i }));
+  const imported = await call("add_phrases", { phrases, category: "learned" });
+  expect(imported.structuredContent).toMatchObject({ added: 100, existing: 0, failed: 0 });
+  expect((await call("get_vocabulary_stats", {})).structuredContent)
+    .toMatchObject({ total: 100, byCategory: { to_learn: 0, learning: 0, learned: 100 } });
+}, 15000);
+
+it("filters and pages search by import category while preserving existing progress", async () => {
+  const { call } = await connect("paged-search");
+  const phrases = ["fresh", "fresh herbs", "fresh water"].map(text => ({ text, translation: "test" }));
+  expect((await call("add_phrases", { phrases, category: "pick" })).isError).toBe(true);
+  expect((await call("add_phrases", { phrases, category: "learning" })).structuredContent)
+    .toMatchObject({ added: 3, failed: 0 });
+  const mixed = await call("add_phrases", {
+    phrases: [phrases[0], {}, { text: "fresh air", translation: "воздух" }], category: "learned",
+  });
+  expect(mixed.structuredContent).toMatchObject({ added: 1, failed: 1, existing: 1 });
+  expect((await call("get_vocabulary_stats", {})).structuredContent).toEqual({
+    total: 4, byCategory: { to_learn: 0, learning: 3, learned: 1 }, bySource: { catalog: 0, custom: 4 },
+    sourcesByCategory: { to_learn: { catalog: 0, custom: 0 }, learning: { catalog: 0, custom: 3 },
+      learned: { catalog: 0, custom: 1 } },
+  });
+  const args = { query: "fresh", category: "learning", limit: 1 };
+  const first = (await call("search_phrases", args)).structuredContent as { nextCursor: object };
+  expect(first).toMatchObject({ entries: [{ text: "fresh", category: "learning" }], hasMore: true });
+  const cursor = first.nextCursor;
+  for (const change of [{ query: "air" }, { category: "learned" }, { cursor: { ...cursor, addedAt: "invalid" } }]) {
+    expect((await call("search_phrases", { ...args, cursor, ...change })).isError).toBe(true);
+  }
+  const next = await call("search_phrases", { ...args, limit: 2, cursor });
+  expect(next.structuredContent).toMatchObject({ hasMore: false, nextCursor: null,
+    entries: expect.arrayContaining(phrases.slice(1).map(({ text }) => expect.objectContaining({ text }))) });
+  expect((await call("search_phrases", { query: "fresh", category: "learned" })).structuredContent)
+    .toMatchObject({ entries: [{ text: "fresh air" }] });
+});
+
 it("searches 240 Unicode characters without truncating the query or treating it as a wildcard", async () => {
   const { call, rpc } = await connect("long-search");
   const text = "a".repeat(239) + "b";
@@ -169,6 +207,13 @@ it("keeps reads, edits, moves and deletion scoped to one learner", async () => {
   }).entries[0];
   const changes = { phraseId, meaningId: meanings[0].id, translation: "снять", context: "coat" };
   expect((await other.call("list_phrases", {})).structuredContent).toMatchObject({ entries: [] });
+  expect((await other.call("get_phrase", { phraseId })).isError).toBe(true);
+  expect((await other.call("get_vocabulary_stats", {})).structuredContent).toMatchObject({ total: 0 });
+  expect((await call("get_phrase", { phraseId })).structuredContent).toMatchObject({
+    phraseId, text: "take off", category: "to_learn", activeMeaningId: meanings[0].id,
+    translation: "взлететь", context: "plane", exampleCount: 0, meaningCount: 1, analysis: null,
+    hasMore: false, nextCursor: null,
+  });
   expect((await other.call("update_phrases", changes)).isError).toBe(true);
   for (const [tool, args] of [["delete_phrases", {}], ["move_phrases", { category: "learning" }]] as const) {
     expect((await other.call(tool, { phraseIds: [phraseId], ...args })).isError).toBe(true);
@@ -187,6 +232,8 @@ it("separates actions for client approvals and exposes the practice widget and U
   expect(tools).toMatchObject(expect.arrayContaining([
     expect.objectContaining({ name: "delete_phrases", annotations: expect.objectContaining({ destructiveHint: true }) }),
     expect.objectContaining({ name: "list_phrases", annotations: expect.objectContaining({ readOnlyHint: true }) }),
+    expect.objectContaining({ name: "get_phrase", annotations: expect.objectContaining({ readOnlyHint: true }) }),
+    expect.objectContaining({ name: "get_vocabulary_stats", annotations: expect.objectContaining({ readOnlyHint: true }) }),
   ]));
   const result = await call("start_practice", { text: "rock & roll?" });
   expect(result.structuredContent).toMatchObject({ url: origin + "/trainer?phrase=rock+%26+roll%3F" });
@@ -208,7 +255,7 @@ it("supports the official client over Streamable HTTP and advertises a single ac
   try {
     await client.connect(transport);
     const tools = await client.listTools();
-    expect(tools.tools).toHaveLength(7);
+    expect(tools.tools).toHaveLength(9);
     const result = await client.callTool({ name: "start_practice", arguments: { text: "how are you" } });
     expect(result.structuredContent).toMatchObject({ url: resource.replace("/mcp", "/trainer?phrase=how+are+you") });
     expect(await (await send("/.well-known/oauth-protected-resource/mcp")).json())
@@ -324,6 +371,8 @@ it("does not translate a manually cleared card on reimport, including a new cont
     expect(translate).not.toHaveBeenCalled();
     expect((await call("list_phrases", {})).structuredContent).toMatchObject({ entries: [{ meaningCount: 0 }] });
     expect(await readPracticePhrase(env.DB, subject, id)).toMatchObject({ translation: "", practice_meaning_id: "" });
+    expect((await call("get_phrase", { phraseId: id })).structuredContent)
+      .toMatchObject({ translation: "", activeMeaningId: null, meanings: [], meaningCount: 0 });
   } finally {
     translate.mockRestore();
     vi.unstubAllEnvs();
@@ -340,6 +389,15 @@ it("returns the matching meaning ID beyond the first seven so the learner can ed
   for (let i = 2; i <= 51; i++) await repo.addMeaning(subject, { phraseId, translation: "meaning-" + i });
   const all = await env.DB.prepare("SELECT id, translation FROM phrase_meanings WHERE user_id = ? AND phrase_id = ? ORDER BY created_at, id")
     .bind(subject, phraseId).all<{ id: string; translation: string }>();
+  let cursor: object | null = null;
+  for (const offset of [0, 20, 40]) {
+    const response = await call("get_phrase", { phraseId, ...(cursor && { cursor }) });
+    const page = response.structuredContent as { nextCursor: object | null };
+    expect(page).toMatchObject({ meaningCount: 51, hasMore: offset < 40, meanings: all.results.slice(offset, offset + 20) });
+    cursor = page.nextCursor;
+    if (cursor) expect((await call("get_phrase", { phraseId, cursor: { ...cursor, phraseId: "other" } })).isError).toBe(true);
+  }
+  expect(cursor).toBeNull();
   for (const index of [7, 50]) {
     const target = all.results[index];
     const found = await call("search_phrases", { query: target.translation });

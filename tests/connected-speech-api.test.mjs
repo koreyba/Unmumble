@@ -76,6 +76,15 @@ test("account phrase mapping keeps custom and legacy analysis explicitly null", 
   assert.equal(phrases[1].sourceType, "legacy");
 });
 
+test("Practice counts both stored learned spellings in the same tab", () => {
+  for (const shape of [{}, { mechanisms_json: "[]" }]) {
+    const rows = ["learned", "learnt", "learning_now", "to_learn", "pick"]
+      .map(status => ({ ...catalogRow, ...shape, id: status, status }));
+    assert.deepEqual(mapPhraseRows(rows).map(row => row.status),
+      ["learnt", "learnt", "learning_now", "to_learn", "pick"]);
+  }
+});
+
 test("public catalog route is read-only D1 projection without account state", async () => {
   const route = await readFile(new URL("../app/api/catalog/route.ts", import.meta.url), "utf8");
 

@@ -18,7 +18,7 @@ export const practiceTranslation = `CASE
   WHEN ${personalFirst} THEN fallback_meaning.translation
   ELSE p.translation END`;
 export const practiceContext = `CASE WHEN ${personalFirst} THEN fallback_meaning.context ELSE p.context END`;
-const personalId = `CASE WHEN ${personalFirst} THEN fallback_meaning.id END`;
+export const practiceMeaningId = `CASE WHEN ${personalFirst} THEN fallback_meaning.id END`;
 
 type PracticeEntry = {
   id: string;
@@ -36,7 +36,7 @@ export function readPracticePhrase(db: D1Database, userId: string, id: string) {
   return db.prepare(`
     SELECT p.id, p.text, p.source_type, p.translation AS legacy_translation,
            COALESCE(progress.status, 'pick') AS status, progress.practice_meaning_id,
-           ${personalId} AS meaning_id, ${practiceTranslation} AS translation, ${practiceContext} AS context
+           ${practiceMeaningId} AS meaning_id, ${practiceTranslation} AS translation, ${practiceContext} AS context
     FROM phrases AS p
     LEFT JOIN phrase_progress AS progress ON progress.phrase_id = p.id AND progress.user_id = ?
     ${personalMeaningJoin}
@@ -68,7 +68,7 @@ export async function editPracticePhrase(
         JOIN phrase_progress AS progress ON progress.phrase_id = p.id AND progress.user_id = ?
         ${personalMeaningJoin}
         WHERE p.id = ? AND (p.source_type = 'preset' OR p.owner_id = ?)
-          AND p.text = ? AND ${practiceTranslation} = ? AND (${personalId}) IS ?
+          AND p.text = ? AND ${practiceTranslation} = ? AND (${practiceMeaningId}) IS ?
           AND NOT EXISTS (
             SELECT 1 FROM phrases AS other
             WHERE p.text <> ? AND other.id <> p.id AND other.text = ? COLLATE NOCASE

@@ -8,7 +8,14 @@ description: Remote vocabulary and practice tools
 
 The Worker routes OAuth and MCP separately from the browser API. Consent binds the connection to the signed-in subject. Each call looks up the current learner in D1. No new D1 schema.
 
-The seven tools in `lib/mcp` use the shared vocabulary repository and mutation planner. Imports validate each row, reuse existing translations and group up to 50 distinct missing texts per DeepL request. D1 writes use at most ten distinct phrases per group. Existing state survives repeated imports. Practice returns an encoded URL and a static MCP Apps resource that hosts the regular trainer.
+The nine tools in `lib/mcp` use the shared vocabulary repository and mutation planner. Imports validate each row, reuse existing translations and group up to 50 distinct missing texts per DeepL request. D1 writes use at most ten distinct phrases per group. Existing state survives repeated imports. Practice returns an encoded URL and a static MCP Apps resource that hosts the regular trainer.
+
+## Saved vocabulary
+
+- `get_phrase` returns up to 20 meanings per call. A legacy meaning appears once at the start. The next cursor identifies the first unread personal meaning by phrase, creation time and ID. The active Practice selection is returned on every page, including a null `activeMeaningId` after a clear.
+- `get_vocabulary_stats` groups active progress only. Both stored learned statuses map to `learned`. The Practice source filter groups preset entries under `catalog`.
+- `search_phrases` binds the cursor to its normalized query and category. Exact phrases precede exact translations, followed by partial hits. Within each group, newer entries come first.
+- The optional top-level `add_phrases.category` applies only to new or previously removed entries. If omitted it defaults to `to_learn`.
 
 ## Context and meaning selection
 

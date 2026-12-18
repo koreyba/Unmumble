@@ -2,19 +2,124 @@
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
-import { importPhrases } from "../../lib/mcp/import";
+import { z } from "zod";
+import { importPhrases, importSchema } from "../../lib/mcp/import";
 import { getImportTargets } from "../../lib/vocabulary/import-targets";
+import { createVocabularyMutationPlanner } from "../../lib/vocabulary/mutations";
 
 const user = { subject: "import", email: "import@example.org", name: "Test" };
+const mixed = { ...user, subject: "mixed" };
+const race = { ...user, subject: "race" };
+const bulk = { ...user, subject: "bulk" };
 
 beforeAll(async () => {
   await applyD1Migrations(env.DB, (env as Env & { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS);
-  await env.DB.prepare("INSERT INTO users (id, created_at, updated_at) VALUES (?, 0, 0)").bind(user.subject).run();
+  const insert = env.DB.prepare("INSERT INTO users (id, created_at, updated_at) VALUES (?, 0, 0)");
+  await env.DB.batch([user, mixed, race, bulk].map(({ subject }) => insert.bind(subject)));
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+});
+
+it("accepts only optional public categories for the whole import", () => {
+  const schema = z.object(importSchema);
+  const phrases = [{ text: "example" }];
+  for (const category of [undefined, "to_learn", "learning", "learned"]) {
+    expect(schema.parse({ phrases, category }).category).toBe(category);
+  }
+  for (const category of ["pick", "learning_now", "learnt", "removed", null]) {
+    expect(schema.safeParse({ phrases, category }).success).toBe(false);
+  }
+});
+
+it("applies the category to new and picked phrases while preserving active progress", async () => {
+  await env.DB.prepare(`
+    INSERT INTO phrases (id, text, pattern, source_type, owner_id, created_at, updated_at)
+    VALUES ('fresh', 'Fresh preset', '', 'preset', NULL, 0, 0),
+           ('picked', 'Picked preset', '', 'preset', NULL, 0, 0),
+           ('active', 'Active preset', '', 'preset', NULL, 0, 0),
+           ('cleared', 'Picked custom', '', 'custom', ?, 0, 0)
+  `).bind(mixed.subject).run();
+  await env.DB.prepare(`
+    INSERT INTO phrase_progress (user_id, phrase_id, status, practice_meaning_id, created_at, updated_at)
+    VALUES (?, 'picked', 'pick', NULL, 0, 0), (?, 'active', 'learned', NULL, 1, 2),
+           (?, 'cleared', 'pick', '', 0, 0)
+  `).bind(mixed.subject, mixed.subject, mixed.subject).run();
+  const active = { text: "Active custom", translation: "original" };
+  await importPhrases(env.DB, mixed, [active]);
+  const result = await importPhrases(env.DB, mixed, [
+    { text: "Fresh preset", translation: "one" }, { text: "Picked preset", translation: "two" },
+    { text: "Active preset", translation: "three" }, { text: "Picked custom" },
+    active, { text: "Fresh custom", translation: "four" },
+  ], "learning");
+  expect(result).toMatchObject({ added: 4, existing: 2, failed: 0, rows: [
+    { phraseId: "fresh" }, { phraseId: "picked" }, { phraseId: "active", status: "existing" },
+    { phraseId: "cleared", translationPending: false }, { status: "existing" }, { status: "added" },
+  ] });
+  const progress = await env.DB.prepare(`
+    SELECT p.text, g.status, g.created_at, g.updated_at, g.practice_meaning_id
+    FROM phrase_progress g JOIN phrases p ON p.id = g.phrase_id
+    WHERE g.user_id = ? ORDER BY p.text
+  `).bind(mixed.subject).all();
+  expect(progress.results).toMatchObject([
+    { text: "Active custom", status: "to_learn" },
+    { text: "Active preset", status: "learned", created_at: "1", updated_at: "2" },
+    { text: "Fresh custom", status: "learning_now" },
+    { text: "Fresh preset", status: "learning_now" },
+    { text: "Picked custom", status: "learning_now", practice_meaning_id: "" },
+    { text: "Picked preset", status: "learning_now" },
+  ]);
+});
+
+it("uses progress at write time when the learner changes a card after planning", async () => {
+  const entries = [{ text: "Concurrent save", translation: "automatic" }, { text: "Concurrent pick" }];
+  await importPhrases(env.DB, race, [{ ...entries[1], translation: "existing" }]);
+  const plan = await createVocabularyMutationPlanner(env.DB).planAddEntries(race.subject, { entries }, {
+    category: "learned", automaticTranslationRows: [0],
+  });
+  await importPhrases(env.DB, race, [{ text: entries[0].text }]);
+  await env.DB.prepare(`
+    UPDATE phrase_progress SET status = CASE WHEN p.text = ? THEN 'learning_now' ELSE 'pick' END,
+      practice_meaning_id = ''
+    FROM phrases p WHERE user_id = ? AND phrase_id = p.id
+  `).bind(entries[0].text, race.subject).run();
+  await env.DB.batch(plan.statements);
+  const progress = await env.DB.prepare(`
+    SELECT p.text, g.status FROM phrase_progress g JOIN phrases p ON p.id = g.phrase_id
+    WHERE g.user_id = ? ORDER BY p.text
+  `).bind(race.subject).all();
+  expect(progress.results).toEqual([
+    { text: "Concurrent pick", status: "learnt" },
+    { text: "Concurrent save", status: "learning_now" },
+  ]);
+  expect((await getImportTargets(env.DB, race.subject, [entries[0].text])).get("concurrent save"))
+    .toMatchObject({ cleared: true, meanings: [] });
+});
+
+it("keeps the category across 100 rows with duplicates, multiple meanings and an invalid row", async () => {
+  const first = { text: "bank", translation: "банк", context: "account" };
+  const other = { text: "BANK", translation: "берег", context: "river" };
+  const rest = Array.from({ length: 96 }, (_, i) => ({ text: "term " + i, translation: "слово " + i }));
+  const { phrases, category } = z.object(importSchema).parse({
+    category: "learned",
+    phrases: [first, other, { text: "x".repeat(241) }, ...rest, { ...first, context: "conflict" }],
+  });
+  const result = await importPhrases(env.DB, bulk, phrases, category);
+  expect(result).toMatchObject({ added: 97, existing: 2, failed: 1 });
+  const phraseId = result.rows[0].phraseId;
+  expect(result.rows[1]).toMatchObject({ index: 1, status: "existing", phraseId });
+  expect(result.rows[2]).toMatchObject({ index: 2, status: "error" });
+  expect(result.rows[99]).toMatchObject({ index: 99, status: "existing", phraseId, warning: "context_conflict" });
+  expect((await getImportTargets(env.DB, bulk.subject, [first.text])).get(first.text)?.meanings)
+    .toEqual(expect.arrayContaining([
+      { translation: first.translation, context: first.context }, { translation: other.translation, context: other.context },
+    ]));
+  const counts = await env.DB.prepare(`
+    SELECT status, count(*) AS total FROM phrase_progress WHERE user_id = ? GROUP BY status
+  `).bind(bulk.subject).all();
+  expect(counts.results).toEqual([{ status: "learnt", total: 97 }]);
 });
 
 it("batches 50 distinct texts per context and leaves excess requests pending", async () => {

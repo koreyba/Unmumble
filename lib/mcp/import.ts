@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { DeepLError, translateEnglishToNativeLanguage } from "@/lib/deepl";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext, type AuthenticatedUser } from "@/lib/user-context";
-import { normalizeVocabularyMeaning, normalizeVocabularyTarget, VOCABULARY_LIMITS } from "@/lib/vocabulary/contracts";
+import {
+  normalizeVocabularyMeaning, normalizeVocabularyTarget, VOCABULARY_CATEGORIES, VOCABULARY_LIMITS,
+  type VocabularyCategory,
+} from "@/lib/vocabulary/contracts";
 import { getImportTargets, type ImportTarget } from "@/lib/vocabulary/import-targets";
 import { createVocabularyMutationPlanner, VOCABULARY_BULK_ENTRY_LIMIT } from "@/lib/vocabulary/mutations";
 
@@ -12,7 +15,10 @@ const phrase = z.strictObject({
 });
 
 // Keep row errors local so a single invalid entry cannot reject a whole import.
-export const importSchema = { phrases: z.array(phrase.catch({ text: "" })).min(1).max(100) };
+export const importSchema = {
+  phrases: z.array(phrase.catch({ text: "" })).min(1).max(100),
+  category: z.enum(VOCABULARY_CATEGORIES).optional(),
+};
 type Entry = z.infer<typeof phrase>;
 type Row = { index: number; status: "added" | "existing" | "error"; phraseId?: string;
   translationPending?: boolean; warning?: "context_conflict" | "context_not_saved"; error?: string };
@@ -80,7 +86,9 @@ function contextWarning(row: Entry, saved: ImportTarget): Row["warning"] {
   return key && matches.length ? "context_conflict" : "context_not_saved";
 }
 
-export async function importPhrases(db: D1Database, user: AuthenticatedUser, input: Entry[]) {
+export async function importPhrases(
+  db: D1Database, user: AuthenticatedUser, input: Entry[], category?: VocabularyCategory,
+) {
   const planner = createVocabularyMutationPlanner(db);
   const rows: Row[] = [];
   const valid: number[] = [];
@@ -97,7 +105,7 @@ export async function importPhrases(db: D1Database, user: AuthenticatedUser, inp
     try {
       const texts = group.map(row => row.text);
       const automaticTranslationRows = indices.flatMap((index, i) => input[index].translation ? [] : [i]);
-      const plan = await planner.planAddEntries(user.subject, { entries: group }, { automaticTranslationRows });
+      const plan = await planner.planAddEntries(user.subject, { entries: group }, { automaticTranslationRows, category });
       await db.batch(plan.statements);
       // Verify the stored examples, including any conflicts with an earlier batch or concurrent edit.
       const saved = await getImportTargets(db, user.subject, texts, true);

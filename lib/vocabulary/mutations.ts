@@ -469,7 +469,7 @@ export function createVocabularyMutationPlanner(
   async function planAddEntries(
     userId: string,
     input: AddVocabularyEntriesMutationArgs,
-    importPolicy?: { automaticTranslationRows: number[] },
+    importPolicy?: { automaticTranslationRows: number[]; category?: VocabularyCategory },
   ): Promise<VocabularyMutationPlan<
     typeof VOCABULARY_MUTATION_OPERATIONS.addEntries,
     AddVocabularyEntriesMutationArgs,
@@ -616,7 +616,7 @@ export function createVocabularyMutationPlanner(
       db.prepare(`
         WITH ${inputCte}
         INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
-        SELECT ?, phrases.id, 'to_learn', ?, ?
+        SELECT ?, phrases.id, ?, ?, ?
         FROM input
         JOIN phrases ON phrases.id = (
           SELECT candidate.id
@@ -629,7 +629,7 @@ export function createVocabularyMutationPlanner(
         ORDER BY input.ordinal
         ON CONFLICT(user_id, phrase_id) DO UPDATE SET
           status = CASE
-            WHEN phrase_progress.status = 'pick' THEN 'to_learn'
+            WHEN phrase_progress.status = 'pick' THEN excluded.status
             ELSE phrase_progress.status
           END,
           created_at = CASE
@@ -643,6 +643,7 @@ export function createVocabularyMutationPlanner(
       `).bind(
         ...inputBindings,
         userId,
+        vocabularyStatusForCategory(importPolicy?.category ?? "to_learn"),
         timestamp,
         timestamp,
         userId,

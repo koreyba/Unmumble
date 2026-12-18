@@ -131,3 +131,32 @@ it("rejects edits between the version check and the write without deleting the c
     meanings: [{ id: "legacy" }, { id: "first" }, { id: "second", context: "updated while saving" }],
   });
 });
+
+it("rejects a fork if the active context changed between the read and the batch", async () => {
+  const snapshot = (await readPracticePhrase(db, "a", "shared"))!;
+  await db.prepare("UPDATE phrase_meanings SET context = 'new context' WHERE id = 'first'").run();
+  expect(await editPracticePhrase(db, "a", snapshot, { text: "Stale copy", translation: "stale edit" })).toBeNull();
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM phrases WHERE text = 'Stale copy'").first("n")).toBe(0);
+  expect(await detail()).toMatchObject({ translation: "first", context: "new context", meaningCount: 3 });
+});
+
+it("edits a legacy context with the text and keeps other meanings intact", async () => {
+  const snapshot = (await readPracticePhrase(db, "a", "own"))!;
+  const edit = { text: "My wording", translation: "updated", context: "a different example" };
+  expect(await editPracticePhrase(db, "a", snapshot, edit)).toBe("own");
+  expect(await detail("own")).toMatchObject({
+    ...edit, meaningCount: 2, meanings: [
+      { translation: "updated", context: edit.context },
+      { translation: "personal", context: "personal example" },
+    ],
+  });
+});
+
+it("rejects a combined edit that duplicates a different translation on the card", async () => {
+  const personal = (await detail("own")).meanings[1];
+  await change({ action: "select", meaningId: personal.id, version: personal.version }, "own");
+  const snapshot = (await readPracticePhrase(db, "a", "own"))!;
+  expect(snapshot.translation).toBe("personal");
+  expect(await editPracticePhrase(db, "a", snapshot, { text: "New name", translation: "ORIGINAL" })).toBeNull();
+  expect(await detail("own")).toMatchObject({ text: "Owned sample", translation: "personal", meaningCount: 2 });
+});

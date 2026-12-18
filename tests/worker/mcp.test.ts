@@ -503,3 +503,116 @@ it("respects a manual clear while a new context is being translated", async () =
     vi.unstubAllEnvs();
   }
 });
+
+it("edits a saved catalog phrase and its active meaning together, keeping each learner's linked records", async () => {
+  const subject = "copy-owner";
+  const { call } = await connect(subject);
+  const other = await connect("copy-peer");
+  const db = env.DB;
+  const text = "tell him";
+  const phraseId = "a01";
+  const phrases = [
+    { text, translation: "скажи ему", context: "first" },
+    { text, translation: "сообщи ему", context: "second" },
+  ];
+  for (const [user, client] of [[subject, call], ["copy-peer", other.call]] as const) {
+    const saved = await client("add_phrases", { phrases, category: "learning" });
+    expect(saved.structuredContent).toMatchObject({ added: 1, existing: 1, rows: [{ phraseId }, { phraseId }] });
+    await db.batch([
+      db.prepare(`INSERT INTO phrase_examples (id, user_id, phrase_id, provider, external_id, query, created_at)
+        VALUES (?, ?, ?, 'youglish', 'example0001', ?, 0)`).bind(user, user, phraseId, text),
+      db.prepare(`INSERT INTO saved_videos (id, user_id, youtube_video_id, origin_phrase_id, created_at, updated_at)
+        VALUES (?, ?, 'example0001', ?, 0, 0)`).bind(user, user, phraseId),
+      db.prepare("INSERT INTO ai_chats (id, user_id, title, created_at, updated_at) VALUES (?, ?, 'Practice', 0, 0)")
+        .bind(user, user),
+      db.prepare(`INSERT INTO ai_chat_practice_items (id, chat_id, phrase_id, text_snapshot, meaning_mode, created_at, updated_at)
+        VALUES (?, ?, ?, ?, 'all_saved', 0, 0)`).bind(user, user, phraseId, text),
+    ]);
+  }
+  const peer = await other.call("get_phrase", { phraseId });
+  const original = (await call("get_phrase", { phraseId })).structuredContent as {
+    activeVersion: string; meanings: { id: string; version: string; translation: string; context: string }[];
+  };
+  // Both meanings can share a timestamp. Edit the second in the returned order.
+  const [first, second] = original.meanings;
+  const selection = await call("select_meaning", { phraseId, meaningId: second.id, version: second.version });
+  const { activeVersion } = selection.structuredContent as { activeVersion: string };
+  const before = await createVocabularyRepository(db).getEntry(subject, phraseId);
+  const edit = { phraseId, activeVersion, text: "  tell   him later ", translation: "сообщи ему позже", context: "later" };
+  for (const invalid of [
+    { ...edit, activeVersion: undefined }, { ...edit, activeVersion: original.activeVersion },
+    { ...edit, translation: first.translation.toUpperCase() }, { ...edit, text: "DID YOU" },
+    { ...edit, meaningId: first.id },
+  ]) expect((await call("update_phrases", invalid)).isError).toBe(true);
+  expect((await other.call("update_phrases", edit)).isError).toBe(true);
+  expect((await call("get_phrase", { phraseId })).structuredContent).toEqual(selection.structuredContent);
+  const saved = (await call("update_phrases", edit)).structuredContent as { phraseId: string; activeVersion: string };
+  expect(saved).toMatchObject({
+    sourceType: "custom", text: "tell him later", category: "learning", translation: edit.translation,
+    addedAt: before!.addedAt, updatedAt: before!.updatedAt, context: "later", activeMeaningId: second.id,
+    meaningCount: 2, exampleCount: 1, analysis: null,
+    meanings: [{ id: first.id, translation: first.translation, context: first.context },
+      { id: second.id, translation: edit.translation, context: "later" }],
+  });
+  expect(saved.phraseId).not.toBe(phraseId);
+  expect((await call("get_phrase", { phraseId: saved.phraseId })).structuredContent).toEqual(saved);
+  expect((await call("get_phrase", { phraseId })).isError).toBe(true);
+  expect((await call("update_phrases", edit)).isError).toBe(true);
+  expect((await other.call("get_phrase", { phraseId: saved.phraseId })).isError).toBe(true);
+  expect((await other.call("get_phrase", { phraseId })).structuredContent).toEqual(peer.structuredContent);
+  for (const [user, target] of [[subject, saved.phraseId], ["copy-peer", phraseId]]) {
+    expect(await db.prepare("SELECT origin_phrase_id FROM saved_videos WHERE id = ?").bind(user).first("origin_phrase_id"))
+      .toBe(target);
+    expect(await db.prepare("SELECT phrase_id FROM ai_chat_practice_items WHERE id = ?").bind(user).first("phrase_id"))
+      .toBe(target);
+  }
+  expect((await call("get_vocabulary_stats", {})).structuredContent)
+    .toMatchObject({ total: 1, bySource: { catalog: 0, custom: 1 } });
+  const revise = { phraseId: saved.phraseId, text: "tell him soon", translation: "сообщи ему скоро" };
+  expect((await call("update_phrases", revise)).isError).toBe(true);
+  expect((await call("update_phrases", { ...revise, activeVersion: saved.activeVersion })).structuredContent)
+    .toMatchObject({ ...revise, activeMeaningId: second.id, context: "later", meaningCount: 2 });
+  expect((await call("update_phrases", { ...revise, activeVersion: saved.activeVersion })).isError).toBe(true);
+});
+
+it("renames a catalog phrase without revealing hidden translations or editing the original", async () => {
+  const { call } = await connect("hidden-fork");
+  const phraseId = "hidden-catalog";
+  const text = "Hidden catalog example";
+  await env.DB.prepare(`INSERT INTO phrases (id, text, pattern, source_type, translation, context, created_at, updated_at)
+    VALUES (?, ?, '', 'preset', 'catalog', 'shared context', 0, 0)`).bind(phraseId, text).run();
+  const added = await call("add_phrases", { phrases: [{ text, translation: "mine", context: "my context" }] });
+  expect(added.structuredContent).toMatchObject({ rows: [{ phraseId }] });
+  const card = (await call("get_phrase", { phraseId })).structuredContent as { activeVersion: string };
+  const hidden = (await call("hide_translation", { phraseId, activeVersion: card.activeVersion })).structuredContent as {
+    activeVersion: string;
+  };
+  const edit = { phraseId, text: "My hidden example", activeVersion: hidden.activeVersion };
+  expect((await call("update_phrases", { ...edit, context: "cannot attach" })).isError).toBe(true);
+  const copy = await call("update_phrases", edit);
+  expect(copy.structuredContent).toMatchObject({
+    text: edit.text, sourceType: "custom", activeMeaningId: null, translation: "", meaningCount: 2,
+    meanings: expect.arrayContaining([expect.objectContaining({ translation: "catalog", context: "shared context" }),
+      expect.objectContaining({ translation: "mine", context: "my context" })]),
+  });
+  expect(await env.DB.prepare("SELECT text, translation, context FROM phrases WHERE id = ?").bind(phraseId).first())
+    .toEqual({ text, translation: "catalog", context: "shared context" });
+});
+
+it("keeps the active catalog translation and context when only the wording changes", async () => {
+  const { call } = await connect("catalog-default");
+  const phraseId = "shared-default";
+  const text = "Catalog wording";
+  await env.DB.prepare(`INSERT INTO phrases (id, text, pattern, source_type, translation, context, created_at, updated_at)
+    VALUES (?, ?, '', 'preset', 'catalog', 'shared context', 0, 0)`).bind(phraseId, text).run();
+  await call("add_phrases", { phrases: [{ text }], category: "learned" });
+  const card = (await call("get_phrase", { phraseId })).structuredContent as { activeVersion: string };
+  expect(card).toMatchObject({ activeMeaningId: "legacy" });
+  const same = await call("update_phrases", { phraseId, text: "Catalog  wording", activeVersion: card.activeVersion });
+  expect(same.structuredContent).toEqual(card);
+  const copy = await call("update_phrases", { phraseId, text: "New wording", activeVersion: card.activeVersion });
+  expect(copy.structuredContent).toMatchObject({
+    sourceType: "custom", text: "New wording", category: "learned", translation: "catalog",
+    context: "shared context", meaningCount: 1, meanings: [{ source: "personal", translation: "catalog" }],
+  });
+});

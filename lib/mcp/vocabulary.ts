@@ -6,7 +6,8 @@ import {
   type VocabularyCategory, type VocabularyEntry,
 } from "@/lib/vocabulary/contracts";
 import { createVocabularyMutationPlanner, VOCABULARY_BULK_ENTRY_LIMIT } from "@/lib/vocabulary/mutations";
-import { changePracticeMeaning, type MeaningAction } from "@/lib/vocabulary/meaning-selection";
+import { editPracticePhrase, readPracticePhrase } from "@/lib/vocabulary/edit-practice-phrase";
+import { changePracticeMeaning, meaningVersion, type MeaningAction } from "@/lib/vocabulary/meaning-selection";
 import { readPhraseDetail } from "@/lib/vocabulary/phrase-detail";
 import {
   createVocabularyRepository, VocabularyRepositoryError, VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS,
@@ -26,6 +27,7 @@ const meaningTarget = { phraseId: id, meaningId: z.string().min(1).max(140), ver
 const selection = { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
 const editSchema = z.strictObject({
   phraseId: id,
+  activeVersion: version.optional(),
   text: z.string().trim().min(1).max(VOCABULARY_LIMITS.entryTextCharacters).optional(),
   meaningId: z.string().min(1).max(140).optional(),
   translation: z.string().trim().min(1).max(VOCABULARY_LIMITS.meaningCharacters).optional(),
@@ -82,7 +84,7 @@ export function registerVocabulary(server: McpServer, db: D1Database, user: Auth
   }
 
   server.registerTool("get_phrase", {
-    description: "Read the Practice translation, context, analysis, meanings and example count of a saved phrase. Pass nextCursor as cursor with the same phraseId for more meanings. Use a meaning's id and version to select or delete it. Use activeVersion to hide the displayed translation.",
+    description: "Read the Practice translation, context, analysis, meanings and example count of a saved phrase. Pass nextCursor as cursor with the same phraseId for more meanings. Use a meaning's id and version to select or delete it. Use activeVersion to rename the phrase or hide its translation.",
     annotations: read,
     inputSchema: { phraseId: id, limit,
       cursor: z.strictObject({ phraseId: id, createdAt: timestamp, meaningId: id }).optional() },
@@ -147,24 +149,34 @@ export function registerVocabulary(server: McpServer, db: D1Database, user: Auth
     annotations: write, inputSchema: { phraseIds },
   }, ({ phraseIds }) => change(phraseIds, "removed"));
 
+  async function editText(text: string, { phraseId, activeVersion, meaningId, translation, context }: z.infer<typeof editSchema>) {
+    if (meaningId) return fail("With text, edit the displayed translation only. Omit meaningId.");
+    const current = await readPracticePhrase(db, subject, phraseId);
+    if (!current || current.status === "pick") return fail("Phrase not found.");
+    // Older clients can still rename a custom phrase by sending just its ID and text.
+    const needsVersion = current.source_type === "preset" || translation !== undefined || context !== undefined;
+    if ((needsVersion || activeVersion) && activeVersion !== await meaningVersion(current.selection_snapshot)) {
+      return fail("Read get_phrase again and pass its current activeVersion with text.");
+    }
+    if (context !== undefined && !translation && !current.translation) return fail("Supply a translation for this context.");
+    const savedId = await editPracticePhrase(db, subject, current, {
+      text: text.normalize("NFC").replace(/\s+/gu, " "),
+      translation: translation?.normalize("NFC").replace(/\s+/gu, " ") ?? current.translation,
+      context: context?.normalize("NFC").replace(/\r\n?/gu, "\n"),
+    });
+    return savedId ? phraseResult({ phraseId: savedId }) : fail("Phrase or translation already exists or changed. Refresh get_phrase.");
+  }
+
   server.registerTool("update_phrases", {
-    description: "Edit one phrase. Supply text alone to rename a custom phrase. Supply translation to add a meaning, or meaningId with translation and/or context to edit that meaning.",
+    description: "Edit one saved phrase. To rename, pass text and activeVersion from get_phrase. Optionally edit the displayed translation and context together. Renaming a catalog phrase moves your progress, meanings and links to a personal copy. Use the returned phraseId from then on. Without text, supply translation to add a meaning, or meaningId with translation and/or context to edit a specific meaning.",
     annotations: write, inputSchema: editSchema,
-  }, async ({ phraseId, text, meaningId, translation, context }) => {
+  }, async input => {
+    if (input.text) return editText(input.text, input);
+    const { phraseId, activeVersion, meaningId, translation, context } = input;
+    if (activeVersion) return fail("Use activeVersion with text to edit the displayed translation.");
     const entry = await repo.getEntry(subject, phraseId);
     if (!entry) return fail("Phrase not found.");
-    if (text) {
-      if (entry.sourceType !== "custom" || meaningId || translation || context !== undefined) {
-        return fail("Rename a personal phrase separately from editing its meanings.");
-      }
-      const next = text.normalize("NFC").replace(/\s+/gu, " ");
-      const updated = await db.prepare(`
-        UPDATE OR IGNORE phrases SET text = ?, pattern = ?, updated_at = ?
-        WHERE id = ? AND owner_id = ? AND source_type = 'custom' AND text = ?
-          AND NOT EXISTS (SELECT 1 FROM phrases WHERE source_type = 'preset' AND text = ? COLLATE NOCASE)
-      `).bind(next, next, new Date().toISOString(), phraseId, subject, entry.text, next).run();
-      if (!updated.meta.changes) return fail("Phrase already exists or changed.");
-    } else if (meaningId) {
+    if (meaningId) {
       const key = meaningId === "legacy" ? scopedLegacyMeaningId(phraseId) : meaningId;
       const current = await repo.getEntryForMeaning(subject, key);
       if (current?.phraseId !== phraseId || (!translation && context === undefined)) {

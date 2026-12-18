@@ -23,9 +23,9 @@
   flex: none;
   width: 38px;
   aspect-ratio: 44 / 46;
-  background: url("/brand/install-dark.svg") center / contain no-repeat;
+  background: url("@/public/brand/install-dark.svg?inline") center / contain no-repeat;
 }
-:root[data-theme="light"] .install-illustration { background-image: url("/brand/install-light.svg"); }
+:root[data-theme="light"] .install-illustration { background-image: url("@/public/brand/install-light.svg?inline"); }
 .install-app strong { display: block; font-size: 15px; font-weight: 600; letter-spacing: -.025em; }
 #install-action {
   display: flex;

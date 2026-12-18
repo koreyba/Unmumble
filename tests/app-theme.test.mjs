@@ -209,7 +209,9 @@ test("the theme controller loads before content and every navigation exposes its
   ]);
 
   assert.match(layout, /import Script from "next\/script"/);
-  assert.match(layout, /<head>[\s\S]*?<Script src="\/theme-controller\.js" strategy="beforeInteractive" \/>[\s\S]*?<\/head>/);
+  assert.match(layout, /import themeScript from ".*\/theme-controller\.js\?url&no-inline"/);
+  assert.match(layout, /firstPaintScripts = \[languageScript, installScript, themeScript\]/);
+  assert.match(layout, /<head>[\s\S]*?firstPaintScripts\.map\(src => <Script .*src=\{src\} strategy="beforeInteractive" \/>[\s\S]*?<\/head>/);
   assert.match(layout, /<meta name="theme-color" content="#0d1116" \/>/);
   assert.match(layout, /<html lang=\{lang\} suppressHydrationWarning>/);
   assert.match(navigation, /data-theme-toggle/);
@@ -249,8 +251,8 @@ test("site navigation serves matching transparent wordmarks for both color theme
     assert.match(source, /aria-label="Unmumble"/);
     assert.match(source, /class(?:Name)?="site-brand-logo"/);
   }
-  assert.match(navigationStyles, /\.site-brand-logo \{[^}]*background-image: url\("\/brand\/unmumble-logo-dark\.png\?v=2"\)/s);
-  assert.match(navigationStyles, /:root\[data-theme="light"\] \.site-brand-logo \{[^}]*background-image: url\("\/brand\/unmumble-logo-light\.png\?v=2"\)/s);
+  assert.match(navigationStyles, /\.site-brand-logo \{[^}]*background-image: var\(--site-logo-dark, url\("\/brand\/unmumble-logo-dark\.png\?v=2"\)\)/s);
+  assert.match(navigationStyles, /:root\[data-theme="light"\] \.site-brand-logo \{[^}]*background-image: var\(--site-logo-light, url\("\/brand\/unmumble-logo-light\.png\?v=2"\)\)/s);
   assert.deepEqual(lightLogo.subarray(0, 8), darkLogo.subarray(0, 8));
   assert.deepEqual([...lightLogo.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
 });

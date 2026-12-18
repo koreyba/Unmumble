@@ -25,6 +25,8 @@ const publicAssetPaths = new Set([
 const publicLoginReturnPaths = new Set([
   "/oauth/authorize",
   "/",
+  "/ai",
+  "/ai/",
   "/library",
   "/library/",
   "/practice",
@@ -48,6 +50,8 @@ export function isPublicGuestRequest(request: Request) {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   if (
     pathname === "/"
+    || pathname === "/ai"
+    || pathname === "/ai/"
     || pathname === "/library"
     || pathname === "/library/"
     || pathname === "/trainer"

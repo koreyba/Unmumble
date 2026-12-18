@@ -10,6 +10,7 @@ AI Practice is an AI chat for learning English words and phrases and practising 
 
 - [Home](https://unmumble.online/): Product overview and the listening practice workflow.
 - [Phrase library](https://unmumble.online/library): Public phrases for listening practice.
+- [Connect your AI assistant](https://unmumble.online/ai): MCP setup, permissions and vocabulary practice examples.
 
 ## AI Practice
 

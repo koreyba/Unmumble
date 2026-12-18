@@ -1,21 +1,14 @@
 "use client";
 
 import { useEffect } from "react";
+import { reloadOnce } from "@/lib/page-recovery";
 
 // A failed module import is cached for the lifetime of the document. Retrying
 // the component in the same document would hit the same rejected import.
 function retryModuleLoad(error: Error) {
   if (error?.name !== "TypeError") return;
   if (!/Failed to fetch dynamically imported module|error loading dynamically imported module|Importing a module script failed/i.test(error.message)) return;
-  // The marker survives reload, but a new navigation gets a fresh entry.
-  try {
-    if (history.state?.unmumbleRetried) return;
-    history.replaceState({ ...history.state, unmumbleRetried: true }, "");
-  } catch {
-    // When the guard cannot persist, only allow a manual retry.
-    return;
-  }
-  location.reload();
+  reloadOnce();
 }
 
 // The recovery UI must also work if the language controller never loaded.

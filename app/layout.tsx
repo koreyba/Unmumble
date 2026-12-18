@@ -46,7 +46,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <meta name="theme-color" content="#0d1116" />
         {firstPaintScripts.map(src => <Script key={src} src={src} strategy="beforeInteractive" />)}
       </head>
-      <body style={brandAssets}>
+      <body style={brandAssets} data-load-error={catalog?.["common.pageLoadError"]} data-retry={catalog?.["chat.retry"]}>
         <InterfaceLanguageProvider lang={lang} catalog={catalog}>
           {children}
         </InterfaceLanguageProvider>

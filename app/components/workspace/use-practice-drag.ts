@@ -554,7 +554,7 @@ export function usePracticeDrag(
     const row = element.closest<HTMLElement>("[data-practice-id]");
     if (!row) return;
     const control = element.closest("button, a, input, select");
-    if (control && !control.matches(".phrase-row__text")) return;
+    if (control && !control.matches(".phrase-row__text, .phrase-row__context > button")) return;
     const phrase = visible.find(item => item.id === row.dataset.practiceId);
     if (!phrase) return;
     if (typeof row.getAnimations === "function") {

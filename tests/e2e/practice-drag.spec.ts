@@ -211,3 +211,51 @@ test("touch long-press anywhere on a card lifts and drags it without using the g
   await expect(words).toHaveText(["first card", "third card"]);
   await expect(learning).toContainText("1");
 });
+
+test("dragging a collapsed or expanded example reorders its phrase without toggling the example", async ({ page, isMobile }) => {
+  await stubCatalog(page);
+  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.addInitScript(() => {
+    localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
+      customPhrases: [
+        { id: "a", text: "other", status: "learning_now", updatedAt: "2025-01-02T10:00:00Z" },
+        {
+          id: "b", text: "make up your mind", translation: "принять решение", status: "learning_now",
+          context: "You don’t have to make up your mind about moving to Paris until the end of the month, so take a few more days to think it over.",
+          updatedAt: "2025-01-01T10:00:00Z",
+        },
+      ],
+    }));
+  });
+  await page.goto("/practice");
+  const words = page.locator(".phrase-row__text");
+  const example = page.locator(".phrase-row__context button");
+  const other = page.locator(".phrase-row--practice").filter({ hasText: "other" });
+  await expect(words).toHaveText(["other", "make up your mind"]);
+  for (const expanded of [false, true]) {
+    if (expanded) await example.click();
+    await expect(example).toHaveAttribute("aria-expanded", String(expanded));
+    const start = await center(example.locator("mark"));
+    const box = (await other.boundingBox())!;
+    const end = { x: start.x, y: box.y + (expanded ? box.height - 8 : 8) };
+    const touch = isMobile ? await page.context().newCDPSession(page) : null;
+    if (touch) {
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+      await expect(page.locator(".practice-drag-preview")).toHaveText("make up your mind");
+      await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
+    } else {
+      await page.mouse.move(start.x, start.y);
+      await page.mouse.down();
+      await page.mouse.move(end.x, end.y, { steps: 6 });
+    }
+    await expect(other).toHaveAttribute("data-drop-position", expanded ? "after" : "before");
+    if (touch) {
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await touch.detach();
+    } else await page.mouse.up();
+    await expect(words).toHaveText(expanded ? ["other", "make up your mind"] : ["make up your mind", "other"]);
+    await expect(example).toHaveAttribute("aria-expanded", String(expanded));
+  }
+  await example.click();
+  await expect(example).toHaveAttribute("aria-expanded", "false");
+});

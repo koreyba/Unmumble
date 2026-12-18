@@ -1713,10 +1713,15 @@
 
     let state = safeLoad();
     exampleMode = state.exampleMode;
+    // A listening link affects this visit only, even when the player
+    // subsequently persists a speed change.
+    const storedPreferences = {};
+    let linkedAccent = "";
+    let linkedVideo = "";
 
     function saveState() {
       try {
-        writeMigratedStorage(STORAGE_KEY, LEGACY_STORAGE_KEYS, JSON.stringify(state));
+        writeMigratedStorage(STORAGE_KEY, LEGACY_STORAGE_KEYS, JSON.stringify({ ...state, ...storedPreferences }));
       } catch (err) {
         showExampleMessage("Could not save to this browser's storage.", "error");
       }
@@ -1745,7 +1750,8 @@
     }
 
     function examplesForCurrentSource() {
-      const raw = savedExamples.filter(example => example.provider === state.source);
+      const raw = savedExamples.filter(example => example.provider === state.source
+        && (!linkedAccent || example.accent === linkedAccent));
       const key = `${state.source}|${raw.map(example => `${example.id}:${example.created_at}`).join(",")}`;
       if (key !== savedExampleSequenceKey) {
         savedExampleSequenceKey = key;
@@ -1917,6 +1923,9 @@
 
     function setSource(source) {
       if (!["tatoeba", "youglish"].includes(source) || source === state.source) return;
+      delete storedPreferences.source;
+      linkedAccent = "";
+      linkedVideo = "";
       cancelPhrasePlay();
       tatoebaAbortController?.abort();
       tatoebaAbortController = null;
@@ -2908,14 +2917,16 @@
 
       try {
         const requestedAccent = fullVideoMode ? fullVideoOrigin.accent : state.accent;
-        const fetchAccent = requestedAccent === "us" || requestedAccent === "uk"
+        const fetchAccent = requestedAccent === "us" || requestedAccent === "uk" || requestedAccent === "aus"
           ? requestedAccent
           : "";
+        // A ready callback may run inside fetch. Do not start the same clip twice.
+        youglishHasFetched = true;
         if (fetchAccent) widget.fetch(query, "english", fetchAccent);
         else widget.fetch(query, "english");
-        youglishHasFetched = true;
         return true;
       } catch (err) {
+        youglishHasFetched = false;
         showWidgetError("Could not send the request to YouGlish.");
         console.error(err);
         return false;
@@ -3260,6 +3271,8 @@
     function listenToText(text) {
       const query = cleanCaptionText(text).slice(0, 240);
       if (!query) return;
+      linkedAccent = "";
+      linkedVideo = "";
       const fromFullVideo = fullVideoMode;
       if (fromFullVideo) {
         persistFullVideoProgress({ flush: true });
@@ -3727,6 +3740,8 @@
     function setExampleMode(mode) {
       if (mode !== "all" && mode !== "saved") return;
       if (mode === "saved" && !examplesForCurrentSource().length) return;
+      linkedAccent = "";
+      linkedVideo = "";
       exampleMode = mode;
       state.exampleMode = mode;
       saveState();
@@ -4146,6 +4161,14 @@
       const previousVideoId = currentYouglishVideoId;
       const nextVideoId = String(event && event.video || "").trim();
       if (!nextVideoId) return;
+      if (linkedVideo && !fullVideoMode) {
+        if (linkedVideo !== nextVideoId) {
+          if (widget && typeof widget.pause === "function") widget.pause();
+          showWidgetError("YouGlish could not restore the saved video.");
+          return;
+        }
+        linkedVideo = "";
+      }
       if (nextVideoId !== previousVideoId) {
         exactSearchRejectedVideoId = "";
         exactSearchValidatedVideoId = "";
@@ -4260,7 +4283,7 @@
 
     window.onYouglishAPIReady = function onYouglishAPIReady() {
       try {
-        if (!createYouglishWidget()) throw new Error("Widget could not be created.");
+        if (!createYouglishWidget(linkedVideo ? { autoStart: 0 } : {})) throw new Error("Widget could not be created.");
         if (state.source === "youglish") {
           setTrainerLabel(el.status, "YouGlish API loaded.");
           fetchPhrase(currentQueryOverride || VIEWER_PHRASE, Boolean(currentQueryOverride));
@@ -4510,6 +4533,9 @@
     });
 
     el.accentSelect.addEventListener("change", () => {
+      delete storedPreferences.accent;
+      linkedAccent = "";
+      linkedVideo = "";
       state.accent = el.accentSelect.value;
       saveState();
       renderPlaybackSettings();
@@ -4632,6 +4658,53 @@
       updateAuthLink();
     });
 
+    function applyListeningLink(data) {
+      const provider = viewerParams.get("provider");
+      const accent = viewerParams.get("accent");
+      const exampleId = viewerParams.get("exampleId");
+      const saved = viewerParams.get("saved") === "1" || viewerParams.has("exampleId");
+      if (provider === "tatoeba" || provider === "youglish") {
+        storedPreferences.source = state.source;
+        state.source = provider;
+      }
+      if (["us", "uk", "aus", "all"].includes(accent)) {
+        storedPreferences.accent = state.accent;
+        state.accent = accent === "all" ? "" : accent;
+      }
+      if (!saved) {
+        if (provider || accent || viewerParams.get("saved") === "0") exampleMode = "all";
+        return "ordinary";
+      }
+
+      // Resolve the authenticated card and the exact example before loading
+      // either provider. A stale or guest link must never play a random clip.
+      const phrase = data?.phrases?.find(item => item.id === VIEWER_PHRASE_ID);
+      if (!isAuthenticated || !phrase || !["learning_now", "to_learn", "learnt", "learned"].includes(phrase.status)
+          || !Array.isArray(data.examples) || (viewerParams.has("exampleId") && !exampleId)) return "missing";
+      VIEWER_PHRASE_STATUS = phrase.status;
+      savedExamples = data.examples.filter(item => item.phrase_id === phrase.id);
+      const target = exampleId ? savedExamples.find(item => item.id === exampleId) : null;
+      if (exampleId && (!target || (provider && target.provider !== provider))) return "missing";
+      if (!provider && target) {
+        storedPreferences.source = state.source;
+        state.source = target.provider;
+      }
+      if (state.source === "youglish" && accent) linkedAccent = state.accent;
+      const entries = examplesForCurrentSource();
+      savedExampleIndex = target ? entries.findIndex(item => item.id === exampleId) : 0;
+      const selected = entries[savedExampleIndex];
+      if (!selected) return "missing";
+      exampleMode = "saved";
+      if (state.source === "youglish") {
+        linkedVideo = selected.external_id;
+        if (!accent) {
+          storedPreferences.accent = state.accent;
+          state.accent = ["us", "uk", "aus"].includes(selected.accent) ? selected.accent : "";
+        }
+      }
+      return "saved";
+    }
+
     async function initializeTrainer() {
       let sessionUser = null;
       try {
@@ -4702,6 +4775,7 @@
         savedExampleSequenceKey = "";
       }
 
+      const launch = fullVideoMode ? "ordinary" : applyListeningLink(accountPhraseData);
       trainerReady = true;
       updateAuthLink();
 
@@ -4716,11 +4790,15 @@
       renderPlaybackSettings();
       applyFullVideoMode();
       renderSource();
+      if (launch === "missing") {
+        showWidgetError("Could not load saved examples.");
+        return;
+      }
       if (state.source === "tatoeba") fetchPhrase(VIEWER_PHRASE, true);
       if (state.source === "youglish") {
         ensureYouglishApi();
       }
-      void (isAuthenticated ? resolveViewerPhrase(accountPhraseData) : resolveGuestViewerPhrase());
+      if (launch === "ordinary") void (isAuthenticated ? resolveViewerPhrase(accountPhraseData) : resolveGuestViewerPhrase());
     }
 
     if (phrasePlayPending) renderPlaybackControl();

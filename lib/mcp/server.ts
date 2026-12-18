@@ -12,7 +12,7 @@ export async function handleMcp(request: Request, db: D1Database, user: Authenti
   registerVocabulary(server, db, user);
   registerCatalog(server, db, user.subject);
   if (canUseExamples) registerExamples(server, db, user.subject);
-  registerPractice(server, db, user.subject, new URL(request.url).origin);
+  registerPractice(server, db, user.subject, new URL(request.url).origin, canUseExamples);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined, enableJsonResponse: true,
   });

@@ -129,9 +129,14 @@ Existing connections keep their original access.
   personal phrase removes it permanently.
 - `start_practice` with `{"text":"bank"}` returns a direct listening link
   that requests playback without saving the word. Call `add_phrases`
-  separately if the learner asks to save it later. A saved `phraseId` is
-  also requests playback. Hosts that support MCP Apps and allow embedded
-  frames can display the trainer. If the browser blocks sound, press Play.
+  separately if the learner asks to save it later. A saved `phraseId`
+  also requests playback. Optionally choose `provider` (`youglish` or
+  `tatoeba`) and a YouGlish `accent` (`us`, `uk`, `aus` or `all`). These
+  settings apply to the link only. With example access, supply `phraseId`
+  and `saved: true`, or use `phraseId` and `exampleId` for one saved clip.
+  Sign in to the same Unmumble account to play private examples. If the
+  widget cannot use your session, open the direct link. If the browser
+  blocks sound, press Play.
 
 Use a separate `OAUTH_KV` namespace for each environment. The Wrangler
 configs declare this binding for automatic provisioning. If deploying with

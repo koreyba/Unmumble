@@ -29,7 +29,11 @@ With the real YouGlish widget, the trainer showed captions in both a simulated c
 - `tests/worker/phrase-detail.test.ts` compares the active translation with Practice, including after clearing, and covers legacy meanings, the 51st meaning, analysis, learner isolation and example counts.
 - `tests/ai-chat-repository.test.mjs` exercises search ranking, timestamp ties, category filters and counts across current and legacy statuses.
 - `tests/worker/mcp-import.test.ts` covers re-adding removed entries and preserving changes made between planning and saving.
-- `tests/worker/mcp.test.ts` verifies twelve tools with the SDK, a single 100-phrase import to Learned, mixed imports, scoped reads and cursor validation through MCP.
+- `tests/worker/mcp.test.ts` verifies the fourteen vocabulary and listening tools with the SDK, a single 100-phrase import to Learned, mixed imports, scoped reads and cursor validation through MCP.
+- `tests/worker/mcp-catalog.test.ts` walks all active catalog pages and checks that adding an exact ID keeps existing progress and avoids collisions with personal text.
+- `tests/practice-time-groups.test.mjs` covers time zones and daylight saving. Worker tests check filters, tied queue timestamps and a matching context beyond the preview limit.
+- `tests/worker/mcp.test.ts` verifies that the optional examples grant adds three tools, cannot expose another user's examples and preserves metadata on repeat saves. Saved links require a current phrase and a matching example.
+- `tests/e2e/mcp-practice.spec.ts` covers a saved audio in the widget, a saved video by direct link, temporary playback preferences and unavailable examples. These tests use simulated providers.
 - `tests/worker/meaning-selection.test.ts` covers shared and personal translations, including old custom cards, stale requests, concurrent edits and preservation of the Practice queue.
 - `tests/worker/mcp.test.ts` checks the 51st meaning, hide and restore, explicit deletion and a listening request followed by a separate save.
 - `tests/worker/mcp.test.ts` edits a shared phrase through two OAuth clients. It checks learner isolation, the returned ID, category, queue timestamps, meanings, examples, videos and chat links. Separate cases cover hidden and shared default translations.

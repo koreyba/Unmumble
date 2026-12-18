@@ -716,3 +716,44 @@ it("keeps example access opt-in and scoped to the current learner, card and prov
   expect((await call("delete_example", remove)).isError).toBe(true);
   expect((await call("get_phrase", { phraseId })).structuredContent).toMatchObject({ ...before, exampleCount: 1 });
 });
+
+it("builds direct and widget links for providers, accents and exact saved examples", async () => {
+  const subject = "start-saved";
+  const { call } = await connect(subject, true);
+  const old = await connect(subject);
+  const peer = await connect("start-peer", true);
+  const phraseId = "a01";
+  const launch = async (input: object) => {
+    const response = await call("start_practice", input);
+    const { url } = response.structuredContent as { url: string };
+    expect(JSON.stringify(response.content)).toContain(url);
+    return new URL(url).searchParams;
+  };
+  for (const accent of ["us", "uk", "aus", "all"]) {
+    const params = await launch({ text: "bank", accent });
+    expect(Object.fromEntries(params)).toMatchObject({ phrase: "bank", play: "1", accent, provider: "youglish" });
+  }
+  expect((await launch({ text: "bank", provider: "tatoeba" })).get("provider")).toBe("tatoeba");
+  expect((await call("get_vocabulary_stats", {})).structuredContent).toMatchObject({ total: 0 });
+  for (const client of [call, peer.call]) {
+    await client("add_phrases", { phrases: [{ text: "tell him", translation: "тест" }] });
+    await client("add_phrases", { phrases: [{ text: "did you", translation: "другой" }] });
+  }
+  expect((await call("start_practice", { phraseId, saved: true })).isError).toBe(true);
+  const saved = await call("save_example", { phraseId, provider: "tatoeba", externalId: "12345", caption: "Private caption" });
+  const { exampleId } = (saved.structuredContent as {example: {exampleId:string}}).example;
+  const target = { phraseId, exampleId };
+  const params = await launch(target);
+  expect(Object.fromEntries(params)).toEqual({ phrase: "tell him", phraseId, play: "1", provider: "tatoeba", saved: "1", exampleId });
+  expect((await launch({ phraseId, saved: true })).get("provider")).toBe("tatoeba");
+  expect((await launch({ phraseId, saved: false })).get("saved")).toBe("0");
+  for (const input of [{ text: "bank", saved: true }, { text: "bank", exampleId }, { text: "bank", phraseId },
+    { ...target, provider: "youglish" }, { ...target, saved: false }, { ...target, phraseId: "a07" },
+    { text: "bank", provider: "tatoeba", accent: "uk" }]) {
+    expect((await call("start_practice", input)).isError).toBe(true);
+  }
+  expect((await old.call("start_practice", target)).isError).toBe(true);
+  expect((await peer.call("start_practice", target)).isError).toBe(true);
+  await call("delete_example", target);
+  expect((await call("start_practice", target)).isError).toBe(true);
+});

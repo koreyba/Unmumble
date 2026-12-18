@@ -11,7 +11,7 @@ beforeAll(async () => {
   `).run();
 });
 
-it("prefers the learner's cleared pick over an active preset and hides private phrases", async () => {
+it("prefers active cards over unused matches and hides private phrases", async () => {
   await env.DB.prepare(`
     INSERT INTO phrases (id, text, pattern, source_type, owner_id, translation, created_at, updated_at)
     VALUES ('catalog', 'Import target', '', 'preset', NULL, 'shared', 0, 0),
@@ -24,23 +24,22 @@ it("prefers the learner's cleared pick over an active preset and hides private p
   `).run();
 
   const alice = await getImportTargets(env.DB, "alice", ["  Import   TARGET ", "missing target"]);
-  expect(alice).toEqual(new Map([["import target", { phraseId: "personal", cleared: true, meanings: [] }]]));
+  expect([...alice.keys()]).toEqual(["import target"]);
+  expect(alice.get("import target")).toMatchObject([{ id: "catalog", cleared: false, translation: "shared" }]);
   const bob = await getImportTargets(env.DB, "bob", ["Import target", "Private target"]);
-  expect(bob).toEqual(new Map([["import target", {
-    phraseId: "catalog", cleared: false, meanings: [{ translation: "shared", context: "" }],
-  }]]));
+  expect([...bob.keys()]).toEqual(["import target"]);
+  expect(bob.get("import target")).toMatchObject([{ id: "catalog", cleared: false, translation: "shared", context: "" }]);
 });
 
-it("reads legacy and all nonblank personal meanings once, isolating progress and meanings", async () => {
+it("reads the selected translation even beyond a page of legacy meanings and honors manual clears", async () => {
   await env.DB.prepare(`
     INSERT INTO phrases (id, text, pattern, source_type, translation, context, created_at, updated_at)
     VALUES ('shared', 'Shared target', '', 'preset', 'legacy', 'legacy context', 0, 0)
   `).run();
   await env.DB.prepare(`
     INSERT INTO phrase_progress (user_id, phrase_id, practice_meaning_id, created_at, updated_at)
-    VALUES ('alice', 'shared', NULL, 0, 0), ('bob', 'shared', '', 0, 0)
+    VALUES ('alice', 'shared', 'word 50', 0, 0), ('bob', 'shared', '', 0, 0)
   `).run();
-  const legacy = { translation: "legacy", context: "legacy context" };
   const personal = Array.from({ length: 51 }, (_, i) => ({
     translation: "word " + String(i).padStart(2, "0"), context: "example " + i,
   }));
@@ -55,13 +54,9 @@ it("reads legacy and all nonblank personal meanings once, isolating progress and
   ]);
 
   const targets = await getImportTargets(env.DB, "alice", ["Shared target", "shared TARGET"]);
-  expect(targets.get("shared target")).toEqual({
-    phraseId: "shared", cleared: false, meanings: [legacy, ...personal],
-  });
+  expect(targets.get("shared target")).toMatchObject([{ id: "shared", cleared: false, ...personal[50] }]);
   const bob = await getImportTargets(env.DB, "bob", ["shared target"]);
-  expect(bob.get("shared target")).toEqual({
-    phraseId: "shared", cleared: true, meanings: [legacy, { translation: "secret", context: "private" }],
-  });
+  expect(bob.get("shared target")).toMatchObject([{ id: "shared", cleared: true, translation: "" }]);
 });
 
 it("handles an entire 100-text import in D1", async () => {
@@ -72,5 +67,5 @@ it("handles an entire 100-text import in D1", async () => {
   `);
   await env.DB.batch(texts.map(text => insert.bind(text, text)));
   const targets = await getImportTargets(env.DB, "alice", texts);
-  expect(texts.map(text => targets.get(text)?.phraseId)).toEqual(texts);
+  expect(texts.map(text => targets.get(text)?.[0].id)).toEqual(texts);
 });

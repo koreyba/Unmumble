@@ -1559,6 +1559,10 @@
         if (phrase) return { id: `preset-${index}`, ...phrase, translation: guestLibrary.catalogTranslations[`preset-${index}`] || phrase.translation, source: "preset" };
       }
       const custom = guestLibrary.customPhrases.find((phrase) => phrase.id === phraseId);
+      // Current catalog cards live in Practice, outside the legacy BASE_PHRASES list.
+      if (!custom && phraseId && phraseId === VIEWER_PHRASE_ID && GUEST_STATUSES.has(guestLibrary.statuses[phraseId])) {
+        return { id: phraseId, q: VIEWER_PHRASE, translation: guestLibrary.catalogTranslations[phraseId], source: "preset" };
+      }
       return custom ? {
         id: custom.id,
         q: custom.text,
@@ -1572,16 +1576,39 @@
       } : null;
     }
 
-    function guestPhraseByText(text) {
-      const normalized = guestText(text, 240).toLocaleLowerCase("en");
+    function guestPhraseByText(text, translation = "", activeMatchOnly = false) {
+      const key = value => guestText(value, 240).normalize("NFC").replace(/[A-Z]/g, c => c.toLowerCase());
+      const normalized = key(text);
       if (!normalized) return null;
-      const preset = BASE_PHRASES.find((phrase) => phrase.q.toLocaleLowerCase("en") === normalized);
-      if (preset) {
-        const index = BASE_PHRASES.indexOf(preset);
-        return guestPhraseRecord(`preset-${index}`);
+      const current = guestPhraseRecord(VIEWER_PHRASE_ID);
+      const candidates = guestLibrary.customPhrases.filter(phrase => key(phrase.text) === normalized);
+      const index = BASE_PHRASES.findIndex(phrase => key(phrase.q) === normalized);
+      if (index >= 0) candidates.push(guestPhraseRecord(`preset-${index}`));
+      if (current && key(current.q) === normalized && !candidates.some(item => item.id === current.id)) {
+        candidates.push(current);
       }
-      const custom = guestLibrary.customPhrases.find((phrase) => phrase.text.toLocaleLowerCase("en") === normalized);
-      return custom ? guestPhraseRecord(custom.id) : null;
+      const active = candidates.filter(item => guestPhraseStatus(item.id) !== "pick");
+      if (!translation && !activeMatchOnly) {
+        const existing = active.find(item => item.id === VIEWER_PHRASE_ID) || active[0] || candidates[0];
+        return existing ? guestPhraseRecord(existing.id) : null;
+      }
+      // Mirror guestPhraseForSave in the standalone trainer. Match within a single card.
+      const alternatives = value => new Set((value || "").normalize("NFKC").replace(/\s+/gu, " ")
+        .toLowerCase().split(",").map(part => part.trim()).filter(Boolean));
+      const wanted = alternatives(translation);
+      function findMatch(items) {
+        const matches = items.filter(item => {
+          const saved = alternatives(item.translation);
+          return wanted.size ? [...wanted].every(part => saved.has(part)) : !saved.size;
+        });
+        return matches.find(item => alternatives(item.translation).size === wanted.size) || matches[0];
+      }
+      const existing = findMatch(active) || (!activeMatchOnly && (
+        findMatch(candidates.filter(item => guestPhraseStatus(item.id) === "pick"))
+        || active.find(item => !item.translation)
+        || (!active.length && index >= 0 ? guestPhraseRecord(`preset-${index}`) : null)
+      ));
+      return existing ? guestPhraseRecord(existing.id) : null;
     }
 
     function guestPhraseStatus(phraseId) {
@@ -1605,9 +1632,16 @@
     function addGuestPhrase(text, context = "", translation = "") {
       const phraseText = guestText(text, 240);
       if (!phraseText) return { id: "", created: false };
-      const existing = guestPhraseByText(phraseText);
+      const existing = guestPhraseByText(phraseText, translation);
       if (existing) {
-        setGuestPhraseStatus(existing.id, existing.source === "custom" && existing.status !== "pick" ? existing.status : "to_learn");
+        if (guestPhraseStatus(existing.id) === "pick") setGuestPhraseStatus(existing.id, "to_learn");
+        const custom = guestLibrary.customPhrases.find(phrase => phrase.id === existing.id);
+        if (custom) {
+          custom.translation ||= guestText(translation, 1_000);
+          custom.context ||= guestText(context, 1_000);
+        } else if (translation && !existing.translation) {
+          guestLibrary.catalogTranslations[existing.id] = guestText(translation, 1_000);
+        }
         return { id: existing.id, created: false, status: guestPhraseStatus(existing.id) };
       }
       const timestamp = new Date().toISOString();
@@ -1845,9 +1879,13 @@
       const phraseAtRequest = VIEWER_PHRASE;
       const requested = guestPhraseRecord(VIEWER_PHRASE_ID);
       const normalized = phraseAtRequest.toLocaleLowerCase("en");
-      const phrase = requested && requested.q.toLocaleLowerCase("en") === normalized
+      let phrase = requested && requested.q.toLocaleLowerCase("en") === normalized
         ? requested
         : guestPhraseByText(phraseAtRequest);
+      if (phrase && guestPhraseStatus(phrase.id) === "pick") {
+        // Saving an example promotes its card. Prefer an existing matching card.
+        phrase = guestPhraseByText(phraseAtRequest, phrase.translation, true) || phrase;
+      }
       if (phraseAtRequest !== VIEWER_PHRASE) return;
 
       VIEWER_PHRASE_ID = phrase ? phrase.id : "";
@@ -1871,17 +1909,21 @@
           if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
         }
         if (phraseAtRequest !== VIEWER_PHRASE) return;
-        const phrases = Array.isArray(data && data.phrases) ? data.phrases : [];
         const normalized = phraseAtRequest.toLocaleLowerCase("en");
-        let phrase = phrases.find(item => item.id === VIEWER_PHRASE_ID)
-          || phrases.find(item => String(item.text || "").toLocaleLowerCase("en") === normalized);
+        function resolveCard(payload) {
+          const phrases = Array.isArray(payload?.phrases) ? payload.phrases : [];
+          const requested = phrases.find(item => item.id === VIEWER_PHRASE_ID);
+          if (requested) return requested;
+          const matches = phrases.filter(item => String(item.text || "").toLocaleLowerCase("en") === normalized);
+          return matches.find(item => item.status !== "pick") || matches[0];
+        }
+        let phrase = resolveCard(data);
         if (!phrase && initialData && VIEWER_PHRASE_ID) {
           const response = await fetch("/api/phrases", { cache: "no-store" });
           data = await response.json().catch(() => null);
           if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
-          const fallbackPhrases = Array.isArray(data && data.phrases) ? data.phrases : [];
-          phrase = fallbackPhrases.find(item => item.id === VIEWER_PHRASE_ID)
-            || fallbackPhrases.find(item => String(item.text || "").toLocaleLowerCase("en") === normalized);
+          if (phraseAtRequest !== VIEWER_PHRASE) return;
+          phrase = resolveCard(data);
         }
         VIEWER_PHRASE_ID = phrase ? phrase.id : "";
         VIEWER_PHRASE_STATUS = phrase ? phrase.status : "";

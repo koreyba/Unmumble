@@ -5,9 +5,9 @@ import type {
   SetVocabularyCategoryMutationInput,
   UpdateVocabularyMeaningMutationArgs,
   VocabularyChangeSetMutationArgs,
-  createVocabularyMutationPlanner,
 } from "../vocabulary/mutations.ts";
-import { VOCABULARY_MUTATION_OPERATIONS } from "../vocabulary/mutations.ts";
+import { VOCABULARY_MUTATION_OPERATIONS, VocabularyMutationPlanError } from "../vocabulary/mutations.ts";
+import type { AiCardPlanner } from "./card-proposals.ts";
 import {
   canonicalTraceJson,
   sha256Hex,
@@ -216,7 +216,7 @@ function readMutationEnvelope(value: string): MutationEnvelope | null {
 
 export function createAiChatWriteProposalRepository(
   db: D1Database,
-  mutationPlanner: ReturnType<typeof createVocabularyMutationPlanner>,
+  mutationPlanner: AiCardPlanner,
   options: RepositoryOptions = {},
 ) {
   const createId = options.createId || ((kind: "receipt") => `${kind}-${crypto.randomUUID()}`);
@@ -354,6 +354,7 @@ export function createAiChatWriteProposalRepository(
         plan = await mutationPlanner.planChangeSet(
           userId,
           envelope.args as VocabularyChangeSetMutationArgs,
+          readPublicPayload(row.public_json)?.items.map(item => item.text),
         );
         break;
       default:
@@ -445,7 +446,13 @@ export function createAiChatWriteProposalRepository(
     if (inputHash !== row.mutation_input_sha256 || !envelope) {
       proposalError("operation_failed", "Stored proposal input is invalid.");
     }
-    const plan = await buildPlan(userId, row, envelope);
+    let plan;
+    try {
+      plan = await buildPlan(userId, row, envelope);
+    } catch (error) {
+      if (error instanceof VocabularyMutationPlanError) return markConflict(userId, chatId, row.id);
+      throw error;
+    }
     const argsJson = canonicalTraceJson(plan.canonicalArgs);
     const argsSha256 = await sha256Hex(argsJson);
     const resultJson = canonicalTraceJson(plan.canonicalResult);

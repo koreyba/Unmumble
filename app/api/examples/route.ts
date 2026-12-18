@@ -1,4 +1,5 @@
 import { cleanMetadata, cleanText, parseMetadata, validExampleId } from "@/lib/vocabulary/examples";
+import { activationGuard } from "@/lib/vocabulary/activation-guard";
 import { getD1 } from "@/db";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
 
@@ -32,6 +33,7 @@ type VisibleExampleRow = {
 
 type PhraseExampleIdentityRow = {
   phrase_id: string;
+  text: string;
   status: string;
   existing_id: string | null;
   existing_created_at: string | null;
@@ -145,6 +147,7 @@ export async function POST(request: Request) {
     const phrase = await db.prepare(`
       SELECT
         p.id AS phrase_id,
+        p.text,
         COALESCE(progress.status, 'pick') AS status,
         existing.id AS existing_id,
         existing.created_at AS existing_created_at
@@ -163,19 +166,25 @@ export async function POST(request: Request) {
     const phraseStatus = phrase.status === "pick" ? "to_learn" : phrase.status;
     const now = new Date().toISOString();
     const statements = [];
+    const conflict = () => Response.json({ error: "Card already saved or changed. Refresh Practice." }, { status: 409 });
+    const condition = phrase.status === "pick" ? "changes() = 1" : "1";
     if (phrase.status === "pick") {
+      const guard = await activationGuard(db, user.subject, phraseId, phrase.text);
+      if (!guard) return conflict();
       statements.push(db.prepare(`
         INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
-        VALUES (?, ?, 'to_learn', ?, ?)
+        SELECT ?, ?, 'to_learn', ?, ? WHERE ${guard.sql}
         ON CONFLICT(user_id, phrase_id) DO UPDATE SET status = 'to_learn', updated_at = excluded.updated_at
-      `).bind(user.subject, phraseId, now, now));
+        WHERE phrase_progress.status = 'pick'
+      `).bind(user.subject, phraseId, now, now, ...guard.bindings));
     }
 
     if (phrase.existing_id) {
       statements.push(db.prepare(`
         UPDATE phrase_examples SET query = ?, caption = ?, accent = ?, metadata = ? WHERE id = ? AND user_id = ?
+          AND ${condition}
       `).bind(query, caption, accent, JSON.stringify(metadata), phrase.existing_id, user.subject));
-      if (statements.length) await db.batch(statements);
+      if (!(await db.batch(statements)).at(-1)?.meta.changes) return conflict();
       return Response.json({
         id: phrase.existing_id,
         created: false,
@@ -198,7 +207,7 @@ export async function POST(request: Request) {
     statements.push(db.prepare(`
       INSERT INTO phrase_examples
         (id, user_id, phrase_id, provider, external_id, query, caption, accent, metadata, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${condition}
     `).bind(
       id,
       user.subject,
@@ -211,7 +220,7 @@ export async function POST(request: Request) {
       JSON.stringify(metadata),
       now,
     ));
-    await db.batch(statements);
+    if (!(await db.batch(statements)).at(-1)?.meta.changes) return conflict();
     return Response.json({
       id,
       created: true,

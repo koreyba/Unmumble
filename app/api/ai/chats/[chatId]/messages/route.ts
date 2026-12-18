@@ -17,7 +17,7 @@ import {
 } from "@/lib/ai-chat/server-config";
 import { prepareAiChatGeneration } from "@/lib/ai-chat/service";
 import { createAiChatToolTraceRepository } from "@/lib/ai-chat/tool-trace";
-import { createVocabularyMutationPlanner } from "@/lib/vocabulary/mutations";
+import { createAiCardPlanner } from "@/lib/ai-chat/card-proposals";
 import { createVocabularyRepository } from "@/lib/vocabulary/repository";
 
 export const dynamic = "force-dynamic";
@@ -54,7 +54,7 @@ export async function POST(request: Request, context: ChatRouteContext) {
       serverConfig: getAiChatServerConfig(),
       chatRepository: repository,
       vocabularyRepository,
-      vocabularyMutationPlanner: createVocabularyMutationPlanner(db),
+      vocabularyMutationPlanner: createAiCardPlanner(db),
       toolTraceRepository: createAiChatToolTraceRepository(db),
       abortSignal: request.signal,
     });

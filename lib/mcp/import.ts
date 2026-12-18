@@ -2,11 +2,13 @@ import { z } from "zod";
 import { DeepLError, translateEnglishToNativeLanguage } from "@/lib/deepl";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext, type AuthenticatedUser } from "@/lib/user-context";
 import {
-  normalizeVocabularyMeaning, normalizeVocabularyTarget, VOCABULARY_CATEGORIES, VOCABULARY_LIMITS,
+  normalizeVocabularyTarget, VOCABULARY_CATEGORIES, VOCABULARY_LIMITS,
   type VocabularyCategory,
 } from "@/lib/vocabulary/contracts";
-import { getImportTargets, type ImportTarget } from "@/lib/vocabulary/import-targets";
-import { createVocabularyMutationPlanner, VOCABULARY_BULK_ENTRY_LIMIT } from "@/lib/vocabulary/mutations";
+import { getImportTargets } from "@/lib/vocabulary/import-targets";
+import { VOCABULARY_BULK_ENTRY_LIMIT } from "@/lib/vocabulary/mutations";
+import { translationMatch } from "@/lib/vocabulary/card-match";
+import { savePracticeCards } from "@/lib/vocabulary/practice-cards";
 
 const phrase = z.strictObject({
   text: z.string().trim().min(1).max(VOCABULARY_LIMITS.entryTextCharacters),
@@ -39,8 +41,8 @@ async function translateMissing(db: D1Database, user: AuthenticatedUser, entries
   for (const [context, rows] of Map.groupBy(entries, row => row.context ?? "")) {
     const missing: Entry[][] = [];
     for (const [key, group] of Map.groupBy(rows, row => normalizeVocabularyTarget(row.text))) {
-      const target = targets.get(key);
-      if (target?.cleared || target?.meanings.some(m => !context || cleanContext(m.context) === context)) continue;
+      const cards = targets.get(key) ?? [];
+      if (cards.some(card => card.cleared || (card.translation && (!context || cleanContext(card.context) === context)))) continue;
       const supplied = group.find(row => row.translation)?.translation;
       // An empty string marks a pending translation, including batches over budget.
       for (const row of group) row.translation ||= supplied ?? "";
@@ -77,19 +79,15 @@ async function translateMissing(db: D1Database, user: AuthenticatedUser, entries
   }
 }
 
-function contextWarning(row: Entry, saved: ImportTarget): Row["warning"] {
-  if (!row.context) return;
-  if (!row.translation && cleanContext(saved.untranslatedContext) === row.context) return;
-  const key = normalizeVocabularyMeaning(row.translation);
-  const matches = saved.meanings.filter(m => !key || normalizeVocabularyMeaning(m.translation) === key);
-  if (matches.some(m => cleanContext(m.context) === row.context)) return;
-  return key && matches.length ? "context_conflict" : "context_not_saved";
+function contextWarning(row: Entry, saved: { translation: string; context: string }): Row["warning"] {
+  if (!row.context || cleanContext(saved.context) === row.context) return;
+  return row.translation && translationMatch(row.translation, saved.translation) === "saved"
+    ? "context_conflict" : "context_not_saved";
 }
 
 export async function importPhrases(
   db: D1Database, user: AuthenticatedUser, input: Entry[], category?: VocabularyCategory,
 ) {
-  const planner = createVocabularyMutationPlanner(db);
   const rows: Row[] = [];
   const valid: number[] = [];
   const entries = input.map((entry, index) => {
@@ -101,20 +99,15 @@ export async function importPhrases(
   await translateMissing(db, user, valid.map(index => entries[index]));
 
   async function save(indices: number[]) {
-    const group = indices.map(index => entries[index]);
+    const group = indices.map(index => ({ ...entries[index], automatic: !input[index].translation, category }));
     try {
-      const texts = group.map(row => row.text);
-      const automaticTranslationRows = indices.flatMap((index, i) => input[index].translation ? [] : [i]);
-      const plan = await planner.planAddEntries(user.subject, { entries: group }, { automaticTranslationRows, category });
-      await db.batch(plan.statements);
-      // Verify the stored examples, including any conflicts with an earlier batch or concurrent edit.
-      const saved = await getImportTargets(db, user.subject, texts, true);
+      const saved = await savePracticeCards(db, user.subject, group);
       indices.forEach((index, i) => {
         const row = group[i];
-        const target = saved.get(normalizeVocabularyTarget(row.text));
-        const status = plan.canonicalResult.entries[i].state === "added" ? "added" : "existing";
+        const target = saved[i];
         rows[index] = target
-          ? { index, status, phraseId: target.phraseId, translationPending: !target.cleared && row.translation === "",
+          ? { index, status: target.created ? "added" : "existing", phraseId: target.phraseId,
+              translationPending: !target.cleared && row.translation === "",
               warning: contextWarning(row, target) }
           : { index, status: "error", error: "Could not verify the saved phrase." };
       });
@@ -128,7 +121,7 @@ export async function importPhrases(
     }
   }
 
-  // The planner uses eight SQL parameters per entry and accepts distinct texts.
+  // Resolve repeated spellings sequentially so each write sees earlier translations.
   let group: number[] = [];
   const seen = new Set<string>();
   for (const index of valid) {

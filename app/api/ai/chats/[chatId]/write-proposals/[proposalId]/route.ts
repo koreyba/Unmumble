@@ -11,7 +11,7 @@ import {
   AiChatWriteProposalError,
   createAiChatWriteProposalRepository,
 } from "@/lib/ai-chat/write-proposals";
-import { createVocabularyMutationPlanner } from "@/lib/vocabulary/mutations";
+import { createAiCardPlanner } from "@/lib/ai-chat/card-proposals";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +33,7 @@ export async function PATCH(request: Request, context: WriteProposalRouteContext
 
   try {
     const db = getD1();
-    const repository = createAiChatWriteProposalRepository(db, createVocabularyMutationPlanner(db));
+    const repository = createAiChatWriteProposalRepository(db, createAiCardPlanner(db));
     const proposal = await repository.decide(
       user.subject,
       chatId.value,

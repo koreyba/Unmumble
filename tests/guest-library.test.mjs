@@ -296,3 +296,39 @@ test("guest edits preserve the queue timestamp, saved clips and videos through a
   assert.deepEqual(saved.catalogTranslations, {});
   assert.deepEqual(saved.statuses, {});
 });
+
+test("guest cards keep one queue and example per translation and match comma-separated variants", () => {
+  const first = addGuestPhrase(createGuestLibrary(), {
+    text: "run", translation: "управлять, руководить", context: "They run a café.",
+  });
+  const learned = setGuestPhraseStatus(first.state, first.phrase.id, "learnt", "2026-01-01T10:00:00Z");
+  const second = addGuestPhrase(learned, { text: "Run", translation: "бегать", context: "I run." });
+  assert.equal(second.created, true);
+  assert.notEqual(second.phrase.id, first.phrase.id);
+  assert.equal(second.phrase.status, "to_learn");
+  for (const translation of ["руководить", "РУКОВОДИТЬ, управлять"]) {
+    const existing = addGuestPhrase(second.state, { text: "RUN", translation, context: "Other." });
+    assert.equal(existing.created, false);
+    assert.equal(existing.phrase.id, first.phrase.id);
+    assert.equal(existing.phrase.context, "They run a café.");
+    assert.equal(existing.phrase.status, "learnt");
+    assert.equal(existing.phrase.updatedAt, "2026-01-01T10:00:00Z");
+  }
+  const partial = addGuestPhrase(second.state, { text: "run", translation: "управлять, заведовать" });
+  assert.equal(partial.created, true);
+  assert.equal(partial.state.customPhrases.length, 3);
+  assert.throws(() => editGuestPhrase(second.state, {
+    ...second.phrase, sourceType: "custom", updated_at: second.phrase.updatedAt,
+  }, { text: "run", translation: "руководить, управлять" }), /practice.duplicate/);
+});
+
+test("adding a translation to a single blank guest card keeps its ID, timestamp and example", () => {
+  const first = addGuestPhrase(createGuestLibrary(), { text: "run", context: "I run." });
+  const result = addGuestPhrase(first.state, { text: "RUN", translation: "бегать", context: "I run daily." });
+  assert.equal(result.created, false);
+  assert.equal(result.phrase.id, first.phrase.id);
+  assert.equal(result.phrase.updatedAt, first.phrase.updatedAt);
+  assert.equal(result.phrase.translation, "бегать");
+  assert.equal(result.phrase.context, "I run.");
+  assert.equal(result.state.customPhrases.length, 1);
+});

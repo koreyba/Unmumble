@@ -5,18 +5,16 @@ import { PRACTICE_TIME_BUCKETS } from "@/lib/practice-time-groups";
 import { practiceDateRange } from "@/lib/vocabulary/page-filters";
 import type { AuthenticatedUser } from "@/lib/user-context";
 import {
-  isVocabularyStoredTimestamp, scopedLegacyMeaningId, VOCABULARY_CATEGORIES, VOCABULARY_LIMITS, vocabularyCategoryFromStatus,
-  type VocabularyCategory, type VocabularyEntry,
+  isVocabularyStoredTimestamp, scopedLegacyMeaningId, VOCABULARY_CATEGORIES, VOCABULARY_LIMITS, type VocabularyCategory,
 } from "@/lib/vocabulary/contracts";
 import { createVocabularyMutationPlanner, VOCABULARY_BULK_ENTRY_LIMIT } from "@/lib/vocabulary/mutations";
 import { editPracticePhrase, readPracticePhrase } from "@/lib/vocabulary/edit-practice-phrase";
+import { savePracticeCards } from "@/lib/vocabulary/practice-cards";
 import { changePracticeMeaning, meaningVersion, type MeaningAction } from "@/lib/vocabulary/meaning-selection";
-import { readPhraseDetail } from "@/lib/vocabulary/phrase-detail";
-import {
-  createVocabularyRepository, VocabularyRepositoryError, VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS,
-} from "@/lib/vocabulary/repository";
+import { createVocabularyRepository, VOCABULARY_SEARCH_MAX_QUERY_CHARACTERS } from "@/lib/vocabulary/repository";
 import { fail, result } from "./result";
 import { importPhrases, importSchema } from "./import";
+import { readCard, readCardPage } from "./cards";
 
 const read = { readOnlyHint: true, openWorldHint: false };
 const write = { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
@@ -54,10 +52,6 @@ const editSchema = z.strictObject({
   context: z.string().trim().max(VOCABULARY_LIMITS.contextCharacters).optional(),
 });
 
-function present({ status, ...entry }: VocabularyEntry) {
-  return { ...entry, category: vocabularyCategoryFromStatus(status) };
-}
-
 export function registerVocabulary(server: McpServer, db: D1Database, user: AuthenticatedUser) {
   const subject = user.subject;
   const repo = createVocabularyRepository(db);
@@ -75,44 +69,34 @@ export function registerVocabulary(server: McpServer, db: D1Database, user: Auth
     // Accept old cursors for the original unfiltered ordering only.
     if (cursor && (cursor.filters !== undefined || sourceType || mechanism || sort || timeGroup)
         && cursor.filters !== filters) return fail("Use nextCursor with the same filters or restart the list.");
-    try {
-      const page = "query" in args
-        ? await repo.searchPage(subject, { ...args, ...range, practice: true })
-        : await repo.listPage(subject, { ...args, ...range });
-      return result({ ...page, entries: page.entries.map(present),
-        nextCursor: page.nextCursor && { ...page.nextCursor, filters } });
-    } catch (error) {
-      if (error instanceof VocabularyRepositoryError && error.code === "invalid_target") {
-        return fail("Use nextCursor with the same query and filters, or restart the list.");
-      }
-      throw error;
+    if ((cursor && sort && !cursor.updatedAt) || ("query" in args && args.cursor &&
+        (args.cursor.query !== args.query.normalize("NFC").replace(/\s+/gu, " ") || args.cursor.category !== (category ?? "all")))) {
+      return fail("Use nextCursor with the same query and filters, or restart the list.");
     }
+    const page = await readCardPage(db, subject, { ...args, ...range });
+    return result({ ...page, nextCursor: page.nextCursor && { ...page.nextCursor, filters } });
   }
 
   server.registerTool("list_phrases", {
-    description: "List your vocabulary newest first. " + filterHelp,
+    description: "List saved cards newest first. Each card has one translation, context and phraseId. " + filterHelp,
     annotations: read, inputSchema: listInput,
   }, pageResult);
 
   server.registerTool("search_phrases", {
-    description: "Search saved phrases by text, translation, context, pattern or IPA. Exact text and translations come first. Use get_phrase for all meanings. " + filterHelp,
+    description: "Search cards by text, translation, context, pattern or IPA. Exact text and translations come first. The same text can have several phraseIds. Use get_phrase for one card. " + filterHelp,
     annotations: read, inputSchema: searchInput,
   }, pageResult);
 
-  async function phraseResult(input: Parameters<typeof readPhraseDetail>[2]) {
-    const detail = await readPhraseDetail(db, subject, input);
-    return detail ? result({ ...detail, hasMore: detail.nextCursor !== null }) : fail("Phrase not found.");
+  async function phraseResult(phraseId: string) {
+    const detail = await readCard(db, subject, phraseId);
+    return detail ? result(detail) : fail("Phrase not found.");
   }
 
   server.registerTool("get_phrase", {
-    description: "Read the Practice translation, context, analysis, meanings and example count of a saved phrase. Pass nextCursor as cursor with the same phraseId for more meanings. Use a meaning's id and version to select or delete it. Use activeVersion to rename the phrase or hide its translation.",
+    description: "Read one saved card's translation, context, analysis and example count. Use activeVersion to rename the card or hide its translation. Use meaningTarget for select_meaning or delete_meaning.",
     annotations: read,
-    inputSchema: { phraseId: id, limit,
-      cursor: z.strictObject({ phraseId: id, createdAt: timestamp, meaningId: id }).optional() },
-  }, async args => {
-    if (args.cursor && args.cursor.phraseId !== args.phraseId) return fail("Use nextCursor from this phrase.");
-    return phraseResult(args);
-  });
+    inputSchema: { phraseId: id },
+  }, ({ phraseId }) => phraseResult(phraseId));
 
   server.registerTool("get_vocabulary_stats", {
     description: "Count your saved phrases by category and source (catalog or custom), including source counts within each category.",
@@ -123,26 +107,26 @@ export function registerVocabulary(server: McpServer, db: D1Database, user: Auth
     if (!await changePracticeMeaning(db, subject, phraseId, input)) {
       return fail("Phrase or meaning unavailable, shared or changed. Read get_phrase again before retrying.");
     }
-    return phraseResult({ phraseId });
+    return phraseResult(phraseId);
   }
 
   server.registerTool("select_meaning", {
-    description: "Show one existing translation in Practice without deleting others. From a fresh get_phrase result pass phraseId and the chosen meaning's id as meaningId and its version as version.",
+    description: "Restore the hidden translation of a card. From a fresh get_phrase result pass phraseId and the meaningId and version in meaningTarget.",
     annotations: selection, inputSchema: meaningTarget,
   }, ({ phraseId, meaningId, version }) => changeMeaning(phraseId, { action: "select", meaningId, version }));
 
   server.registerTool("hide_translation", {
-    description: "Hide the Practice translation without deleting any meanings. Pass phraseId and activeVersion from get_phrase. Use select_meaning to show a translation again.",
+    description: "Hide a card's translation without deleting it. Pass phraseId and activeVersion from get_phrase. Use select_meaning to show it again.",
     annotations: selection, inputSchema: { phraseId: id, activeVersion: version },
   }, ({ phraseId, activeVersion }) => changeMeaning(phraseId, { action: "hide", version: activeVersion }));
 
   server.registerTool("delete_meaning", {
-    description: "Permanently delete only one learner-owned translation and its context. Pass phraseId and that meaning's id as meaningId and its version from get_phrase. Shared catalog translations cannot be deleted. Deleting the active meaning leaves Practice blank. Use hide_translation to keep the meaning.",
+    description: "Permanently delete this card's personal translation and context. Pass phraseId and the meaningId and version in meaningTarget from get_phrase. Shared catalog translations cannot be deleted. Use hide_translation to keep the translation.",
     annotations: write, inputSchema: meaningTarget,
   }, ({ phraseId, meaningId, version }) => changeMeaning(phraseId, { action: "delete", meaningId, version }));
 
   server.registerTool("add_phrases", {
-    description: "Import 1–100 phrases. Optional category applies to all newly saved phrases (default to_learn). Existing phrases keep their progress. Supply optional translation and context per row. DeepL translates missing meanings by context unless manually cleared. Check zero-based rows for errors, translationPending and warnings. context_conflict keeps the earlier example for the same translation. context_not_saved means the example could not be saved without a translation.",
+    description: "Import 1–100 phrases with optional translation and context per row. Each new translation gets its own phraseId and optional category (default to_learn). A match against one card's comma-separated variants keeps its progress and example. DeepL translates missing meanings by context unless manually cleared. Check zero-based rows for errors, translationPending and warnings. context_conflict keeps the earlier example for the same translation. context_not_saved means the example could not be saved without a translation.",
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     inputSchema: importSchema,
   }, async ({ phrases, category }) => result(await importPhrases(db, user, phrases, category)));
@@ -185,35 +169,47 @@ export function registerVocabulary(server: McpServer, db: D1Database, user: Auth
       translation: translation?.normalize("NFC").replace(/\s+/gu, " ") ?? current.translation,
       context: context?.normalize("NFC").replace(/\r\n?/gu, "\n"),
     });
-    return savedId ? phraseResult({ phraseId: savedId }) : fail("Phrase or translation already exists or changed. Refresh get_phrase.");
+    return savedId ? phraseResult(savedId) : fail("Phrase or translation already exists or changed. Refresh get_phrase.");
   }
 
   server.registerTool("update_phrases", {
-    description: "Edit one saved phrase. To rename, pass text and activeVersion from get_phrase. Optionally edit the displayed translation and context together. Renaming a catalog phrase moves your progress, meanings and links to a personal copy. Use the returned phraseId from then on. Without text, supply translation to add a meaning, or meaningId with translation and/or context to edit a specific meaning.",
+    description: "Edit one saved card. To rename, pass text and activeVersion from get_phrase. Optionally edit the displayed translation and context together. Renaming a catalog phrase moves your progress, meanings and links to a personal copy. Without text, supply translation to save a separate card or reuse a matching one. Use the returned phraseId. To edit a translation in place, pass meaningId with translation and/or context.",
     annotations: write, inputSchema: editSchema,
   }, async input => {
     if (input.text) return editText(input.text, input);
     const { phraseId, activeVersion, meaningId, translation, context } = input;
     if (activeVersion) return fail("Use activeVersion with text to edit the displayed translation.");
-    const entry = await repo.getEntry(subject, phraseId);
-    if (!entry) return fail("Phrase not found.");
+    const entry = await readPracticePhrase(db, subject, phraseId);
+    if (!entry || entry.status === "pick") return fail("Phrase not found.");
+    let savedId = phraseId;
     if (meaningId) {
       const key = meaningId === "legacy" ? scopedLegacyMeaningId(phraseId) : meaningId;
-      const current = await repo.getEntryForMeaning(subject, key);
-      if (current?.phraseId !== phraseId || (!translation && context === undefined)) {
-        return fail("Select a personal meaning and supply its translation or context.");
+      if (!translation && context === undefined) return fail("Supply a translation or context.");
+      const activeId = entry.meaning_id ?? (entry.source_type === "custom" && entry.translation
+        ? scopedLegacyMeaningId(phraseId) : null);
+      if (key === activeId) {
+        const edited = await editPracticePhrase(db, subject, entry, {
+          text: entry.text, translation: translation?.normalize("NFC").replace(/\s+/gu, " ") ?? entry.translation,
+          context: context?.normalize("NFC").replace(/\r\n?/gu, "\n"),
+        });
+        if (!edited) return fail("Meaning changed or already exists.");
+        savedId = edited;
+      } else {
+        // Legacy cards can still have other personal meanings, including hidden ones.
+        const current = await repo.getEntryForMeaning(subject, key);
+        if (current?.phraseId !== phraseId) return fail("Select a personal meaning.");
+        const selected = current.selectedMeaning;
+        const plan = await planner.planUpdateMeaning(subject, {
+          phraseId, meaningId: key, translation: translation || selected.translation, context,
+          expectedTranslation: selected.translation, expectedContext: selected.context,
+        });
+        const changes = await db.batch(plan.statements);
+        if (!changes.at(-1)?.meta.changes) return fail("Meaning changed or already exists.");
       }
-      const selected = current.selectedMeaning;
-      const plan = await planner.planUpdateMeaning(subject, {
-        phraseId, meaningId: key, translation: translation || selected.translation, context,
-        expectedTranslation: selected.translation, expectedContext: selected.context,
-      });
-      const changes = await db.batch(plan.statements);
-      if (!changes.at(-1)?.meta.changes) return fail("Meaning changed or already exists.");
     } else if (translation) {
-      await repo.addMeaning(subject, { phraseId, translation, context });
+      const [card] = await savePracticeCards(db, subject, [{ text: entry.text, translation, context, sourceId: phraseId }]);
+      savedId = card.phraseId;
     } else return fail("Supply text, translation or a meaning to edit.");
-    const saved = await repo.getEntry(subject, phraseId);
-    return saved ? result(present(saved)) : fail("Phrase not found.");
+    return phraseResult(savedId);
   });
 }

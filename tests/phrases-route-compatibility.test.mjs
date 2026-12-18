@@ -162,11 +162,11 @@ function seedMeaning(sqlite, {
   );
 }
 
-async function compileRoute() {
+async function compileRoute(entry = "app/api/phrases/route.ts") {
   const result = await build({
     absWorkingDir: root,
     bundle: true,
-    entryPoints: ["app/api/phrases/route.ts"],
+    entryPoints: [entry],
     format: "esm",
     platform: "node",
     target: "node24",
@@ -320,42 +320,56 @@ test("POST reuses a personal fallback, preserves status, and does not create ret
   `).get().count, 1);
 });
 
-test("POST stores an explicit preset translation personally without changing shared legacy fields", async () => {
+test("another translation gets independent progress without changing the saved preset", async () => {
   const { sqlite } = createFixture();
-  seedPhrase(sqlite, {
-    id: "preset-run",
-    text: "run",
-    translation: "бежать",
-    context: "run daily",
-  });
+  seedPhrase(sqlite, { id: "preset-run", text: "run", translation: "бежать", context: "run daily" });
   seedProgress(sqlite, "user-a", "preset-run", "learning_now");
-
-  for (const translation of ["управлять", "УПРАВЛЯТЬ"]) {
-    const response = await route.POST(new Request("http://local.test/api/phrases", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: "run", translation, context: "run a company" }),
-    }));
+  const save = async (translation, context) => route.POST(new Request("http://local.test/api/phrases", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ text: "run", translation, context }),
+  }));
+  const first = await save("управлять, руководить", "run a company");
+  assert.equal(first.status, 201);
+  const card = await first.json();
+  assert.notEqual(card.id, "preset-run");
+  assert.equal(card.status, "to_learn");
+  for (const translation of ["УПРАВЛЯТЬ", "руководить, управлять"]) {
+    const response = await save(translation, "run an agency");
     assert.equal(response.status, 200);
-    assert.equal((await response.json()).status, "learning_now");
+    assert.deepEqual(await response.json(), { ...card, created: false });
   }
-
+  assert.equal((await save("запускать", "run an app")).status, 201);
   assert.deepEqual({ ...sqlite.prepare(`
     SELECT translation, context, updated_at FROM phrases WHERE id = 'preset-run'
-  `).get() }, {
-    translation: "бежать",
-    context: "run daily",
-    updated_at: "2026-08-29T10:00:00.000Z",
-  });
-  assert.deepEqual(sqlite.prepare(`
-    SELECT user_id, translation, normalized_translation, context
-    FROM phrase_meanings WHERE phrase_id = 'preset-run'
-  `).all().map((row) => ({ ...row })), [{
-    user_id: "user-a",
-    translation: "УПРАВЛЯТЬ",
-    normalized_translation: "управлять",
-    context: "run a company",
-  }]);
+  `).get() }, { translation: "бежать", context: "run daily", updated_at: "2026-08-29T10:00:00.000Z" });
+  assert.equal((await practicePhrase("preset-run")).status, "learning_now");
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM phrase_meanings WHERE user_id = 'user-a'").get().n, 2);
+});
+
+test("extension lookup is read-only, scoped, translation aware, and never returns the vocabulary", async () => {
+  const { sqlite } = createFixture();
+  const lookup = await compileRoute("app/api/phrases/lookup/route.ts");
+  const query = (translation, text = "  RUN ") => lookup.POST(new Request("http://local.test/api/phrases/lookup", {
+    method: "POST", body: JSON.stringify({ text, translation }),
+  }));
+  seedPhrase(sqlite, { id: "run", text: "run", translation: "управлять, руководить" });
+  seedProgress(sqlite, "user-a", "run", "learnt");
+  seedProgress(sqlite, "user-b", "run", "pick");
+  const writes = sqlite.prepare("SELECT total_changes() n").get().n;
+  for (const [translation, match] of [
+    ["руководить", "saved"], ["руководить, управлять", "saved"], ["управлять, вести", "partial"], ["бегать", "none"],
+  ]) {
+    const response = await query(translation);
+    assert.equal(response.status, 200);
+    assert.match(response.headers.get("cache-control"), /no-store/);
+    assert.deepEqual(await response.json(), { match });
+  }
+  for (const invalid of ["", ", ", "x".repeat(1001), 32]) assert.equal((await query(invalid)).status, 400);
+  globalThis.__phrasesRouteUser.subject = "user-b";
+  assert.deepEqual(await (await query("управлять")).json(), { match: "none" });
+  globalThis.__phrasesRouteUser = null;
+  assert.equal((await query("управлять")).status, 401);
+  assert.equal(sqlite.prepare("SELECT total_changes() n").get().n, writes);
 });
 
 test("GET backfill stores a personal preset meaning and remains idempotent", async () => {
@@ -650,7 +664,7 @@ test("PATCH stores an owned custom translation personally and rejects a foreign 
     user_id: "user-a",
     phrase_id: "custom-a",
     translation: "окупаться",
-    context: "",
+    context: "owned context",
   });
   assert.deepEqual(sqlite.prepare(`
     SELECT user_id, phrase_id, status FROM phrase_progress
@@ -763,7 +777,8 @@ test("PUT rejects invalid, inaccessible, duplicate or removed phrases and rolls 
   seedProgress(sqlite, "user-a", "shared", "to_learn");
   seedPhrase(sqlite, { id: "foreign", ...previous, sourceType: "custom", ownerId: "user-b" });
   seedProgress(sqlite, "user-b", "foreign", "learnt");
-  seedPhrase(sqlite, { id: "other", text: "other wording" });
+  seedPhrase(sqlite, { id: "other", text: "other wording", translation: previous.translation });
+  seedProgress(sqlite, "user-a", "other", "learnt");
   const changes = { text: "corrected wording", translation: "новое" };
   assert.equal((await edit("foreign", previous, changes)).status, 404);
   assert.equal((await edit("shared", previous, { text: " " })).status, 400);
@@ -892,4 +907,17 @@ test("PATCH supports atomic batch reorders within the same queue without transla
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ reorders: [{ id: "p1", status: "learnt", updated_at: "2026-08-05T12:00:00.000Z" }] }),
   }))).status, 404);
+});
+
+test("reactivating a preset cannot silently duplicate a personal card", async () => {
+  const { sqlite } = createFixture();
+  seedPhrase(sqlite, { id: "inactive", text: "same word", translation: "A, B" });
+  seedPhrase(sqlite, { id: "own", text: "Same Word", translation: "b,a", sourceType: "custom", ownerId: "user-a" });
+  seedProgress(sqlite, "user-a", "own", "learnt");
+  const response = await route.PATCH(new Request("http://local.test/api/phrases", {
+    method: "PATCH", body: JSON.stringify({ id: "inactive", status: "to_learn" }),
+  }));
+  assert.equal(response.status, 409);
+  assert.equal((await practicePhrase("inactive")).status, "pick");
+  assert.equal((await practicePhrase("own")).status, "learnt");
 });

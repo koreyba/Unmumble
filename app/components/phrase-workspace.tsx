@@ -51,6 +51,7 @@ import {
   addGuestPhrase,
   createGuestLibrary,
   editGuestPhrase,
+  guestPhraseForSave,
   normalizeGuestLibrary,
   removeGuestPhrase,
   setGuestPhraseStatus,
@@ -65,6 +66,7 @@ import {
   type PracticeTimeBucket,
 } from "@/lib/practice-time-groups";
 import { normalizeVocabularyTarget } from "@/lib/vocabulary/contracts";
+import { findCard, translationKey, translationMatch } from "@/lib/vocabulary/card-match";
 
 type PhrasesResponse = { phrases: Phrase[]; user?: Viewer; error?: string };
 type CatalogCard = { id: string; text: string; sourceType: "catalog"; analysis: CatalogAnalysis };
@@ -123,7 +125,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const [recentlyAdded, setRecentlyAdded] = useState<string | null>(null);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [openMenuPhraseId, setOpenMenuPhraseId] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Phrase | null>(null);
+  const [editor, setEditor] = useState<{ phrase: Phrase; adding?: boolean } | null>(null);
   const [movingPhraseId, setMovingPhraseId] = useState<string | null>(null);
   const [collapsedByTab, setCollapsedByTab] = useState<Partial<Record<PhraseStatus, PracticeTimeBucket[]>>>({});
   const practiceSectionRef = useRef<HTMLElement | null>(null);
@@ -605,8 +607,16 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   }
 
   async function changeStatus(id: string, status: PhraseStatus, dragged?: Phrase, origin?: DropOrigin) {
-    const addingSuggestion = surface === "practice" && status === "to_learn"
-      && phrases.some((item) => item.id === id && item.status === "pick");
+    const suggestion = phrases.find(item => item.id === id && item.status === "pick");
+    const addingSuggestion = surface === "practice" && status === "to_learn" && suggestion;
+    if (mode === "guest" && suggestion && status !== "pick") {
+      const target = normalizeVocabularyTarget(suggestion.text);
+      const active = phrases.filter(item => item.status !== "pick" && normalizeVocabularyTarget(item.text) === target);
+      if (findCard(active, suggestion.translation)) {
+        setError("practice.duplicate");
+        return;
+      }
+    }
     setBusyId(id);
     setError("");
     if (surface === "practice" && status !== "pick") {
@@ -732,9 +742,21 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
   async function addCustom(event: FormEvent) {
     event.preventDefault();
-    const text = (customText || practiceSearch).trim();
+    const text = (customText || practiceSearch).normalize("NFC").trim().replace(/\s+/gu, " ");
     if (!text || (focus && (busyId || loading))) return;
-    const justRemoved = pending.find(phrase => phrase.text.toLocaleLowerCase("en") === text.toLocaleLowerCase("en"));
+    const target = normalizeVocabularyTarget(text);
+    const saved = phrases.find(item => item.status !== "pick" && normalizeVocabularyTarget(item.text) === target);
+    if (saved) {
+      setEditor({ phrase: saved, adding: true });
+      return;
+    }
+    await saveCustom({ text, translation: "" });
+  }
+
+  async function saveCustom({ text, translation }: PhraseEdit) {
+    const target = normalizeVocabularyTarget(text);
+    const justRemoved = pending.find(phrase => normalizeVocabularyTarget(phrase.text) === target
+      && (!translation || translationMatch(translation, phrase.translation) === "saved"));
     if (justRemoved) {
       handleUndoRemoval(justRemoved);
       showSavedPhrase("learnt");
@@ -743,37 +765,55 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     setBusyId("new");
     setError("");
     setNotice("");
-    if (mode === "guest") {
-      const existing = phrases.find((phrase) => phrase.text.toLocaleLowerCase("en") === text.toLocaleLowerCase("en"));
-      if (existing) {
-        const nextStatus = existing.status === "pick" ? "to_learn" : existing.status;
-        persistGuestState(setGuestPhraseStatus(guestLibrary, existing.id, nextStatus));
-        showSavedPhrase(nextStatus);
-        setNotice(focus
-          ? existing.status === "pick" ? "Phrase saved" : "Already saved"
-          : "This phrase was already in the guest library.");
-      } else {
-        const result = addGuestPhrase(guestLibrary, { text });
-        if (result.phrase) {
-          persistGuestState(result.state);
-          showSavedPhrase("to_learn");
-          setNotice(focus ? "Phrase saved" : "Phrase added to the guest library. Translation is available after signing in with Google.");
-        }
-      }
-      setBusyId(null);
-      return;
-    }
     try {
+      if (mode === "guest") {
+        const existing = guestPhraseForSave(phrases, text, translation);
+        if (existing) {
+          const nextStatus = existing.status === "pick" ? "to_learn" : existing.status;
+          const fill = translation && !existing.translation;
+          if (fill) {
+            persistGuestState(editGuestPhrase(guestLibrary, existing, { text: existing.text, translation }));
+          } else if (existing.status === "pick") {
+            persistGuestState(setGuestPhraseStatus(guestLibrary, existing.id, nextStatus));
+          }
+          showSavedPhrase(nextStatus);
+          setNotice(existing.status === "pick" || fill ? "practice.saved" : "practice.alreadySaved");
+        } else {
+          const result = addGuestPhrase(guestLibrary, { text, translation });
+          if (result.phrase) {
+            persistGuestState(result.state);
+            showSavedPhrase(result.phrase.status);
+            setNotice(focus || translation ? "practice.saved" : "practice.guestSaved");
+          }
+        }
+        return;
+      }
       const response = await fetch("/api/phrases", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, translation: translation || undefined }),
       });
       const data = await response.json() as PhraseMutationResponse;
       if (!response.ok) throw new Error(data.error || "Could not add the phrase.");
       const nextStatus = data.status || "to_learn";
       showSavedPhrase(nextStatus);
+      const previous = allPhrases.find(phrase => phrase.id === data.id);
       if (data.created === false && data.id) {
+        const filled = previous && !previous.translation && data.translation;
+        if (filled) setNotice("practice.saved");
+        else if (data.translationPending) setNotice("practice.duplicatePending");
+        else setNotice(focus ? "practice.alreadySaved" : "practice.duplicate");
+        if (!previous && viewer) {
+          // A plugin or another tab may have saved this card since Practice loaded.
+          await loadAccount(viewer);
+          return;
+        }
+      } else if (focus) {
+        setNotice(data.translationPending ? "practice.pending" : "practice.saved");
+      } else {
+        setNotice(data.translationPending ? "practice.savedPending" : "practice.savedTranslation");
+      }
+      if (previous) {
         setPhrases((currentPhrases) => currentPhrases.map((phrase) => phrase.id === data.id
           ? {
               ...phrase,
@@ -783,10 +823,6 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
               updated_at: data.updated_at || phrase.updated_at,
             }
           : phrase));
-        const translationNotice = data.translationPending
-          ? " Translation is currently unavailable, but the phrase was saved."
-          : "";
-        setNotice(focus && !data.translationPending ? "Already saved" : `This phrase is already in your library.${translationNotice}`);
         return;
       }
       const nextPhrase: Phrase = {
@@ -804,19 +840,9 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
         updated_at: data.updated_at || new Date().toISOString(),
         analysis: null,
       };
-      setPhrases((currentPhrases) => {
-        const existing = currentPhrases.some((phrase) => phrase.id === nextPhrase.id);
-        return existing
-          ? currentPhrases.map((phrase) => phrase.id === nextPhrase.id ? { ...phrase, ...nextPhrase } : phrase)
-          : [...currentPhrases, nextPhrase];
-      });
-      if (focus) {
-        setNotice(data.translationPending ? "Phrase saved. Translation unavailable." : "Phrase saved");
-        return;
-      }
-      const translationNotice = data.translationPending ? " Translation is currently unavailable, but the phrase was saved." : "";
-      setNotice(data.created === false ? `This phrase is already in your library.${translationNotice}` : `Phrase added to To Learn${data.translationPending ? ". Translation is currently unavailable." : " with a translation."}`);
+      setPhrases(current => current.some(phrase => phrase.id === nextPhrase.id) ? current : [...current, nextPhrase]);
     } catch (reason) {
+      if (translation) throw new Error("practice.saveError");
       setError(reason instanceof Error ? reason.message : "Could not add the phrase.");
     } finally {
       setBusyId(null);
@@ -832,7 +858,9 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     const renamed = edit.text !== phrase.text;
     const personalCopy = renamed && phrase.sourceType !== "custom";
     const target = normalizeVocabularyTarget(edit.text);
-    if (renamed && phrases.some((item) => item.id !== phrase.id && normalizeVocabularyTarget(item.text) === target)) {
+    const key = translationKey(edit.translation);
+    if (phrases.some(item => item.id !== phrase.id && item.status !== "pick"
+        && normalizeVocabularyTarget(item.text) === target && translationKey(item.translation) === key)) {
       throw new Error("practice.duplicate");
     }
 
@@ -978,7 +1006,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       key={phrase.id}
       moving={movingPhraseId === phrase.id}
       onChangeStatus={changeStatus}
-      onEdit={setEditing}
+      onEdit={phrase => setEditor({ phrase })}
       onOpen={openPhrase}
       onOpenMenu={(id) => setOpenMenuPhraseId(openMenuPhraseId === id ? null : id)}
       onRemove={removePhrase}
@@ -1337,15 +1365,16 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
           focus={focus}
           onChangeStatus={changeStatus}
           onClose={() => setOpenMenuPhraseId(null)}
-          onEdit={setEditing}
+          onEdit={phrase => setEditor({ phrase })}
           onRemove={removePhrase}
           phrase={openMenuPhraseId ? phrases.find((phrase) => phrase.id === openMenuPhraseId) ?? null : null}
         />
-        {editing && (
+        {editor && (
           <PhraseEditor
-            phrase={editing}
-            onClose={() => setEditing(null)}
-            onSave={(edit) => saveEdit(editing, edit)}
+            phrase={editor.phrase}
+            adding={editor.adding}
+            onClose={() => setEditor(null)}
+            onSave={editor.adding ? saveCustom : edit => saveEdit(editor.phrase, edit)}
           />
         )}
       </main>

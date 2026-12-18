@@ -7,6 +7,9 @@ import {
 } from "@/lib/ai-chat/api-contracts";
 import { readBoundedText } from "@/lib/ai-chat/contracts";
 import { aiChatRouteErrorResponse, noStoreJson } from "@/lib/ai-chat/http";
+import { VOCABULARY_LEGACY_MEANING_ID } from "@/lib/vocabulary/contracts";
+import { readPracticePhrase } from "@/lib/vocabulary/edit-practice-phrase";
+import { savePracticeCards } from "@/lib/vocabulary/practice-cards";
 import {
   createVocabularyRepository,
   VocabularyRepositoryError,
@@ -46,9 +49,22 @@ export async function POST(request: Request) {
   const payload = await readAiMutationPayload(request, readCreateMeaningPayload);
   if (!payload.ok) return aiChatErrorResponse(payload.error);
   try {
-    const repository = createVocabularyRepository(getD1());
-    const meaning = await repository.addMeaning(user.subject, payload.value);
-    return noStoreJson({ meaning }, { status: 201 });
+    const db = getD1();
+    const { phraseId, translation, context } = payload.value;
+    const source = await readPracticePhrase(db, user.subject, phraseId);
+    if (!source || source.status === "pick") return aiChatErrorResponse({ code: "not_found", status: 404 });
+    const [saved] = await savePracticeCards(db, user.subject, [{
+      text: source.text, sourceId: phraseId, translation, context,
+    }]);
+    const card = await readPracticePhrase(db, user.subject, saved.phraseId);
+    if (!card || card.status === "pick") return aiChatErrorResponse({ code: "conflict", status: 409 });
+    const meaning = {
+      id: card.meaning_id ?? VOCABULARY_LEGACY_MEANING_ID,
+      source: card.meaning_id ? "personal" : "legacy",
+      translation: card.translation,
+      context: card.context,
+    };
+    return noStoreJson({ phraseId: card.id, meaning }, { status: saved.created ? 201 : 200 });
   } catch (error) {
     return meaningRouteErrorResponse(error);
   }

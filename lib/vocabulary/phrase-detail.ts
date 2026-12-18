@@ -42,10 +42,11 @@ type PersonalRow = { id: string; createdAt: string; translation: string; context
 export async function readPhraseDetail(
   db: D1Database,
   userId: string,
-  { phraseId, limit = VOCABULARY_LIMITS.readEntries, cursor }: {
+  { phraseId, limit = VOCABULARY_LIMITS.readEntries, cursor, activeOnly }: {
     phraseId: string;
     limit?: number;
     cursor?: PhraseDetailCursor | null;
+    activeOnly?: boolean;
   },
 ) {
   if (cursor && cursor.phraseId !== phraseId) return null;
@@ -58,7 +59,8 @@ export async function readPhraseDetail(
     SELECT p.id, p.text, p.source_type, progress.status,
            progress.created_at AS added_at, progress.updated_at,
            p.translation AS legacy_translation, p.context AS legacy_context,
-           ${practiceTranslation} AS translation, ${practiceContext} AS context,
+           ${practiceTranslation} AS translation,
+           ${activeOnly ? `CASE WHEN progress.practice_meaning_id = '' THEN '' ELSE ${practiceContext} END` : practiceContext} AS context,
            ${practiceMeaningId} AS personal_id,
            ${selectionSnapshot} AS selection_snapshot,
            analysis.kind AS analysis_kind, analysis.rank AS analysis_rank,
@@ -76,6 +78,7 @@ export async function readPhraseDetail(
             )) FROM (
               SELECT id, created_at, translation, context FROM phrase_meanings
               WHERE user_id = progress.user_id AND phrase_id = p.id
+                ${activeOnly ? "AND (nullif(progress.practice_meaning_id, '') IS NULL OR id = progress.practice_meaning_id)" : ""}
                 ${cursor ? "AND (created_at, id) >= (?, ?)" : ""}
               ORDER BY created_at, id LIMIT ?
             )) AS personal_json

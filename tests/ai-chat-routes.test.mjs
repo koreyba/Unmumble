@@ -46,7 +46,9 @@ test("every AI route stays dynamic, authenticated, owner-scoped, and uncached", 
   }
   assert.match(routeSources.messages, /createAiChatRepository\(db\)/);
   assert.match(routeSources.messages, /createVocabularyRepository\(db\)/);
-  assert.match(routeSources.messages, /createVocabularyMutationPlanner\(db\)/);
+  assert.match(routeSources.messages, /createAiCardPlanner\(db\)/);
+  assert.match(routeSources.writeProposal, /createAiCardPlanner\(db\)/);
+  assert.match(routeSources.meanings, /savePracticeCards\(db, user.subject/);
   assert.match(routeSources.messages, /createAiChatToolTraceRepository\(db\)/);
   assert.match(routeSources.meanings, /createVocabularyRepository\(getD1\(\)\)/);
   assert.match(routeSources.writeProposal, /createAiChatWriteProposalRepository\(db/);

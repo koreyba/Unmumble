@@ -1,5 +1,6 @@
 import { scopedLegacyMeaningId, VOCABULARY_LEGACY_MEANING_ID, type VocabularyEntry } from "./contracts.ts";
-import { personalMeaningJoin, practiceMeaningId, selectionSnapshot } from "./edit-practice-phrase.ts";
+import { cardGroupGuard, personalMeaningJoin, practiceMeaningId, readPracticeCards, selectionSnapshot } from "./edit-practice-phrase.ts";
+import { storageKey } from "./card-match.ts";
 
 type Target = { id: string; translation: string; context: string };
 
@@ -15,6 +16,7 @@ export type MeaningAction =
 
 type SelectionRow = {
   snapshot: string;
+  text: string;
   source_type: VocabularyEntry["sourceType"];
   legacy_translation: string;
   legacy_context: string;
@@ -26,7 +28,7 @@ type SelectionRow = {
 };
 
 const selectionQuery = `
-  SELECT ${selectionSnapshot} AS snapshot, p.source_type, progress.practice_meaning_id,
+  SELECT ${selectionSnapshot} AS snapshot, p.text, p.source_type, progress.practice_meaning_id,
          p.translation AS legacy_translation, p.context AS legacy_context,
          ${practiceMeaningId} AS active_personal_id,
          target.id AS target_id, target.translation AS target_translation, target.context AS target_context
@@ -73,17 +75,36 @@ export async function changePracticeMeaning(
   if (await meaningVersion(row.snapshot, target) !== input.version) return false;
 
   const selection = selectedId(row, input, legacyId);
+  // Another card may have claimed this translation while it was hidden.
+  // Check legacy and catalog siblings as well as the custom card index.
+  let guard;
+  let key = selection === "" ? "hidden:" + phraseId : null;
+  if (input.action === "select" && target) {
+    key = storageKey(target.translation);
+    const siblings = await readPracticeCards(db, userId, [row.text]);
+    if (siblings.some(card => card.id !== phraseId && (card.status !== "pick" || card.sourceType === "custom")
+      && storageKey(card.translation) === key)) return false;
+    guard = cardGroupGuard(userId, row.text, siblings);
+  }
   // Check the selected row even if it is outside the first page. Keep queue
   // timestamps unchanged. A dependent deletion runs only on a successful match.
   const statements = [db.prepare(`
     UPDATE phrase_progress SET practice_meaning_id = ?
     WHERE user_id = ? AND phrase_id = ?
+      ${guard ? "AND " + guard.sql : ""}
       AND EXISTS (
         SELECT 1 FROM (${selectionQuery}) AS current
         WHERE current.snapshot = ? AND current.target_id IS ?
           AND current.target_translation IS ? AND current.target_context IS ?
       )
-  `).bind(selection, userId, phraseId, ...args, row.snapshot, row.target_id, row.target_translation, row.target_context)];
+  `).bind(selection, userId, phraseId, ...(guard?.bindings ?? []), ...args,
+    row.snapshot, row.target_id, row.target_translation, row.target_context)];
+  if (row.source_type === "custom" && key !== null) {
+    statements.push(db.prepare(`
+      UPDATE phrases SET card_key = ?
+      WHERE id = ? AND owner_id = ? AND source_type = 'custom' AND changes() = 1
+    `).bind(key, phraseId, userId));
+  }
   if (input.action === "delete") {
     statements.push(legacy
       ? db.prepare(`

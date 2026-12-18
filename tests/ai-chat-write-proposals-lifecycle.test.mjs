@@ -6,6 +6,8 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { canonicalTraceJson, sha256Hex } from "../lib/ai-chat/tool-trace.ts";
+import { createAiCardPlanner } from "../lib/ai-chat/card-proposals.ts";
+import { readPracticeCards, savePracticeCards } from "../lib/vocabulary/practice-cards.ts";
 import { createVocabularyMutationPlanner } from "../lib/vocabulary/mutations.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -89,7 +91,7 @@ function applyMigrations(sqlite) {
   }
 }
 
-function createFixture() {
+function createFixture(makePlanner = createVocabularyMutationPlanner) {
   assert.equal(
     typeof proposalModule.createAiChatWriteProposalRepository,
     "function",
@@ -136,7 +138,7 @@ function createFixture() {
     createId: (kind) => `${kind}-${++id}`,
     now: () => `2026-08-30T10:00:${String(10 + id).padStart(2, "0")}Z`,
   };
-  const planner = createVocabularyMutationPlanner(database, options);
+  const planner = makePlanner(database, options);
   const repository = proposalModule.createAiChatWriteProposalRepository(
     database,
     planner,
@@ -685,5 +687,109 @@ test("one mixed change-set proposal is listed, confirmed atomically, and replaye
     SELECT status FROM phrase_progress
     WHERE user_id = 'user-a' AND phrase_id = 'phrase-existing'
   `).get().status, "learnt");
+  fixture.sqlite.close();
+});
+
+async function proposeCards(fixture, ...changes) {
+  const plan = await fixture.planner.planChangeSet("user-a", { changes });
+  await insertProposal(fixture, {
+    operation: plan.operation,
+    targetKey: plan.targetKey,
+    args: plan.canonicalArgs,
+    result: plan.canonicalResult,
+    publicPayload: { operation: "vocabulary_change_set", items: plan.publicItems },
+  });
+  return plan;
+}
+
+const confirmCards = fixture => fixture.repository.decide("user-a", "chat-a", "proposal-1", "confirm");
+const savedRun = { text: "run", translation: "управлять, руководить", context: "I run the shop." };
+
+test("AI confirmation saves a second sense separately, alongside bulk inserts, and replays once", async () => {
+  const fixture = createFixture(createAiCardPlanner);
+  await savePracticeCards(fixture.database, "user-a", [savedRun]);
+  await proposeCards(fixture,
+    { action: "add_meaning", text: "run", translation: "бежать", context: "We run." },
+    { action: "add_entry", text: "new word", translation: "слово" },
+  );
+  const first = await confirmCards(fixture);
+  assert.equal(first.status, "confirmed");
+  assert.deepEqual(await confirmCards(fixture), first);
+  const rows = await readPracticeCards(fixture.database, "user-a", ["run"]);
+  assert.deepEqual(rows.map(row => row.context).sort(), ["I run the shop.", "We run."]);
+  assert.deepEqual(fixture.sqlite.prepare(`
+    SELECT card_key, count(m.id) AS meanings FROM phrases p
+    JOIN phrase_meanings m ON m.phrase_id = p.id WHERE p.owner_id = 'user-a'
+    GROUP BY p.id ORDER BY card_key
+  `).all().map(row => [row.card_key, row.meanings]), [
+    ["t:бежать", 1], ["t:руководить,управлять", 1], ["t:слово", 1],
+  ]);
+  fixture.sqlite.close();
+});
+
+test("AI repeats match a comma alternative without changing the existing example", async () => {
+  const fixture = createFixture(createAiCardPlanner);
+  await savePracticeCards(fixture.database, "user-a", [savedRun]);
+  const plan = await proposeCards(fixture,
+    { action: "add_entry", text: "RUN", translation: "управлять", context: "Other example" },
+  );
+  assert.equal(plan.publicItems[0].context, savedRun.context);
+  assert.equal((await confirmCards(fixture)).status, "confirmed");
+  const rows = await readPracticeCards(fixture.database, "user-a", ["run"]);
+  assert.deepEqual(rows.map(row => [row.translation, row.context]), [[savedRun.translation, savedRun.context]]);
+  fixture.sqlite.close();
+});
+
+test("AI explicit edits update the custom card key and release the old translation", async () => {
+  const fixture = createFixture(createAiCardPlanner);
+  await savePracticeCards(fixture.database, "user-a", [savedRun]);
+  await proposeCards(fixture, { action: "update_meaning", text: "run", translation: "бежать" });
+  assert.equal((await confirmCards(fixture)).status, "confirmed");
+  assert.equal(fixture.sqlite.prepare("SELECT card_key FROM phrases WHERE owner_id='user-a'").get().card_key,
+    "t:бежать");
+  assert.equal((await savePracticeCards(fixture.database, "user-a", [savedRun]))[0].created, true);
+  await assert.rejects(() => fixture.planner.planChangeSet("user-a", {
+    changes: [{ action: "update_meaning", text: "run", translation: "неясно" }],
+  }), { reason: "conflicting_changes" });
+  fixture.sqlite.close();
+});
+
+test("stale AI additions cannot commit other changes in a mixed proposal", async () => {
+  const fixture = createFixture(createAiCardPlanner);
+  await savePracticeCards(fixture.database, "user-a", [savedRun]);
+  await proposeCards(fixture,
+    { action: "add_meaning", text: "run", translation: "бежать" },
+    { action: "add_entry", text: "new word", translation: "слово" },
+  );
+  const batch = fixture.database.batch.bind(fixture.database);
+  fixture.database.batch = statements => {
+    fixture.sqlite.exec("UPDATE phrase_progress SET status = 'pick' WHERE user_id = 'user-a'");
+    return batch(statements);
+  };
+  const failed = await confirmCards(fixture);
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.errorCode, "mutation_conflict");
+  assert.equal(fixture.sqlite.prepare("SELECT count(*) n FROM phrases WHERE owner_id='user-a'").get().n, 1);
+  assert.equal(fixture.sqlite.prepare("SELECT count(*) n FROM ai_chat_tool_mutation_receipts").get().n, 0);
+  fixture.sqlite.close();
+});
+
+test("old pending AI writes cannot bypass practice card checks", async () => {
+  const fixture = createFixture(createAiCardPlanner);
+  await insertProposal(fixture);
+  const failed = await confirmCards(fixture);
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.errorCode, "mutation_conflict");
+  assert.equal(fixture.sqlite.prepare("SELECT count(*) n FROM phrases WHERE owner_id='user-a'").get().n, 0);
+  fixture.sqlite.close();
+});
+
+test("AI cannot attach a proposed meaning after its source word was renamed", async () => {
+  const fixture = createFixture(createAiCardPlanner);
+  await savePracticeCards(fixture.database, "user-a", [savedRun]);
+  await proposeCards(fixture, { action: "add_meaning", text: "run", translation: "бежать" });
+  fixture.sqlite.exec("UPDATE phrases SET text = 'walk' WHERE owner_id = 'user-a'");
+  assert.equal((await confirmCards(fixture)).errorCode, "mutation_conflict");
+  assert.equal(fixture.sqlite.prepare("SELECT count(*) n FROM phrases WHERE owner_id='user-a'").get().n, 1);
   fixture.sqlite.close();
 });

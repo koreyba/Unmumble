@@ -1353,7 +1353,6 @@ export function createVocabularyMutationPlanner(
     }
     const entries: ChangeVocabularyStateMutationEntry[] = [];
     const phraseIds = new Set<string>();
-    const normalizedTexts = new Set<string>();
     for (const entry of input.entries) {
       if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
         invalid("Vocabulary state entry is invalid.");
@@ -1368,12 +1367,10 @@ export function createVocabularyMutationPlanner(
         (entry.sourceType !== "preset" && entry.sourceType !== "custom")
         || !ACTIVE_STATUSES.has(entry.expectedStoredStatus)
         || phraseIds.has(phraseId)
-        || normalizedTexts.has(normalizeVocabularyTarget(text))
       ) {
         invalid("Vocabulary state entry is invalid.");
       }
       phraseIds.add(phraseId);
-      normalizedTexts.add(normalizeVocabularyTarget(text));
       entries.push({
         phraseId,
         text,

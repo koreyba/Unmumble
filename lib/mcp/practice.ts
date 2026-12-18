@@ -22,7 +22,7 @@ export function registerPractice(server: McpServer, db: D1Database, subject: str
     const target = new URL("/trainer", origin);
     target.searchParams.set("phrase", phrase);
     if (phraseId) target.searchParams.set("phraseId", phraseId);
-    else target.searchParams.set("play", "1");
+    target.searchParams.set("play", "1");
     return {
       structuredContent: { url: target.href, phrase },
       content: [{ type: "text", text: "[Practice in Unmumble](" + target.href + ")" }],

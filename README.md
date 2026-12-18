@@ -103,8 +103,8 @@ individual tool approvals in the client.
 - `start_practice` with `{"text":"bank"}` returns a direct listening link
   that requests playback without saving the word. Call `add_phrases`
   separately if the learner asks to save it later. A saved `phraseId` is
-  also supported. Hosts that support MCP Apps and allow embedded frames
-  can display the trainer. Playback depends on the host and player.
+  also requests playback. Hosts that support MCP Apps and allow embedded
+  frames can display the trainer. If the browser blocks sound, press Play.
 
 Use a separate `OAUTH_KV` namespace for each environment. The Wrangler
 configs declare this binding for automatic provisioning. If deploying with

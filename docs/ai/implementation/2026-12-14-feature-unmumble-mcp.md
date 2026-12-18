@@ -12,7 +12,9 @@ The twelve tools in `lib/mcp` use the shared vocabulary domain. Imports validate
 
 ## Listening and translation selection
 
-Text-only `start_practice` requests append `play=1` to the URL returned to the learner and the embedded trainer. The tool does not write vocabulary. Links for saved IDs keep their previous behavior.
+`start_practice` includes `play=1` for both text and saved phrase IDs. The direct link and embedded trainer use the same URL. The tool does not write vocabulary.
+
+On a listening request, the trainer waits for the widget and clip. If native autoplay leaves the clip idle, the trainer tries `play()` up to three times. It waits during buffering and cancels pending attempts on playback, manual Play or Pause, errors or a source switch. If the browser requires a gesture for sound, Play remains available. Restoring a saved full video keeps its separate playback rules.
 
 `get_phrase` returns `activeVersion` for `hide_translation` and a `version` per meaning for `select_meaning` and `delete_meaning`. Each version covers the learner, phrase, progress, active selection and meaning count. Per-meaning versions also cover the target text and context. Each command returns an updated card. Fetch the relevant page again before changing a meaning outside the returned page.
 

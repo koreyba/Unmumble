@@ -241,6 +241,7 @@
 .library-focus[data-surface="practice"] {
   .practice-search {
     position: relative;
+    z-index: 61; /* Keep the focus ring above the sticky queue tabs. */
     flex: 0 1 314px;
     min-width: 0;
   }

@@ -132,14 +132,91 @@
   window.addEventListener("unmumble-full-video-change", arrangeNavigation);
 
   const caption = find(".caption-box");
-  // Chromium confines a drag that starts on a focusable word. Restore its
-  // keyboard tab stop as soon as the browser has started the selection.
-  find("#captionText").addEventListener("pointerdown", event => {
-    const word = event.target.closest(".caption-word");
-    if (!word || event.button !== 0) return;
-    word.removeAttribute("tabindex");
-    requestAnimationFrame(() => { word.tabIndex = 0; });
+  const captionText = find("#captionText");
+
+  // Keep the browser selection so copying and the caption actions use the same text.
+  function captionWords() {
+    const words = [];
+    const range = document.createRange();
+    const nodes = document.createTreeWalker(captionText, NodeFilter.SHOW_TEXT);
+    while (nodes.nextNode()) {
+      const node = nodes.currentNode;
+      for (const match of node.data.matchAll(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)) {
+        const start = match.index;
+        const end = start + match[0].length;
+        range.setStart(node, start);
+        range.setEnd(node, end);
+        words.push({ node, start, end, rects: range.getClientRects() });
+      }
+    }
+    return words;
+  }
+
+  function nearestWord(words, x, y) {
+    let best = Infinity;
+    let nearest = 0;
+    words.forEach(({ rects }, index) => {
+      for (const rect of rects) {
+        // Prefer the same line when the pointer is in a gap.
+        const dx = Math.max(rect.left - x, x - rect.right, 0);
+        const dy = Math.max(rect.top - y, y - rect.bottom, 0);
+        const score = dx + 4 * dy;
+        if (score < best) {
+          best = score;
+          nearest = index;
+        }
+      }
+    });
+    return nearest;
+  }
+
+  let drag = null;
+  captionText.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
+    if (event.pointerType !== "mouse") {
+      // Let native touch selection cross focusable words in Chromium.
+      const word = event.target.closest(".caption-word");
+      if (!word) return;
+      word.removeAttribute("tabindex");
+      requestAnimationFrame(() => { word.tabIndex = 0; });
+      return;
+    }
+    if (!captionText.querySelector(".caption-word")) return;
+    event.preventDefault();
+    window.getSelection().removeAllRanges();
+    event.target.setPointerCapture(event.pointerId);
+    const { clientX: x, clientY: y, pointerId } = event;
+    drag = { pointerId, x, y, firstNode: captionText.firstChild };
   });
+  captionText.addEventListener("pointermove", event => {
+    if (drag?.pointerId !== event.pointerId || !(event.buttons & 1)) return;
+    if (drag.firstNode !== captionText.firstChild) {
+      drag = null;
+      return;
+    }
+    // Measure once, only when movement distinguishes a drag from a click.
+    if (!drag.words) {
+      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 3) return;
+      drag.words = captionWords();
+      drag.anchor = nearestWord(drag.words, drag.x, drag.y);
+      drag.scrollY = window.scrollY + captionText.scrollTop;
+    }
+    const { words, anchor } = drag;
+    if (!words.length) return;
+    const y = event.clientY + window.scrollY + captionText.scrollTop - drag.scrollY;
+    const focus = nearestWord(words, event.clientX, y);
+    if (drag.focus === focus) return;
+    drag.focus = focus;
+    const start = words[Math.min(anchor, focus)];
+    const end = words[Math.max(anchor, focus)];
+    const selection = window.getSelection();
+    if (focus < anchor) selection.setBaseAndExtent(end.node, end.end, start.node, start.start);
+    else selection.setBaseAndExtent(start.node, start.start, end.node, end.end);
+  });
+  document.addEventListener("lostpointercapture", event => {
+    if (drag?.pointerId === event.pointerId) drag = null;
+  });
+
   const actions = find("#selectionActions");
   actions.setAttribute("role", "group");
   actions.setAttribute("aria-label", "Selected text");

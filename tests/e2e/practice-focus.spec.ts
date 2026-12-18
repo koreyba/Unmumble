@@ -291,6 +291,55 @@ test("a 240-character heading opens in full without displacing playback", async 
   }
 });
 
+test("dragging from inside a caption word selects whole words in either direction", async ({ page }) => {
+  await page.route("**/api/translate", route => route.fulfill({ json: { translation: "Здоровый" } }));
+  await page.goto("/trainer?phrase=don%E2%80%99t+skip+healthy+well-being");
+  const words = page.locator("#captionText .caption-word");
+  const healthy = words.filter({ hasText: "healthy" });
+  const tools = page.getByRole("group", { name: "Selected text" });
+  const selected = () => page.evaluate(() => getSelection()?.toString());
+  const move = async (text: string, fraction = 0.5) => {
+    const box = (await words.filter({ hasText: text }).boundingBox())!;
+    await page.mouse.move(box.x + box.width * fraction, box.y + box.height / 2, { steps: 4 });
+  };
+  await expect(healthy).toBeVisible();
+  await move("healthy");
+  await page.mouse.down();
+  await move("healthy", 0.7);
+  expect(await selected()).toBe("healthy");
+  await move("today");
+  expect(await selected()).toBe("healthy well-being today");
+  await move("don’t");
+  expect(await selected()).toBe("don’t skip healthy");
+  await page.mouse.up();
+  await tools.getByRole("button", { name: "Translate" }).click();
+  await expect(page.locator("#translationSource")).toContainText("don’t skip healthy");
+
+  await expect(page.locator("#translationResult")).toHaveText("Здоровый");
+  await words.filter({ hasText: "today" }).hover();
+  await page.mouse.down();
+  await move("well-being");
+  await page.mouse.up();
+  expect(await selected()).toBe("well-being today");
+  await tools.getByRole("button", { name: "Listen" }).click();
+  await expect(page.locator("h1")).toHaveText("well-being today");
+});
+
+test("clicking after a drag still translates just the clicked word", async ({ page }) => {
+  await page.route("**/api/translate", route => route.fulfill({ json: { translation: "Здоровый" } }));
+  await page.goto("/trainer?phrase=healthy");
+  const word = page.locator("#captionText mark .caption-word");
+  const box = (await word.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 4, box.y + box.height / 2);
+  await page.mouse.up();
+  await expect(page.locator("#selectionPreview")).toContainText("healthy");
+  await word.click();
+  await expect(page.locator("#translationSource")).toHaveText("Word: healthy");
+  await expect(page.locator("#selectionActions")).toBeHidden();
+});
+
 test("selection tools dismiss and act on the original words", async ({ page, isMobile }) => {
   await page.route("**/api/translate", route => route.fulfill({ json: { translation: "Можешь" } }));
   await page.goto("/trainer?phrase=tell+me");

@@ -31,9 +31,8 @@ async function authorize(request: Request, env: Env, oauth: OAuthHelpers) {
       return Response.redirect(login.href, 303);
     }
     const client = await oauth.describeConsent(auth);
-    const { handle, headers } = await oauth.beginConsent({
-      ...auth, scope: auth.scope.includes("offline_access") ? ["vocabulary", "offline_access"] : ["vocabulary"],
-    });
+    const scope = ["vocabulary", ...["examples", "offline_access"].filter(name => auth.scope.includes(name))];
+    const { handle, headers } = await oauth.beginConsent({ ...auth, scope });
     headers.set("Content-Type", "text/html; charset=utf-8");
     headers.set("Cache-Control", "no-store");
     headers.set("Referrer-Policy", "same-origin");
@@ -49,6 +48,7 @@ async function authorize(request: Request, env: Env, oauth: OAuthHelpers) {
       ${client.redirectIsLoopback ? "<p>Only continue if you started this connection on this device.</p>" : ""}
       <p>Allow this app to read, add, edit, move and delete vocabulary and open practice for
       <strong>${escapeHtml(user.email || user.name)}</strong>.</p>
+      ${scope.includes("examples") ? "<p>Also allow this app to read, add, play and delete saved examples, including captions and audio or video references.</p>" : ""}
       <form method="post" action="${authorizePath}">
       <input type="hidden" name="handle" value="${escapeHtml(handle)}">
       <input type="hidden" name="subject" value="${escapeHtml(user.subject)}">
@@ -93,14 +93,14 @@ export async function serveMcp(request: Request, env: Env, ctx: ExecutionContext
         const user = await bindings.DB.prepare("SELECT id AS subject, email, display_name AS name FROM users WHERE id = ?")
           .bind(subject).first<{ subject: string; email: string; name: string }>();
         if (!user) return new Response(null, { status: 401 });
-        return handleMcp(req, bindings.DB, user);
+        return handleMcp(req, bindings.DB, user, auth.scope.includes("examples"));
       },
     },
     defaultHandler: {
       fetch: (req, bindings) => authorize(req, bindings, (bindings as Env & { OAUTH_PROVIDER: OAuthHelpers }).OAUTH_PROVIDER),
     },
     authorizeEndpoint: authorizePath, tokenEndpoint: "/oauth/token", clientRegistrationEndpoint: "/oauth/register",
-    scopesSupported: ["vocabulary", "offline_access"], requiredScopes: ["vocabulary"],
+    scopesSupported: ["vocabulary", "examples", "offline_access"], requiredScopes: ["vocabulary"],
     clientIdMetadataDocumentEnabled: true,
     resourceMetadata: { resource: origin + "/mcp", authorization_servers: [origin] },
   });

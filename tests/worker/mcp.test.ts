@@ -26,7 +26,7 @@ function send(path: string, init?: RequestInit) {
   return worker.fetch(new Request(new URL(path, origin), init), env, createExecutionContext());
 }
 
-async function consent(subject: string) {
+async function consent(subject: string, examples = false) {
   const identity = { subject, name: "Test", email: "student@example.org" };
   await ensureUser(identity);
   const session = await issueAppSession(new Request(origin), identity, d1AppSessionStore(env.DB));
@@ -40,6 +40,7 @@ async function consent(subject: string) {
   const { client_id } = await registration.json<{ client_id: string }>();
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   const path = "/oauth/authorize?" + new URLSearchParams({
+    ...(examples ? { scope: "vocabulary examples offline_access" } : {}),
     client_id, redirect_uri: redirect, resource, response_type: "code", state: "roundtrip",
     code_challenge_method: "S256", code_challenge: Buffer.from(hash).toString("base64url"),
   });
@@ -48,6 +49,7 @@ async function consent(subject: string) {
   expect(page.headers.get("referrer-policy")).toBe("same-origin");
   const html = await page.text();
   expect(html).toContain("client.example");
+  expect(html.includes("saved examples")).toBe(examples);
   const handle = html.match(/name="handle" value="([^"]+)"/)?.[1];
   expect(handle).toBeTruthy();
   const binding = page.headers.get("set-cookie")!.split(";")[0];
@@ -60,8 +62,8 @@ async function consent(subject: string) {
   return { decide, client_id, path };
 }
 
-async function connect(subject: string) {
-  const { decide, client_id } = await consent(subject);
+async function connect(subject: string, examples = false) {
+  const { decide, client_id } = await consent(subject, examples);
   const approved = await decide("allow");
   expect(approved.status).toBe(303);
   const callback = new URL(approved.headers.get("location")!);
@@ -663,4 +665,54 @@ it("filters and pages the learner's Practice queue and finds context, pattern an
   expect(next.structuredContent).toMatchObject({ hasMore: false });
   expect((next.structuredContent as { entries: object[] }).entries).not.toEqual(first.entries);
   expect((await call("search_phrases", { ...search, cursor: first.nextCursor, sort: "added_asc" })).isError).toBe(true);
+});
+
+it("keeps example access opt-in and scoped to the current learner, card and provider", async () => {
+  const subject = "example-reader";
+  const old = await connect(subject);
+  const { call, rpc } = await connect(subject, true);
+  const peer = await connect("example-peer", true);
+  const tools = ["list_examples", "save_example", "delete_example"];
+  const names = async (client: typeof rpc) => ((await client("tools/list")).tools as { name: string }[]).map(t => t.name);
+  expect(await names(rpc)).toEqual(expect.arrayContaining(tools));
+  for (const name of tools) expect(await names(old.rpc)).not.toContain(name);
+  const phraseId = "a01";
+  const audio = { phraseId, provider: "tatoeba", externalId: "12345", caption: "Tell him!", metadata: {
+    author: "Speaker", license: "CC BY", sentenceId: "301", attributionUrl: "https://tatoeba.org/en/sentences/show/301",
+  } };
+  expect((await call("save_example", audio)).isError).toBe(true);
+  for (const client of [call, peer.call]) {
+    await client("add_phrases", { phrases: [{ text: "tell him", translation: "тест" }] });
+    await client("add_phrases", { phrases: [{ text: "did you", translation: "второй" }] });
+  }
+  expect((await old.call("save_example", audio)).isError).toBe(true);
+  expect((await old.call("list_examples", { phraseId })).isError).toBe(true);
+  const before = (await call("get_phrase", { phraseId })).structuredContent as object;
+  for (const invalid of [{ externalId: "bad" }, { externalId: "0" }, { metadata: { attributionUrl: "bad" } },
+    { provider: "youtube" }, { accent: "uk" }]) expect((await call("save_example", { ...audio, ...invalid })).isError).toBe(true);
+  const saved = (await call("save_example", audio)).structuredContent as { example: { exampleId: string } };
+  expect(saved).toMatchObject({ created: true, example: { ...audio, query: "tell him", exampleId: expect.any(String) } });
+  const { exampleId } = saved.example;
+  const duplicate = await call("save_example", { ...audio, caption: "must not replace" });
+  expect(duplicate.structuredContent).toMatchObject({ created: false, example: saved.example });
+  const clip = { phraseId, provider: "youglish", externalId: "videoTest01", query: "tell him", accent: "us" };
+  expect((await call("save_example", clip)).structuredContent).toMatchObject({ created: true, example: clip });
+  expect((await call("get_phrase", { phraseId })).structuredContent).toMatchObject({ ...before, exampleCount: 2 });
+  expect((await peer.call("list_examples", {})).structuredContent).toMatchObject({ examples: [] });
+  const first = (await call("list_examples", { limit: 1 })).structuredContent as { nextCursor: object; examples: object[] };
+  const last = (await call("list_examples", { cursor: first.nextCursor })).structuredContent as { examples: object[] };
+  expect(first).toMatchObject({ hasMore: true });
+  expect(last).toMatchObject({ hasMore: false, nextCursor: null });
+  expect([...first.examples, ...last.examples]).toContainEqual(saved.example);
+  expect(first.examples).not.toEqual(last.examples);
+  expect((await call("list_examples", { cursor: first.nextCursor, phraseId })).isError).toBe(true);
+  expect((await call("list_examples", { provider: "tatoeba", phraseId })).structuredContent)
+    .toMatchObject({ examples: [saved.example] });
+  const remove = { phraseId, exampleId };
+  expect((await peer.call("delete_example", remove)).isError).toBe(true);
+  expect((await old.call("delete_example", remove)).isError).toBe(true);
+  expect((await call("delete_example", { ...remove, phraseId: "a07" })).isError).toBe(true);
+  expect((await call("delete_example", remove)).structuredContent).toMatchObject({ deleted: true });
+  expect((await call("delete_example", remove)).isError).toBe(true);
+  expect((await call("get_phrase", { phraseId })).structuredContent).toMatchObject({ ...before, exampleCount: 1 });
 });

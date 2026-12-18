@@ -1,3 +1,4 @@
+import { cleanMetadata, cleanText, parseMetadata, validExampleId } from "@/lib/vocabulary/examples";
 import { getD1 } from "@/db";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
 
@@ -35,36 +36,6 @@ type PhraseExampleIdentityRow = {
   existing_id: string | null;
   existing_created_at: string | null;
 };
-
-type ExampleMetadata = {
-  sentenceId?: string;
-  author?: string;
-  license?: string;
-  attributionUrl?: string;
-};
-
-function cleanText(value: unknown, limit = 500) {
-  return typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, limit) : "";
-}
-
-function cleanMetadata(value: unknown): ExampleMetadata {
-  if (!value || typeof value !== "object") return {};
-  const input = value as Record<string, unknown>;
-  return {
-    sentenceId: cleanText(input.sentenceId, 32),
-    author: cleanText(input.author, 160),
-    license: cleanText(input.license, 120),
-    attributionUrl: cleanText(input.attributionUrl, 500),
-  };
-}
-
-function parseMetadata(value: string): ExampleMetadata {
-  try {
-    return cleanMetadata(JSON.parse(value));
-  } catch {
-    return {};
-  }
-}
 
 function validProvider(value: string): value is ExampleProvider {
   return value === "youglish" || value === "tatoeba";
@@ -166,10 +137,7 @@ export async function POST(request: Request) {
     const caption = cleanText(payload.caption, 1_000);
     const accent = cleanText(payload.accent, 12);
     const metadata = cleanMetadata(payload.metadata);
-    const validExternalId = provider === "youglish"
-      ? /^[A-Za-z0-9_-]{6,20}$/.test(externalId)
-      : provider === "tatoeba" && /^\d+$/.test(externalId);
-    if (!phraseId || !query || !validProvider(provider) || !validExternalId) {
+    if (!phraseId || !query || !validProvider(provider) || !validExampleId(provider, externalId)) {
       return Response.json({ error: "Could not determine the current example." }, { status: 400 });
     }
 

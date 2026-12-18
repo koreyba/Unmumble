@@ -264,7 +264,11 @@ test("YouGlish uses a direct phrase query and Tatoeba tracks stay random", async
   assert.doesNotMatch(examplesRoute, /CREATE TABLE IF NOT EXISTS phrase_examples/);
   assert.match(examplesRoute, /LEFT JOIN phrase_examples/);
   assert.match(examplesRoute, /example: publicExample/);
-  assert.match(examplesRoute, /provider === "tatoeba"/);
+  assert.match(examplesRoute, /validExampleId\(provider, externalId\)/);
+  const { validExampleId } = await import("../lib/vocabulary/examples.ts");
+  assert.ok(validExampleId("tatoeba", "12345"));
+  assert.equal(validExampleId("tatoeba", "invalid"), false);
+  assert.ok(validExampleId("youglish", "example0001"));
   assert.match(examplesRoute, /metadata: parseMetadata/);
   assert.match(schema, /export const phraseExamples/);
   assert.match(schema, /metadata: text\("metadata"\)/);

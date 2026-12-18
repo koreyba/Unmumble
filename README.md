@@ -69,7 +69,10 @@ After deploying the Worker, add `https://<your-host>/mcp` as a remote
 Streamable HTTP connector. Choose OAuth, sign in with your Unmumble account,
 verify the destination shown on the connection page and select **Connect**.
 Each connection can manage that learner’s entire vocabulary. Configure
-individual tool approvals in the client.
+individual tool approvals in the client. The optional OAuth scope `examples`
+allows access to saved clips and audio. To enable it, reconnect requesting
+`vocabulary examples` and review the extra permission on the consent screen.
+Existing connections keep their original access.
 
 - `list_phrases` and `search_phrases` return phrase IDs and a preview of the
   meanings. Filter by `category` (`to_learn`, `learning` or `learned`).
@@ -94,6 +97,12 @@ individual tool approvals in the client.
   filters when passing `nextCursor` as `cursor`.
 - `add_catalog_phrase` saves the exact catalog `phraseId` to an optional
   `category` (default `to_learn`). Existing cards keep their progress.
+- With the `examples` grant, use `list_examples` for all saved cards or filter
+  by `phraseId` and `provider`. Continue with `nextCursor` as `cursor`.
+  `save_example` takes a saved `phraseId`, `provider` and the provider's
+  `externalId` (YouGlish video ID or Tatoeba audio ID). Repeat saves preserve
+  existing captions and attribution. `delete_example` requires `phraseId`
+  and the returned `exampleId`. Video bookmarks stay intact.
 - `add_phrases` accepts 1–100 objects with `text`, optional `translation` and
   optional `context`. Set `category` alongside `phrases` to choose the
   destination for new entries. The default is `to_learn`. Existing phrases

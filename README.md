@@ -87,7 +87,13 @@ individual tool approvals in the client.
   destination for new entries. The default is `to_learn`. Existing phrases
   keep their category. The report lists each input index starting at zero.
   If DeepL is unavailable, the phrase is saved with translation pending.
-- `update_phrases` renames one personal phrase or adds or edits a meaning.
+- To rename a saved phrase, call `update_phrases` with `text`, `phraseId` and
+  the latest `activeVersion` from `get_phrase`. Optionally include `translation`
+  and `context` to edit the displayed meaning in the same request. Changing
+  catalog wording creates a personal copy with your progress, meanings,
+  examples and saved video links. Use the returned `phraseId` for future calls.
+  Without `text`, pass `translation` to add a meaning, or `meaningId` with
+  a translation or context to edit that meaning.
 - `select_meaning` shows an existing translation in Practice. Pass `phraseId`
   and the chosen meaning's `id` (as `meaningId`) and `version` from `get_phrase`.
 - `hide_translation` takes `phraseId` and `activeVersion` from `get_phrase`.

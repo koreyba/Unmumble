@@ -1,14 +1,5 @@
 import { scopedLegacyMeaningId, VOCABULARY_LEGACY_MEANING_ID, type VocabularyEntry } from "./contracts.ts";
-import { personalMeaningJoin, practiceMeaningId } from "./edit-practice-phrase.ts";
-
-// The same bounded snapshot is read with get_phrase and checked again inside
-// the write. It covers the learner, card and active selection on every page.
-export const selectionSnapshot = `json_array(
-  progress.user_id, p.id, p.source_type, p.text, p.translation, p.context,
-  progress.status, progress.updated_at, progress.practice_meaning_id,
-  fallback_meaning.id, fallback_meaning.translation, fallback_meaning.context,
-  (SELECT COUNT(*) FROM phrase_meanings WHERE user_id = progress.user_id AND phrase_id = p.id)
-)`;
+import { personalMeaningJoin, practiceMeaningId, selectionSnapshot } from "./edit-practice-phrase.ts";
 
 type Target = { id: string; translation: string; context: string };
 

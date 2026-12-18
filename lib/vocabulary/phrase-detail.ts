@@ -8,8 +8,10 @@ import {
   type VocabularyMeaning,
   type VocabularyStatus,
 } from "./contracts.ts";
-import { personalMeaningJoin, practiceContext, practiceMeaningId, practiceTranslation } from "./edit-practice-phrase.ts";
-import { meaningVersion, selectionSnapshot } from "./meaning-selection.ts";
+import {
+  personalMeaningJoin, practiceContext, practiceMeaningId, practiceTranslation, selectionSnapshot,
+} from "./edit-practice-phrase.ts";
+import { meaningVersion } from "./meaning-selection.ts";
 
 // Inclusive key of the first personal meaning on the next page. A legacy
 // meaning is always first and never needs a synthetic creation timestamp.
@@ -22,6 +24,8 @@ export type PhraseDetailCursor = {
 type DetailRow = CatalogProjectionRow & {
   source_type: VocabularyEntry["sourceType"];
   status: VocabularyStatus;
+  added_at: string;
+  updated_at: string;
   translation: string;
   context: string;
   legacy_translation: string;
@@ -52,6 +56,7 @@ export async function readPhraseDetail(
   // Keep the Practice selection, counts and bounded page in one D1 snapshot.
   const row = await db.prepare(`
     SELECT p.id, p.text, p.source_type, progress.status,
+           progress.created_at AS added_at, progress.updated_at,
            p.translation AS legacy_translation, p.context AS legacy_context,
            ${practiceTranslation} AS translation, ${practiceContext} AS context,
            ${practiceMeaningId} AS personal_id,
@@ -103,6 +108,8 @@ export async function readPhraseDetail(
     phraseId: row.id,
     text: row.text,
     category: vocabularyCategoryFromStatus(row.status),
+    addedAt: row.added_at,
+    updatedAt: row.updated_at,
     sourceType: row.source_type,
     analysis: mapCatalogRows([row]).at(0)?.analysis ?? null,
     activeMeaningId: row.translation.trim() ? row.personal_id ?? legacyId : null,

@@ -74,6 +74,7 @@ it("returns active catalog analysis and counts only the learner's visible exampl
   ]);
   expect(await readPhraseDetail(db, "alice", { phraseId: "shared" })).toEqual({
     phraseId: "shared", text: "Shared phrase", category: "learning", sourceType: "preset",
+    addedAt: "0", updatedAt: "0",
     analysis: { kind: "stack", rank: 8, pattern: "pattern", ipa: "ʃ", searchQuery: "search",
       alternateQuery: "alt", mechanisms: ["linking", "elision"] },
     activeMeaningId: "legacy", translation: "shared translation", context: "shared context",

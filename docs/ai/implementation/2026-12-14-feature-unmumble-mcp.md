@@ -22,6 +22,10 @@ Selection writes only `practice_meaning_id`. An explicit personal ID takes prece
 
 ## Saved vocabulary
 
+When `update_phrases` receives `text`, it uses the Practice edit transaction. Catalog edits and combined edits require a fresh `activeVersion` from `get_phrase`. Older clients can still rename a personal phrase with just its ID and text. Omit `meaningId` in this mode. Omitted translation and context keep their current values.
+
+The first write checks the same selection snapshot used for the version. A change to catalog wording creates a private phrase and moves only this learner's progress, meanings, examples, saved video links and practice chat references. The shared phrase stays available. A hidden translation stays hidden on a text-only edit. The response includes the resulting card and its current `phraseId`.
+
 - `get_phrase` returns up to 20 meanings per call. A legacy meaning appears once at the start. The next cursor identifies the first unread personal meaning by phrase, creation time and ID. The active Practice selection is returned on every page, including a null `activeMeaningId` after a clear.
 - `get_vocabulary_stats` groups active progress only. Both stored learned statuses map to `learned`. The Practice source filter groups preset entries under `catalog`.
 - `search_phrases` binds the cursor to its normalized query and category. Exact phrases precede exact translations, followed by partial hits. Within each group, newer entries come first.

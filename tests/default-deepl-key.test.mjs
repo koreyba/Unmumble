@@ -81,15 +81,17 @@ async function compileEntry(entryPoint) {
 
 async function withMockDeeplFetch(responseText, callback) {
   let authHeader = "";
+  const bodies = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (_, init) => {
     authHeader = init?.headers?.Authorization || "";
+    bodies.push(JSON.parse(init.body));
     return new Response(JSON.stringify({
       translations: [{ text: responseText }],
     }), { status: 200, headers: { "Content-Type": "application/json" } });
   };
   try {
-    await callback(() => authHeader);
+    await callback(() => authHeader, bodies);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -225,5 +227,58 @@ test("POST /api/translate allows guest request and uses default key", async () =
     });
   } finally {
     delete globalThis.__mockWorkerEnv;
+  }
+});
+
+const extensionOrigin = "chrome-extension://abcdefghijklmnopabcdefghijklmnop";
+
+function translationRequest(origin, targetLang) {
+  return new Request("https://unmumble.online/api/translate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: origin },
+    body: JSON.stringify({ text: "Hello", context: "Hello there!", targetLang }),
+  });
+}
+
+test("POST /api/translate requires a session for extensions and rejects other cross-site origins", async () => {
+  const route = await compileEntry("app/api/translate/route.ts");
+  try {
+    assert.equal((await route.POST(translationRequest(extensionOrigin))).status, 401);
+
+    globalThis.__mockAuthUser = { subject: "user-1" };
+    for (const origin of ["https://other.example", "http://unmumble.online", "null", "chrome-extension://invalid"]) {
+      assert.equal((await route.POST(translationRequest(origin))).status, 403, origin);
+    }
+  } finally {
+    delete globalThis.__mockAuthUser;
+  }
+});
+
+test("POST /api/translate limits language and model overrides to signed-in extensions", async () => {
+  const route = await compileEntry("app/api/translate/route.ts");
+  globalThis.__mockWorkerEnv = { DEEPL_DEFAULT_API_KEY: "default-ext-key:fx" };
+  globalThis.__mockAuthUser = { subject: "user-1" };
+
+  try {
+    await withMockDeeplFetch("Olá", async (getAuth, bodies) => {
+      const result = await route.POST(translationRequest(extensionOrigin, " pt-br "));
+      assert.equal(result.status, 200);
+      assert.deepEqual(await result.json(), { translation: "Olá" });
+      assert.equal(getAuth(), "DeepL-Auth-Key default-ext-key:fx");
+
+      assert.equal((await route.POST(translationRequest(extensionOrigin))).status, 200);
+      assert.equal((await route.POST(translationRequest("https://unmumble.online", "DE"))).status, 200);
+      assert.equal((await route.POST(translationRequest(extensionOrigin, "bad_code"))).status, 400);
+
+      const defaults = { text: ["Hello"], source_lang: "EN", target_lang: "ru", context: "Hello there!" };
+      assert.deepEqual(bodies, [
+        { ...defaults, target_lang: "PT-BR", model_type: "prefer_quality_optimized" },
+        { ...defaults, model_type: "prefer_quality_optimized" },
+        defaults,
+      ]);
+    });
+  } finally {
+    delete globalThis.__mockWorkerEnv;
+    delete globalThis.__mockAuthUser;
   }
 });

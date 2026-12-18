@@ -15,6 +15,7 @@ test("web app launches on the current stage origin and includes install icons", 
     { platform: "webapp", url: "/manifest.webmanifest", id: "https://preview.example.org/" },
   ]);
   assert.equal(manifest.display, "standalone");
+  assert.equal(manifest.launch_handler.client_mode, "navigate-existing");
   assert.equal(manifest.start_url, "/");
   assert.equal(manifest.scope, "/");
   for (const [size, purpose] of [[192, "any"], [512, "any"], [512, "maskable"]]) {

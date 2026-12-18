@@ -9,6 +9,7 @@ const manifest = {
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "launch_handler": { "client_mode": "navigate-existing" },
   "theme_color": "#fdfcf9",
   "background_color": "#fdfcf9",
   "icons": [

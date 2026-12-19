@@ -243,7 +243,7 @@
 .phrase-row[data-practice-id] * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .phrase-row[data-practice-id]:hover .phrase-row__grip { opacity: 1; }
 .phrase-row[data-swipe] { position: relative; overflow: clip; }
-.phrase-row[data-swipe] :is(.phrase-row__grip, .phrase-row__play, .phrase-row__text, .phrase-row__ipa, .phrase-row__context, .phrase-row__sub, .phrase-row__actions) {
+.phrase-row[data-swipe] :is(.phrase-row__grip, .phrase-row__play, .phrase-row__term, .phrase-row__ipa, .phrase-row__context, .phrase-row__sub, .phrase-row__actions) {
   translate: var(--swipe-x) 0;
   pointer-events: none;
 }
@@ -402,8 +402,22 @@
   row-gap: 3px;
 }
 
-.phrase-row__text {
+.phrase-row__term {
   grid-column: 1;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.phrase-row__term .phrase-row__speak {
+  --ui-height: 36px;
+  margin-block: -4px;
+}
+.phrase-row__speak[data-speaking] { color: var(--color-interactive); background: var(--color-interactive-soft); }
+
+.phrase-row__text {
+  min-width: 0;
   overflow: hidden;
   color: var(--color-text-primary);
   font-size: 18px;

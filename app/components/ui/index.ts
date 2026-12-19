@@ -27,6 +27,8 @@ export {
   PlayIcon,
   PlusIcon,
   SearchIcon,
+  SpeakerIcon,
+  StopIcon,
 } from "./icons";
 export { InfoPopover } from "./info-popover";
 export { Notice, type NoticeTone } from "./notice";

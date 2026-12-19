@@ -5,7 +5,7 @@ import {
   PRACTICE_FORMATS,
 } from "@/lib/catalog/connected-speech-catalog";
 import { TrashIcon } from "@/app/components/ai-chat-icons";
-import { Badge, Button, CheckIcon, ChevronRightIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, cx } from "@/app/components/ui";
+import { Badge, Button, CheckIcon, ChevronRightIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, SpeakerIcon, StopIcon, cx } from "@/app/components/ui";
 import { phraseTranslationOrIpa, type Phrase, type PhraseStatus, type Surface } from "./model";
 import { PhraseContext } from "./phrase-context";
 import type { DropPosition, Swipe } from "./use-practice-drag";
@@ -98,6 +98,8 @@ type PhraseRowProps = {
   dropPosition?: DropPosition;
   swipe?: Swipe;
   onOpen: (phrase: Phrase) => void;
+  onSpeak?: (phrase: Phrase) => void;
+  speaking: boolean;
   onEdit: (phrase: Phrase) => void;
   onChangeStatus: (id: string, status: PhraseStatus) => void;
   onRemove: (phrase: Phrase) => void;
@@ -195,7 +197,7 @@ function PracticeActions({
 }
 
 /** One phrase in the catalog (Library) or in a learning queue (Practice). */
-export function PhraseRow({ phrase, focus, surface, busy, moving, landed, restored, dragging, dragShiftY, dropPosition, swipe, onOpen, onEdit, onChangeStatus, onRemove, onOpenMenu }: Readonly<PhraseRowProps>) {
+export function PhraseRow({ phrase, focus, surface, busy, moving, landed, restored, dragging, dragShiftY, dropPosition, swipe, onOpen, onSpeak, speaking, onEdit, onChangeStatus, onRemove, onOpenMenu }: Readonly<PhraseRowProps>) {
   const t = useTranslate();
   const isLibrary = surface === "library";
   const isLearningNow = phrase.status === "learning_now";
@@ -240,21 +242,36 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, landed, restor
       <div className="phrase-row__main">
         <span className="sr-only">{screenReaderKind(t, phrase, surface)}</span>
         <div className={showContext ? "phrase-row__heading" : "contents"}>
-          {isLibrary ? <span className="phrase-row__text phrase-arc-text" lang="en">{text}</span> : (
-            <button
-              aria-haspopup="dialog"
-              className="phrase-row__text phrase-arc-text"
-              disabled={busy}
-              onClick={() => onEdit(phrase)}
-              title={t("phrase.edit")}
-              type="button"
-            >
-              <span lang="en">{text}</span>
-              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
-                <path d="M4 16 16.5 3.5a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4" />
-              </svg>
-            </button>
-          )}
+          <div className="phrase-row__term">
+            {isLibrary ? <span className="phrase-row__text phrase-arc-text" lang="en">{text}</span> : (
+              <button
+                aria-haspopup="dialog"
+                className="phrase-row__text phrase-arc-text"
+                disabled={busy}
+                onClick={() => onEdit(phrase)}
+                title={t("phrase.edit")}
+                type="button"
+              >
+                <span lang="en">{text}</span>
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
+                  <path d="M4 16 16.5 3.5a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4" />
+                </svg>
+              </button>
+            )}
+            {onSpeak && (
+              <IconButton
+                className="phrase-row__speak"
+                data-speaking={speaking || undefined}
+                label={t(speaking ? "phrase.stopSpeaking" : "phrase.speak", { phrase: phrase.text })}
+                onClick={() => onSpeak(phrase)}
+                pill
+                size="sm"
+                variant="ghost"
+              >
+                {speaking ? <StopIcon /> : <SpeakerIcon />}
+              </IconButton>
+            )}
+          </div>
           {detail && <span className="phrase-row__ipa">{detail}</span>}
         </div>
         <PracticeAction highlighted={isLearningNow} onClick={() => onOpen(phrase)} />

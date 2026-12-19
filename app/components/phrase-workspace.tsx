@@ -27,6 +27,7 @@ import {
 } from "@/app/components/workspace/model";
 import { PhraseOptionsSheet } from "@/app/components/workspace/phrase-options-sheet";
 import { PhraseEditor, type PhraseEdit } from "@/app/components/workspace/phrase-editor";
+import { usePhraseSpeech } from "@/app/components/workspace/use-phrase-speech";
 import { PhraseRow } from "@/app/components/workspace/phrase-row";
 import { PracticeEmpty } from "@/app/components/workspace/practice-empty";
 import { PracticeForm } from "@/app/components/workspace/practice-form";
@@ -117,6 +118,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const [customText, setCustomText] = useState("");
   const [phraseSort, setPhraseSort] = useState<PhraseSort>(defaultSort);
   const [activeFormat, setActiveFormat] = useState<PracticeFormat>("atom");
+  const speech = usePhraseSpeech(surface === "practice" ? activeTab : activeFormat);
   const [selectedMechanisms, setSelectedMechanisms] = useState<Set<ConnectedSpeechMechanism>>(new Set());
   const [openHelpKey, setOpenHelpKey] = useState<string | null>(null);
   const [practiceSources, setPracticeSources] = useState<Set<PracticeSource>>(new Set(["catalog", "custom"]));
@@ -903,6 +905,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   }
 
   function openPhrase(phrase: Phrase) {
+    speech.stop();
     const query = new URLSearchParams({ phrase: phrase.text, phraseId: phrase.id });
     query.set("play", "1");
     if (surface === "practice") query.set("from", "practice");
@@ -1009,6 +1012,8 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       onChangeStatus={changeStatus}
       onEdit={phrase => setEditor({ phrase })}
       onOpen={openPhrase}
+      onSpeak={speech.toggle}
+      speaking={speech.speakingId === phrase.id}
       onOpenMenu={(id) => setOpenMenuPhraseId(openMenuPhraseId === id ? null : id)}
       onRemove={removePhrase}
       phrase={phrase}
@@ -1062,6 +1067,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
         <div className="workspace-notices">
           {error && <Notice tone="danger">{t(error)}</Notice>}
+          {speech.failed && <Notice className="phrase-speech-error" tone="warning">{t("phrase.speechError")}</Notice>}
           {pending.length > 0 && (
             <Notice
               className="practice-undo"

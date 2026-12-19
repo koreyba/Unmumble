@@ -291,7 +291,30 @@ test("a 240-character heading opens in full without displacing playback", async 
   }
 });
 
+test("looking up a caption word pauses playback and leaves it paused until Play", async ({ page, isMobile }) => {
+  await page.route("**/api/translate", route => route.fulfill({ json: { translation: "Здоровый" } }));
+  await page.goto("/trainer?phrase=healthy&play=1");
+  const play = page.getByRole("button", { name: "Play playback" });
+  const pause = page.getByRole("button", { name: "Pause playback" });
+  const word = page.locator("#captionText mark .caption-word");
+  await expect(pause).toBeVisible();
+  if (isMobile) await word.tap();
+  else await word.click();
+  await expect(play).toBeVisible();
+  await expect(page.locator("#translationResult")).toHaveText("Здоровый");
+  await page.locator("#captionText .caption-word").first().click();
+  await expect(page.locator("#translationSource")).toHaveText("Word: Can");
+  await page.getByRole("button", { name: "Hide translation" }).click();
+  await expect(play).toBeVisible();
+  await play.click();
+  await expect(pause).toBeVisible();
+  await word.press("Enter");
+  await expect(play).toBeVisible();
+  await expect(page.locator("#translationSource")).toHaveText("Word: healthy");
+});
+
 test("dragging from inside a caption word selects whole words in either direction", async ({ page }) => {
+  await page.clock.install();
   await page.route("**/api/translate", route => route.fulfill({ json: { translation: "Здоровый" } }));
   await page.goto("/trainer?phrase=don%E2%80%99t+skip+healthy+well-being");
   const words = page.locator("#captionText .caption-word");
@@ -303,24 +326,38 @@ test("dragging from inside a caption word selects whole words in either directio
     await page.mouse.move(box.x + box.width * fraction, box.y + box.height / 2, { steps: 4 });
   };
   await expect(healthy).toBeVisible();
+  const play = page.getByRole("button", { name: "Play playback" });
+  const pause = page.getByRole("button", { name: "Pause playback" });
+  await play.click();
+  await expect(pause).toBeVisible();
   await move("healthy");
   await page.mouse.down();
   await move("healthy", 0.7);
   expect(await selected()).toBe("healthy");
+  // The caption must stay put while the pointer is still down.
+  await expect(play).toBeVisible();
   await move("today");
   expect(await selected()).toBe("healthy well-being today");
   await move("don’t");
   expect(await selected()).toBe("don’t skip healthy");
   await page.mouse.up();
+  await expect(play).toBeVisible();
   await tools.getByRole("button", { name: "Translate" }).click();
   await expect(page.locator("#translationSource")).toContainText("don’t skip healthy");
 
   await expect(page.locator("#translationResult")).toHaveText("Здоровый");
+  await page.clock.fastForward(30_000);
+  await expect(play).toBeVisible();
+  await page.getByRole("button", { name: "Hide translation" }).click();
+  await expect(play).toBeVisible();
+  await play.click();
+  await expect(pause).toBeVisible();
   await words.filter({ hasText: "today" }).hover();
   await page.mouse.down();
   await move("well-being");
   await page.mouse.up();
   expect(await selected()).toBe("well-being today");
+  await expect(play).toBeVisible();
   await tools.getByRole("button", { name: "Listen" }).click();
   await expect(page.locator("h1")).toHaveText("well-being today");
 });
@@ -375,8 +412,13 @@ test("selection tools dismiss and act on the original words", async ({ page, isM
   await expect(words.nth(0)).toHaveAttribute("tabindex", "0");
   await press("Clear selection");
   expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
+  const play = page.getByRole("button", { name: "Play playback" });
+  await play.click();
+  await expect(page.getByRole("button", { name: "Pause playback" })).toBeVisible();
   await selectWords();
+  await expect(play).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(play).toBeVisible();
   await expect(tools).toBeHidden();
   await selectWords();
   await page.locator("h1").click();

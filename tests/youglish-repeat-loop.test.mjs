@@ -493,6 +493,30 @@ test("a Next click after the consumed callback takes precedence over the Repeat 
   assertDeltas(trainer.widgetCalls.move.slice(-1), [returnDelta(607, 611)]);
 });
 
+test("a word lookup cancels a pending repeat until the learner presses Play", async t => {
+  const trainer = await loopingTrainer(t, {
+    constants: { REPEAT_OVERSHOOT_TIMEOUT_MS: 10 },
+    fetchImpl: async () => ({ ok: true, json: async () => ({ translation: "второй" }) }),
+  });
+  const { controls, events, widgetCalls } = trainer;
+  events.onPlayerStateChange({ state: 1 });
+  events.onCaptionConsumed({ id: "a2" });
+  controls.captionText.querySelector(".caption-word").click();
+  assert.equal(widgetCalls.pause, 1);
+  events.onPlayerStateChange({ state: 2 });
+  events.onCaptionConsumed({ id: "a2" });
+  await new Promise(resolve => setTimeout(resolve, 40));
+
+  assert.equal(widgetCalls.play, 0);
+  assert.equal(widgetCalls.move.length, 0);
+  assert.equal(controls.repeat.getAttribute("aria-pressed"), "true");
+  controls.playPause.click();
+  assert.equal(widgetCalls.play, 1);
+  events.onPlayerStateChange({ state: 1 });
+  consumeInto(trainer, "a2", caption("a3", 607, "third"));
+  assertDeltas(widgetCalls.move, [returnDelta(603, 607)]);
+});
+
 test("duplicate consumed callbacks arm a single Repeat return", async t => {
   const trainer = await loopingTrainer(t);
 

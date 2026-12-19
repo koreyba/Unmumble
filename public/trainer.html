@@ -2187,6 +2187,19 @@
       return captionHistory[captionHistoryIndex] || null;
     }
 
+    function setYouglishPlayback(wantsPlayback) {
+      const previousRequest = requestedYouglishPlayback;
+      requestedYouglishPlayback = wantsPlayback;
+      if (!callWidget(wantsPlayback ? "play" : "pause")) {
+        requestedYouglishPlayback = previousRequest;
+      } else if (!wantsPlayback && controlledCaptionTargetId) {
+        controlledCaptionTargetId = "";
+        controlledCaptionRestorePaused = false;
+        clearCaptionNavigationPending();
+        renderCaptionNavigation();
+      }
+    }
+
     function wantsYouglishPlayback() {
       return requestedYouglishPlayback === null
         ? playerState === 1
@@ -3399,9 +3412,18 @@
       showSelectionMessage("");
     }
 
+    function pauseForCaption() {
+      if (state.source !== "youglish") return;
+      cancelPhrasePlay();
+      clearRepeatCycle();
+      if (playerState === 1 || playerState === 3) setYouglishPlayback(false);
+    }
+
     function showSelectionActions(text) {
       const selected = cleanCaptionText(text).slice(0, 500);
       if (!selected) return;
+      // selectionchange fires while dragging, before the pointer is released.
+      if (el.selectionActions.hidden) pauseForCaption();
       if (practiceView && el.translationBox.classList.contains("visible")) hideTranslation();
       selectedCaptionText = selected;
       setTrainerLabel(el.selectionPreview, "Selected: “{text}”", { text: selected });
@@ -3973,7 +3995,7 @@
     }
 
     function requestFullVideoResumePlayback() {
-      if (fullVideoResumePlayRequested || typeof widget.play !== "function") return true;
+      if (requestedYouglishPlayback === false || fullVideoResumePlayRequested || typeof widget.play !== "function") return true;
       try {
         recordCaptionTrace("widget.command", { command: "play", reason: "full-video-resume" });
         widget.play();
@@ -4189,7 +4211,7 @@
       recordCaptionTrace("widget.caption-consumed", {
         caption: captionTraceToken(captionTraceCaptionTokens, consumedId, "caption")
       });
-      if (!repeatCaptionEnabled || !consumedId) return;
+      if (!repeatCaptionEnabled || !consumedId || (playerState !== 1 && requestedYouglishPlayback === false)) return;
       if (captionNavigationBusy || captionNavigationPendingTargetId
           || controlledCaptionTargetId || replayPendingTargetId) return;
       const target = repeatTarget();
@@ -4530,20 +4552,21 @@
       });
     }
 
-    el.captionText.addEventListener("click", event => {
-      if (captureCaptionSelection()) return;
-      const wordElement = event.target.closest(".caption-word");
-      if (!wordElement) return;
-      const word = normalizeWordForTranslation(wordElement.textContent);
-      if (word) translateText(word, translationLabel(word));
-    });
-    el.captionText.addEventListener("keydown", event => {
-      if (event.key !== "Enter" && event.key !== " ") return;
+    function translateCaptionWord(event) {
       const wordElement = event.target.closest(".caption-word");
       if (!wordElement) return;
       event.preventDefault();
       const word = normalizeWordForTranslation(wordElement.textContent);
-      if (word) translateText(word, translationLabel(word));
+      if (!word) return;
+      pauseForCaption();
+      translateText(word, translationLabel(word));
+    }
+
+    el.captionText.addEventListener("click", event => {
+      if (!captureCaptionSelection()) translateCaptionWord(event);
+    });
+    el.captionText.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") translateCaptionWord(event);
     });
     el.captionText.addEventListener("mouseup", () => requestAnimationFrame(captureCaptionSelection));
     el.captionText.addEventListener("touchend", () => setTimeout(captureCaptionSelection, 0));
@@ -4654,17 +4677,7 @@
         if (el.tatoebaAudio.paused) playTatoeba();
         else el.tatoebaAudio.pause();
       } else {
-        const wantsPlayback = playerState !== 1;
-        const previousRequest = requestedYouglishPlayback;
-        requestedYouglishPlayback = wantsPlayback;
-        if (!callWidget(wantsPlayback ? "play" : "pause")) {
-          requestedYouglishPlayback = previousRequest;
-        } else if (!wantsPlayback && controlledCaptionTargetId) {
-          controlledCaptionTargetId = "";
-          controlledCaptionRestorePaused = false;
-          clearCaptionNavigationPending();
-          renderCaptionNavigation();
-        }
+        setYouglishPlayback(playerState !== 1);
       }
     });
     el.replayBtn.addEventListener("click", () => {

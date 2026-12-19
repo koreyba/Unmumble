@@ -582,7 +582,8 @@ test("trainer uses one unbroken toolbar and one stateful play pause control", as
   assert.doesNotMatch(trainer, /id="pauseBtn"/);
   assert.match(trainer, /id="slowPlaybackBtn"[^>]*aria-label="Slow playback"/);
   assert.match(trainer, /function renderPlaybackControl\(\)/);
-  assert.match(trainer, /const wantsPlayback = playerState !== 1;[\s\S]*?requestedYouglishPlayback = wantsPlayback;[\s\S]*?callWidget\(wantsPlayback \? "play" : "pause"\)/);
+  assert.match(trainer, /setYouglishPlayback\(playerState !== 1\)/);
+  assert.match(trainer, /requestedYouglishPlayback = wantsPlayback;[\s\S]*?callWidget\(wantsPlayback \? "play" : "pause"\)/);
   assert.match(
     trainer,
     /playerState = nextState;\s*if \(nextState === 1\) \{\s*cancelPhrasePlay\(\);\s*beginCurrentYouglishRestoreAnchorClock\(\);\s*\}\s*renderPlaybackControl\(\);/,

@@ -79,3 +79,13 @@ export function ChevronRightIcon(props: IconProps) {
 export function GlobeIcon(props: IconProps) {
   return <Icon strokeWidth={1.8} {...props}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></Icon>;
 }
+
+export function ChromeIcon(props: IconProps) {
+  return (
+    <Icon strokeWidth={1.8} {...props}>
+      <circle cx="12" cy="12" r="9.5" />
+      <circle cx="12" cy="12" r="3.6" />
+      <path d="M12 8.4h8.8M8.9 13.8 4.5 6.2M15.1 13.8l-4.4 7.6" />
+    </Icon>
+  );
+}

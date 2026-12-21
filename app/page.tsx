@@ -1,6 +1,7 @@
 import { Message } from "@/app/components/interface-language";
 import Link from "next/link";
 import { AssistantArt } from "./components/assistant-art";
+import { ExtensionArt } from "./components/extension-art";
 import { HomeFocus } from "./components/home-focus";
 import { isFocusView } from "./components/focus-view";
 import { SpeechWave, StepIcon } from "./components/landing-art";
@@ -41,6 +42,21 @@ function LearningLoop() {
         <i aria-hidden="true" />
         <strong><Message id="home.identify" /></strong>
       </div>
+    </aside>
+  );
+}
+
+function ExtensionPromo() {
+  return (
+    <aside className="home-assistant home-extension" id="chrome-extension" aria-labelledby="home-extension-heading">
+      <ExtensionArt />
+      <div>
+        <h2 id="home-extension-heading"><Message id="home.extensionHeading" /></h2>
+        <p><Message id="home.extensionDescription" /></p>
+      </div>
+      <ButtonLink native href="/extension" variant="primary">
+        <Message id="home.extensionLink" /> <ArrowUpRightIcon size={18} />
+      </ButtonLink>
     </aside>
   );
 }
@@ -164,6 +180,7 @@ function Landing({ view, landing }: { view?: string; landing?: string }) {
     <footer className="landing-footer">
       <div className="landing-footer-links">
         <HomeLink href="/">Unmumble</HomeLink>
+        <HomeLink href="/extension"><Message id="extension.link" /></HomeLink>
         <HomeLink href="/ai"><Message id="connect.link" /></HomeLink>
         <HomeLink href="/privacy"><Message id="home.extensionPrivacy" /></HomeLink>
       </div>
@@ -178,6 +195,7 @@ function Landing({ view, landing }: { view?: string; landing?: string }) {
         <HomeFocus>
           <div className="home-story">
             <LearningLoop />
+            <ExtensionPromo />
             <AssistantPromo />
             <LandingDetails focus />
           </div>

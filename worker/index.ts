@@ -26,6 +26,8 @@ const PUBLIC_DOCUMENT_PATHS = new Set([
   "/",
   "/ai",
   "/ai/",
+  "/extension",
+  "/extension/",
   "/library",
   "/library/",
   "/trainer",

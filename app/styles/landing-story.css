@@ -87,6 +87,7 @@
     margin-bottom: var(--chapter-space);
     border-bottom: 1px solid var(--hairline);
   }
+  .home-extension { margin-bottom: 0; }
   .home-assistant > svg { width: 100%; }
   .home-assistant h2 { font-size: clamp(26px, 2.45vw, 34px); letter-spacing: -.04em; }
   .home-assistant p {
@@ -233,9 +234,12 @@
       padding: 30px 0;
     }
     .home-assistant > svg { align-self: start; }
-    .home-assistant h2 { font-size: 24px; }
+    .home-assistant h2 { font-size: 24px; overflow-wrap: break-word; }
     .home-assistant p { margin-top: 8px; }
-    .home-assistant .ui-button { grid-column: 2; justify-self: start; min-height: 44px; }
+    .home-assistant .ui-button { grid-column: 2; justify-self: start; min-height: 44px; max-width: 100%; }
+    @media (max-width: 440px) {
+      .home-assistant .ui-button { grid-column: 1 / -1; }
+    }
     .landing-section-label { margin-bottom: 15px; font-size: 14px; }
     h2, .landing-method-heading h2 { font-size: clamp(29px, 8.6vw, 39px); }
     .landing-problem-grid, .landing-method-heading, .landing-focus-grid, .landing-words-note {

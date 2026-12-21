@@ -31,12 +31,11 @@ type DemoCue = {
   tokens: DemoToken[];
 };
 
-const tok = (word: string, key: string, suffix: string): DemoToken => ({
-  word,
-  key,
-  meaningId: `extension.word${suffix}`,
-  noteId: `extension.note${suffix}`,
-});
+const parseTokens = (spec: string): DemoToken[] =>
+  spec.split(";").map((entry) => {
+    const [word, key, suffix] = entry.split("|");
+    return { word, key, meaningId: `extension.word${suffix}`, noteId: `extension.note${suffix}` };
+  });
 
 const demoCues: DemoCue[] = [
   {
@@ -44,37 +43,21 @@ const demoCues: DemoCue[] = [
     time: "01:14",
     lineId: "extension.cue1Full",
     defaultWord: "gonna",
-    tokens: [
-      tok("We're", "were", "Were"),
-      tok("gonna", "gonna", "Gonna"),
-      tok("grab", "grab", "Grab"),
-      tok("a quick bite", "bite", "Bite"),
-      tok("soon.", "soon", "Soon"),
-    ],
+    tokens: parseTokens("We're|were|Were;gonna|gonna|Gonna;grab|grab|Grab;a quick bite|bite|Bite;soon.|soon|Soon"),
   },
   {
     id: "catch",
     time: "01:18",
     lineId: "extension.cue2Full",
     defaultWord: "catch",
-    tokens: [
-      tok("Did you", "didyou", "DidYou"),
-      tok("catch", "catch", "Catch"),
-      tok("what", "what", "What"),
-      tok("he just said?", "said", "Said"),
-    ],
+    tokens: parseTokens("Did you|didyou|DidYou;catch|catch|Catch;what|what|What;he just said?|said|Said"),
   },
   {
     id: "tellhim",
     time: "01:22",
     lineId: "extension.cue3Full",
     defaultWord: "him",
-    tokens: [
-      tok("Tell", "tell", "Tell"),
-      tok("him", "him", "Him"),
-      tok("I'll call back", "callback", "CallBack"),
-      tok("in a second.", "second", "Second"),
-    ],
+    tokens: parseTokens("Tell|tell|Tell;him|him|Him;I'll call back|callback|CallBack;in a second.|second|Second"),
   },
 ];
 

@@ -234,10 +234,9 @@
       padding: 30px 0;
     }
     .home-assistant > svg { align-self: start; }
-    .home-assistant h2 { font-size: 24px; }
+    .home-assistant h2 { font-size: 24px; overflow-wrap: break-word; }
     .home-assistant p { margin-top: 8px; }
     .home-assistant .ui-button { grid-column: 2; justify-self: start; min-height: 44px; max-width: 100%; }
-    .home-assistant h2 { overflow-wrap: break-word; }
     @media (max-width: 440px) {
       .home-assistant .ui-button { grid-column: 1 / -1; }
     }

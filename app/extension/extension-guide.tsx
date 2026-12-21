@@ -31,6 +31,13 @@ type DemoCue = {
   tokens: DemoToken[];
 };
 
+const tok = (word: string, key: string, suffix: string): DemoToken => ({
+  word,
+  key,
+  meaningId: `extension.word${suffix}`,
+  noteId: `extension.note${suffix}`,
+});
+
 const demoCues: DemoCue[] = [
   {
     id: "gonna",
@@ -38,11 +45,11 @@ const demoCues: DemoCue[] = [
     lineId: "extension.cue1Full",
     defaultWord: "gonna",
     tokens: [
-      { word: "We're", key: "were", meaningId: "extension.wordWere", noteId: "extension.noteWere" },
-      { word: "gonna", key: "gonna", meaningId: "extension.wordGonna", noteId: "extension.noteGonna" },
-      { word: "grab", key: "grab", meaningId: "extension.wordGrab", noteId: "extension.noteGrab" },
-      { word: "a quick bite", key: "bite", meaningId: "extension.wordBite", noteId: "extension.noteBite" },
-      { word: "soon.", key: "soon", meaningId: "extension.wordSoon", noteId: "extension.noteSoon" },
+      tok("We're", "were", "Were"),
+      tok("gonna", "gonna", "Gonna"),
+      tok("grab", "grab", "Grab"),
+      tok("a quick bite", "bite", "Bite"),
+      tok("soon.", "soon", "Soon"),
     ],
   },
   {
@@ -51,10 +58,10 @@ const demoCues: DemoCue[] = [
     lineId: "extension.cue2Full",
     defaultWord: "catch",
     tokens: [
-      { word: "Did you", key: "didyou", meaningId: "extension.wordDidYou", noteId: "extension.noteDidYou" },
-      { word: "catch", key: "catch", meaningId: "extension.wordCatch", noteId: "extension.noteCatch" },
-      { word: "what", key: "what", meaningId: "extension.wordWhat", noteId: "extension.noteWhat" },
-      { word: "he just said?", key: "said", meaningId: "extension.wordSaid", noteId: "extension.noteSaid" },
+      tok("Did you", "didyou", "DidYou"),
+      tok("catch", "catch", "Catch"),
+      tok("what", "what", "What"),
+      tok("he just said?", "said", "Said"),
     ],
   },
   {
@@ -63,10 +70,10 @@ const demoCues: DemoCue[] = [
     lineId: "extension.cue3Full",
     defaultWord: "him",
     tokens: [
-      { word: "Tell", key: "tell", meaningId: "extension.wordTell", noteId: "extension.noteTell" },
-      { word: "him", key: "him", meaningId: "extension.wordHim", noteId: "extension.noteHim" },
-      { word: "I'll call back", key: "callback", meaningId: "extension.wordCallBack", noteId: "extension.noteCallBack" },
-      { word: "in a second.", key: "second", meaningId: "extension.wordSecond", noteId: "extension.noteSecond" },
+      tok("Tell", "tell", "Tell"),
+      tok("him", "him", "Him"),
+      tok("I'll call back", "callback", "CallBack"),
+      tok("in a second.", "second", "Second"),
     ],
   },
 ];
@@ -163,7 +170,7 @@ function SubtitleDemo() {
         </button>
       </div>
 
-      <div className="ext-popover" role="region" aria-label={t("extension.demoPopover")}>
+      <section className="ext-popover" aria-label={t("extension.demoPopover")}>
         <div className="ext-popover-main">
           <div>
             <div className="ext-popover-word">
@@ -192,7 +199,7 @@ function SubtitleDemo() {
           </button>
         </div>
         <p className="ext-popover-full">{t(cue.lineId)}</p>
-      </div>
+      </section>
 
       <div className="ext-caption-row">
         <button

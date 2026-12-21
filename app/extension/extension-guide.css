@@ -110,12 +110,12 @@
     padding: 0 14px;
     border: 1px solid rgba(255, 255, 255, .18);
     border-radius: 10px;
-    background: rgba(255, 255, 255, .1);
+    background: #2b3544;
     color: #fff;
     font-size: 13px;
     font-weight: 550;
   }
-  .ext-demo-switch:hover { background: rgba(255, 255, 255, .18); }
+  .ext-demo-switch:hover { background: #384558; }
 
   .ext-demo button:disabled { opacity: 1; cursor: default; }
   .ext-demo-top {
@@ -146,13 +146,13 @@
     padding: 0 10px;
     border: 0;
     border-radius: 9px;
-    background: rgba(255, 255, 255, .14);
+    background: #2d3e52;
     color: #fff;
     font-size: 12px;
     font-weight: 600;
     white-space: nowrap;
   }
-  .ext-demo-video-btn:hover { background: rgba(255, 255, 255, .24); }
+  .ext-demo-video-btn:hover { background: #3c5068; }
 
   .ext-popover {
     width: min(100%, 340px);
@@ -209,11 +209,11 @@
   }
   .ext-save-btn:hover { background: #bc3022; }
   .ext-save-btn--saved {
-    border: 1px solid rgba(110, 231, 183, .45);
-    background: rgba(16, 185, 129, .2);
+    border: 1px solid #34a87e;
+    background: #173d31;
     color: #a7f3d0;
   }
-  .ext-save-btn--saved:hover { background: rgba(16, 185, 129, .28); }
+  .ext-save-btn--saved:hover { background: #1f5040; }
   .ext-popover-full {
     margin: 10px 0 0;
     padding-top: 9px;
@@ -234,12 +234,12 @@
     height: 34px;
     border: 0;
     border-radius: 9px;
-    background: rgba(255, 255, 255, .12);
+    background: #2d3d50;
     color: #fff;
     font-size: 20px;
     line-height: 1;
   }
-  .ext-cue-btn:hover { background: rgba(255, 255, 255, .22); }
+  .ext-cue-btn:hover { background: #3d5168; }
   .ext-caption-box {
     flex: 1;
     display: flex;
@@ -271,7 +271,7 @@
   }
   .ext-token:hover,
   .ext-token[data-selected] {
-    background: #ff604e;
+    background: #d33a2a;
     color: #fff;
   }
 
@@ -297,11 +297,11 @@
     padding: 0 8px;
     border: 0;
     border-radius: 8px;
-    background: rgba(255, 255, 255, .1);
+    background: #2c3a4b;
     color: #fff;
     font-size: 12px;
   }
-  .ext-demo-keys button:hover { background: rgba(255, 255, 255, .2); }
+  .ext-demo-keys button:hover { background: #3b4d63; }
   .ext-demo-keys kbd {
     font: 600 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
     padding: 2px 5px;

@@ -27,6 +27,8 @@ const publicLoginReturnPaths = new Set([
   "/",
   "/ai",
   "/ai/",
+  "/extension",
+  "/extension/",
   "/library",
   "/library/",
   "/practice",
@@ -52,6 +54,8 @@ export function isPublicGuestRequest(request: Request) {
     pathname === "/"
     || pathname === "/ai"
     || pathname === "/ai/"
+    || pathname === "/extension"
+    || pathname === "/extension/"
     || pathname === "/library"
     || pathname === "/library/"
     || pathname === "/trainer"

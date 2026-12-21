@@ -20,6 +20,7 @@ export {
   ArrowUpRightIcon,
   CheckIcon,
   ChevronRightIcon,
+  ChromeIcon,
   CloseIcon,
   FilterIcon,
   GlobeIcon,

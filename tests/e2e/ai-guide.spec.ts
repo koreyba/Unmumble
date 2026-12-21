@@ -7,7 +7,7 @@ test("the homepage offers MCP beside the library and explains the benefit before
   const mcp = actions.getByRole("link", { name: "Connect MCP" });
   await expect(mcp).toBeInViewport();
   await expect(mcp).toHaveAttribute("href", "/ai");
-  const promo = page.locator(".landing-sound-card + .home-assistant");
+  const promo = page.locator(".home-extension + .home-assistant");
   await expect(promo).toContainText("Learn with your AI assistant");
   await expect(page.locator(".home-assistant + .landing-problem")).toContainText("Why it works");
   await expect(page.locator('footer a[href="/ai"]')).toBeVisible();

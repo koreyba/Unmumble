@@ -16,6 +16,19 @@ import {
   type AccountSessionUser,
 } from "@/lib/client-session";
 
+function ExtensionLink() {
+  const t = useTranslate();
+  return (
+    <div className="settings-line">
+      <div>
+        <h2>{t("home.chrome")}</h2>
+        <p>{t("extension.settingsHint")}</p>
+      </div>
+      <div><ButtonLink href="/extension" native>{t("extension.settingsAction")} <ArrowUpRightIcon size={16} /></ButtonLink></div>
+    </div>
+  );
+}
+
 function AssistantLink() {
   const t = useTranslate();
   return (
@@ -208,6 +221,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           <AppearanceSettings />
           <InterfaceLanguageSettings />
           <InstallSettings />
+          <ExtensionLink />
           <AssistantLink />
         </main>
       </>
@@ -309,6 +323,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           <AppearanceSettings />
           <InterfaceLanguageSettings />
           <InstallSettings />
+          <ExtensionLink />
           <AssistantLink />
           <section className="settings-line" aria-labelledby="language-heading">
             <div><h2 id="language-heading">{t("settings.nativeLanguage")}</h2><p>{t("settings.newTranslations")}</p></div>

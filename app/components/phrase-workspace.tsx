@@ -127,7 +127,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const [customText, setCustomText] = useState("");
   const [phraseSort, setPhraseSort] = useState<PhraseSort>(defaultSort);
   const [activeFormat, setActiveFormat] = useState<PracticeFormat>("atom");
-  const speech = usePhraseSpeech(surface === "practice" ? activeTab : activeFormat);
+  const speech = usePhraseSpeech(surface === "practice" ? (reviewOpen ? "review" : activeTab) : activeFormat);
   const [selectedMechanisms, setSelectedMechanisms] = useState<Set<ConnectedSpeechMechanism>>(new Set());
   const [openHelpKey, setOpenHelpKey] = useState<string | null>(null);
   const [practiceSources, setPracticeSources] = useState<Set<PracticeSource>>(new Set(["catalog", "custom"]));
@@ -1374,8 +1374,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                     onDepartGhost={launchRowGhost}
                     onPrepareOpen={speech.stop}
                     onRetry={() => void loadReviewBoard()}
+                    onSpeak={speech.toggle}
                     returnTo={returnTo}
                     searchQuery={practiceSearch}
+                    speakingId={speech.speakingId}
                   />
                 ) : (
                   <>

@@ -5,9 +5,10 @@ import {
   PRACTICE_FORMATS,
 } from "@/lib/catalog/connected-speech-catalog";
 import { TrashIcon } from "@/app/components/ai-chat-icons";
-import { Badge, Button, CheckIcon, ChevronRightIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, SpeakerIcon, StopIcon, cx } from "@/app/components/ui";
+import { Badge, Button, CheckIcon, ChevronRightIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, cx } from "@/app/components/ui";
 import { phraseTranslationOrIpa, type Phrase, type PhraseStatus, type Surface } from "./model";
 import { PhraseContext } from "./phrase-context";
+import { PhraseSpeakButton } from "./phrase-speak-button";
 import type { DropPosition, Swipe } from "./use-practice-drag";
 
 type PatternPart = { text: string; linked: boolean };
@@ -259,17 +260,11 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, landed, restor
               </button>
             )}
             {onSpeak && (
-              <IconButton
-                className="phrase-row__speak"
-                data-speaking={speaking || undefined}
-                label={t(speaking ? "phrase.stopSpeaking" : "phrase.speak", { phrase: phrase.text })}
+              <PhraseSpeakButton
                 onClick={() => onSpeak(phrase)}
-                pill
-                size="sm"
-                variant="ghost"
-              >
-                {speaking ? <StopIcon /> : <SpeakerIcon />}
-              </IconButton>
+                speaking={speaking}
+                text={phrase.text}
+              />
             )}
           </div>
           {detail && <span className="phrase-row__ipa">{detail}</span>}

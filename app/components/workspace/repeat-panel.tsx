@@ -26,6 +26,7 @@ import {
 } from "./repeat-format";
 import { RepeatHistorySheet } from "./repeat-history-sheet";
 import { RepeatRow } from "./repeat-row";
+import type { SpeakablePhrase } from "./use-phrase-speech";
 import { type DepartGhostHandler, useRepeatMotion } from "./use-repeat-motion";
 import { UNDO_MS } from "./use-swipe-removal";
 
@@ -61,6 +62,8 @@ export function RepeatPanel({
   onBoardChange,
   onDepartGhost,
   onPrepareOpen,
+  onSpeak,
+  speakingId = null,
 }: Readonly<{
   mode: "guest" | "account";
   returnTo: string;
@@ -72,6 +75,8 @@ export function RepeatPanel({
   onBoardChange: (next: ReviewBoard) => void;
   onDepartGhost?: DepartGhostHandler;
   onPrepareOpen?: () => void;
+  onSpeak?: (phrase: SpeakablePhrase) => void;
+  speakingId?: string | null;
 }>) {
   const t = useTranslate();
   const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
@@ -380,12 +385,14 @@ export function RepeatPanel({
       onOpenHistory={() => void openHistory(item)}
       onPrepareOpen={onPrepareOpen}
       onRate={(rating) => void rate(item, rating)}
+      onSpeak={onSpeak}
       onToggleContext={() => toggleContext(item.phraseId)}
       onToggleReveal={() => toggleReveal(item.phraseId)}
       restored={restoredId === item.phraseId}
       revealed={revealedIds.has(item.phraseId)}
       showDueDate={showDueDate}
       showStrugglingFlag={item.problematic}
+      speaking={speakingId === item.phraseId}
     />
   );
 

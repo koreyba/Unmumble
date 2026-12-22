@@ -820,5 +820,10 @@
   "repeat.allCaughtUp": "Wszystko na dziś powtórzone.",
   "repeat.unpracticedHint": "{count} słów w sekcjach W trakcie i Opanowane nie było jeszcze ćwiczonych.",
   "repeat.hint": "Przypomnij sobie znaczenie, sprawdź i oceń, jak łatwo poszło.",
-  "repeat.daysShort": "{count} d"
+  "repeat.daysShort": "{count} d",
+  "repeat.strugglingHint": "Oznaczane, gdy ostatnio wybrano Again lub było kilka błędów (Again ≥ 2 lub Again + Hard).",
+  "repeat.againHint": "Zapomniałem — pokaż wkrótce.",
+  "repeat.hardHint": "Przypomniane z wysiłkiem lub drobnym błędem.",
+  "repeat.goodHint": "Przypomniane pewnie.",
+  "repeat.easyHint": "Wiedziałem od razu."
 }

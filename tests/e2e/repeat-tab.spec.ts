@@ -135,7 +135,10 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   // Upcoming is collapsed by default; Struggling filter auto-expands it and hides non-struggling items.
   const upcomingDetails = page.locator("details.repeat-upcoming");
   await expect(upcomingDetails).not.toHaveAttribute("open", "");
-  await page.getByRole("button", { name: /Struggling/ }).click();
+  await page.getByRole("button", { name: "Explain Struggling" }).click();
+  await expect(page.getByRole("dialog", { name: "Struggling" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: /^Struggling/ }).click();
   await expect(upcomingDetails).toHaveAttribute("open", "");
   await expect(page.getByText("put off")).toBeVisible();
   await expect(page.getByText("figure out")).toBeHidden();

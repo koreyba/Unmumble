@@ -820,5 +820,10 @@
   "repeat.allCaughtUp": "На сегодня всё повторено.",
   "repeat.unpracticedHint": "Ещё без практики в «Учу» и «Выучено»: {count}.",
   "repeat.hint": "Вспомни перевод, проверь себя и оцени, насколько легко вспомнилось.",
-  "repeat.daysShort": "{count} д"
+  "repeat.daysShort": "{count} д",
+  "repeat.strugglingHint": "Ставится, если последний раз было Again или ошибок было несколько (Again ≥ 2 или Again + Hard).",
+  "repeat.againHint": "Забыл — показать снова скоро.",
+  "repeat.hardHint": "Вспомнил с трудом или с небольшой ошибкой.",
+  "repeat.goodHint": "Вспомнил уверенно.",
+  "repeat.easyHint": "Вспомнил мгновенно."
 }

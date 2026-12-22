@@ -820,5 +820,10 @@
   "repeat.allCaughtUp": "Tudo em dia por hoje.",
   "repeat.unpracticedHint": "{count} palavras em Aprendendo e Aprendidas ainda não foram praticadas.",
   "repeat.hint": "Lembre o significado, confira e avalie o quão fácil foi.",
-  "repeat.daysShort": "{count} d"
+  "repeat.daysShort": "{count} d",
+  "repeat.strugglingHint": "Marcado quando a última nota foi Again ou houve vários erros (Again ≥ 2 ou Again + Hard).",
+  "repeat.againHint": "Esqueci — mostrar em breve.",
+  "repeat.hardHint": "Lembrado com esforço ou pequeno erro.",
+  "repeat.goodHint": "Lembrado com clareza.",
+  "repeat.easyHint": "Soube na hora."
 }

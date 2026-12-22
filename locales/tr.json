@@ -820,5 +820,10 @@
   "repeat.allCaughtUp": "Bugünlük hepsi tamam.",
   "repeat.unpracticedHint": "Öğreniyorum ve Öğrenildi içinde henüz pratik yapılmamış {count} kelime var.",
   "repeat.hint": "Anlamını hatırla, kontrol et ve ne kadar kolay hatırladığını puanla.",
-  "repeat.daysShort": "{count} g"
+  "repeat.daysShort": "{count} g",
+  "repeat.strugglingHint": "Son seferde Again seçildiğinde veya birden fazla hata yapıldığında işaretlenir (Again ≥ 2 veya Again + Hard).",
+  "repeat.againHint": "Unuttum — yakında tekrar göster.",
+  "repeat.hardHint": "Zorlanarak veya küçük bir hatayla hatırlandı.",
+  "repeat.goodHint": "Net bir şekilde hatırlandı.",
+  "repeat.easyHint": "Anında bildim."
 }

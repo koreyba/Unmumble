@@ -820,5 +820,10 @@
   "repeat.allCaughtUp": "Todo al día por hoy.",
   "repeat.unpracticedHint": "{count} palabras en Aprendiendo y Aprendidas aún no se han practicado.",
   "repeat.hint": "Recuerda el significado, compruébalo y evalúa qué tan fácil fue.",
-  "repeat.daysShort": "{count} d"
+  "repeat.daysShort": "{count} d",
+  "repeat.strugglingHint": "Se marca si la última vez elegiste Again o fallaste varias veces (Again ≥ 2 o Again + Hard).",
+  "repeat.againHint": "Lo olvidé — mostrar pronto.",
+  "repeat.hardHint": "Recordado con esfuerzo o un pequeño error.",
+  "repeat.goodHint": "Recordado con claridad.",
+  "repeat.easyHint": "Lo supe al instante."
 }

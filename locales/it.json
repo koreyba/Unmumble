@@ -820,5 +820,10 @@
   "repeat.allCaughtUp": "Hai finito tutto per oggi.",
   "repeat.unpracticedHint": "{count} parole in Studio e Imparate non sono ancora state praticate.",
   "repeat.hint": "Ricorda il significato, controlla e valuta quanto è stato facile.",
-  "repeat.daysShort": "{count} g"
+  "repeat.daysShort": "{count} g",
+  "repeat.strugglingHint": "Segnalato se l’ultima volta hai scelto Again o hai sbagliato più volte (Again ≥ 2 o Again + Hard).",
+  "repeat.againHint": "Dimenticato — riproporre presto.",
+  "repeat.hardHint": "Ricordato con fatica o piccolo errore.",
+  "repeat.goodHint": "Ricordato bene.",
+  "repeat.easyHint": "Saputo subito."
 }

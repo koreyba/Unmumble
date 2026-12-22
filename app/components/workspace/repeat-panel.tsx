@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { type Translate, useTranslate } from "@/app/components/interface-language";
 import {
@@ -8,6 +8,7 @@ import {
   ChipButton,
   EmptyState,
   IconButton,
+  InfoPopover,
   ListSkeleton,
   Notice,
   PlayIcon,
@@ -18,17 +19,19 @@ import type {
   ReviewBoard,
   ReviewBoardItem,
 } from "@/lib/vocabulary/spaced-repetition";
+import { UNDO_MS } from "./use-swipe-removal";
 
 const MS_PER_DAY = 86_400_000;
 
-const ratingOptions: Array<{ value: PracticeRating; label: string; tone: "danger" | "warning" | "success" | "info" }> = [
-  { value: "again", label: "repeat.ratingAgain", tone: "danger" },
-  { value: "hard", label: "repeat.ratingHard", tone: "warning" },
-  { value: "good", label: "repeat.ratingGood", tone: "success" },
-  { value: "easy", label: "repeat.ratingEasy", tone: "info" },
+const ratingOptions: Array<{ value: PracticeRating; label: string; hint: string }> = [
+  { value: "again", label: "repeat.ratingAgain", hint: "repeat.againHint" },
+  { value: "hard", label: "repeat.ratingHard", hint: "repeat.hardHint" },
+  { value: "good", label: "repeat.ratingGood", hint: "repeat.goodHint" },
+  { value: "easy", label: "repeat.ratingEasy", hint: "repeat.easyHint" },
 ];
 
 type RecentOutcome = {
+  key: number;
   phraseId: string;
   text: string;
   eventId?: string;
@@ -77,6 +80,8 @@ function RepeatRow({
   showDueDate,
   busy,
   revealed,
+  helpOpen,
+  onHelpOpenChange,
   onToggleReveal,
   onRate,
   onOpenHistory,
@@ -87,6 +92,8 @@ function RepeatRow({
   showDueDate: boolean;
   busy: boolean;
   revealed: boolean;
+  helpOpen: boolean;
+  onHelpOpenChange: (open: boolean) => void;
   onToggleReveal: () => void;
   onRate: (rating: PracticeRating) => void;
   onOpenHistory: () => void;
@@ -112,8 +119,8 @@ function RepeatRow({
         <div className="repeat-row__heading">
           <span className="repeat-row__text" lang="en">{item.text}</span>
           {showStrugglingFlag && (
-            <span className="repeat-row__flag">
-              <span aria-hidden="true" className="repeat-dot" data-tone="warning" />
+            <span className="repeat-row__flag" title={t("repeat.strugglingHint")}>
+              <span aria-hidden="true" className="repeat-dot" data-rating="again" />
               {t("repeat.problematic")}
             </span>
           )}
@@ -132,26 +139,45 @@ function RepeatRow({
               {item.translation || t("repeat.noTranslation")}
             </p>
             {item.context && <p className="repeat-row__context" lang="en">{item.context}</p>}
-            <div className="repeat-row__ratings" role="group" aria-label={t("practice.review")}>
-              {ratingOptions.map((option) => {
-                const days = item.nextDays?.[option.value];
-                return (
-                  <button
-                    className="repeat-rating-btn"
-                    data-rating={option.value}
-                    disabled={busy}
-                    key={option.value}
-                    onClick={() => onRate(option.value)}
-                    type="button"
-                  >
-                    <span aria-hidden="true" className="repeat-dot" data-tone={option.tone} />
-                    <span>{t(option.label)}</span>
-                    {typeof days === "number" && (
-                      <span className="repeat-rating-btn__days">{t("repeat.daysShort", { count: days })}</span>
-                    )}
-                  </button>
-                );
-              })}
+            <div className="repeat-row__ratings-wrap">
+              <div className="repeat-row__ratings" role="group" aria-label={t("practice.review")}>
+                {ratingOptions.map((option) => {
+                  const days = item.nextDays?.[option.value];
+                  return (
+                    <button
+                      className="repeat-rating-btn"
+                      data-rating={option.value}
+                      disabled={busy}
+                      key={option.value}
+                      onClick={() => onRate(option.value)}
+                      title={t(option.hint)}
+                      type="button"
+                    >
+                      <span>{t(option.label)}</span>
+                      {typeof days === "number" && (
+                        <span className="repeat-rating-btn__days">{t("repeat.daysShort", { count: days })}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              <InfoPopover
+                align="end"
+                label={t("practice.review")}
+                onOpenChange={onHelpOpenChange}
+                open={helpOpen}
+                title={t("practice.review")}
+              >
+                <span className="repeat-rating-legend">
+                  {ratingOptions.map((option) => (
+                    <span className="repeat-rating-legend__row" key={option.value}>
+                      <strong>{t(option.label)}</strong>
+                      {" — "}
+                      {t(option.hint)}
+                    </span>
+                  ))}
+                </span>
+              </InfoPopover>
             </div>
           </div>
         )}
@@ -198,6 +224,7 @@ export function RepeatPanel({
   const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
   const [filter, setFilter] = useState<"all" | "struggling">("all");
   const [upcomingOpen, setUpcomingOpen] = useState(false);
+  const [openHelpId, setOpenHelpId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [undoingId, setUndoingId] = useState<string | null>(null);
   const [localError, setLocalError] = useState("");
@@ -207,6 +234,13 @@ export function RepeatPanel({
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
+  const outcomeKeyRef = useRef(0);
+
+  useEffect(() => {
+    if (!lastOutcome) return;
+    const timer = window.setTimeout(() => setLastOutcome(null), UNDO_MS);
+    return () => window.clearTimeout(timer);
+  }, [lastOutcome]);
 
   if (mode === "guest") {
     return (
@@ -265,11 +299,14 @@ export function RepeatPanel({
         next.delete(item.phraseId);
         return next;
       });
+      if (openHelpId === item.phraseId) setOpenHelpId(null);
       const rawWhen = data.result?.practice?.nextReviewAt
         ? formatDue(t, data.result.practice.nextReviewAt, data.board.evaluatedAt)
         : t("practice.time.today");
       const whenLabel = rawWhen ? rawWhen.charAt(0).toLowerCase() + rawWhen.slice(1) : rawWhen;
+      outcomeKeyRef.current += 1;
       setLastOutcome({
+        key: outcomeKeyRef.current,
         phraseId: item.phraseId,
         text: item.text,
         eventId: data.result?.debounced ? undefined : data.result?.eventId,
@@ -389,33 +426,43 @@ export function RepeatPanel({
             active={filter === "struggling"}
             count={strugglingCount}
             onClick={() => setFilter("struggling")}
+            title={t("repeat.strugglingHint")}
           >
             {t("repeat.problematic")}
           </ChipButton>
+          <InfoPopover
+            align="end"
+            label={t("repeat.problematic")}
+            onOpenChange={(open) => setOpenHelpId(open ? "struggling" : null)}
+            open={openHelpId === "struggling"}
+            title={t("repeat.problematic")}
+          >
+            {t("repeat.strugglingHint")}
+          </InfoPopover>
         </div>
       </div>
+
       {localError && <Notice tone="danger">{localError}</Notice>}
+
       {lastOutcome && (
-        <div className="repeat-feedback-row" role="status">
-          <span>
-            <strong lang="en">{lastOutcome.text}</strong>
-            {" · "}
-            {lastOutcome.debounced
-              ? `${t("repeat.updatedSession")} (${lastOutcome.whenLabel})`
-              : t("repeat.saved", { when: lastOutcome.whenLabel })}
-          </span>
-          {lastOutcome.eventId && (
+        <Notice
+          action={lastOutcome.eventId ? (
             <button
-              className="repeat-link-btn"
-              data-primary="true"
               disabled={undoingId === lastOutcome.phraseId}
               onClick={() => void undoLastOutcome()}
               type="button"
             >
               {t("library.undo")}
             </button>
-          )}
-        </div>
+          ) : undefined}
+          className="practice-undo"
+          tone="success"
+        >
+          {lastOutcome.debounced
+            ? `${lastOutcome.text} · ${t("repeat.updatedSession")} (${lastOutcome.whenLabel})`
+            : `${lastOutcome.text} · ${t("repeat.saved", { when: lastOutcome.whenLabel })}`}
+          <span aria-hidden="true" key={lastOutcome.key} style={{ animationDuration: `${UNDO_MS}ms` }} />
+        </Notice>
       )}
 
       {(filter === "all" || dueToday.length > 0) && (
@@ -432,8 +479,10 @@ export function RepeatPanel({
                 <RepeatRow
                   busy={busyId === item.phraseId}
                   evaluatedAt={evaluatedAt}
+                  helpOpen={openHelpId === item.phraseId}
                   item={item}
                   key={item.phraseId}
+                  onHelpOpenChange={(open) => setOpenHelpId(open ? item.phraseId : null)}
                   onOpenHistory={() => void openHistory(item)}
                   onRate={(rating) => void rate(item, rating)}
                   onToggleReveal={() => toggleReveal(item.phraseId)}
@@ -467,8 +516,10 @@ export function RepeatPanel({
               <RepeatRow
                 busy={busyId === item.phraseId}
                 evaluatedAt={evaluatedAt}
+                helpOpen={openHelpId === item.phraseId}
                 item={item}
                 key={item.phraseId}
+                onHelpOpenChange={(open) => setOpenHelpId(open ? item.phraseId : null)}
                 onOpenHistory={() => void openHistory(item)}
                 onRate={(rating) => void rate(item, rating)}
                 onToggleReveal={() => toggleReveal(item.phraseId)}
@@ -515,7 +566,7 @@ export function RepeatPanel({
                   <li className="repeat-history__item" key={entry.eventId}>
                     <div className="repeat-history__meta">
                       <span className="repeat-history__rating">
-                        <span aria-hidden="true" className="repeat-dot" data-tone={entry.rating === "again" ? "danger" : entry.rating === "hard" ? "warning" : entry.rating === "good" ? "success" : "info"} />
+                        <span aria-hidden="true" className="repeat-dot" data-rating={entry.rating} />
                         {ratingLabel(t, entry.rating)}
                       </span>
                       <span>{formatTimestamp(entry.practicedAt)}</span>

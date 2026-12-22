@@ -820,5 +820,10 @@
   "repeat.allCaughtUp": "Tout est à jour pour aujourd’hui.",
   "repeat.unpracticedHint": "{count} mots dans En cours et Appris n’ont pas encore été pratiqués.",
   "repeat.hint": "Retrouve le sens, vérifie puis évalue la facilité de rappel.",
-  "repeat.daysShort": "{count} j"
+  "repeat.daysShort": "{count} j",
+  "repeat.strugglingHint": "Indiqué si la dernière note était Again ou après plusieurs erreurs (Again ≥ 2 ou Again + Hard).",
+  "repeat.againHint": "Oublié — à revoir bientôt.",
+  "repeat.hardHint": "Retrouvé avec effort ou petite erreur.",
+  "repeat.goodHint": "Retrouvé clairement.",
+  "repeat.easyHint": "Su immédiatement."
 }

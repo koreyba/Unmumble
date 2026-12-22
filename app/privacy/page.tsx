@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 
-const title = "Privacy Policy for Unmumble Subtitle Companion";
+const title = "Privacy Policy for Unmumble — Translate Subtitles as You Watch";
 
 export const metadata: Metadata = {
   title,
-  description: "How the Unmumble Subtitle Companion Chrome extension handles subtitles, translations, and saved vocabulary.",
+  description: "How the Unmumble Chrome extension handles subtitles, translations, and saved vocabulary.",
 };
 
 export default function PrivacyPage() {
@@ -22,14 +22,14 @@ export default function PrivacyPage() {
 
       <h2>Overview</h2>
       <p>
-        Unmumble Subtitle Companion (&quot;the Extension&quot;) helps you learn languages from web videos by
+        The Unmumble Chrome extension (&quot;the Extension&quot;) helps you learn languages from web videos by
         making subtitles interactive, translating selected words or phrases with DeepL, and saving
         vocabulary to your account on <a href="https://unmumble.online">https://unmumble.online</a>.
       </p>
 
       <h2>Limited Use</h2>
       <p>
-        Unmumble Subtitle Companion complies with the Chrome Web Store User Data Policy, including
+        The Extension complies with the Chrome Web Store User Data Policy, including
         its <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use">Limited Use requirements</a>.
         We use your data only to verify your account, display interactive subtitles, translate text
         you select, and manage your vocabulary. We share data only with the services described below

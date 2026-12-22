@@ -1,17 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
-import { type Translate, useTranslate } from "@/app/components/interface-language";
+import { useTranslate } from "@/app/components/interface-language";
 import {
-  BottomSheet,
   Button,
   ChevronRightIcon,
   ChipButton,
-  cx,
   EmptyState,
   InfoPopover,
   ListSkeleton,
   Notice,
-  PlayIcon,
 } from "@/app/components/ui";
 import type {
   PracticeHistoryEntry,
@@ -21,22 +18,18 @@ import type {
 } from "@/lib/vocabulary/spaced-repetition";
 import { requestPracticeJson } from "./practice-memory-client";
 import {
-  animateTranslateY,
-  DEFAULT_FLIP_EASING,
-  type GhostKind,
-  prefersReducedMotion,
-} from "./use-practice-motion";
+  findBoardItem,
+  formatDue,
+  matchesSearch,
+  predictNextReviewItem,
+  sortUpcomingItems,
+} from "./repeat-format";
+import { RepeatHistorySheet } from "./repeat-history-sheet";
+import { RepeatRow } from "./repeat-row";
+import { type DepartGhostHandler, useRepeatMotion } from "./use-repeat-motion";
 import { UNDO_MS } from "./use-swipe-removal";
 
-const MS_PER_DAY = 86_400_000;
 const RESTORE_FLASH_MS = 720;
-
-const ratingOptions: Array<{ value: PracticeRating; label: string; hint: string }> = [
-  { value: "again", label: "repeat.ratingAgain", hint: "repeat.againHint" },
-  { value: "hard", label: "repeat.ratingHard", hint: "repeat.hardHint" },
-  { value: "good", label: "repeat.ratingGood", hint: "repeat.goodHint" },
-  { value: "easy", label: "repeat.ratingEasy", hint: "repeat.easyHint" },
-];
 
 type EventSnapshot = { rating: PracticeRating; errorContext: string };
 
@@ -56,190 +49,6 @@ type PendingMove = {
   item: ReviewBoardItem;
   fromDue: boolean;
 };
-
-type PendingDepartCheck = {
-  phraseId: string;
-  text: string;
-  sub: string;
-  rect: DOMRect;
-  fallbackDirection: "move-down" | "move-up";
-};
-
-function formatPast(t: Translate, iso: string, evaluatedAt: string): string {
-  const days = Math.floor((Date.parse(evaluatedAt) - Date.parse(iso)) / MS_PER_DAY);
-  if (!Number.isFinite(days) || days <= 0) return t("practice.time.today");
-  return t("repeat.daysAgo", { count: days });
-}
-
-function formatDue(t: Translate, iso: string, evaluatedAt: string): string {
-  const diffMs = Date.parse(iso) - Date.parse(evaluatedAt);
-  if (!Number.isFinite(diffMs) || diffMs <= 0) return t("practice.time.today");
-  const days = Math.max(1, Math.ceil(diffMs / MS_PER_DAY));
-  return t("repeat.inDays", { count: days });
-}
-
-function formatTimestamp(iso: string): string {
-  const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return iso;
-  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(ms);
-}
-
-function trainerHref(item: ReviewBoardItem): string {
-  const params = new URLSearchParams({ phrase: item.text, phraseId: item.phraseId, play: "1", from: "practice" });
-  return `/trainer?${params.toString()}`;
-}
-
-function ratingLabel(t: Translate, rating: PracticeRating): string {
-  return t(ratingOptions.find((option) => option.value === rating)?.label ?? "repeat.ratingGood");
-}
-
-function matchesSearch(item: ReviewBoardItem, query: string): boolean {
-  if (!query) return true;
-  const hay = `${item.text} ${item.translation} ${item.context} ${item.practice.lastErrorContext}`.toLowerCase();
-  return hay.includes(query);
-}
-
-function findBoardItem(board: ReviewBoard | null, phraseId: string | null): ReviewBoardItem | null {
-  if (!board || !phraseId) return null;
-  return board.dueToday.find((item) => item.phraseId === phraseId)
-    ?? board.problematic.find((item) => item.phraseId === phraseId)
-    ?? board.upcoming.find((item) => item.phraseId === phraseId)
-    ?? null;
-}
-
-function RepeatRow({
-  item,
-  evaluatedAt,
-  showStrugglingFlag,
-  showDueDate,
-  busy,
-  restored,
-  revealed,
-  helpOpen,
-  onHelpOpenChange,
-  onToggleReveal,
-  onRate,
-  onOpenHistory,
-  onPrepareOpen,
-}: Readonly<{
-  item: ReviewBoardItem;
-  evaluatedAt: string;
-  showStrugglingFlag: boolean;
-  showDueDate: boolean;
-  busy: boolean;
-  restored: boolean;
-  revealed: boolean;
-  helpOpen: boolean;
-  onHelpOpenChange: (open: boolean) => void;
-  onToggleReveal: () => void;
-  onRate: (rating: PracticeRating) => void;
-  onOpenHistory: () => void;
-  onPrepareOpen?: () => void;
-}>) {
-  const t = useTranslate();
-  const { practice } = item;
-  const answerId = `repeat-answer-${item.phraseId}`;
-  return (
-    <article
-      className={cx("repeat-row", restored && "is-just-landed")}
-      data-phrase-id={item.phraseId}
-    >
-      <a
-        aria-label={`${t("phrase.open")}: ${item.text}`}
-        className="ui-button ui-button--soft ui-button--icon ui-button--sm ui-button--pill phrase-row__play repeat-row__play"
-        href={trainerHref(item)}
-        onClick={() => onPrepareOpen?.()}
-      >
-        <PlayIcon size={14} />
-      </a>
-
-      <div className="repeat-row__body">
-        <div className="repeat-row__heading">
-          <span className="repeat-row__text" lang="en">{item.text}</span>
-          {showStrugglingFlag && (
-            <span className="repeat-row__flag" title={t("repeat.strugglingHint")}>
-              <span aria-hidden="true" className="repeat-dot" data-rating="again" />
-              {t("repeat.problematic")}
-            </span>
-          )}
-          {showDueDate && (
-            <span className="repeat-row__due">{formatDue(t, practice.nextReviewAt, evaluatedAt)}</span>
-          )}
-        </div>
-
-        {practice.lastErrorContext && (
-          <p className="repeat-row__note">{practice.lastErrorContext}</p>
-        )}
-
-        {revealed && (
-          <div className="repeat-row__answer" id={answerId}>
-            <p className="repeat-row__translation">
-              {item.translation || t("repeat.noTranslation")}
-            </p>
-            {item.context && <p className="repeat-row__context" lang="en">{item.context}</p>}
-            <div className="repeat-row__ratings-wrap">
-              <div className="repeat-row__ratings" role="group" aria-label={`${t("practice.review")}: ${item.text}`}>
-                {ratingOptions.map((option) => {
-                  const days = item.nextDays?.[option.value];
-                  return (
-                    <button
-                      className="repeat-rating-btn"
-                      data-rating={option.value}
-                      disabled={busy}
-                      key={option.value}
-                      onClick={() => onRate(option.value)}
-                      title={t(option.hint)}
-                      type="button"
-                    >
-                      <span>{t(option.label)}</span>
-                      {typeof days === "number" && (
-                        <span className="repeat-rating-btn__days">{t("repeat.daysShort", { count: days })}</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-              <InfoPopover
-                align="end"
-                label={`${t("practice.review")} — ${item.text}`}
-                onOpenChange={onHelpOpenChange}
-                open={helpOpen}
-                title={t("practice.review")}
-              >
-                <span className="repeat-rating-legend">
-                  {ratingOptions.map((option) => (
-                    <span className="repeat-rating-legend__row" key={option.value}>
-                      <strong>{t(option.label)}</strong>
-                      {" — "}
-                      {t(option.hint)}
-                    </span>
-                  ))}
-                </span>
-              </InfoPopover>
-            </div>
-          </div>
-        )}
-
-        <div className="repeat-row__actions">
-          <button
-            aria-controls={revealed ? answerId : undefined}
-            aria-expanded={revealed}
-            className="repeat-link-btn"
-            data-primary="true"
-            onClick={onToggleReveal}
-            type="button"
-          >
-            {t(revealed ? "trainer.hideTranslation" : "repeat.showTranslation")}
-          </button>
-          <span aria-hidden="true" className="repeat-row__sep">·</span>
-          <button className="repeat-link-btn" onClick={onOpenHistory} type="button">
-            {t("repeat.history")}
-          </button>
-        </div>
-      </div>
-    </article>
-  );
-}
 
 export function RepeatPanel({
   mode,
@@ -261,7 +70,7 @@ export function RepeatPanel({
   searchQuery?: string;
   onRetry: () => void;
   onBoardChange: (next: ReviewBoard) => void;
-  onDepartGhost?: (item: { text: string; sub: string; rect: DOMRect }, swipeX?: number, kind?: GhostKind) => void;
+  onDepartGhost?: DepartGhostHandler;
   onPrepareOpen?: () => void;
 }>) {
   const t = useTranslate();
@@ -282,9 +91,6 @@ export function RepeatPanel({
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
 
   const listRef = useRef<HTMLDivElement | null>(null);
-  const flipRectsRef = useRef<Map<string, DOMRect> | null>(null);
-  const pendingDepartCheckRef = useRef<PendingDepartCheck | null>(null);
-  const restoredEntranceRef = useRef<string | null>(null);
   const outcomeKeyRef = useRef(0);
   const mutatingRef = useRef(false);
   const historySeqRef = useRef(0);
@@ -303,11 +109,7 @@ export function RepeatPanel({
     : rawUpcoming;
 
   const allDueToday = baseDueToday.filter((item) => matchesSearch(item, normalizedQuery));
-  const allUpcoming = baseUpcoming
-    .filter((item) => matchesSearch(item, normalizedQuery))
-    .sort((a, b) =>
-      a.practice.nextReviewAt.localeCompare(b.practice.nextReviewAt)
-      || a.phraseId.localeCompare(b.phraseId));
+  const allUpcoming = sortUpcomingItems(baseUpcoming.filter((item) => matchesSearch(item, normalizedQuery)));
   const strugglingCount = allDueToday.filter((item) => item.problematic).length
     + allUpcoming.filter((item) => item.problematic).length;
   const dueToday = filter === "struggling" ? allDueToday.filter((item) => item.problematic) : allDueToday;
@@ -316,6 +118,12 @@ export function RepeatPanel({
   const hasAny = allDueToday.length > 0 || allUpcoming.length > 0;
   const historyItem = findBoardItem(board, historyPhraseId);
   const controlsDisabled = busyId !== null || undoingId !== null || deletingEventId !== null;
+
+  const motion = useRepeatMotion(
+    listRef,
+    [allDueToday.length, allUpcoming.length, board, filter, pendingMove, upcomingOpen],
+    onDepartGhost,
+  );
 
   useEffect(() => {
     if (!lastOutcome || undoingId) return;
@@ -330,55 +138,6 @@ export function RepeatPanel({
   }, [restoredId]);
 
   useEffect(() => () => historyAbortRef.current?.abort(), []);
-
-  useLayoutEffect(() => {
-    const rects = flipRectsRef.current;
-    const depart = pendingDepartCheckRef.current;
-    const restoredEntranceId = restoredEntranceRef.current;
-    flipRectsRef.current = null;
-    pendingDepartCheckRef.current = null;
-    restoredEntranceRef.current = null;
-
-    const root = listRef.current;
-    if (!root || prefersReducedMotion()) return;
-
-    let departEl: HTMLElement | null = null;
-    if (rects || restoredEntranceId) {
-      for (const el of root.querySelectorAll<HTMLElement>(".repeat-row[data-phrase-id]")) {
-        const id = el.dataset.phraseId;
-        if (!id) continue;
-        if (depart && id === depart.phraseId) departEl = el;
-        const prev = rects?.get(id);
-        const insideClosedDetails = Boolean(el.closest("details:not([open])"));
-        const nextRect = el.getBoundingClientRect();
-        const isVisible = !insideClosedDetails && nextRect.width > 0 && nextRect.height > 0;
-        if (prev && prev.width > 0 && prev.height > 0 && isVisible) {
-          animateTranslateY(el, prev.top - nextRect.top, 260, DEFAULT_FLIP_EASING);
-        } else if (restoredEntranceId === id && isVisible && typeof el.animate === "function") {
-          el.animate(
-            [
-              { transform: "translateY(28px)", opacity: 0 },
-              { transform: "translateY(0)", opacity: 1 },
-            ],
-            { duration: 280, easing: DEFAULT_FLIP_EASING },
-          );
-        }
-      }
-    }
-
-    if (depart) {
-      const destRect = departEl?.getBoundingClientRect();
-      const insideClosedDetails = Boolean(departEl?.closest("details:not([open])"));
-      const destVisible = Boolean(!insideClosedDetails && destRect && destRect.width > 0 && destRect.height > 0);
-      if (!destVisible) {
-        onDepartGhost?.({ text: depart.text, sub: depart.sub, rect: depart.rect }, 0, depart.fallbackDirection);
-      } else if (destRect && destRect.top > window.innerHeight - 24) {
-        onDepartGhost?.({ text: depart.text, sub: depart.sub, rect: depart.rect }, 0, "move-down");
-      } else if (destRect && destRect.bottom < 24) {
-        onDepartGhost?.({ text: depart.text, sub: depart.sub, rect: depart.rect }, 0, "move-up");
-      }
-    }
-  }, [allDueToday.length, allUpcoming.length, board, filter, onDepartGhost, pendingMove, upcomingOpen]);
 
   if (mode === "guest") {
     return (
@@ -405,18 +164,6 @@ export function RepeatPanel({
     );
   }
 
-  function snapshotRowRects(): Map<string, DOMRect> {
-    const rects = new Map<string, DOMRect>();
-    const root = listRef.current;
-    if (!root || prefersReducedMotion()) return rects;
-    for (const el of root.querySelectorAll<HTMLElement>(".repeat-row[data-phrase-id]")) {
-      if (el.closest("details:not([open])")) continue;
-      const id = el.dataset.phraseId;
-      if (id) rects.set(id, el.getBoundingClientRect());
-    }
-    return rects;
-  }
-
   function closeHistory() {
     historySeqRef.current += 1;
     historyAbortRef.current?.abort();
@@ -439,9 +186,9 @@ export function RepeatPanel({
     setLocalError("");
 
     const wasInDue = Boolean(board?.dueToday.some((entry) => entry.phraseId === item.phraseId));
-    const rowRects = snapshotRowRects();
-    const departRect = rowRects.get(item.phraseId);
-    if (rowRects.size > 0) flipRectsRef.current = rowRects;
+    const predictedItem = predictNextReviewItem(item, rating, evaluatedAt);
+    const movingUp = !wasInDue
+      && Date.parse(predictedItem.practice.nextReviewAt) < Date.parse(item.practice.nextReviewAt);
 
     setRevealedIds((current) => {
       const next = new Set(current);
@@ -451,35 +198,7 @@ export function RepeatPanel({
     if (openHelpId === item.phraseId) setOpenHelpId(null);
     if (lastOutcome?.phraseId === item.phraseId) setLastOutcome(null);
 
-    const predictedDays = item.nextDays?.[rating];
-    const predictedNextReviewAt = typeof predictedDays === "number"
-      ? new Date(Date.parse(evaluatedAt) + predictedDays * MS_PER_DAY).toISOString()
-      : item.practice.nextReviewAt;
-    const predictedItem: ReviewBoardItem = {
-      ...item,
-      practice: {
-        ...item.practice,
-        lastRating: rating,
-        nextReviewAt: predictedNextReviewAt,
-      },
-    };
-    const movingUp = !wasInDue && Date.parse(predictedNextReviewAt) < Date.parse(item.practice.nextReviewAt);
-
-    if (departRect) {
-      const compactRect = new DOMRect(
-        departRect.left,
-        departRect.top,
-        departRect.width,
-        Math.min(departRect.height, 74),
-      );
-      pendingDepartCheckRef.current = {
-        phraseId: item.phraseId,
-        text: item.text,
-        sub: item.practice.lastErrorContext || item.translation,
-        rect: compactRect,
-        fallbackDirection: movingUp ? "move-up" : "move-down",
-      };
-    }
+    motion.prepareMove(item, movingUp);
     setPendingMove({ phraseId: item.phraseId, item: predictedItem, fromDue: wasInDue });
     if (!wasInDue) setRestoredId(item.phraseId);
 
@@ -504,8 +223,7 @@ export function RepeatPanel({
       );
       if (!data.board) throw new Error(t("repeat.saveError"));
       const nextBoard = data.board;
-      const nextRects = snapshotRowRects();
-      if (nextRects.size > 0) flipRectsRef.current = nextRects;
+      motion.prepareFlip();
       setPendingMove(null);
       onBoardChange(nextBoard);
       const rawWhen = data.result?.practice?.nextReviewAt
@@ -524,9 +242,8 @@ export function RepeatPanel({
         whenLabel,
       });
     } catch (reason) {
-      pendingDepartCheckRef.current = null;
-      const nextRects = snapshotRowRects();
-      if (nextRects.size > 0) flipRectsRef.current = nextRects;
+      motion.clearPendingDepart();
+      motion.prepareFlip();
       setPendingMove(null);
       setLocalError(reason instanceof Error ? reason.message : t("repeat.saveError"));
     } finally {
@@ -561,9 +278,7 @@ export function RepeatPanel({
         t("repeat.historyError"),
       );
       if (!data.board) throw new Error(t("repeat.historyError"));
-      const nextRects = snapshotRowRects();
-      if (nextRects.size > 0) flipRectsRef.current = nextRects;
-      restoredEntranceRef.current = phraseId;
+      motion.prepareRestore(phraseId);
       onBoardChange(data.board);
       setRestoredId(phraseId);
       setLastOutcome(null);
@@ -621,8 +336,7 @@ export function RepeatPanel({
         t("repeat.historyError"),
       );
       if (!data.board) throw new Error(t("repeat.historyError"));
-      const nextRects = snapshotRowRects();
-      if (nextRects.size > 0) flipRectsRef.current = nextRects;
+      motion.prepareFlip();
       onBoardChange(data.board);
       if (lastOutcome?.eventId === eventId) setLastOutcome(null);
       if (seq === historySeqRef.current) {
@@ -717,11 +431,7 @@ export function RepeatPanel({
       {lastOutcome && (
         <Notice
           action={lastOutcome.eventId ? (
-            <button
-              disabled={controlsDisabled}
-              onClick={() => void undoLastOutcome()}
-              type="button"
-            >
+            <button disabled={controlsDisabled} onClick={() => void undoLastOutcome()} type="button">
               {t("library.undo")}
             </button>
           ) : undefined}
@@ -761,14 +471,8 @@ export function RepeatPanel({
 
       {upcoming.length > 0 && (
         filter === "struggling" ? (
-          <section
-            aria-labelledby="repeat-upcoming-heading"
-            className="practice-time-group repeat-group repeat-upcoming"
-          >
-            <h2
-              className="practice-time-group__heading repeat-group__heading"
-              id="repeat-upcoming-heading"
-            >
+          <section aria-labelledby="repeat-upcoming-heading" className="practice-time-group repeat-group repeat-upcoming">
+            <h2 className="practice-time-group__heading repeat-group__heading" id="repeat-upcoming-heading">
               <span className="practice-time-group__title">{t("repeat.upcoming")}</span>
               <span className="practice-time-group__count">{upcoming.length}</span>
             </h2>
@@ -796,67 +500,17 @@ export function RepeatPanel({
         )
       )}
 
-      <BottomSheet
-        label={t("repeat.historyTitle")}
+      <RepeatHistorySheet
+        controlsDisabled={controlsDisabled}
+        entries={historyEntries}
+        error={historyError}
+        evaluatedAt={evaluatedAt}
+        item={historyItem}
+        loading={historyLoading}
         onClose={closeHistory}
+        onDelete={(eventId) => void removeHistoryEntry(eventId)}
         open={historyPhraseId !== null}
-      >
-        {historyPhraseId !== null && (
-          <div className="repeat-history">
-            {historyItem && (
-              <div className="repeat-history__head">
-                <p className="repeat-history__phrase" lang="en">{historyItem.text}</p>
-                <p className="repeat-history__summary">
-                  <span>{t(historyItem.category === "learning" ? "practice.learning" : "practice.learned")}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{t("repeat.stats", {
-                    total: historyItem.practice.practiceCount,
-                    ok: historyItem.practice.successCount,
-                    fail: historyItem.practice.failureCount,
-                  })}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{t("repeat.last", { when: formatPast(t, historyItem.practice.lastPracticedAt, evaluatedAt) })}</span>
-                  <span aria-hidden="true">·</span>
-                  <span>{t("repeat.next", { when: formatDue(t, historyItem.practice.nextReviewAt, evaluatedAt) })}</span>
-                </p>
-              </div>
-            )}
-            {historyError && <Notice tone="danger">{historyError}</Notice>}
-            {historyLoading ? (
-              <ListSkeleton label={t("library.loadingPhrases")} rows={3} />
-            ) : historyEntries.length === 0 ? (
-              <p className="repeat-group__empty">{t("repeat.historyEmpty")}</p>
-            ) : (
-              <ul className="repeat-history__list">
-                {historyEntries.map((entry) => (
-                  <li className="repeat-history__item" key={entry.eventId}>
-                    <div className="repeat-history__meta">
-                      <span className="repeat-history__rating">
-                        <span aria-hidden="true" className="repeat-dot" data-rating={entry.rating} />
-                        {ratingLabel(t, entry.rating)}
-                      </span>
-                      <span>{formatTimestamp(entry.practicedAt)}</span>
-                      <Button
-                        className="repeat-history__delete"
-                        disabled={controlsDisabled}
-                        onClick={() => void removeHistoryEntry(entry.eventId)}
-                        quietDanger
-                        size="sm"
-                        variant="ghost"
-                      >
-                        {t("repeat.deleteEntry")}
-                      </Button>
-                    </div>
-                    {entry.errorContext && (
-                      <p className="repeat-row__note">{entry.errorContext}</p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </BottomSheet>
+      />
     </div>
   );
 }

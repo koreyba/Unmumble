@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  findBoardItem,
+  formatDue,
+  formatPast,
+  matchesSearch,
+  predictNextReviewItem,
+  ratingLabel,
+  sortUpcomingItems,
+} from "../app/components/workspace/repeat-format.ts";
+
+const t = (id, values) => values
+  ? `${id}:${Object.entries(values).map(([k, v]) => `${k}=${v}`).join(",")}`
+  : id;
+
+const base = "2026-12-22T12:00:00.000Z";
+
+function makeItem(overrides = {}) {
+  return {
+    phraseId: "p-1",
+    text: "run into",
+    sourceType: "custom",
+    category: "learning",
+    translation: "случайно встретить",
+    context: "I ran into Alex.",
+    problematic: false,
+    nextDays: { again: 1, hard: 2, good: 5, easy: 10 },
+    practice: {
+      practiceCount: 2,
+      successCount: 1,
+      failureCount: 1,
+      ratings: { again: 1, hard: 0, good: 1, easy: 0 },
+      lastRating: "again",
+      lastErrorContext: "confused with run across",
+      lastPracticedAt: "2026-12-20T12:00:00.000Z",
+      nextReviewAt: "2026-12-24T12:00:00.000Z",
+      retrievability: 0.8,
+    },
+    ...overrides,
+  };
+}
+
+test("formatPast and formatDue format relative day offsets and guard invalid dates", () => {
+  assert.equal(formatPast(t, "2026-12-22T11:00:00.000Z", base), "practice.time.today");
+  assert.equal(formatPast(t, "2026-12-20T12:00:00.000Z", base), "repeat.daysAgo:count=2");
+  assert.equal(formatPast(t, "invalid", base), "practice.time.today");
+
+  assert.equal(formatDue(t, "2026-12-22T12:00:00.000Z", base), "practice.time.today");
+  assert.equal(formatDue(t, "2026-12-22T13:00:00.000Z", base), "repeat.inDays:count=1");
+  assert.equal(formatDue(t, "2026-12-25T12:00:00.000Z", base), "repeat.inDays:count=3");
+  assert.equal(formatDue(t, "invalid", base), "practice.time.today");
+});
+
+test("ratingLabel, matchesSearch, and findBoardItem handle lookup cleanly", () => {
+  assert.equal(ratingLabel(t, "again"), "repeat.ratingAgain");
+  assert.equal(ratingLabel(t, "easy"), "repeat.ratingEasy");
+
+  const item = makeItem();
+  assert.equal(matchesSearch(item, ""), true);
+  assert.equal(matchesSearch(item, "run across"), true);
+  assert.equal(matchesSearch(item, "встретить"), true);
+  assert.equal(matchesSearch(item, "alex"), true);
+  assert.equal(matchesSearch(item, "missing"), false);
+
+  const board = {
+    evaluatedAt: base,
+    unpracticedCount: 0,
+    dueToday: [makeItem({ phraseId: "d1" })],
+    problematic: [makeItem({ phraseId: "p1" })],
+    upcoming: [makeItem({ phraseId: "u1" })],
+  };
+  assert.equal(findBoardItem(board, "d1")?.phraseId, "d1");
+  assert.equal(findBoardItem(board, "p1")?.phraseId, "p1");
+  assert.equal(findBoardItem(board, "u1")?.phraseId, "u1");
+  assert.equal(findBoardItem(board, "none"), null);
+  assert.equal(findBoardItem(null, "d1"), null);
+});
+
+test("predictNextReviewItem and sortUpcomingItems order upcoming rows deterministically", () => {
+  const item = makeItem({ phraseId: "b" });
+  const predicted = predictNextReviewItem(item, "easy", base);
+  assert.equal(predicted.practice.lastRating, "easy");
+  assert.equal(predicted.practice.nextReviewAt, "2027-01-01T12:00:00.000Z");
+
+  const withoutPreview = makeItem({ nextDays: undefined });
+  assert.equal(predictNextReviewItem(withoutPreview, "good", base).practice.nextReviewAt, withoutPreview.practice.nextReviewAt);
+
+  const a = makeItem({ phraseId: "a", practice: { ...item.practice, nextReviewAt: "2026-12-25T12:00:00.000Z" } });
+  const c = makeItem({ phraseId: "c", practice: { ...item.practice, nextReviewAt: "2026-12-25T12:00:00.000Z" } });
+  const sorted = sortUpcomingItems([predicted, c, a]);
+  assert.deepEqual(sorted.map((entry) => entry.phraseId), ["a", "c", "b"]);
+});

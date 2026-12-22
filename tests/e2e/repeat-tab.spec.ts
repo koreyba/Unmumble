@@ -280,3 +280,112 @@ test("Review tab handles Struggling reaching zero and Upcoming 0 -> 1 cleanly", 
   await page.getByRole("button", { name: "Reset filters" }).click();
   await expect(page.locator("details.repeat-upcoming")).toContainText("1");
 });
+
+test("Review tab sends move-down ghost when Upcoming is collapsed with no fly pill or pulse", async ({ page }) => {
+  const due = defaultDueItem;
+  const upSoon = {
+    ...defaultDueItem,
+    phraseId: "p-up-1",
+    text: "put off",
+    problematic: true,
+    nextDays: { again: 1, hard: 3, good: 6, easy: 10 },
+    practice: { ...defaultDueItem.practice, lastRating: "hard", lastErrorContext: "wrong prep", nextReviewAt: "2026-12-24T12:00:00.000Z" },
+  };
+  const board = makeBoard({ dueToday: [due], problematic: [upSoon], upcoming: [] });
+
+  await stubCatalog(page);
+  await page.route("**/api/session", (route) => route.fulfill({
+    json: { user: { id: "u1", email: "user@example.org", name: "User" } },
+  }));
+  await page.route("**/api/phrases", (route) => route.fulfill({
+    json: { user: { id: "u1", email: "user@example.org", name: "User" }, phrases: [] },
+  }));
+  await page.route("**/api/practice-memory", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ json: board });
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.fulfill({
+      json: {
+        result: { ok: true, debounced: false, eventId: "e-new", practice: due.practice },
+        board: makeBoard({
+          dueToday: [],
+          problematic: [upSoon],
+          upcoming: [{ ...due, problematic: false, practice: { ...due.practice, nextReviewAt: "2026-12-25T12:00:00.000Z" } }],
+        }),
+      },
+    });
+  });
+
+  await page.goto("/practice");
+  await page.getByRole("tab", { name: /Review/ }).click();
+  const dueCard = page.locator(".repeat-row[data-phrase-id='p-due']");
+  await expect(dueCard.locator("a.repeat-row__play")).toHaveAttribute("href", /from=practice/);
+  await dueCard.getByRole("button", { name: "Show translation" }).click();
+  await dueCard.getByRole("button", { name: /Good/ }).click();
+  await expect(page.locator(".practice-delete-ghost[data-kind='move-down']")).toHaveCount(1);
+  await expect(page.locator(".practice-fly-pill")).toHaveCount(0);
+  await expect(page.locator(".is-count-pulsing")).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("Review tab re-sorts expanded Upcoming in place before POST finishes", async ({ page }) => {
+  const due = defaultDueItem;
+  const upSoon = {
+    ...defaultDueItem,
+    phraseId: "p-up-1",
+    text: "put off",
+    problematic: true,
+    nextDays: { again: 1, hard: 3, good: 6, easy: 10 },
+    practice: { ...defaultDueItem.practice, lastRating: "hard", lastErrorContext: "wrong prep", nextReviewAt: "2026-12-24T12:00:00.000Z" },
+  };
+  const upLater = {
+    ...defaultDueItem,
+    phraseId: "p-up-2",
+    text: "figure out",
+    problematic: false,
+    nextDays: { again: 1, hard: 3, good: 5, easy: 9 },
+    practice: { ...defaultDueItem.practice, lastRating: "good", lastErrorContext: "", nextReviewAt: "2026-12-28T12:00:00.000Z" },
+  };
+  const board = makeBoard({ dueToday: [due], problematic: [upSoon], upcoming: [upLater] });
+
+  await stubCatalog(page);
+  await page.route("**/api/session", (route) => route.fulfill({
+    json: { user: { id: "u1", email: "user@example.org", name: "User" } },
+  }));
+  await page.route("**/api/phrases", (route) => route.fulfill({
+    json: { user: { id: "u1", email: "user@example.org", name: "User" }, phrases: [] },
+  }));
+  await page.route("**/api/practice-memory", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ json: board });
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.fulfill({
+      json: {
+        result: { ok: true, debounced: false, eventId: "e-new", practice: upSoon.practice },
+        board: makeBoard({
+          dueToday: [due],
+          problematic: [{ ...upSoon, practice: { ...upSoon.practice, nextReviewAt: "2027-01-01T12:00:00.000Z" } }],
+          upcoming: [upLater],
+        }),
+      },
+    });
+  });
+
+  await page.goto("/practice");
+  await page.getByRole("tab", { name: /Review/ }).click();
+  await page.locator("details.repeat-upcoming summary").click();
+  const upCard = page.locator(".repeat-row[data-phrase-id='p-up-1']");
+  await upCard.getByRole("button", { name: "Show translation" }).click();
+  await upCard.getByRole("button", { name: /Easy/ }).click();
+  const order = await page.locator("details.repeat-upcoming .repeat-row").evaluateAll(
+    (els) => els.map((el) => el.getAttribute("data-phrase-id")),
+  );
+  expect(order).toEqual(["p-up-2", "p-up-1"]);
+  await expect(page.locator(".practice-delete-ghost")).toHaveCount(0);
+  await expect(page.locator(".practice-fly-pill")).toHaveCount(0);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});

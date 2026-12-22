@@ -81,3 +81,9 @@ export function phraseTranslationOrIpa(phrase: Phrase): string {
 export function phraseDetail(phrase: Phrase): string {
   return phraseTranslationOrIpa(phrase) || phrase.context || "";
 }
+
+export function buildTrainerHref(phraseId: string, text: string, fromPractice = false): string {
+  const params = new URLSearchParams({ phrase: text, phraseId, play: "1" });
+  if (fromPractice) params.set("from", "practice");
+  return `/trainer?${params.toString()}`;
+}

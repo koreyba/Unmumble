@@ -1,0 +1,139 @@
+import { useTranslate } from "@/app/components/interface-language";
+import { cx, InfoPopover, PlayIcon } from "@/app/components/ui";
+import type { PracticeRating, ReviewBoardItem } from "@/lib/vocabulary/spaced-repetition";
+import { buildTrainerHref } from "./model";
+import { formatDue, ratingOptions } from "./repeat-format";
+
+export function RepeatRow({
+  item,
+  evaluatedAt,
+  showStrugglingFlag,
+  showDueDate,
+  busy,
+  restored,
+  revealed,
+  helpOpen,
+  onHelpOpenChange,
+  onToggleReveal,
+  onRate,
+  onOpenHistory,
+  onPrepareOpen,
+}: Readonly<{
+  item: ReviewBoardItem;
+  evaluatedAt: string;
+  showStrugglingFlag: boolean;
+  showDueDate: boolean;
+  busy: boolean;
+  restored: boolean;
+  revealed: boolean;
+  helpOpen: boolean;
+  onHelpOpenChange: (open: boolean) => void;
+  onToggleReveal: () => void;
+  onRate: (rating: PracticeRating) => void;
+  onOpenHistory: () => void;
+  onPrepareOpen?: () => void;
+}>) {
+  const t = useTranslate();
+  const { practice } = item;
+  const answerId = `repeat-answer-${item.phraseId}`;
+  return (
+    <article
+      className={cx("repeat-row", restored && "is-just-landed")}
+      data-phrase-id={item.phraseId}
+    >
+      <a
+        aria-label={`${t("phrase.open")}: ${item.text}`}
+        className="ui-button ui-button--soft ui-button--icon ui-button--sm ui-button--pill phrase-row__play repeat-row__play"
+        href={buildTrainerHref(item.phraseId, item.text, true)}
+        onClick={() => onPrepareOpen?.()}
+      >
+        <PlayIcon size={14} />
+      </a>
+
+      <div className="repeat-row__body">
+        <div className="repeat-row__heading">
+          <span className="repeat-row__text" lang="en">{item.text}</span>
+          {showStrugglingFlag && (
+            <span className="repeat-row__flag" title={t("repeat.strugglingHint")}>
+              <span aria-hidden="true" className="repeat-dot" data-rating="again" />
+              {t("repeat.problematic")}
+            </span>
+          )}
+          {showDueDate && (
+            <span className="repeat-row__due">{formatDue(t, practice.nextReviewAt, evaluatedAt)}</span>
+          )}
+        </div>
+
+        {practice.lastErrorContext && (
+          <p className="repeat-row__note">{practice.lastErrorContext}</p>
+        )}
+
+        {revealed && (
+          <div className="repeat-row__answer" id={answerId}>
+            <p className="repeat-row__translation">
+              {item.translation || t("repeat.noTranslation")}
+            </p>
+            {item.context && <p className="repeat-row__context" lang="en">{item.context}</p>}
+            <div className="repeat-row__ratings-wrap">
+              <div className="repeat-row__ratings" role="group" aria-label={`${t("practice.review")}: ${item.text}`}>
+                {ratingOptions.map((option) => {
+                  const days = item.nextDays?.[option.value];
+                  return (
+                    <button
+                      className="repeat-rating-btn"
+                      data-rating={option.value}
+                      disabled={busy}
+                      key={option.value}
+                      onClick={() => onRate(option.value)}
+                      title={t(option.hint)}
+                      type="button"
+                    >
+                      <span>{t(option.label)}</span>
+                      {typeof days === "number" && (
+                        <span className="repeat-rating-btn__days">{t("repeat.daysShort", { count: days })}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              <InfoPopover
+                align="end"
+                label={`${t("practice.review")} — ${item.text}`}
+                onOpenChange={onHelpOpenChange}
+                open={helpOpen}
+                title={t("practice.review")}
+              >
+                <span className="repeat-rating-legend">
+                  {ratingOptions.map((option) => (
+                    <span className="repeat-rating-legend__row" key={option.value}>
+                      <strong>{t(option.label)}</strong>
+                      {" — "}
+                      {t(option.hint)}
+                    </span>
+                  ))}
+                </span>
+              </InfoPopover>
+            </div>
+          </div>
+        )}
+
+        <div className="repeat-row__actions">
+          <button
+            aria-controls={revealed ? answerId : undefined}
+            aria-expanded={revealed}
+            className="repeat-link-btn"
+            data-primary="true"
+            onClick={onToggleReveal}
+            type="button"
+          >
+            {t(revealed ? "trainer.hideTranslation" : "repeat.showTranslation")}
+          </button>
+          <span aria-hidden="true" className="repeat-row__sep">·</span>
+          <button className="repeat-link-btn" onClick={onOpenHistory} type="button">
+            {t("repeat.history")}
+          </button>
+        </div>
+      </div>
+    </article>
+  );
+}

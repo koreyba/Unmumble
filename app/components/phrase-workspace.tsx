@@ -14,6 +14,7 @@ import { CatalogGroup } from "@/app/components/workspace/catalog-group";
 import { FilterPanel, FocusFilterButton, FocusSortButton, MechanismHelp, MobileFilterButton, mechanismChips } from "@/app/components/workspace/filter-panel";
 import { LibraryToolbar } from "@/app/components/workspace/library-toolbar";
 import {
+  buildTrainerHref,
   catalogSortOptions,
   comparePhrases,
   mechanismChoices,
@@ -997,12 +998,8 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
   function openPhrase(phrase: Phrase) {
     speech.stop();
-    const query = new URLSearchParams({ phrase: phrase.text, phraseId: phrase.id });
-    query.set("play", "1");
-    if (surface === "practice") query.set("from", "practice");
     // /trainer is a static public HTML application outside the Next.js router
-    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign(`/trainer?${query.toString()}`);
+    window.location.assign(buildTrainerHref(phrase.id, phrase.text, surface === "practice"));
   }
 
   function toggleMechanism(mech: ConnectedSpeechMechanism) {

@@ -1346,7 +1346,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                   <div
                     aria-hidden="true"
                     className="practice-delete-ghost"
-                    data-kind={ghost.kind === "move" ? "move" : undefined}
+                    data-kind={ghost.kind && ghost.kind !== "delete" ? ghost.kind : undefined}
                     data-swiped={ghost.fromX !== 0 ? true : undefined}
                     key={ghost.key}
                     style={{
@@ -1375,7 +1375,6 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                     mode={mode}
                     onBoardChange={handleReviewBoardChange}
                     onDepartGhost={launchRowGhost}
-                    onFlyPhrase={launchFlyToTarget}
                     onPrepareOpen={speech.stop}
                     onRetry={() => void loadReviewBoard()}
                     returnTo={returnTo}

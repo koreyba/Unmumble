@@ -20,8 +20,12 @@ import type {
   ReviewBoardItem,
 } from "@/lib/vocabulary/spaced-repetition";
 import { requestPracticeJson } from "./practice-memory-client";
-import type { DropOrigin } from "./use-practice-drag";
-import { animateTranslateY, prefersReducedMotion, rowFlyOrigin } from "./use-practice-motion";
+import {
+  animateTranslateY,
+  DEFAULT_FLIP_EASING,
+  type GhostKind,
+  prefersReducedMotion,
+} from "./use-practice-motion";
 import { UNDO_MS } from "./use-swipe-removal";
 
 const MS_PER_DAY = 86_400_000;
@@ -47,14 +51,18 @@ type RecentOutcome = {
   whenLabel: string;
 };
 
-type PendingDeparture = {
+type PendingMove = {
   phraseId: string;
   item: ReviewBoardItem;
+  fromDue: boolean;
 };
 
-type PendingFly = {
+type PendingDepartCheck = {
+  phraseId: string;
   text: string;
-  origin: DropOrigin;
+  sub: string;
+  rect: DOMRect;
+  fallbackDirection: "move-down" | "move-up";
 };
 
 function formatPast(t: Translate, iso: string, evaluatedAt: string): string {
@@ -243,7 +251,6 @@ export function RepeatPanel({
   onRetry,
   onBoardChange,
   onDepartGhost,
-  onFlyPhrase,
   onPrepareOpen,
 }: Readonly<{
   mode: "guest" | "account";
@@ -254,18 +261,16 @@ export function RepeatPanel({
   searchQuery?: string;
   onRetry: () => void;
   onBoardChange: (next: ReviewBoard) => void;
-  onDepartGhost?: (item: { text: string; sub: string; rect: DOMRect }, swipeX?: number, kind?: "delete" | "move") => void;
-  onFlyPhrase?: (text: string, target: HTMLElement | string, origin?: DropOrigin) => void;
+  onDepartGhost?: (item: { text: string; sub: string; rect: DOMRect }, swipeX?: number, kind?: GhostKind) => void;
   onPrepareOpen?: () => void;
 }>) {
   const t = useTranslate();
   const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
   const [filter, setFilter] = useState<"all" | "struggling">("all");
   const [upcomingOpen, setUpcomingOpen] = useState(false);
-  const [upcomingPulseKey, setUpcomingPulseKey] = useState(0);
   const [openHelpId, setOpenHelpId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [pendingDeparture, setPendingDeparture] = useState<PendingDeparture | null>(null);
+  const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const [restoredId, setRestoredId] = useState<string | null>(null);
   const [undoingId, setUndoingId] = useState<string | null>(null);
   const [localError, setLocalError] = useState("");
@@ -277,9 +282,9 @@ export function RepeatPanel({
   const [deletingEventId, setDeletingEventId] = useState<string | null>(null);
 
   const listRef = useRef<HTMLDivElement | null>(null);
-  const upcomingSummaryRef = useRef<HTMLElement | null>(null);
   const flipRectsRef = useRef<Map<string, DOMRect> | null>(null);
-  const pendingFlyRef = useRef<PendingFly | null>(null);
+  const pendingDepartCheckRef = useRef<PendingDepartCheck | null>(null);
+  const restoredEntranceRef = useRef<string | null>(null);
   const outcomeKeyRef = useRef(0);
   const mutatingRef = useRef(false);
   const historySeqRef = useRef(0);
@@ -287,12 +292,14 @@ export function RepeatPanel({
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const rawDueToday = board?.dueToday ?? [];
-  const baseDueToday = pendingDeparture
-    ? rawDueToday.filter((item) => item.phraseId !== pendingDeparture.phraseId)
+  const baseDueToday = pendingMove?.fromDue
+    ? rawDueToday.filter((item) => item.phraseId !== pendingMove.phraseId)
     : rawDueToday;
   const rawUpcoming = [...(board?.problematic ?? []), ...(board?.upcoming ?? [])];
-  const baseUpcoming = pendingDeparture && !rawUpcoming.some((item) => item.phraseId === pendingDeparture.phraseId)
-    ? [...rawUpcoming, pendingDeparture.item]
+  const baseUpcoming = pendingMove
+    ? rawUpcoming.some((item) => item.phraseId === pendingMove.phraseId)
+      ? rawUpcoming.map((item) => (item.phraseId === pendingMove.phraseId ? pendingMove.item : item))
+      : [...rawUpcoming, pendingMove.item]
     : rawUpcoming;
 
   const allDueToday = baseDueToday.filter((item) => matchesSearch(item, normalizedQuery));
@@ -322,34 +329,56 @@ export function RepeatPanel({
     return () => window.clearTimeout(timer);
   }, [restoredId]);
 
-  useEffect(() => {
-    if (!upcomingPulseKey) return;
-    const timer = window.setTimeout(() => setUpcomingPulseKey(0), 420);
-    return () => window.clearTimeout(timer);
-  }, [upcomingPulseKey]);
-
   useEffect(() => () => historyAbortRef.current?.abort(), []);
 
   useLayoutEffect(() => {
     const rects = flipRectsRef.current;
-    if (rects) {
-      flipRectsRef.current = null;
-      const root = listRef.current;
-      if (root && !prefersReducedMotion()) {
-        for (const el of root.querySelectorAll<HTMLElement>(".repeat-row[data-phrase-id]")) {
-          const id = el.dataset.phraseId;
-          const prev = id ? rects.get(id) : undefined;
-          if (prev) animateTranslateY(el, prev.top - el.getBoundingClientRect().top);
+    const depart = pendingDepartCheckRef.current;
+    const restoredEntranceId = restoredEntranceRef.current;
+    flipRectsRef.current = null;
+    pendingDepartCheckRef.current = null;
+    restoredEntranceRef.current = null;
+
+    const root = listRef.current;
+    if (!root || prefersReducedMotion()) return;
+
+    let departEl: HTMLElement | null = null;
+    if (rects || restoredEntranceId) {
+      for (const el of root.querySelectorAll<HTMLElement>(".repeat-row[data-phrase-id]")) {
+        const id = el.dataset.phraseId;
+        if (!id) continue;
+        if (depart && id === depart.phraseId) departEl = el;
+        const prev = rects?.get(id);
+        const insideClosedDetails = Boolean(el.closest("details:not([open])"));
+        const nextRect = el.getBoundingClientRect();
+        const isVisible = !insideClosedDetails && nextRect.width > 0 && nextRect.height > 0;
+        if (prev && prev.width > 0 && prev.height > 0 && isVisible) {
+          animateTranslateY(el, prev.top - nextRect.top, 260, DEFAULT_FLIP_EASING);
+        } else if (restoredEntranceId === id && isVisible && typeof el.animate === "function") {
+          el.animate(
+            [
+              { transform: "translateY(28px)", opacity: 0 },
+              { transform: "translateY(0)", opacity: 1 },
+            ],
+            { duration: 280, easing: DEFAULT_FLIP_EASING },
+          );
         }
       }
     }
 
-    const fly = pendingFlyRef.current;
-    if (fly) {
-      pendingFlyRef.current = null;
-      onFlyPhrase?.(fly.text, upcomingSummaryRef.current ?? '[role="tab"][aria-selected="true"]', fly.origin);
+    if (depart) {
+      const destRect = departEl?.getBoundingClientRect();
+      const insideClosedDetails = Boolean(departEl?.closest("details:not([open])"));
+      const destVisible = Boolean(!insideClosedDetails && destRect && destRect.width > 0 && destRect.height > 0);
+      if (!destVisible) {
+        onDepartGhost?.({ text: depart.text, sub: depart.sub, rect: depart.rect }, 0, depart.fallbackDirection);
+      } else if (destRect && destRect.top > window.innerHeight - 24) {
+        onDepartGhost?.({ text: depart.text, sub: depart.sub, rect: depart.rect }, 0, "move-down");
+      } else if (destRect && destRect.bottom < 24) {
+        onDepartGhost?.({ text: depart.text, sub: depart.sub, rect: depart.rect }, 0, "move-up");
+      }
     }
-  }, [allDueToday.length, allUpcoming.length, board, filter, onFlyPhrase, pendingDeparture, upcomingOpen]);
+  }, [allDueToday.length, allUpcoming.length, board, filter, onDepartGhost, pendingMove, upcomingOpen]);
 
   if (mode === "guest") {
     return (
@@ -381,6 +410,7 @@ export function RepeatPanel({
     const root = listRef.current;
     if (!root || prefersReducedMotion()) return rects;
     for (const el of root.querySelectorAll<HTMLElement>(".repeat-row[data-phrase-id]")) {
+      if (el.closest("details:not([open])")) continue;
       const id = el.dataset.phraseId;
       if (id) rects.set(id, el.getBoundingClientRect());
     }
@@ -421,23 +451,37 @@ export function RepeatPanel({
     if (openHelpId === item.phraseId) setOpenHelpId(null);
     if (lastOutcome?.phraseId === item.phraseId) setLastOutcome(null);
 
-    if (wasInDue) {
-      if (departRect) {
-        const compactRect = new DOMRect(
-          departRect.left,
-          departRect.top,
-          departRect.width,
-          Math.min(departRect.height, 74),
-        );
-        onDepartGhost?.({ text: item.text, sub: item.practice.lastErrorContext || item.translation, rect: compactRect }, 0, "move");
-        pendingFlyRef.current = { text: item.text, origin: rowFlyOrigin(departRect) };
-      }
-      setUpcomingPulseKey((current) => current + 1);
-      setPendingDeparture({ phraseId: item.phraseId, item });
-    } else if (departRect) {
-      pendingFlyRef.current = { text: item.text, origin: rowFlyOrigin(departRect) };
-      setUpcomingPulseKey((current) => current + 1);
+    const predictedDays = item.nextDays?.[rating];
+    const predictedNextReviewAt = typeof predictedDays === "number"
+      ? new Date(Date.parse(evaluatedAt) + predictedDays * MS_PER_DAY).toISOString()
+      : item.practice.nextReviewAt;
+    const predictedItem: ReviewBoardItem = {
+      ...item,
+      practice: {
+        ...item.practice,
+        lastRating: rating,
+        nextReviewAt: predictedNextReviewAt,
+      },
+    };
+    const movingUp = !wasInDue && Date.parse(predictedNextReviewAt) < Date.parse(item.practice.nextReviewAt);
+
+    if (departRect) {
+      const compactRect = new DOMRect(
+        departRect.left,
+        departRect.top,
+        departRect.width,
+        Math.min(departRect.height, 74),
+      );
+      pendingDepartCheckRef.current = {
+        phraseId: item.phraseId,
+        text: item.text,
+        sub: item.practice.lastErrorContext || item.translation,
+        rect: compactRect,
+        fallbackDirection: movingUp ? "move-up" : "move-down",
+      };
     }
+    setPendingMove({ phraseId: item.phraseId, item: predictedItem, fromDue: wasInDue });
+    if (!wasInDue) setRestoredId(item.phraseId);
 
     try {
       const data = await requestPracticeJson<{
@@ -460,12 +504,9 @@ export function RepeatPanel({
       );
       if (!data.board) throw new Error(t("repeat.saveError"));
       const nextBoard = data.board;
-      if (!wasInDue) {
-        const nextRects = snapshotRowRects();
-        if (nextRects.size > 0) flipRectsRef.current = nextRects;
-        setRestoredId(item.phraseId);
-      }
-      setPendingDeparture(null);
+      const nextRects = snapshotRowRects();
+      if (nextRects.size > 0) flipRectsRef.current = nextRects;
+      setPendingMove(null);
       onBoardChange(nextBoard);
       const rawWhen = data.result?.practice?.nextReviewAt
         ? formatDue(t, data.result.practice.nextReviewAt, nextBoard.evaluatedAt)
@@ -483,10 +524,10 @@ export function RepeatPanel({
         whenLabel,
       });
     } catch (reason) {
-      pendingFlyRef.current = null;
+      pendingDepartCheckRef.current = null;
       const nextRects = snapshotRowRects();
       if (nextRects.size > 0) flipRectsRef.current = nextRects;
-      setPendingDeparture(null);
+      setPendingMove(null);
       setLocalError(reason instanceof Error ? reason.message : t("repeat.saveError"));
     } finally {
       mutatingRef.current = false;
@@ -522,6 +563,7 @@ export function RepeatPanel({
       if (!data.board) throw new Error(t("repeat.historyError"));
       const nextRects = snapshotRowRects();
       if (nextRects.size > 0) flipRectsRef.current = nextRects;
+      restoredEntranceRef.current = phraseId;
       onBoardChange(data.board);
       setRestoredId(phraseId);
       setLastOutcome(null);
@@ -721,12 +763,11 @@ export function RepeatPanel({
         filter === "struggling" ? (
           <section
             aria-labelledby="repeat-upcoming-heading"
-            className={cx("practice-time-group repeat-group repeat-upcoming", upcomingPulseKey > 0 && "is-count-pulsing")}
+            className="practice-time-group repeat-group repeat-upcoming"
           >
             <h2
               className="practice-time-group__heading repeat-group__heading"
               id="repeat-upcoming-heading"
-              ref={(el) => { upcomingSummaryRef.current = el; }}
             >
               <span className="practice-time-group__title">{t("repeat.upcoming")}</span>
               <span className="practice-time-group__count">{upcoming.length}</span>
@@ -737,11 +778,11 @@ export function RepeatPanel({
           </section>
         ) : (
           <details
-            className={cx("practice-time-group repeat-upcoming", upcomingPulseKey > 0 && "is-count-pulsing")}
+            className="practice-time-group repeat-upcoming"
             onToggle={(event) => setUpcomingOpen(event.currentTarget.open)}
             open={upcomingOpen}
           >
-            <summary className="practice-time-group__heading repeat-upcoming__summary" ref={upcomingSummaryRef}>
+            <summary className="practice-time-group__heading repeat-upcoming__summary">
               <span aria-hidden="true" className="practice-time-group__chevron repeat-upcoming__chevron">
                 <ChevronRightIcon size={16} />
               </span>

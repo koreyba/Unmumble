@@ -1036,13 +1036,19 @@
   will-change: transform, opacity;
   animation: practice-delete-out .26s cubic-bezier(.4, 0, .2, 1) forwards;
 }
-.practice-delete-ghost[data-kind="move"] {
+.practice-delete-ghost[data-kind^="move"] {
   border-color: var(--hairline);
   background: var(--paper);
 }
-.practice-delete-ghost[data-kind="move"] .practice-delete-ghost__play {
+.practice-delete-ghost[data-kind^="move"] .practice-delete-ghost__play {
   color: var(--play);
   background: color-mix(in srgb, var(--play) 10%, transparent);
+}
+.practice-delete-ghost[data-kind="move-down"] {
+  animation: practice-move-down-out .26s cubic-bezier(.4, 0, .2, 1) forwards;
+}
+.practice-delete-ghost[data-kind="move-up"] {
+  animation: practice-move-up-out .26s cubic-bezier(.4, 0, .2, 1) forwards;
 }
 .practice-delete-ghost[data-swiped] {
   animation: practice-swipe-delete-out .26s cubic-bezier(.4, 0, .2, 1) forwards;
@@ -1060,6 +1066,28 @@
   100% {
     opacity: 0;
     transform: translate3d(28px, -4px, 0) scale(.93);
+  }
+}
+
+@keyframes practice-move-down-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 56px, 0) scale(.97);
+  }
+}
+
+@keyframes practice-move-up-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -56px, 0) scale(.97);
   }
 }
 

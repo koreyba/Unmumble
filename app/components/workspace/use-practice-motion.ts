@@ -12,6 +12,8 @@ export type FlyPill = {
   toY: number;
 };
 
+export type GhostKind = "delete" | "move" | "move-down" | "move-up";
+
 export type DeleteGhost = {
   key: number;
   text: string;
@@ -21,7 +23,7 @@ export type DeleteGhost = {
   width: number;
   height: number;
   fromX: number;
-  kind?: "delete" | "move";
+  kind?: GhostKind;
 };
 
 export type FlipSnapshotOptions = {
@@ -108,7 +110,7 @@ export function usePracticeMotion(
   function launchRowGhost(
     item: { text: string; sub: string; rect: DOMRect },
     swipeX = 0,
-    kind: "delete" | "move" = "move",
+    kind: GhostKind = "move",
   ) {
     if (prefersReducedMotion()) return;
     const { rect } = item;

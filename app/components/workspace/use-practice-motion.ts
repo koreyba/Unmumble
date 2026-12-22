@@ -12,6 +12,8 @@ export type FlyPill = {
   toY: number;
 };
 
+export type GhostKind = "delete" | "move" | "move-down" | "move-up";
+
 export type DeleteGhost = {
   key: number;
   text: string;
@@ -21,6 +23,7 @@ export type DeleteGhost = {
   width: number;
   height: number;
   fromX: number;
+  kind?: GhostKind;
 };
 
 export type FlipSnapshotOptions = {
@@ -37,15 +40,19 @@ type FlipSnapshot = FlipSnapshotOptions & {
   headingRects: Map<string, DOMRect>;
 };
 
-const DEFAULT_FLIP_DURATION = 240;
-const DEFAULT_FLIP_EASING = "cubic-bezier(.22, 1, .36, 1)";
+export const DEFAULT_FLIP_DURATION = 240;
+export const DEFAULT_FLIP_EASING = "cubic-bezier(.22, 1, .36, 1)";
 
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   return typeof window === "undefined"
     || Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 }
 
-function animateTranslateY(el: HTMLElement, dy: number, duration: number, easing: string) {
+export function rowFlyOrigin(rect: DOMRect): DropOrigin {
+  return { x: rect.left + Math.min(rect.width * 0.35, 140), y: rect.top + Math.min(rect.height / 2, 34) };
+}
+
+export function animateTranslateY(el: HTMLElement, dy: number, duration = DEFAULT_FLIP_DURATION, easing = DEFAULT_FLIP_EASING) {
   if (Math.abs(dy) <= 1 || Math.abs(dy) >= 1400 || typeof el.animate !== "function") return;
   el.animate(
     [
@@ -100,46 +107,70 @@ export function usePracticeMotion(
     flipSnapshotRef.current = { rects, headingRects, ...options };
   }
 
-  function launchDeleteGhost(phrase: Phrase, swipeX = 0) {
+  function launchRowGhost(
+    item: { text: string; sub: string; rect: DOMRect },
+    swipeX = 0,
+    kind: GhostKind = "move",
+  ) {
     if (prefersReducedMotion()) return;
-    const container = containerRef.current;
-    if (!container) return;
-    let rowEl: HTMLElement | null = null;
-    for (const el of container.querySelectorAll<HTMLElement>("[data-practice-id]")) {
-      if (el.dataset.practiceId === phrase.id) {
-        rowEl = el;
-        break;
-      }
-    }
-    if (!rowEl) return;
-    const rect = rowEl.getBoundingClientRect();
+    const { rect } = item;
     if (rect.height <= 0 || rect.width <= 0) return;
     const key = ++deleteGhostSeq.current;
     setDeleteGhosts((current) => [
       ...current,
       {
         key,
-        text: phrase.text,
-        sub: phraseDetail(phrase),
+        text: item.text,
+        sub: item.sub,
         top: rect.top,
         left: rect.left,
         width: rect.width,
         height: rect.height,
         fromX: swipeX,
+        kind,
       },
     ]);
     const timer = window.setTimeout(() => {
       deleteGhostTimers.current.delete(timer);
-      setDeleteGhosts((current) => current.filter((item) => item.key !== key));
-    }, 280);
+      setDeleteGhosts((current) => current.filter((entry) => entry.key !== key));
+    }, 260);
     deleteGhostTimers.current.add(timer);
   }
 
-  function launchFlyToTarget(text: string, selector: string, origin?: DropOrigin) {
+  function findPracticeRowRect(phraseId: string): DOMRect | null {
+    const container = containerRef.current;
+    if (!container) return null;
+    for (const el of container.querySelectorAll<HTMLElement>("[data-practice-id]")) {
+      if (el.dataset.practiceId === phraseId) {
+        return el.getBoundingClientRect();
+      }
+    }
+    return null;
+  }
+
+  function launchDeleteGhost(phrase: Phrase, swipeX = 0) {
+    const rect = findPracticeRowRect(phrase.id);
+    if (!rect) return;
+    launchRowGhost({ text: phrase.text, sub: phraseDetail(phrase), rect }, swipeX, "delete");
+  }
+
+  function launchFlyToTarget(text: string, targetRef: HTMLElement | string, origin?: DropOrigin) {
     if (prefersReducedMotion()) return;
-    const target = document.querySelector<HTMLElement>(selector);
+    let target: HTMLElement | null = null;
+    if (typeof targetRef === "string") {
+      for (const candidate of document.querySelectorAll<HTMLElement>(targetRef)) {
+        const rect = candidate.getBoundingClientRect();
+        if (rect.width > 0 || rect.height > 0) {
+          target = candidate;
+          break;
+        }
+      }
+    } else {
+      target = targetRef;
+    }
     if (!target) return;
     const targetRect = target.getBoundingClientRect();
+    if (targetRect.width <= 0 && targetRect.height <= 0) return;
     const fromX = origin?.x ?? targetRect.left + targetRect.width / 2;
     const fromY = origin?.y ?? targetRect.bottom + 56;
     if (flyPillTimer.current) window.clearTimeout(flyPillTimer.current);
@@ -290,7 +321,9 @@ export function usePracticeMotion(
     deleteGhosts,
     clearPulseTab: () => setPulseTabId(null),
     captureFlipSnapshot,
+    findPracticeRowRect,
     launchDeleteGhost,
+    launchRowGhost,
     launchFlyToTarget,
     flashLanded,
     flashRestored,

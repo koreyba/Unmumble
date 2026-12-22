@@ -155,9 +155,9 @@ test("Library catalogs new phrases while Practice owns the learning queues", asy
   assert.match(workspace, /surface === "practice" && \([\s\S]*?aria-label=\{t\("practice\.tabs"\)\}/);
   assert.match(workspace, /<PracticeAction highlighted=\{isLearningNow\} onClick=\{\(\) => onOpen\(phrase\)\} \/>/);
   assert.match(workspace, /onOpen=\{openPhrase\}/);
-  assert.match(workspace, /window\.location\.assign\(`\/trainer\?\$\{query\.toString\(\)\}`\)/);
+  assert.match(workspace, /window\.location\.assign\(buildTrainerHref\(phrase\.id, phrase\.text, surface === "practice"\)\)/);
   assert.match(workspace, /phrase\.markLearned/);
-  assert.match(styles, /\.practice-tabs \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(styles, /\.practice-tabs \{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
   assert.match(styles, /\.phrase-row \{[^}]*display: grid;/);
   assert.match(worker, /PUBLIC_DOCUMENT_PATHS[^;]*"\/practice"/);
   assert.match(worker, /PUBLIC_DOCUMENT_PATHS[^;]*"\/library"/);
@@ -272,7 +272,7 @@ test("YouGlish uses a direct phrase query and Tatoeba tracks stay random", async
   assert.match(examplesRoute, /metadata: parseMetadata/);
   assert.match(schema, /export const phraseExamples/);
   assert.match(schema, /metadata: text\("metadata"\)/);
-  assert.match(page, /phraseId: phrase\.id/);
+  assert.match(page, /buildTrainerHref\(phrase\.id, phrase\.text/);
   const inlineScript = trainer.match(/<script>([\s\S]+)<\/script>/)?.[1];
   assert.ok(inlineScript);
   assert.doesNotThrow(() => new Function(inlineScript));

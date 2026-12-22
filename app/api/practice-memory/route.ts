@@ -1,0 +1,58 @@
+import { getD1 } from "@/db";
+import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
+import { getReviewBoard, recordPracticeReviews } from "@/lib/vocabulary/spaced-repetition";
+import { isRating, privateJson, readBoundedId, readErrorContext, requireSameOrigin } from "./shared";
+
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  const user = await getCurrentUser(request);
+  if (!user) return unauthorizedResponse();
+
+  try {
+    const board = await getReviewBoard(getD1(), user.subject);
+    return privateJson(board);
+  } catch (error) {
+    console.error("Practice memory GET failed:", error);
+    return privateJson({ error: "Could not load review queue." }, 500);
+  }
+}
+
+export async function POST(request: Request) {
+  const csrfError = requireSameOrigin(request);
+  if (csrfError) return csrfError;
+  const user = await getCurrentUser(request);
+  if (!user) return unauthorizedResponse();
+
+  try {
+    const payload = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    const phraseId = readBoundedId(payload?.phraseId);
+    const rating = payload?.rating;
+    if (!phraseId || !isRating(rating)) {
+      return privateJson({ error: "Provide a valid phraseId and rating." }, 400);
+    }
+    const errorContext = readErrorContext(rating, payload?.errorContext);
+    if (!errorContext.ok) {
+      return privateJson({ error: errorContext.error }, 400);
+    }
+
+    const db = getD1();
+    const recorded = await recordPracticeReviews(
+      db,
+      user.subject,
+      [{ phraseId, rating, ...(errorContext.value !== undefined ? { errorContext: errorContext.value } : {}) }],
+      new Date(),
+      { includeUndoMeta: true },
+    );
+    const item = recorded.results[0];
+    if (!item?.ok) {
+      const status = item?.error?.includes("not found") ? 404 : item?.error?.includes("changed") ? 409 : 400;
+      return privateJson({ error: item?.error || "Could not save review." }, status);
+    }
+    const board = await getReviewBoard(db, user.subject);
+    return privateJson({ result: item, board });
+  } catch (error) {
+    console.error("Practice memory POST failed:", error);
+    return privateJson({ error: "Could not save review." }, 500);
+  }
+}

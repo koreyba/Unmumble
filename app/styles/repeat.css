@@ -4,6 +4,7 @@
 }
 
 .repeat-toolbar {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -252,6 +253,7 @@
 }
 
 .repeat-row__ratings-wrap {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -465,6 +467,32 @@
 
   .repeat-row__ratings-wrap {
     align-items: flex-start;
+  }
+
+  .repeat-hint-wrap {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .repeat-board :is(.repeat-toolbar, .repeat-row__ratings-wrap) .ui-help {
+    position: static;
+  }
+
+  .repeat-board :is(.repeat-toolbar, .repeat-row__ratings-wrap) .ui-help__trigger {
+    position: relative;
+  }
+
+  .repeat-board :is(.repeat-toolbar, .repeat-row__ratings-wrap) .ui-help__panel {
+    left: 0;
+    right: 0;
+    top: calc(100% + 8px);
+    width: auto;
+    max-width: none;
+    transform-origin: top center;
+  }
+
+  .repeat-board :is(.repeat-toolbar, .repeat-row__ratings-wrap) .ui-help__panel::before {
+    display: none;
   }
 
   .repeat-row__ratings {

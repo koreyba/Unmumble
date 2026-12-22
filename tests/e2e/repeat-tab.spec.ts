@@ -137,9 +137,20 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   // Upcoming is collapsed by default; Struggling filter auto-expands it and hides non-struggling items.
   const upcomingDetails = page.locator("details.repeat-upcoming");
   await expect(upcomingDetails).not.toHaveAttribute("open", "");
-  await page.getByRole("button", { name: "Explain Struggling" }).click();
-  await expect(page.getByRole("dialog", { name: "Struggling" })).toBeVisible();
-  await page.keyboard.press("Escape");
+  const assertPopoverInBounds = async (label: string) => {
+    const trigger = page.getByRole("button", { name: label }).first();
+    await trigger.click();
+    const popover = page.getByRole("dialog").last();
+    await expect(popover).toBeVisible();
+    const inside = await popover.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= window.innerWidth + 1;
+    });
+    expect(inside, `${label} popover should stay within viewport`).toBe(true);
+    await page.keyboard.press("Escape");
+  };
+  await assertPopoverInBounds("Explain How Review works");
+  await assertPopoverInBounds("Explain Struggling");
   await page.getByRole("button", { name: /^Struggling/ }).click();
   await expect(upcomingDetails).toHaveAttribute("open", "");
   await expect(page.getByText("put off")).toBeVisible();
@@ -157,9 +168,10 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await dialog.getByRole("button", { name: "Delete entry" }).click();
   await expect(dialog).toBeHidden();
 
-  // Reveal translation and rate Good.
+  // Reveal translation, verify rating legend popover bounds, and rate Good.
   await dueCard.getByRole("button", { name: "Show translation" }).click();
   await expect(dueCard.getByText("случайно встретить")).toBeVisible();
+  await assertPopoverInBounds("Explain Review");
   await dueCard.getByRole("button", { name: "Good" }).click();
   await expect(page.getByText("All caught up for today.")).toBeVisible();
 

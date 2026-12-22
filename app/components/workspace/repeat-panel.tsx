@@ -337,6 +337,7 @@ export function RepeatPanel({
         return next;
       });
       if (openHelpId === item.phraseId) setOpenHelpId(null);
+      let departRect: DOMRect | undefined;
       if (leavesDue && typeof document !== "undefined") {
         let rowEl: HTMLElement | null = null;
         for (const el of document.querySelectorAll<HTMLElement>(".repeat-row[data-phrase-id]")) {
@@ -345,21 +346,32 @@ export function RepeatPanel({
             break;
           }
         }
-        const rect = rowEl?.getBoundingClientRect();
-        if (rect) {
-          onDepartGhost?.({ text: item.text, sub: item.translation || item.practice.lastErrorContext, rect }, 0, "move");
-          const targetSelector = document.querySelector("details.repeat-upcoming summary")
-            ? "details.repeat-upcoming summary"
-            : '[role="tab"][aria-selected="true"]';
-          onFlyPhrase?.(
-            item.text,
-            targetSelector,
-            { x: rect.left + Math.min(rect.width * 0.35, 140), y: rect.top + rect.height / 2 },
+        departRect = rowEl?.getBoundingClientRect();
+        if (departRect) {
+          const compactRect = new DOMRect(
+            departRect.left,
+            departRect.top,
+            departRect.width,
+            Math.min(departRect.height, 74),
           );
+          onDepartGhost?.({ text: item.text, sub: item.practice.lastErrorContext || item.translation, rect: compactRect }, 0, "move");
         }
         setUpcomingPulseKey((current) => current + 1);
       }
       onBoardChange(nextBoard);
+      if (leavesDue && departRect && typeof window !== "undefined") {
+        const origin = {
+          x: departRect.left + Math.min(departRect.width * 0.35, 140),
+          y: departRect.top + 34,
+        };
+        // Measure Upcoming after the board collapses so the pill flies into its final resting position.
+        window.requestAnimationFrame(() => {
+          const targetSelector = document.querySelector("details.repeat-upcoming summary")
+            ? "details.repeat-upcoming summary"
+            : '[role="tab"][aria-selected="true"]';
+          onFlyPhrase?.(item.text, targetSelector, origin);
+        });
+      }
       const rawWhen = data.result?.practice?.nextReviewAt
         ? formatDue(t, data.result.practice.nextReviewAt, nextBoard.evaluatedAt)
         : t("practice.time.today");

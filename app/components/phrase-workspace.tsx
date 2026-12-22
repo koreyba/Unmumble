@@ -188,6 +188,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   function selectPracticeTab(nextTab: PhraseStatus | "review") {
     if (nextTab === "review") {
       setReviewOpen(true);
+      setNotice("");
       setTabResolved(true);
       if (mode === "account") void loadReviewBoard();
     } else {
@@ -534,19 +535,28 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     undoRemoval(phrase);
   }
 
+  function scheduleRemoval(phrase: Phrase, swipeX = 0) {
+    setError("");
+    setNotice("");
+    const rect = findPracticeRowRect(phrase.id);
+    if (rect) {
+      launchRowGhost({ text: phrase.text, sub: phraseDetail(phrase), rect }, swipeX, "delete");
+    } else {
+      launchDeleteGhost(phrase, swipeX);
+    }
+    captureFlipSnapshot({
+      duration: 200,
+      easing: "cubic-bezier(.4, 0, .2, 1)",
+      wasGrouped: timeGroups.grouped,
+      skipOnGroupToggle: true,
+    });
+    queueRemoval(phrase);
+  }
+
   const { drag, swipe, handlers, previewRef } = usePracticeDrag(visible, (phrase, action, origin) => {
     if (busyId) return;
     if (action.kind === "remove") {
-      setError("");
-      setNotice("");
-      launchDeleteGhost(phrase, origin?.swipeX ?? 0);
-      captureFlipSnapshot({
-        duration: 200,
-        easing: "cubic-bezier(.4, 0, .2, 1)",
-        wasGrouped: timeGroups.grouped,
-        skipOnGroupToggle: true,
-      });
-      queueRemoval(phrase);
+      scheduleRemoval(phrase, origin?.swipeX ?? 0);
     } else if (action.kind === "tab") {
       void changeStatus(phrase.id, action.status, phrase, origin);
     } else if (action.kind === "row") {
@@ -645,6 +655,15 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     }
   }
 
+  function findPracticeRowRect(phraseId: string): DOMRect | null {
+    for (const el of practiceSectionRef.current?.querySelectorAll<HTMLElement>("[data-practice-id]") ?? []) {
+      if (el.dataset.practiceId === phraseId) {
+        return el.getBoundingClientRect();
+      }
+    }
+    return null;
+  }
+
   async function changeStatus(id: string, status: PhraseStatus, dragged?: Phrase, origin?: DropOrigin) {
     const suggestion = phrases.find(item => item.id === id && item.status === "pick");
     const addingSuggestion = surface === "practice" && status === "to_learn" && suggestion;
@@ -656,6 +675,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
         return;
       }
     }
+    const movingRect = surface === "practice" && !dragged ? findPracticeRowRect(id) : null;
     setBusyId(id);
     setError("");
     if (surface === "practice" && status !== "pick") {
@@ -665,19 +685,13 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
         launchFlyToTarget(dragged.text, `[data-practice-tab="${status}"]`, origin);
         flashTab(status, 150);
       } else if (movingPhrase && movingPhrase.status !== "pick" && movingPhrase.status !== status) {
-        let rowEl: HTMLElement | null = null;
-        for (const el of practiceSectionRef.current?.querySelectorAll<HTMLElement>("[data-practice-id]") ?? []) {
-          if (el.dataset.practiceId === id) {
-            rowEl = el;
-            break;
-          }
+        if (movingRect) {
+          launchRowGhost({ text: movingPhrase.text, sub: phraseDetail(movingPhrase), rect: movingRect }, 0, "move");
         }
-        const rect = rowEl?.getBoundingClientRect();
-        launchDeleteGhost(movingPhrase, 0, "move");
         launchFlyToTarget(
           movingPhrase.text,
           `[data-practice-tab="${status}"]`,
-          rect ? { x: rect.left + Math.min(rect.width * 0.35, 140), y: rect.top + rect.height / 2 } : undefined,
+          movingRect ? { x: movingRect.left + Math.min(movingRect.width * 0.35, 140), y: movingRect.top + movingRect.height / 2 } : undefined,
         );
         flashTab(status, 150);
       } else {
@@ -746,13 +760,18 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   }
 
   async function removePhrase(phrase: Phrase, swiped = false) {
+    const removingRect = surface === "practice" && !swiped ? findPracticeRowRect(phrase.id) : null;
     if (!swiped) {
       setBusyId(phrase.id);
       setError("");
     }
     if (mode === "guest") {
       if (surface === "practice" && !swiped) {
-        launchDeleteGhost(phrase, 0);
+        if (removingRect) {
+          launchRowGhost({ text: phrase.text, sub: phraseDetail(phrase), rect: removingRect }, 0, "delete");
+        } else {
+          launchDeleteGhost(phrase, 0);
+        }
         captureFlipSnapshot({ duration: 220, easing: "cubic-bezier(.22, 1, .36, 1)" });
       }
       persistGuestState(removeGuestPhrase(guestLibrary, phrase.id));
@@ -765,7 +784,9 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       const data = await response.json() as PhraseMutationResponse;
       if (!response.ok) throw new Error(data.error || "Could not remove the phrase.");
       if (surface === "practice" && !swiped) {
-        launchDeleteGhost(phrase, 0);
+        if (removingRect) {
+          launchRowGhost({ text: phrase.text, sub: phraseDetail(phrase), rect: removingRect }, 0, "delete");
+        }
         captureFlipSnapshot({ duration: 220, easing: "cubic-bezier(.22, 1, .36, 1)" });
       }
       if (focus && !swiped) setNotice("Phrase removed");
@@ -811,7 +832,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       && (!translation || translationMatch(translation, phrase.translation) === "saved"));
     if (justRemoved) {
       handleUndoRemoval(justRemoved);
-      showSavedPhrase("learnt");
+      showSavedPhrase(justRemoved.status);
       return;
     }
     setBusyId("new");
@@ -1065,7 +1086,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       onSpeak={speech.toggle}
       speaking={speech.speakingId === phrase.id}
       onOpenMenu={(id) => setOpenMenuPhraseId(openMenuPhraseId === id ? null : id)}
-      onRemove={removePhrase}
+      onRemove={surface === "practice" ? scheduleRemoval : removePhrase}
       phrase={phrase}
       surface={focus && phrase.status === "pick" ? "library" : surface}
     />
@@ -1442,7 +1463,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
           onChangeStatus={changeStatus}
           onClose={() => setOpenMenuPhraseId(null)}
           onEdit={phrase => setEditor({ phrase })}
-          onRemove={removePhrase}
+          onRemove={surface === "practice" ? scheduleRemoval : removePhrase}
           phrase={openMenuPhraseId ? phrases.find((phrase) => phrase.id === openMenuPhraseId) ?? null : null}
         />
         {editor && (

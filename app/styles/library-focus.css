@@ -1031,15 +1031,14 @@
   box-sizing: border-box;
   border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--color-danger) 28%, transparent);
-  background: color-mix(in srgb, var(--color-danger) 7%, color-mix(in srgb, var(--paper) 92%, transparent));
-  backdrop-filter: blur(6px);
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, var(--color-danger) 8%, var(--paper));
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--ink) 10%, transparent);
   will-change: transform, opacity;
-  animation: practice-delete-out .25s cubic-bezier(.4, 0, .2, 1) forwards;
+  animation: practice-delete-out .26s cubic-bezier(.4, 0, .2, 1) forwards;
 }
 .practice-delete-ghost[data-kind="move"] {
   border-color: var(--hairline);
-  background: color-mix(in srgb, var(--paper) 94%, var(--wash));
+  background: var(--paper);
 }
 .practice-delete-ghost[data-kind="move"] .practice-delete-ghost__play {
   color: var(--play);

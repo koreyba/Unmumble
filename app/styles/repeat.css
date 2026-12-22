@@ -3,11 +3,43 @@
   margin-top: 10px;
 }
 
-.repeat-hint {
+.repeat-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
   margin: 4px 0 8px;
+}
+
+.repeat-hint {
+  margin: 0;
   color: var(--quiet, var(--color-text-secondary));
   font-size: 14px;
   line-height: 1.4;
+}
+
+.repeat-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.repeat-filters .ui-chip {
+  border: 0;
+  background: var(--wash, var(--color-interactive-soft));
+  color: var(--quiet, var(--color-text-secondary));
+  font-weight: 500;
+}
+
+.repeat-filters .ui-chip[aria-pressed="true"] {
+  background: var(--ink, var(--color-text-primary));
+  color: var(--paper, var(--color-surface));
+}
+
+.repeat-filters .ui-chip[aria-pressed="true"] .ui-chip__count {
+  color: inherit;
+  opacity: .75;
 }
 
 .repeat-feedback-row {

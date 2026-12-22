@@ -5,6 +5,7 @@ import {
   BottomSheet,
   Button,
   ChevronRightIcon,
+  ChipButton,
   EmptyState,
   IconButton,
   ListSkeleton,
@@ -195,6 +196,8 @@ export function RepeatPanel({
 }>) {
   const t = useTranslate();
   const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
+  const [filter, setFilter] = useState<"all" | "struggling">("all");
+  const [upcomingOpen, setUpcomingOpen] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [undoingId, setUndoingId] = useState<string | null>(null);
   const [localError, setLocalError] = useState("");
@@ -348,11 +351,18 @@ export function RepeatPanel({
   }
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const dueToday = (board?.dueToday ?? []).filter((item) => matchesSearch(item, normalizedQuery));
-  const problematic = (board?.problematic ?? []).filter((item) => matchesSearch(item, normalizedQuery));
-  const upcoming = (board?.upcoming ?? []).filter((item) => matchesSearch(item, normalizedQuery));
+  const allDueToday = (board?.dueToday ?? []).filter((item) => matchesSearch(item, normalizedQuery));
+  const allUpcoming = [...(board?.problematic ?? []), ...(board?.upcoming ?? [])]
+    .filter((item) => matchesSearch(item, normalizedQuery))
+    .sort((a, b) =>
+      a.practice.nextReviewAt.localeCompare(b.practice.nextReviewAt)
+      || a.phraseId.localeCompare(b.phraseId));
+  const strugglingCount = allDueToday.filter((item) => item.problematic).length
+    + allUpcoming.filter((item) => item.problematic).length;
+  const dueToday = filter === "struggling" ? allDueToday.filter((item) => item.problematic) : allDueToday;
+  const upcoming = filter === "struggling" ? allUpcoming.filter((item) => item.problematic) : allUpcoming;
   const evaluatedAt = board?.evaluatedAt ?? new Date().toISOString();
-  const hasAny = dueToday.length > 0 || problematic.length > 0 || upcoming.length > 0;
+  const hasAny = allDueToday.length > 0 || allUpcoming.length > 0;
 
   if (!hasAny) {
     return (
@@ -369,7 +379,21 @@ export function RepeatPanel({
 
   return (
     <div className="practice-time-groups repeat-board">
-      <p className="repeat-hint">{t("repeat.hint")}</p>
+      <div className="repeat-toolbar">
+        <p className="repeat-hint">{t("repeat.hint")}</p>
+        <div className="repeat-filters" role="group" aria-label={t("practice.review")}>
+          <ChipButton active={filter === "all"} onClick={() => setFilter("all")}>
+            {t("trainer.all")}
+          </ChipButton>
+          <ChipButton
+            active={filter === "struggling"}
+            count={strugglingCount}
+            onClick={() => setFilter("struggling")}
+          >
+            {t("repeat.problematic")}
+          </ChipButton>
+        </div>
+      </div>
       {localError && <Notice tone="danger">{localError}</Notice>}
       {lastOutcome && (
         <div className="repeat-feedback-row" role="status">
@@ -394,60 +418,43 @@ export function RepeatPanel({
         </div>
       )}
 
-      <section aria-labelledby="repeat-due-heading" className="practice-time-group repeat-group">
-        <h3 className="practice-time-group__heading repeat-group__heading" id="repeat-due-heading">
-          <span className="practice-time-group__title">{t("repeat.today")}</span>
-          <span className="practice-time-group__count">{dueToday.length}</span>
-        </h3>
-        <div className="practice-time-group__list">
-          {dueToday.length === 0 ? (
-            <p className="repeat-group__empty">{t("repeat.allCaughtUp")}</p>
-          ) : (
-            dueToday.map((item) => (
-              <RepeatRow
-                busy={busyId === item.phraseId}
-                evaluatedAt={evaluatedAt}
-                item={item}
-                key={item.phraseId}
-                onOpenHistory={() => void openHistory(item)}
-                onRate={(rating) => void rate(item, rating)}
-                onToggleReveal={() => toggleReveal(item.phraseId)}
-                revealed={revealedIds.has(item.phraseId)}
-                showDueDate={false}
-                showStrugglingFlag={item.problematic}
-              />
-            ))
-          )}
-        </div>
-      </section>
-
-      {problematic.length > 0 && (
-        <section aria-labelledby="repeat-problematic-heading" className="practice-time-group repeat-group">
-          <h3 className="practice-time-group__heading repeat-group__heading" id="repeat-problematic-heading">
-            <span className="practice-time-group__title">{t("repeat.problematic")}</span>
-            <span className="practice-time-group__count">{problematic.length}</span>
+      {(filter === "all" || dueToday.length > 0) && (
+        <section aria-labelledby="repeat-due-heading" className="practice-time-group repeat-group">
+          <h3 className="practice-time-group__heading repeat-group__heading" id="repeat-due-heading">
+            <span className="practice-time-group__title">{t("repeat.today")}</span>
+            <span className="practice-time-group__count">{dueToday.length}</span>
           </h3>
           <div className="practice-time-group__list">
-            {problematic.map((item) => (
-              <RepeatRow
-                busy={busyId === item.phraseId}
-                evaluatedAt={evaluatedAt}
-                item={item}
-                key={item.phraseId}
-                onOpenHistory={() => void openHistory(item)}
-                onRate={(rating) => void rate(item, rating)}
-                onToggleReveal={() => toggleReveal(item.phraseId)}
-                revealed={revealedIds.has(item.phraseId)}
-                showDueDate={false}
-                showStrugglingFlag={false}
-              />
-            ))}
+            {dueToday.length === 0 ? (
+              <p className="repeat-group__empty">{t("repeat.allCaughtUp")}</p>
+            ) : (
+              dueToday.map((item) => (
+                <RepeatRow
+                  busy={busyId === item.phraseId}
+                  evaluatedAt={evaluatedAt}
+                  item={item}
+                  key={item.phraseId}
+                  onOpenHistory={() => void openHistory(item)}
+                  onRate={(rating) => void rate(item, rating)}
+                  onToggleReveal={() => toggleReveal(item.phraseId)}
+                  revealed={revealedIds.has(item.phraseId)}
+                  showDueDate={false}
+                  showStrugglingFlag={item.problematic}
+                />
+              ))
+            )}
           </div>
         </section>
       )}
 
       {upcoming.length > 0 && (
-        <details className="practice-time-group repeat-upcoming">
+        <details
+          className="practice-time-group repeat-upcoming"
+          onToggle={(event) => {
+            if (filter === "all") setUpcomingOpen(event.currentTarget.open);
+          }}
+          open={filter === "struggling" || upcomingOpen}
+        >
           <summary className="practice-time-group__heading repeat-upcoming__summary">
             <span aria-hidden="true" className="practice-time-group__chevron repeat-upcoming__chevron">
               <ChevronRightIcon size={16} />
@@ -467,7 +474,7 @@ export function RepeatPanel({
                 onToggleReveal={() => toggleReveal(item.phraseId)}
                 revealed={revealedIds.has(item.phraseId)}
                 showDueDate
-                showStrugglingFlag={false}
+                showStrugglingFlag={item.problematic}
               />
             ))}
           </div>

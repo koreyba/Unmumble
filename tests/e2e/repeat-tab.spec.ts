@@ -127,13 +127,19 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await reviewTab.click();
 
   await expect(page.getByRole("heading", { name: "Due today" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Struggling" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Struggling" })).toBeHidden();
   await expect(page.getByText("confused with run across")).toBeVisible();
   await expect(page.getByText("случайно встретить")).toBeHidden();
   await expect(page.locator(".repeat-row[data-phrase-id='p-due']").getByText("Struggling")).toBeVisible();
 
-  // Upcoming is collapsed by default.
+  // Upcoming is collapsed by default; Struggling filter auto-expands it and hides non-struggling items.
   const upcomingDetails = page.locator("details.repeat-upcoming");
+  await expect(upcomingDetails).not.toHaveAttribute("open", "");
+  await page.getByRole("button", { name: /Struggling/ }).click();
+  await expect(upcomingDetails).toHaveAttribute("open", "");
+  await expect(page.getByText("put off")).toBeVisible();
+  await expect(page.getByText("figure out")).toBeHidden();
+  await page.getByRole("button", { name: "All", exact: true }).click();
   await expect(upcomingDetails).not.toHaveAttribute("open", "");
   await upcomingDetails.locator("summary").click();
   await expect(page.getByText("figure out")).toBeVisible();

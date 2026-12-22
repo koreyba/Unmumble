@@ -818,5 +818,7 @@
   "repeat.emptyTitle": "Rien à réviser pour l’instant",
   "repeat.emptyDescription": "Les mots de En cours et Appris apparaissent ici après pratique.",
   "repeat.allCaughtUp": "Tout est à jour pour aujourd’hui.",
-  "repeat.unpracticedHint": "{count} mots dans En cours et Appris n’ont pas encore été pratiqués."
+  "repeat.unpracticedHint": "{count} mots dans En cours et Appris n’ont pas encore été pratiqués.",
+  "repeat.hint": "Retrouve le sens, vérifie puis évalue la facilité de rappel.",
+  "repeat.daysShort": "{count} j"
 }

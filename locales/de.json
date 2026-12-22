@@ -818,5 +818,7 @@
   "repeat.emptyTitle": "Noch nichts zu wiederholen",
   "repeat.emptyDescription": "Wörter aus „Lerne ich“ und „Gelernt“ erscheinen hier nach dem Üben.",
   "repeat.allCaughtUp": "Für heute alles erledigt.",
-  "repeat.unpracticedHint": "{count} Wörter in „Lerne ich“ und „Gelernt“ wurden noch nicht geübt."
+  "repeat.unpracticedHint": "{count} Wörter in „Lerne ich“ und „Gelernt“ wurden noch nicht geübt.",
+  "repeat.hint": "Erinnere dich an die Bedeutung, prüfe sie und bewerte, wie leicht es fiel.",
+  "repeat.daysShort": "{count} T"
 }

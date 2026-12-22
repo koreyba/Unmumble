@@ -818,5 +818,7 @@
   "repeat.emptyTitle": "Nada para revisar ainda",
   "repeat.emptyDescription": "Palavras de Aprendendo e Aprendidas aparecem aqui após a prática.",
   "repeat.allCaughtUp": "Tudo em dia por hoje.",
-  "repeat.unpracticedHint": "{count} palavras em Aprendendo e Aprendidas ainda não foram praticadas."
+  "repeat.unpracticedHint": "{count} palavras em Aprendendo e Aprendidas ainda não foram praticadas.",
+  "repeat.hint": "Lembre o significado, confira e avalie o quão fácil foi.",
+  "repeat.daysShort": "{count} d"
 }

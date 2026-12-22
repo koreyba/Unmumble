@@ -818,5 +818,7 @@
   "repeat.emptyTitle": "Nothing to review yet",
   "repeat.emptyDescription": "Words from Learning Now and Learned appear here once you practice them.",
   "repeat.allCaughtUp": "All caught up for today.",
-  "repeat.unpracticedHint": "{count} words in Learning Now and Learned have not been practiced yet."
+  "repeat.unpracticedHint": "{count} words in Learning Now and Learned have not been practiced yet.",
+  "repeat.hint": "Recall the meaning, check yourself, then rate how easy it was.",
+  "repeat.daysShort": "{count} d"
 }

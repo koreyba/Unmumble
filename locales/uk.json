@@ -818,5 +818,7 @@
   "repeat.emptyTitle": "Поки що нічого повторювати",
   "repeat.emptyDescription": "Слова з «Вчу» і «Вивчено» з’являться тут після першої практики.",
   "repeat.allCaughtUp": "На сьогодні все повторено.",
-  "repeat.unpracticedHint": "Ще без практики у «Вчу» і «Вивчено»: {count}."
+  "repeat.unpracticedHint": "Ще без практики у «Вчу» і «Вивчено»: {count}.",
+  "repeat.hint": "Згадай переклад, перевір себе та оціни, наскільки легко згадалося.",
+  "repeat.daysShort": "{count} д"
 }

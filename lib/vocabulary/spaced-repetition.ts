@@ -86,6 +86,7 @@ export type ReviewBoardItem = {
   translation: string;
   context: string;
   problematic: boolean;
+  nextDays?: Record<PracticeRating, number>;
   practice: PracticeSummary;
 };
 
@@ -271,13 +272,8 @@ export function replayPracticeEvents(
   return stateFromCard(card, counts, ordered.length, last.rating, lastErrorContext, last.practiced_at, updatedAt);
 }
 
-function advancePracticeState(
-  previous: PracticeStateRow,
-  event: PracticeEventRow,
-  updatedAt: string,
-): PracticeStateRow {
-  const reviewedAt = new Date(event.practiced_at);
-  const previousCard = {
+function toFsrsCard(previous: PracticeStateRow) {
+  return {
     stability: previous.fsrs_stability,
     difficulty: previous.fsrs_difficulty,
     state: previous.fsrs_state as 0 | 1 | 2 | 3,
@@ -288,8 +284,29 @@ function advancePracticeState(
     lapses: previous.fsrs_lapses,
     scheduledDays: previous.fsrs_scheduled_days,
   };
+}
+
+export function previewNextReviewDays(
+  previous: PracticeStateRow,
+  now: Date = new Date(),
+): Record<PracticeRating, number> {
+  const card = toFsrsCard(previous);
+  return {
+    again: scheduler.review({ card, grade: GRADE_BY_RATING.again, now }).card.scheduledDays,
+    hard: scheduler.review({ card, grade: GRADE_BY_RATING.hard, now }).card.scheduledDays,
+    good: scheduler.review({ card, grade: GRADE_BY_RATING.good, now }).card.scheduledDays,
+    easy: scheduler.review({ card, grade: GRADE_BY_RATING.easy, now }).card.scheduledDays,
+  };
+}
+
+function advancePracticeState(
+  previous: PracticeStateRow,
+  event: PracticeEventRow,
+  updatedAt: string,
+): PracticeStateRow {
+  const reviewedAt = new Date(event.practiced_at);
   const { card } = scheduler.review({
-    card: previousCard,
+    card: toFsrsCard(previous),
     grade: GRADE_BY_RATING[event.rating],
     now: reviewedAt,
   });
@@ -952,6 +969,7 @@ export async function getReviewBoard(
       translation: row.translation,
       context: row.context,
       problematic: isProblematic,
+      nextDays: previewNextReviewDays(state, now),
       practice,
     };
     if (state.next_review_at <= nowIso) {

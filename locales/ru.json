@@ -818,5 +818,7 @@
   "repeat.emptyTitle": "Пока нечего повторять",
   "repeat.emptyDescription": "Слова из «Учу» и «Выучено» появятся здесь после первой практики.",
   "repeat.allCaughtUp": "На сегодня всё повторено.",
-  "repeat.unpracticedHint": "Ещё без практики в «Учу» и «Выучено»: {count}."
+  "repeat.unpracticedHint": "Ещё без практики в «Учу» и «Выучено»: {count}.",
+  "repeat.hint": "Вспомни перевод, проверь себя и оцени, насколько легко вспомнилось.",
+  "repeat.daysShort": "{count} д"
 }

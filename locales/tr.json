@@ -818,5 +818,7 @@
   "repeat.emptyTitle": "Henüz tekrar edilecek kelime yok",
   "repeat.emptyDescription": "Öğreniyorum ve Öğrenildi içindeki kelimeler pratikten sonra burada görünür.",
   "repeat.allCaughtUp": "Bugünlük hepsi tamam.",
-  "repeat.unpracticedHint": "Öğreniyorum ve Öğrenildi içinde henüz pratik yapılmamış {count} kelime var."
+  "repeat.unpracticedHint": "Öğreniyorum ve Öğrenildi içinde henüz pratik yapılmamış {count} kelime var.",
+  "repeat.hint": "Anlamını hatırla, kontrol et ve ne kadar kolay hatırladığını puanla.",
+  "repeat.daysShort": "{count} g"
 }

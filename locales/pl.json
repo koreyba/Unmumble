@@ -818,5 +818,7 @@
   "repeat.emptyTitle": "Nie ma jeszcze nic do powtórki",
   "repeat.emptyDescription": "Słowa z sekcji W trakcie i Opanowane pojawią się tutaj po ćwiczeniu.",
   "repeat.allCaughtUp": "Wszystko na dziś powtórzone.",
-  "repeat.unpracticedHint": "{count} słów w sekcjach W trakcie i Opanowane nie było jeszcze ćwiczonych."
+  "repeat.unpracticedHint": "{count} słów w sekcjach W trakcie i Opanowane nie było jeszcze ćwiczonych.",
+  "repeat.hint": "Przypomnij sobie znaczenie, sprawdź i oceń, jak łatwo poszło.",
+  "repeat.daysShort": "{count} d"
 }

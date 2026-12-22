@@ -128,6 +128,8 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
 
   await expect(page.getByRole("heading", { name: "Due today" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Struggling" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "Open filters" })).toBeHidden();
+  await expect(page.getByRole("button", { name: /Added/ })).toBeHidden();
   await expect(page.getByText("confused with run across")).toBeVisible();
   await expect(page.getByText("случайно встретить")).toBeHidden();
   await expect(page.locator(".repeat-row[data-phrase-id='p-due']").getByText("Struggling")).toBeVisible();

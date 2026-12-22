@@ -1225,12 +1225,12 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                 <PracticeForm
                   busy={focus ? loading || Boolean(busyId) : busyId === "new"}
                   focus={focus}
-                  filterButton={filterButton}
+                  filterButton={reviewOpen ? null : filterButton}
                   onChange={setPracticeSearch}
                   onSortChange={setPhraseSort}
                   onSubmit={addCustom}
                   sort={phraseSort}
-                  sortButton={practiceSortButton}
+                  sortButton={reviewOpen ? undefined : practiceSortButton}
                   sortOptions={sortOptions}
                   value={practiceSearch}
                 />

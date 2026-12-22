@@ -1222,20 +1222,18 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
             {surface === "practice" && (
               <>
-                {!reviewOpen && (
-                  <PracticeForm
-                    busy={focus ? loading || Boolean(busyId) : busyId === "new"}
-                    focus={focus}
-                    filterButton={filterButton}
-                    onChange={setPracticeSearch}
-                    onSortChange={setPhraseSort}
-                    onSubmit={addCustom}
-                    sort={phraseSort}
-                    sortButton={practiceSortButton}
-                    sortOptions={sortOptions}
-                    value={practiceSearch}
-                  />
-                )}
+                <PracticeForm
+                  busy={focus ? loading || Boolean(busyId) : busyId === "new"}
+                  focus={focus}
+                  filterButton={filterButton}
+                  onChange={setPracticeSearch}
+                  onSortChange={setPhraseSort}
+                  onSubmit={addCustom}
+                  sort={phraseSort}
+                  sortButton={practiceSortButton}
+                  sortOptions={sortOptions}
+                  value={practiceSearch}
+                />
 
                 <PracticeTabs
                   active={tabResolved ? (reviewOpen ? "review" : activeTab) : null}
@@ -1322,6 +1320,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                     onBoardChange={setReviewBoard}
                     onRetry={() => void loadReviewBoard()}
                     returnTo={returnTo}
+                    searchQuery={practiceSearch}
                   />
                 ) : (
                   <>

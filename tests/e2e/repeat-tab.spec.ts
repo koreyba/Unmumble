@@ -130,7 +130,7 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await expect(page.getByRole("heading", { name: "Struggling" })).toBeVisible();
   await expect(page.getByText("confused with run across")).toBeVisible();
   await expect(page.getByText("случайно встретить")).toBeHidden();
-  await expect(page.locator(".repeat-card[data-phrase-id='p-due']").getByText("Struggling")).toBeVisible();
+  await expect(page.locator(".repeat-row[data-phrase-id='p-due']").getByText("Struggling")).toBeVisible();
 
   // Upcoming is collapsed by default.
   const upcomingDetails = page.locator("details.repeat-upcoming");
@@ -139,7 +139,7 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await expect(page.getByText("figure out")).toBeVisible();
 
   // History dialog + delete rollback.
-  const dueCard = page.locator(".repeat-card[data-phrase-id='p-due']");
+  const dueCard = page.locator(".repeat-row[data-phrase-id='p-due']");
   await dueCard.getByRole("button", { name: "History" }).click();
   const dialog = page.getByRole("dialog", { name: "Practice history" });
   await expect(dialog.getByText("confused with run across")).toBeVisible();

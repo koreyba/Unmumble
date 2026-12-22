@@ -107,7 +107,7 @@ test("To Learn cards move to Learning Now and remain removable", async () => {
 test("custom phrases are added from every Practice tab into To Learn", async () => {
   const workspace = await readWorkspaceSource();
 
-  assert.match(workspace, /\{surface === "practice" && \(\s*<>\s*\{!reviewOpen && \(\s*<PracticeForm[\s\S]*?onSubmit=\{addCustom\}/);
+  assert.match(workspace, /\{surface === "practice" && \(\s*<>\s*<PracticeForm[\s\S]*?onSubmit=\{addCustom\}/);
   assert.doesNotMatch(workspace, /\{surface === "library" && \(\s*<>\s*<PracticeForm/);
   assert.match(workspace, /const nextPhrase: Phrase = \{[\s\S]*?status: nextStatus,[\s\S]*?\};/);
   assert.match(workspace, /selectPracticeTab\(nextStatus\)/);

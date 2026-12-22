@@ -1,7 +1,16 @@
 import { useEffect, useState } from "react";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { type Translate, useTranslate } from "@/app/components/interface-language";
-import { Badge, BottomSheet, Button, EmptyState, IconButton, ListSkeleton, Notice, PlayIcon } from "@/app/components/ui";
+import {
+  BottomSheet,
+  Button,
+  ChevronRightIcon,
+  EmptyState,
+  IconButton,
+  ListSkeleton,
+  Notice,
+  PlayIcon,
+} from "@/app/components/ui";
 import type {
   PracticeHistoryEntry,
   PracticeRating,
@@ -46,14 +55,16 @@ function ratingLabel(t: Translate, rating: PracticeRating): string {
   return t(ratingOptions.find((option) => option.value === rating)?.label ?? "repeat.ratingGood");
 }
 
-function ratingTone(rating: PracticeRating) {
-  return ratingOptions.find((option) => option.value === rating)?.tone ?? "neutral";
+function matchesSearch(item: ReviewBoardItem, query: string): boolean {
+  if (!query) return true;
+  const hay = `${item.text} ${item.translation} ${item.context} ${item.practice.lastErrorContext}`.toLowerCase();
+  return hay.includes(query);
 }
 
-function RepeatCard({
+function RepeatRow({
   item,
   evaluatedAt,
-  showStrugglingBadge,
+  showStrugglingFlag,
   busy,
   revealed,
   onToggleReveal,
@@ -62,7 +73,7 @@ function RepeatCard({
 }: Readonly<{
   item: ReviewBoardItem;
   evaluatedAt: string;
-  showStrugglingBadge: boolean;
+  showStrugglingFlag: boolean;
   busy: boolean;
   revealed: boolean;
   onToggleReveal: () => void;
@@ -72,75 +83,87 @@ function RepeatCard({
   const t = useTranslate();
   const { practice } = item;
   return (
-    <article className="repeat-card" data-phrase-id={item.phraseId}>
-      <div className="repeat-card__header">
-        <div className="repeat-card__title-group">
-          <span className="repeat-card__text" lang="en">{item.text}</span>
-          <div className="repeat-card__badges">
-            <Badge tone="neutral">{t(item.category === "learning" ? "practice.learning" : "practice.learned")}</Badge>
-            {showStrugglingBadge && <Badge tone="warning">{t("repeat.problematic")}</Badge>}
-          </div>
+    <article className="repeat-row" data-phrase-id={item.phraseId}>
+      <IconButton
+        className="phrase-row__play repeat-row__play"
+        label={t("phrase.open")}
+        onClick={() => {
+          window.location.href = trainerHref(item);
+        }}
+        pill
+        size="sm"
+        variant="soft"
+      >
+        <PlayIcon size={14} />
+      </IconButton>
+
+      <div className="repeat-row__body">
+        <div className="repeat-row__heading">
+          <span className="repeat-row__text" lang="en">{item.text}</span>
+          {showStrugglingFlag && (
+            <span className="repeat-row__flag">
+              <span aria-hidden="true" className="repeat-dot" data-tone="warning" />
+              {t("repeat.problematic")}
+            </span>
+          )}
         </div>
-        <IconButton
-          label={t("phrase.open")}
-          onClick={() => {
-            window.location.href = trainerHref(item);
-          }}
-          pill
-          size="sm"
-          variant="soft"
-        >
-          <PlayIcon size={14} />
-        </IconButton>
-      </div>
 
-      <p className="repeat-card__meta">
-        <span>{t("repeat.stats", {
-          total: practice.practiceCount,
-          ok: practice.successCount,
-          fail: practice.failureCount,
-        })}</span>
-        <span aria-hidden="true">·</span>
-        <span>{t("repeat.last", { when: formatPast(t, practice.lastPracticedAt, evaluatedAt) })}</span>
-        <span aria-hidden="true">·</span>
-        <span>{t("repeat.next", { when: formatDue(t, practice.nextReviewAt, evaluatedAt) })}</span>
-      </p>
+        <p className="repeat-row__meta">
+          <span>{t(item.category === "learning" ? "practice.learning" : "practice.learned")}</span>
+          <span aria-hidden="true">·</span>
+          <span>{t("repeat.stats", {
+            total: practice.practiceCount,
+            ok: practice.successCount,
+            fail: practice.failureCount,
+          })}</span>
+          <span aria-hidden="true">·</span>
+          <span>{t("repeat.last", { when: formatPast(t, practice.lastPracticedAt, evaluatedAt) })}</span>
+          <span aria-hidden="true">·</span>
+          <span>{t("repeat.next", { when: formatDue(t, practice.nextReviewAt, evaluatedAt) })}</span>
+        </p>
 
-      {practice.lastErrorContext && (
-        <p className="repeat-card__error">{practice.lastErrorContext}</p>
-      )}
+        {practice.lastErrorContext && (
+          <p className="repeat-row__note">{practice.lastErrorContext}</p>
+        )}
 
-      {revealed && (
-        <div className="repeat-card__answer">
-          <p className="repeat-card__translation">
-            {item.translation || t("repeat.noTranslation")}
-          </p>
-          {item.context && <p className="repeat-card__context" lang="en">{item.context}</p>}
-          <div className="repeat-card__ratings" role="group" aria-label={t("practice.review")}>
-            {ratingOptions.map((option) => (
-              <Button
-                className="repeat-rating-btn"
-                data-rating={option.value}
-                disabled={busy}
-                key={option.value}
-                onClick={() => onRate(option.value)}
-                size="sm"
-                variant="secondary"
-              >
-                {t(option.label)}
-              </Button>
-            ))}
+        {revealed && (
+          <div className="repeat-row__answer">
+            <p className="repeat-row__translation">
+              {item.translation || t("repeat.noTranslation")}
+            </p>
+            {item.context && <p className="repeat-row__context" lang="en">{item.context}</p>}
+            <div className="repeat-row__ratings" role="group" aria-label={t("practice.review")}>
+              {ratingOptions.map((option) => (
+                <button
+                  className="repeat-rating-btn"
+                  data-rating={option.value}
+                  disabled={busy}
+                  key={option.value}
+                  onClick={() => onRate(option.value)}
+                  type="button"
+                >
+                  <span aria-hidden="true" className="repeat-dot" data-tone={option.tone} />
+                  <span>{t(option.label)}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <div className="repeat-card__actions">
-        <Button onClick={onToggleReveal} size="sm" variant={revealed ? "ghost" : "soft"}>
-          {t(revealed ? "trainer.hideTranslation" : "repeat.showTranslation")}
-        </Button>
-        <Button onClick={onOpenHistory} size="sm" variant="ghost">
-          {t("repeat.history")}
-        </Button>
+        <div className="repeat-row__actions">
+          <button
+            className="repeat-link-btn"
+            data-primary="true"
+            onClick={onToggleReveal}
+            type="button"
+          >
+            {t(revealed ? "trainer.hideTranslation" : "repeat.showTranslation")}
+          </button>
+          <span aria-hidden="true" className="repeat-row__sep">·</span>
+          <button className="repeat-link-btn" onClick={onOpenHistory} type="button">
+            {t("repeat.history")}
+          </button>
+        </div>
       </div>
     </article>
   );
@@ -152,6 +175,7 @@ export function RepeatPanel({
   board,
   loading,
   error,
+  searchQuery = "",
   onRetry,
   onBoardChange,
 }: Readonly<{
@@ -160,6 +184,7 @@ export function RepeatPanel({
   board: ReviewBoard | null;
   loading: boolean;
   error: string;
+  searchQuery?: string;
   onRetry: () => void;
   onBoardChange: (next: ReviewBoard) => void;
 }>) {
@@ -296,18 +321,19 @@ export function RepeatPanel({
     }
   }
 
-  const dueToday = board?.dueToday ?? [];
-  const problematic = board?.problematic ?? [];
-  const upcoming = board?.upcoming ?? [];
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const dueToday = (board?.dueToday ?? []).filter((item) => matchesSearch(item, normalizedQuery));
+  const problematic = (board?.problematic ?? []).filter((item) => matchesSearch(item, normalizedQuery));
+  const upcoming = (board?.upcoming ?? []).filter((item) => matchesSearch(item, normalizedQuery));
   const evaluatedAt = board?.evaluatedAt ?? new Date().toISOString();
   const hasAny = dueToday.length > 0 || problematic.length > 0 || upcoming.length > 0;
 
   if (!hasAny) {
     return (
-      <div className="repeat-board">
+      <div className="practice-time-groups repeat-board">
         {notice && <Notice tone="success">{notice}</Notice>}
         <EmptyState
-          description={board && board.unpracticedCount > 0
+          description={board && board.unpracticedCount > 0 && !normalizedQuery
             ? `${t("repeat.emptyDescription")} ${t("repeat.unpracticedHint", { count: board.unpracticedCount })}`
             : t("repeat.emptyDescription")}
           title={t("repeat.emptyTitle")}
@@ -317,21 +343,21 @@ export function RepeatPanel({
   }
 
   return (
-    <div className="repeat-board">
+    <div className="practice-time-groups repeat-board">
       {notice && <Notice tone="success">{notice}</Notice>}
       {localError && <Notice tone="danger">{localError}</Notice>}
 
-      <section aria-labelledby="repeat-due-heading" className="repeat-section">
-        <div className="repeat-section__header">
-          <h3 id="repeat-due-heading">{t("repeat.today")}</h3>
-          <span className="repeat-section__count">{dueToday.length}</span>
-        </div>
-        {dueToday.length === 0 ? (
-          <p className="repeat-section__empty">{t("repeat.allCaughtUp")}</p>
-        ) : (
-          <div className="repeat-list">
-            {dueToday.map((item) => (
-              <RepeatCard
+      <section aria-labelledby="repeat-due-heading" className="practice-time-group repeat-group">
+        <h3 className="practice-time-group__heading repeat-group__heading" id="repeat-due-heading">
+          <span className="practice-time-group__title">{t("repeat.today")}</span>
+          <span className="practice-time-group__count">{dueToday.length}</span>
+        </h3>
+        <div className="practice-time-group__list">
+          {dueToday.length === 0 ? (
+            <p className="repeat-group__empty">{t("repeat.allCaughtUp")}</p>
+          ) : (
+            dueToday.map((item) => (
+              <RepeatRow
                 busy={busyId === item.phraseId}
                 evaluatedAt={evaluatedAt}
                 item={item}
@@ -340,22 +366,22 @@ export function RepeatPanel({
                 onRate={(rating) => void rate(item, rating)}
                 onToggleReveal={() => toggleReveal(item.phraseId)}
                 revealed={revealedIds.has(item.phraseId)}
-                showStrugglingBadge={item.problematic}
+                showStrugglingFlag={item.problematic}
               />
-            ))}
-          </div>
-        )}
+            ))
+          )}
+        </div>
       </section>
 
       {problematic.length > 0 && (
-        <section aria-labelledby="repeat-problematic-heading" className="repeat-section">
-          <div className="repeat-section__header">
-            <h3 id="repeat-problematic-heading">{t("repeat.problematic")}</h3>
-            <span className="repeat-section__count">{problematic.length}</span>
-          </div>
-          <div className="repeat-list">
+        <section aria-labelledby="repeat-problematic-heading" className="practice-time-group repeat-group">
+          <h3 className="practice-time-group__heading repeat-group__heading" id="repeat-problematic-heading">
+            <span className="practice-time-group__title">{t("repeat.problematic")}</span>
+            <span className="practice-time-group__count">{problematic.length}</span>
+          </h3>
+          <div className="practice-time-group__list">
             {problematic.map((item) => (
-              <RepeatCard
+              <RepeatRow
                 busy={busyId === item.phraseId}
                 evaluatedAt={evaluatedAt}
                 item={item}
@@ -364,7 +390,7 @@ export function RepeatPanel({
                 onRate={(rating) => void rate(item, rating)}
                 onToggleReveal={() => toggleReveal(item.phraseId)}
                 revealed={revealedIds.has(item.phraseId)}
-                showStrugglingBadge={false}
+                showStrugglingFlag={false}
               />
             ))}
           </div>
@@ -372,14 +398,17 @@ export function RepeatPanel({
       )}
 
       {upcoming.length > 0 && (
-        <details className="repeat-upcoming">
-          <summary className="repeat-upcoming__summary">
-            <span className="repeat-upcoming__title">{t("repeat.upcoming")}</span>
-            <span className="repeat-section__count">{upcoming.length}</span>
+        <details className="practice-time-group repeat-upcoming">
+          <summary className="practice-time-group__heading repeat-upcoming__summary">
+            <span aria-hidden="true" className="practice-time-group__chevron repeat-upcoming__chevron">
+              <ChevronRightIcon size={16} />
+            </span>
+            <span className="practice-time-group__title">{t("repeat.upcoming")}</span>
+            <span className="practice-time-group__count">{upcoming.length}</span>
           </summary>
-          <div className="repeat-list repeat-upcoming__list">
+          <div className="practice-time-group__list">
             {upcoming.map((item) => (
-              <RepeatCard
+              <RepeatRow
                 busy={busyId === item.phraseId}
                 evaluatedAt={evaluatedAt}
                 item={item}
@@ -388,7 +417,7 @@ export function RepeatPanel({
                 onRate={(rating) => void rate(item, rating)}
                 onToggleReveal={() => toggleReveal(item.phraseId)}
                 revealed={revealedIds.has(item.phraseId)}
-                showStrugglingBadge={false}
+                showStrugglingFlag={false}
               />
             ))}
           </div>
@@ -407,27 +436,31 @@ export function RepeatPanel({
             {historyLoading ? (
               <ListSkeleton label={t("library.loadingPhrases")} rows={3} />
             ) : historyEntries.length === 0 ? (
-              <p className="repeat-section__empty">{t("repeat.historyEmpty")}</p>
+              <p className="repeat-group__empty">{t("repeat.historyEmpty")}</p>
             ) : (
               <ul className="repeat-history__list">
                 {historyEntries.map((entry) => (
                   <li className="repeat-history__item" key={entry.eventId}>
                     <div className="repeat-history__meta">
-                      <Badge tone={ratingTone(entry.rating)}>{ratingLabel(t, entry.rating)}</Badge>
+                      <span className="repeat-history__rating">
+                        <span aria-hidden="true" className="repeat-dot" data-tone={entry.rating === "again" ? "danger" : entry.rating === "hard" ? "warning" : entry.rating === "good" ? "success" : "info"} />
+                        {ratingLabel(t, entry.rating)}
+                      </span>
                       <span>{formatTimestamp(entry.practicedAt)}</span>
+                      <Button
+                        className="repeat-history__delete"
+                        disabled={deletingEventId === entry.eventId}
+                        onClick={() => void removeHistoryEntry(entry.eventId)}
+                        quietDanger
+                        size="sm"
+                        variant="ghost"
+                      >
+                        {t("repeat.deleteEntry")}
+                      </Button>
                     </div>
                     {entry.errorContext && (
-                      <p className="repeat-history__note">{entry.errorContext}</p>
+                      <p className="repeat-row__note">{entry.errorContext}</p>
                     )}
-                    <Button
-                      disabled={deletingEventId === entry.eventId}
-                      onClick={() => void removeHistoryEntry(entry.eventId)}
-                      quietDanger
-                      size="sm"
-                      variant="ghost"
-                    >
-                      {t("repeat.deleteEntry")}
-                    </Button>
                   </li>
                 ))}
               </ul>

@@ -83,7 +83,6 @@
   "connect.save": "Zapisywanie słów i zwrotów pojedynczo lub w grupach, z tłumaczeniem i przykładem.",
   "connect.find": "Wyszukiwanie fiszek według słowa, tłumaczenia, wymowy, daty lub etapu nauki.",
   "connect.cards": "Poprawianie słów, tłumaczeń i przykładów oraz usuwanie fiszek.",
-  "connect.meanings": "Ukrywanie tłumaczeń na czas powtórki, przywracanie ich i usuwanie własnych wersji.",
   "connect.progress": "Zmiana etapu nauki fiszek i sprawdzanie liczby opanowanych słów.",
   "connect.library": "Wyszukiwanie przykładów łączenia dźwięków w bibliotece i zapisywanie ich w słowniku.",
   "connect.listen": "Uruchamianie ćwiczeń ze słuchu dla dowolnego zwrotu i wybór akcentu.",

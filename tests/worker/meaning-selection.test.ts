@@ -38,24 +38,9 @@ beforeEach(async () => {
   ]);
 });
 
-it("selects, hides, restores and pins the shared translation without moving the card or editing the catalog", async () => {
-  const initial = await detail();
-  const [, , second] = initial.meanings;
-  const select = { action: "select", meaningId: second.id, version: second.version } as const;
-  expect(await change(select)).toBe(true);
-  expect(await readPracticePhrase(db, "a", "shared")).toMatchObject({ translation: "second", context: "second example" });
-  expect(await change(select)).toBe(false);
-  const selected = await detail();
-  expect(selected.activeMeaningId).toBe("second");
-  expect(await change({ action: "hide", version: selected.activeVersion })).toBe(true);
-  const hidden = await detail();
-  expect(hidden).toMatchObject({ translation: "", activeMeaningId: null, meaningCount: 3 });
-  expect(hidden.meanings.map(item => item.translation)).toEqual(["original", "first", "second"]);
-  const shared = hidden.meanings[0];
-  expect(await change({ action: "select", meaningId: shared.id, version: shared.version })).toBe(true);
-  const restored = await detail();
-  expect(restored).toMatchObject({ activeMeaningId: "legacy", translation: "original", context: "shared context" });
-  expect(await change({ action: "delete", meaningId: shared.id, version: restored.meanings[0].version })).toBe(false);
+it("refuses to delete a shared catalog translation", async () => {
+  const shared = (await detail()).meanings[0];
+  expect(await change({ action: "delete", meaningId: shared.id, version: shared.version })).toBe(false);
   expect(await detail("shared", "b")).toMatchObject({ activeMeaningId: "other", meaningCount: 2 });
   expect(await db.prepare("SELECT status, updated_at FROM phrase_progress WHERE user_id='a' AND phrase_id='shared'").first())
     .toEqual({ status: "learning_now", updated_at: now });
@@ -74,20 +59,17 @@ it("deletes only the targeted meaning and keeps an active deletion blank across 
   expect((await detail("shared", "b")).activeMeaningId).toBe("other");
 });
 
-it("respects an explicit personal selection on a custom phrase with an older translation, even on a Practice edit", async () => {
-  const target = (await detail("own")).meanings[1];
-  expect(await change({ action: "select", meaningId: target.id, version: target.version }, "own")).toBe(true);
+it("respects an explicit personal selection on a custom phrase with an older translation on a Practice edit", async () => {
+  await db.prepare("UPDATE phrase_progress SET practice_meaning_id = 'personal' WHERE user_id = 'a' AND phrase_id = 'own'").run();
   const selected = (await readPracticePhrase(db, "a", "own"))!;
   expect(selected).toMatchObject({ meaning_id: "personal", translation: "personal", context: "personal example" });
   expect(await editPracticePhrase(db, "a", selected, { text: selected.text, translation: "revised" })).toBe("own");
   const revised = await detail("own");
   expect(revised).toMatchObject({ activeMeaningId: "personal", translation: "revised",
     meanings: [{ id: "legacy:own", translation: "original" }, { id: "personal", translation: "revised" }] });
-  expect(await change({ action: "select", meaningId: "legacy:own", version: revised.meanings[0].version }, "own")).toBe(true);
-  expect(await detail("own")).toMatchObject({ activeMeaningId: "legacy:own", translation: "original" });
 });
 
-it("rejects stale targets, stale active versions, foreign identities and removed cards", async () => {
+it("rejects stale targets, foreign identities and removed cards", async () => {
   const first = await detail();
   const second = first.meanings[2];
   const action = { action: "delete", meaningId: second.id, version: second.version } as const;
@@ -96,8 +78,6 @@ it("rejects stale targets, stale active versions, foreign identities and removed
   expect(await change({ ...action, meaningId: "first" })).toBe(false);
   await db.prepare("UPDATE phrase_meanings SET context = 'updated' WHERE id = 'second'").run();
   expect(await change(action)).toBe(false);
-  await db.prepare("UPDATE phrase_meanings SET translation = 'updated' WHERE id = 'first'").run();
-  expect(await change({ action: "hide", version: first.activeVersion })).toBe(false);
   const changed = await detail();
   await db.prepare("UPDATE phrase_progress SET status = 'pick' WHERE user_id = 'a' AND phrase_id = 'shared'").run();
   expect(await change({ ...action, version: changed.meanings[2].version })).toBe(false);
@@ -154,48 +134,21 @@ it("edits a legacy context with the text and keeps other meanings intact", async
 });
 
 it("rejects a combined edit that duplicates a different translation on the card", async () => {
-  const personal = (await detail("own")).meanings[1];
-  await change({ action: "select", meaningId: personal.id, version: personal.version }, "own");
+  await db.prepare("UPDATE phrase_progress SET practice_meaning_id = 'personal' WHERE user_id = 'a' AND phrase_id = 'own'").run();
   const snapshot = (await readPracticePhrase(db, "a", "own"))!;
   expect(snapshot.translation).toBe("personal");
   expect(await editPracticePhrase(db, "a", snapshot, { text: "New name", translation: "ORIGINAL" })).toBeNull();
   expect(await detail("own")).toMatchObject({ text: "Owned sample", translation: "personal", meaningCount: 2 });
 });
 
-it.each(["hide", "delete"] as const)("releases a card's translation key after %s", async action => {
-  const text = "independent " + action;
+it("releases a card's translation key after delete", async () => {
+  const text = "independent delete";
   const [first] = await savePracticeCards(db, "a", [{ text, translation: "run, manage", context: "first" }]);
   const initial = await detail(first.phraseId);
   const [meaning] = initial.meanings;
-  expect(await change(action === "hide" ? { action, version: initial.activeVersion }
-    : { action, version: meaning.version, meaningId: meaning.id }, first.phraseId)).toBe(true);
+  expect(await change({ action: "delete", version: meaning.version, meaningId: meaning.id }, first.phraseId)).toBe(true);
   const [second] = await savePracticeCards(db, "a", [{ text, translation: "MANAGE, run", context: "second" }]);
   expect(second).toMatchObject({ created: true, context: "second" });
   expect(second.phraseId).not.toBe(first.phraseId);
-  const hidden = await detail(first.phraseId);
-  expect(hidden.translation).toBe("");
-  if (action === "hide") {
-    const restore = { action: "select", version: hidden.meanings[0].version, meaningId: meaning.id } as const;
-    expect(await change(restore, first.phraseId)).toBe(false);
-    await db.prepare("DELETE FROM phrases WHERE id = ?").bind(second.phraseId).run();
-    expect(await change(restore, first.phraseId)).toBe(true);
-    expect(await detail(first.phraseId)).toMatchObject({ translation: "run, manage", context: "first" });
-  }
-});
-
-it("blocks a conflicting restoration when another card appears between the read and write", async () => {
-  const target = (await detail()).meanings[1];
-  const concurrent = {
-    prepare: db.prepare.bind(db),
-    async batch(statements: D1PreparedStatement[]) {
-      await savePracticeCards(db, "a", [{ text: "Shared sample", translation: "first" }]);
-      return db.batch(statements);
-    },
-  } as D1Database;
-  expect(await change({ action: "hide", version: (await detail()).activeVersion })).toBe(true);
-  const hidden = await detail();
-  expect(await changePracticeMeaning(concurrent, "a", "shared", {
-    action: "select", meaningId: target.id, version: hidden.meanings[1].version,
-  })).toBe(false);
-  expect((await detail()).translation).toBe("");
+  expect((await detail(first.phraseId)).translation).toBe("");
 });

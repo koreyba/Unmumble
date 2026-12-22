@@ -17,12 +17,21 @@ const mechanism = z.enum(Object.keys(CONNECTED_SPEECH_MECHANISMS) as ConnectedSp
 const category = z.enum([...VOCABULARY_CATEGORIES, "saved", "unsaved"]);
 const query = z.string().trim().min(1).max(VOCABULARY_LIMITS.entryTextCharacters);
 const filters = {
-  query: query.optional(), format: format.optional(), mechanism: mechanism.optional(), category: category.optional(),
+  query: query.optional().describe(`Literal text to match against phrase text, pattern, IPA or search queries (1–${VOCABULARY_LIMITS.entryTextCharacters} chars).`),
+  format: format.optional().describe("Filter by catalog format: atom, lexicon or stack."),
+  mechanism: mechanism.optional().describe("Filter by connected speech mechanism."),
+  category: category.optional().describe("Filter by your status: saved, unsaved, to_learn, learning or learned."),
 };
 const listing = z.strictObject({
   ...filters,
-  limit: z.number().int().min(1).max(VOCABULARY_LIMITS.readEntries).optional(),
-  cursor: z.strictObject({ ...filters, section: z.number().int().min(1).max(3), rank: z.number().int(), phraseId }).optional(),
+  limit: z.number().int().min(1).max(VOCABULARY_LIMITS.readEntries).optional()
+    .describe(`Maximum catalog cards to return (1–${VOCABULARY_LIMITS.readEntries}, default ${VOCABULARY_LIMITS.readEntries}).`),
+  cursor: z.strictObject({
+    ...filters,
+    section: z.number().int().min(1).max(3).describe("Catalog section number from nextCursor."),
+    rank: z.number().int().describe("Catalog rank from nextCursor."),
+    phraseId: phraseId.describe("phraseId of the last catalog card on the previous page."),
+  }).optional().describe("Pass nextCursor from the previous page unchanged with the same filters."),
 });
 
 type ListInput = z.infer<typeof listing>;
@@ -104,15 +113,18 @@ async function listCatalog(db: D1Database, subject: string, input: ListInput) {
 
 export function registerCatalog(server: McpServer, db: D1Database, subject: string) {
   server.registerTool("list_catalog", {
-    description: "Browse the active Connected Speech catalog or search by words, pattern or IPA with query. Filter by format, mechanism and your category (saved, unsaved or a learning category). Pass nextCursor as cursor with the same filters. Use phraseId to add a card.",
+    description: "Browse the active Connected Speech catalog with pronunciation details and your saved status. Pass query to search by words, pattern or IPA. Use phraseId with add_catalog_phrase to save a card.",
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: listing,
   }, input => listCatalog(db, subject, input));
 
   server.registerTool("add_catalog_phrase", {
-    description: "Save the exact phraseId from list_catalog. New cards default to to_learn. A saved card keeps its category, queue position and translation. If another card already covers this translation, use search_phrases to find it.",
+    description: "Save an active catalog card using its exact phraseId from list_catalog (default category: to_learn). Existing cards keep their category, queue position and translation. Rejected if another saved card already covers the same translation; use list_phrases with query to find it.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: z.strictObject({ phraseId, category: z.enum(VOCABULARY_CATEGORIES).optional() }),
+    inputSchema: z.strictObject({
+      phraseId: phraseId.describe("Exact catalog phraseId from list_catalog."),
+      category: z.enum(VOCABULARY_CATEGORIES).optional().describe("Destination learning stage for a newly saved card (default to_learn)."),
+    }),
   }, async ({ phraseId, category = "to_learn" }) => {
     const row = await db.prepare(`
       SELECT p.text, (SELECT status FROM phrase_progress WHERE user_id = ? AND phrase_id = p.id) AS status
@@ -123,7 +135,7 @@ export function registerCatalog(server: McpServer, db: D1Database, subject: stri
       return result({ phraseId, text: row.text, added: false, category: vocabularyCategoryFromStatus(row.status) });
     }
     const guard = await activationGuard(db, subject, phraseId, row.text);
-    if (!guard) return fail("Card already saved or changed. Check search_phrases before retrying.");
+    if (!guard) return fail("Card already saved or changed. Check list_phrases before retrying.");
     const now = new Date().toISOString();
     const change = await db.prepare(`
       INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)

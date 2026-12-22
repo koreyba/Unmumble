@@ -8,10 +8,12 @@ import { fail } from "./result";
 const resourceUri = "ui://unmumble/practice.html";
 const id = z.string().trim().min(1).max(120);
 const inputSchema = z.strictObject({
-  phraseId: id.optional(), text: z.string().trim().min(1).max(240).optional(),
-  provider: z.enum(["youglish", "tatoeba"]).optional(),
-  accent: z.enum(["us", "uk", "aus", "all"]).optional(),
-  saved: z.boolean().optional(), exampleId: id.optional(),
+  phraseId: id.optional().describe("Saved phrase ID to listen to. Pass either phraseId or text, not both."),
+  text: z.string().trim().min(1).max(240).optional().describe("Unsaved phrase text to listen to without adding it (1–240 chars). Pass either text or phraseId, not both."),
+  provider: z.enum(["youglish", "tatoeba"]).optional().describe("Playback source: youglish (video clips) or tatoeba (audio sentences)."),
+  accent: z.enum(["us", "uk", "aus", "all"]).optional().describe("YouGlish accent filter: us, uk, aus or all. Applies to YouGlish only."),
+  saved: z.boolean().optional().describe("With examples access and phraseId, set true to play saved examples or false for live search."),
+  exampleId: id.optional().describe("Specific saved exampleId from list_examples (requires phraseId and examples access)."),
 });
 
 async function savedProvider(db: D1Database, user: string, input: z.infer<typeof inputSchema>) {
@@ -32,8 +34,8 @@ export function registerPractice(server: McpServer, db: D1Database, subject: str
   registerAppResource(server, "Unmumble trainer", resourceUri, { _meta: { ui } }, async () => ({
     contents: [{ uri: resourceUri, mimeType: RESOURCE_MIME_TYPE, text: practiceHtml(origin), _meta: { ui } }],
   }));
-  registerAppTool(server, "start_practice", {
-    description: "Use text to listen without saving, or phraseId for a saved phrase. Optionally select provider and YouGlish accent. With examples access, use phraseId and saved=true or a specific exampleId from list_examples. Saved links need the same signed-in account. Always show the direct link. Call add_phrases only on request.",
+  registerAppTool(server, "start_listening_practice", {
+    description: "Return a direct listening link and trainer widget (YouGlish or Tatoeba) to hear one phrase without saving anything. Pass text for an unsaved phrase or phraseId for a saved card (with examples access, optionally pass saved=true or exampleId). Saved links require the same signed-in account. Always show the direct link. Not for FSRS flashcard reviews — use get_review_candidates and log_practice for that.",
     annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema,
     _meta: { ui: { resourceUri }, "openai/outputTemplate": resourceUri },

@@ -6,21 +6,33 @@ import { fail, result } from "./result";
 
 const id = z.string().trim().min(1).max(120);
 const provider = z.enum(["youglish", "tatoeba"]);
-const filters = { phraseId: id.optional(), provider: provider.optional() };
+const filters = {
+  phraseId: id.optional().describe("Filter examples to one saved phrase ID."),
+  provider: provider.optional().describe("Filter by source provider: youglish or tatoeba."),
+};
 const listInput = z.strictObject({
   ...filters,
-  limit: z.number().int().min(1).max(VOCABULARY_LIMITS.readEntries).optional(),
-  cursor: z.strictObject({ ...filters, createdAt: z.string().min(1).max(64), exampleId: id }).optional(),
+  limit: z.number().int().min(1).max(VOCABULARY_LIMITS.readEntries).optional()
+    .describe(`Maximum examples to return (1–${VOCABULARY_LIMITS.readEntries}, default 10).`),
+  cursor: z.strictObject({
+    ...filters,
+    createdAt: z.string().min(1).max(64).describe("createdAt timestamp of the last example on the previous page."),
+    exampleId: id.describe("exampleId of the last example on the previous page."),
+  }).optional().describe("Pass nextCursor from the previous page unchanged with the same filters."),
 });
 const saveInput = z.strictObject({
-  phraseId: id, provider, externalId: z.string().trim().min(1).max(32),
-  query: z.string().trim().min(1).max(240).optional(),
-  caption: z.string().trim().max(1000).optional(),
-  accent: z.enum(["us", "uk", "aus", "all"]).optional(),
+  phraseId: id.describe("Already saved phrase ID to attach this example to."),
+  provider: provider.describe("Source provider: youglish or tatoeba."),
+  externalId: z.string().trim().min(1).max(32).describe("Provider ID: YouGlish video ID or positive numeric Tatoeba audio ID."),
+  query: z.string().trim().min(1).max(240).optional().describe("Original search query for this clip (defaults to the phrase text)."),
+  caption: z.string().trim().max(1000).optional().describe("Optional transcript or sentence text (up to 1000 chars)."),
+  accent: z.enum(["us", "uk", "aus", "all"]).optional().describe("YouGlish accent (us, uk, aus or all). Omit for Tatoeba."),
   metadata: z.strictObject({
-    sentenceId: z.string().regex(/^\d{1,32}$/u).optional(), author: z.string().max(160).optional(),
-    license: z.string().max(120).optional(), attributionUrl: z.string().url().max(500).regex(/^https:\/\//iu).optional(),
-  }).optional(),
+    sentenceId: z.string().regex(/^\d{1,32}$/u).optional().describe("Numeric Tatoeba sentence ID."),
+    author: z.string().max(160).optional().describe("Speaker or author name for attribution."),
+    license: z.string().max(120).optional().describe("Content license label (e.g. CC BY)."),
+    attributionUrl: z.string().url().max(500).regex(/^https:\/\//iu).optional().describe("HTTPS attribution link."),
+  }).optional().describe("Optional attribution metadata."),
 });
 
 // Require an active saved phrase at the time of each operation. Saving a clip
@@ -82,19 +94,22 @@ async function saveExample(db: D1Database, user: string, input: z.infer<typeof s
 
 export function registerExamples(server: McpServer, db: D1Database, user: string) {
   server.registerTool("list_examples", {
-    description: "List your saved examples, newest first. Optionally filter by phraseId or provider. Pass nextCursor with the same filters. Use exampleId with phraseId for playback.",
+    description: "List your saved audio/video examples newest first. Optionally filter by phraseId or provider. Use exampleId with phraseId in start_listening_practice for playback.",
     annotations: { readOnlyHint: true, openWorldHint: false }, inputSchema: listInput,
   }, input => listExamples(db, user, input));
 
   server.registerTool("save_example", {
-    description: "Save a known YouGlish video ID or Tatoeba audio ID as externalId on an already saved phrase. Include the original query and attribution when known. Existing examples keep their captions and metadata.",
+    description: "Save a known YouGlish video ID or Tatoeba audio ID on an already saved phrase. Include the original query and attribution when known. Repeat saves keep existing captions and metadata.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }, inputSchema: saveInput,
   }, input => saveExample(db, user, input));
 
   server.registerTool("delete_example", {
     description: "Remove one saved example by phraseId and exampleId from list_examples. The phrase and video bookmarks stay intact.",
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
-    inputSchema: z.strictObject({ phraseId: id, exampleId: id }),
+    inputSchema: z.strictObject({
+      phraseId: id.describe("Saved phrase ID owning the example."),
+      exampleId: id.describe("exampleId from list_examples to remove."),
+    }),
   }, async ({ phraseId, exampleId }) => {
     const change = await db.prepare(`
       DELETE FROM phrase_examples WHERE user_id = ? AND phrase_id = ? AND id = ?

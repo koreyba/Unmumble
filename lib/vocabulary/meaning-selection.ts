@@ -1,6 +1,5 @@
 import { scopedLegacyMeaningId, VOCABULARY_LEGACY_MEANING_ID, type VocabularyEntry } from "./contracts.ts";
-import { cardGroupGuard, personalMeaningJoin, practiceMeaningId, readPracticeCards, selectionSnapshot } from "./edit-practice-phrase.ts";
-import { storageKey } from "./card-match.ts";
+import { personalMeaningJoin, practiceMeaningId, selectionSnapshot } from "./edit-practice-phrase.ts";
 
 type Target = { id: string; translation: string; context: string };
 
@@ -10,9 +9,7 @@ export async function meaningVersion(snapshot: string, target?: Target) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
-export type MeaningAction =
-  | { action: "hide"; version: string }
-  | { action: "select" | "delete"; meaningId: string; version: string };
+export type MeaningAction = { action: "delete"; meaningId: string; version: string };
 
 type SelectionRow = {
   snapshot: string;
@@ -41,63 +38,40 @@ const selectionQuery = `
     AND progress.status IN ('to_learn', 'learning_now', 'learnt', 'learned')
 `;
 
-function selectedId(row: SelectionRow, input: MeaningAction, legacyId: string) {
-  // An empty selection suppresses automatic translations, including on reimport.
-  if (input.action === "hide") return "";
-  if (input.action === "select") {
-    // The legacy translation already has priority on custom phrases.
-    return input.meaningId === legacyId && row.source_type === "custom" ? null : input.meaningId;
-  }
-  const active = row.active_personal_id ?? (row.practice_meaning_id === "" ? null : legacyId);
-  return active === input.meaningId ? "" : row.practice_meaning_id;
-}
-
 export async function changePracticeMeaning(
   db: D1Database, userId: string, phraseId: string, input: MeaningAction,
 ): Promise<boolean> {
-  const meaningId = input.action === "hide" ? null : input.meaningId;
-  const args = [userId, userId, meaningId, phraseId];
+  const args = [userId, userId, input.meaningId, phraseId];
   const row = await db.prepare(selectionQuery).bind(...args).first<SelectionRow>();
   if (!row) return false;
 
   const legacyId = row.source_type === "custom" ? scopedLegacyMeaningId(phraseId) : VOCABULARY_LEGACY_MEANING_ID;
-  const legacy = meaningId === legacyId;
-  let target: Target | undefined;
+  const legacy = input.meaningId === legacyId;
+  let target: Target;
   if (legacy) {
-    if (!row.legacy_translation.trim()) return false;
-    if (input.action === "delete" && row.source_type === "preset") return false;
+    if (!row.legacy_translation.trim() || row.source_type === "preset") return false;
     target = { id: legacyId, translation: row.legacy_translation, context: row.legacy_context };
   } else if (row.target_id && row.target_translation !== null && row.target_context !== null) {
     target = { id: row.target_id, translation: row.target_translation, context: row.target_context };
-  } else if (input.action !== "hide") {
+  } else {
     return false;
   }
   if (await meaningVersion(row.snapshot, target) !== input.version) return false;
 
-  const selection = selectedId(row, input, legacyId);
-  // Another card may have claimed this translation while it was hidden.
-  // Check legacy and catalog siblings as well as the custom card index.
-  let guard;
-  let key = selection === "" ? "hidden:" + phraseId : null;
-  if (input.action === "select" && target) {
-    key = storageKey(target.translation);
-    const siblings = await readPracticeCards(db, userId, [row.text]);
-    if (siblings.some(card => card.id !== phraseId && (card.status !== "pick" || card.sourceType === "custom")
-      && storageKey(card.translation) === key)) return false;
-    guard = cardGroupGuard(userId, row.text, siblings);
-  }
-  // Check the selected row even if it is outside the first page. Keep queue
-  // timestamps unchanged. A dependent deletion runs only on a successful match.
+  const active = row.active_personal_id ?? (row.practice_meaning_id === "" ? null : legacyId);
+  const selection = active === input.meaningId ? "" : row.practice_meaning_id;
+  // An empty selection suppresses automatic translations, including on reimport.
+  const key = selection === "" ? "hidden:" + phraseId : null;
+  // Keep queue timestamps unchanged. A dependent deletion runs only on a successful match.
   const statements = [db.prepare(`
     UPDATE phrase_progress SET practice_meaning_id = ?
     WHERE user_id = ? AND phrase_id = ?
-      ${guard ? "AND " + guard.sql : ""}
       AND EXISTS (
         SELECT 1 FROM (${selectionQuery}) AS current
         WHERE current.snapshot = ? AND current.target_id IS ?
           AND current.target_translation IS ? AND current.target_context IS ?
       )
-  `).bind(selection, userId, phraseId, ...(guard?.bindings ?? []), ...args,
+  `).bind(selection, userId, phraseId, ...args,
     row.snapshot, row.target_id, row.target_translation, row.target_context)];
   if (row.source_type === "custom" && key !== null) {
     statements.push(db.prepare(`
@@ -105,16 +79,14 @@ export async function changePracticeMeaning(
       WHERE id = ? AND owner_id = ? AND source_type = 'custom' AND changes() = 1
     `).bind(key, phraseId, userId));
   }
-  if (input.action === "delete") {
-    statements.push(legacy
-      ? db.prepare(`
-          UPDATE phrases SET translation = '', context = '', updated_at = ?
-          WHERE id = ? AND owner_id = ? AND source_type = 'custom' AND changes() = 1
-        `).bind(new Date().toISOString(), phraseId, userId)
-      : db.prepare(`
-          DELETE FROM phrase_meanings WHERE user_id = ? AND phrase_id = ? AND id = ? AND changes() = 1
-        `).bind(userId, phraseId, input.meaningId));
-  }
+  statements.push(legacy
+    ? db.prepare(`
+        UPDATE phrases SET translation = '', context = '', updated_at = ?
+        WHERE id = ? AND owner_id = ? AND source_type = 'custom' AND changes() = 1
+      `).bind(new Date().toISOString(), phraseId, userId)
+    : db.prepare(`
+        DELETE FROM phrase_meanings WHERE user_id = ? AND phrase_id = ? AND id = ? AND changes() = 1
+      `).bind(userId, phraseId, input.meaningId));
   const results = await db.batch(statements);
   return results.every(result => result.meta.changes === 1);
 }

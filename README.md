@@ -74,23 +74,22 @@ allows access to saved clips and audio. To enable it, reconnect requesting
 `vocabulary examples` and review the extra permission on the consent screen.
 Existing connections keep their original access.
 
-- `list_phrases` and `search_phrases` return one entry per card with its
-  `phraseId`, `translation` and `context`. Entries with the same spelling can
-  have different IDs. Filter by `category` (`to_learn`, `learning` or `learned`).
-  Search accepts up to 240 characters of phrase text, translation, context,
-  pronunciation pattern or IPA. Both tools accept `sourceType` (`catalog` or
-  `custom`), `mechanism` and `timeGroup` (`today`, `last_7_days`, `last_30_days`,
-  `earlier`). Groups use local calendar days in the supplied IANA `timeZone`
-  (default UTC). Set `sort` to `added_asc` or `added_desc` for Practice order by
-  queue timestamp. Omit it for newest additions first. Search ranks exact
-  phrases and translations ahead of other hits.
-  For both tools, set `limit` to 1–20. To continue, pass `nextCursor` back
-  as `cursor` with the same filters and query.
+- `list_phrases` returns one entry per card with its `phraseId`,
+  `translation` and `context`. Entries with the same spelling can have
+  different IDs. Omit `query` to list newest additions first, or pass `query`
+  (up to 240 characters) to search phrase text, translation, context,
+  pronunciation pattern or IPA with exact phrases and translations ranked
+  first. Filter by `category` (`to_learn`, `learning` or `learned`),
+  `sourceType` (`catalog` or `custom`), `mechanism` and `timeGroup` (`today`,
+  `last_7_days`, `last_30_days`, `earlier`). Groups use local calendar days in
+  the supplied IANA `timeZone` (default UTC). Set `sort` to `added_asc` or
+  `added_desc` for Practice order by queue timestamp. Set `limit` to 1–20. To
+  continue, pass `nextCursor` back as `cursor` with the same filters and query.
 - `get_phrase` takes a saved `phraseId` and returns its Practice translation
   and context, catalog analysis when available, the count of saved examples
   and a compact `practice` summary (or `null` when never practiced). Example
-  contents stay private. Hidden translations and their contexts do not appear
-  in results or match searches.
+  contents stay private. Hidden or cleared translations and their contexts do
+  not appear in results or match searches.
 - `log_practice` accepts 1–20 `{ phraseId, rating, errorContext? }` entries
   using FSRS-6 ratings (`again`, `hard`, `good`, `easy`). Keep `errorContext`
   (up to 200 characters) for `again` or `hard` only. The server assigns
@@ -119,7 +118,7 @@ Existing connections keep their original access.
 - `add_catalog_phrase` saves the exact catalog `phraseId` to an optional
   `category` (default `to_learn`). Existing cards keep their progress.
   If another saved card already covers the same phrase and translation,
-  this tool rejects the duplicate. Use `search_phrases` to find the saved ID.
+  this tool rejects the duplicate. Use `list_phrases` with `query` to find the saved ID.
 - With the `examples` grant, use `list_examples` for all saved cards or filter
   by `phraseId` and `provider`. Continue with `nextCursor` as `cursor`.
   `save_example` takes a saved `phraseId`, `provider` and the provider's
@@ -134,26 +133,23 @@ Existing connections keep their original access.
   import reuses its ID, category and existing example. A different example
   returns a `context_conflict` warning. The report lists each input index starting at zero.
   If DeepL is unavailable, the phrase is saved with translation pending.
-- To rename a saved phrase, call `update_phrases` with `text`, `phraseId` and
+- To rename a saved phrase, call `update_phrase` with `text`, `phraseId` and
   the latest `activeVersion` from `get_phrase`. Optionally include `translation`
   and `context` to edit the displayed meaning in the same request. Changing
   catalog wording creates a personal copy with your progress, meanings,
   examples and saved video links. Use the returned `phraseId` for future calls.
-  Without `text`, pass `translation` to save a separate card or reuse a matching
-  one. Check the returned `phraseId`. To edit a translation in place, pass
-  the card's `activeMeaningId` as `meaningId` with a translation or context.
-- `select_meaning` restores a hidden translation in Practice. Pass `phraseId`
-  and the `meaningId` and `version` from `get_phrase`'s `meaningTarget`.
-- `hide_translation` takes `phraseId` and `activeVersion` from `get_phrase`.
-  It hides the displayed translation and keeps it available for restoration.
+  To edit a translation in place, omit `text` and pass `meaningId` (such as
+  `activeMeaningId` from `get_phrase`) with a translation or context. Use
+  `add_phrases` to save a separate card for another translation.
 - `delete_meaning` permanently removes one learner-owned translation and
-  its context. It takes the same arguments as `select_meaning`. Deleting the
-  active translation leaves Practice blank. Shared catalog meanings are
-  protected. Refresh the card if the selection or target has changed.
+  its context, leaving the card blank and blocking automatic re-translation.
+  Pass `phraseId` and the `meaningId` and `version` from `get_phrase`'s
+  `meaningTarget`. Shared catalog meanings are protected. Refresh the card if
+  the selection or target has changed.
 - `move_phrases` and `delete_phrases` accept up to 10 IDs at a time.
   Removing a catalog entry keeps it in the shared catalog. Deleting a
   personal phrase removes it permanently.
-- `start_practice` with `{"text":"bank"}` returns a direct listening link
+- `start_listening_practice` with `{"text":"bank"}` returns a direct listening link
   that requests playback without saving the word. Call `add_phrases`
   separately if the learner asks to save it later. A saved `phraseId`
   also requests playback. Optionally choose `provider` (`youglish` or
@@ -162,7 +158,8 @@ Existing connections keep their original access.
   and `saved: true`, or use `phraseId` and `exampleId` for one saved clip.
   Sign in to the same Unmumble account to play private examples. If the
   widget cannot use your session, open the direct link. If the browser
-  blocks sound, press Play.
+  blocks sound, press Play. This tool is for listening playback only; use
+  `get_review_candidates` and `log_practice` for FSRS flashcard reviews.
 
 Use a separate `OAUTH_KV` namespace for each environment. The Wrangler
 configs declare this binding for automatic provisioning. If deploying with

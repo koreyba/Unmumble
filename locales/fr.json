@@ -83,7 +83,6 @@
   "connect.save": "Enregistrer des mots et des expressions à l’unité ou par lots avec traductions et exemples.",
   "connect.find": "Rechercher des fiches par mot, traduction, prononciation, date ou stade d’apprentissage.",
   "connect.cards": "Modifier les mots, traductions et exemples. Supprimer des fiches.",
-  "connect.meanings": "Masquer une traduction pour réviser, la réafficher ou supprimer sa propre version.",
   "connect.progress": "Changer le statut des fiches et voir combien de mots vous avez appris.",
   "connect.library": "Trouver des exemples d’enchaînement des sons dans la bibliothèque et les enregistrer.",
   "connect.listen": "Lancer un exercice d’écoute pour une expression et choisir un accent.",

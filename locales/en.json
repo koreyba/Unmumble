@@ -803,7 +803,6 @@
   "repeat.saveError": "Could not save your rating.",
   "repeat.saved": "Saved — next review {when}",
   "repeat.updatedSession": "Updated for this session",
-  "repeat.deletedEntry": "Entry removed",
   "repeat.stats": "{total} total · {ok} ok · {fail} missed",
   "repeat.last": "Last: {when}",
   "repeat.next": "Next: {when}",

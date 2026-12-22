@@ -803,7 +803,6 @@
   "repeat.saveError": "Не удалось сохранить оценку.",
   "repeat.saved": "Сохранено — следующий повтор: {when}",
   "repeat.updatedSession": "Обновлено для текущей сессии",
-  "repeat.deletedEntry": "Запись удалена",
   "repeat.stats": "{total} всего · {ok} усп. · {fail} ош.",
   "repeat.last": "Последний раз: {when}",
   "repeat.next": "Дальше: {when}",

@@ -117,6 +117,7 @@ type PracticeLogEntryResult = {
   debounced?: boolean;
   eventId?: string;
   previousEvent?: { rating: PracticeRating; errorContext: string };
+  nextEvent?: { rating: PracticeRating; errorContext: string };
   practice?: PracticeSummary;
   error?: string;
 };
@@ -172,7 +173,7 @@ function compareBinary(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function clampLimit(limit: number | undefined, fallback = 10): number {
+export function clampLimit(limit: number | undefined, fallback = 10): number {
   return typeof limit === "number" && Number.isSafeInteger(limit) && limit >= 1
     ? Math.min(limit, PRACTICE_READ_LIMIT)
     : fallback;
@@ -189,10 +190,13 @@ export function cleanErrorContext(
   raw?: string | null,
 ): { ok: true; value: string } | { ok: false; error: string } {
   if (raw == null) return { ok: true, value: "" };
+  if (raw.length > 1000) {
+    return { ok: false, error: "errorContext must be at most 1000 raw characters." };
+  }
   // Strip C0/C1/DEL, invisible format chars, bidi controls and BOM while preserving ZWJ (\u200d).
   const value = raw
     .normalize("NFC")
-    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]+/gu, " ")
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b\u200c\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]+/gu, " ")
     .replace(/\s+/gu, " ")
     .trim();
   if (!value) return { ok: true, value: "" };
@@ -520,11 +524,88 @@ export async function getPracticeSummary(
   return row ? presentPracticeSummary(row, now) : null;
 }
 
+function compareDueItems(
+  a: { phraseId: string; practice: PracticeSummary | null },
+  b: { phraseId: string; practice: PracticeSummary | null },
+): number {
+  const ra = a.practice!.retrievability;
+  const rb = b.practice!.retrievability;
+  if (ra !== rb) return ra - rb;
+  const aa = a.practice!.lastRating === "again" ? 0 : 1;
+  const ab = b.practice!.lastRating === "again" ? 0 : 1;
+  return (aa - ab)
+    || compareBinary(a.practice!.nextReviewAt, b.practice!.nextReviewAt)
+    || compareBinary(a.phraseId, b.phraseId);
+}
+
+function updateEventStatement(
+  db: D1Database,
+  userId: string,
+  phraseId: string,
+  eventId: string,
+  rating: PracticeRating,
+  errorContext: string,
+  snapshot: string,
+) {
+  return db.prepare(`
+    UPDATE phrase_practice_events
+    SET rating = ?, error_context = ?
+    WHERE id = ? AND user_id = ? AND phrase_id = ?
+      AND EXISTS (${ACTIVE_PHRASE_EXISTS_SQL})
+      AND ${EVENT_SNAPSHOT_SQL} = ?
+  `).bind(rating, errorContext, eventId, userId, phraseId, userId, phraseId, userId, phraseId, snapshot);
+}
+
+function practicedRowsQuery(
+  db: D1Database,
+  userId: string,
+  statuses: readonly string[],
+  dueBeforeIso?: string,
+) {
+  const placeholders = statuses.map(() => "?").join(", ");
+  return db.prepare(`
+    SELECT p.id AS phrase_id, p.text, p.source_type, progress.status,
+           ${practiceTranslation} AS translation,
+           CASE WHEN progress.practice_meaning_id = '' THEN '' ELSE ${practiceContext} END AS context,
+           state.practice_count, state.again_count, state.hard_count, state.good_count, state.easy_count,
+           state.last_error_context, state.last_rating, state.last_practiced_at, state.next_review_at,
+           state.fsrs_state, state.fsrs_stability, state.fsrs_difficulty, state.fsrs_reps,
+           state.fsrs_lapses, state.fsrs_scheduled_days, state.fsrs_learning_step,
+           state.fsrs_schedule_status, state.updated_at AS state_updated_at
+    FROM phrase_practice_state AS state
+    JOIN phrase_progress AS progress
+      ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
+    JOIN phrases AS p ON p.id = progress.phrase_id
+    ${personalMeaningJoin}
+    WHERE state.user_id = ?
+      ${dueBeforeIso ? "AND state.next_review_at <= ?" : ""}
+      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+      AND progress.status IN (${placeholders})
+  `).bind(userId, userId, ...(dueBeforeIso ? [dueBeforeIso] : []), ...statuses);
+}
+
+function unpracticedCountQuery(db: D1Database, userId: string, statuses: readonly string[]) {
+  const placeholders = statuses.map(() => "?").join(", ");
+  return db.prepare(`
+    SELECT COUNT(*) AS n
+    FROM phrase_progress AS progress
+    JOIN phrases AS p ON p.id = progress.phrase_id
+    WHERE progress.user_id = ?
+      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+      AND progress.status IN (${placeholders})
+      AND NOT EXISTS (
+        SELECT 1 FROM phrase_practice_state AS state
+        WHERE state.user_id = progress.user_id AND state.phrase_id = progress.phrase_id
+      )
+  `).bind(userId, ...statuses);
+}
+
 export async function recordPracticeReviews(
   db: D1Database,
   userId: string,
   entries: readonly PracticeLogEntryInput[],
   now: Date = new Date(),
+  options?: { includeUndoMeta?: boolean },
 ): Promise<{
   recorded: number;
   updated: number;
@@ -572,24 +653,7 @@ export async function recordPracticeReviews(
         const nextEvents = [...events.slice(0, -1), nextEvent];
         const nextState = replayPracticeEvents(nextEvents, entry.phraseId, nowIso);
         const [eventWrite] = await db.batch([
-          db.prepare(`
-            UPDATE phrase_practice_events
-            SET rating = ?, error_context = ?
-            WHERE id = ? AND user_id = ? AND phrase_id = ?
-              AND EXISTS (${ACTIVE_PHRASE_EXISTS_SQL})
-              AND ${EVENT_SNAPSHOT_SQL} = ?
-          `).bind(
-            entry.rating,
-            nextNote,
-            target.id,
-            userId,
-            entry.phraseId,
-            userId,
-            entry.phraseId,
-            userId,
-            entry.phraseId,
-            eventSnapshot(events),
-          ),
+          updateEventStatement(db, userId, entry.phraseId, target.id, entry.rating, nextNote, eventSnapshot(events)),
           upsertStateStatement(db, userId, entry.phraseId, nextState, true),
         ]);
         if (eventWrite.meta.changes !== 1) continue;
@@ -598,7 +662,10 @@ export async function recordPracticeReviews(
           ok: true as const,
           debounced: true,
           eventId: target.id,
-          previousEvent: { rating: target.rating, errorContext: target.error_context },
+          ...(options?.includeUndoMeta ? {
+            previousEvent: { rating: target.rating, errorContext: target.error_context },
+            nextEvent: { rating: entry.rating, errorContext: nextNote },
+          } : {}),
           practice: presentPracticeSummary(nextState, now),
         };
       }
@@ -804,39 +871,9 @@ export async function getReviewCandidates(
   const statusPlaceholders = (list: readonly string[]) => list.map(() => "?").join(", ");
 
   // Query 1 drives from phrase_practice_state using idx_phrase_practice_state_user_due.
-  const dueQuery = db.prepare(`
-    SELECT p.id AS phrase_id, p.text, p.source_type, progress.status,
-           ${practiceTranslation} AS translation,
-           CASE WHEN progress.practice_meaning_id = '' THEN '' ELSE ${practiceContext} END AS context,
-           state.practice_count, state.again_count, state.hard_count, state.good_count, state.easy_count,
-           state.last_error_context, state.last_rating, state.last_practiced_at, state.next_review_at,
-           state.fsrs_state, state.fsrs_stability, state.fsrs_difficulty, state.fsrs_reps,
-           state.fsrs_lapses, state.fsrs_scheduled_days, state.fsrs_learning_step,
-           state.fsrs_schedule_status, state.updated_at AS state_updated_at
-    FROM phrase_practice_state AS state
-    JOIN phrase_progress AS progress
-      ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
-    JOIN phrases AS p ON p.id = progress.phrase_id
-    ${personalMeaningJoin}
-    WHERE state.user_id = ?
-      AND state.next_review_at <= ?
-      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
-      AND progress.status IN (${statusPlaceholders(dueStatuses)})
-  `).bind(userId, userId, nowIso, ...dueStatuses);
-
+  const dueQuery = practicedRowsQuery(db, userId, dueStatuses, nowIso);
   // Query 2 fetches only unpracticed cards for the eligible bucket (never unpracticed learned in mixed mode).
-  const newCountQuery = db.prepare(`
-    SELECT COUNT(*) AS n
-    FROM phrase_progress AS progress
-    JOIN phrases AS p ON p.id = progress.phrase_id
-    WHERE progress.user_id = ?
-      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
-      AND progress.status IN (${statusPlaceholders(newStatuses)})
-      AND NOT EXISTS (
-        SELECT 1 FROM phrase_practice_state AS state
-        WHERE state.user_id = progress.user_id AND state.phrase_id = progress.phrase_id
-      )
-  `).bind(userId, ...newStatuses);
+  const newCountQuery = unpracticedCountQuery(db, userId, newStatuses);
 
   const newRowsQuery = db.prepare(`
     SELECT p.id AS phrase_id, p.text, p.source_type, progress.status,
@@ -875,17 +912,8 @@ export async function getReviewCandidates(
     }
   }
 
-  const compareDue = (a: ReviewCandidate, b: ReviewCandidate) => {
-    const ra = a.practice!.retrievability;
-    const rb = b.practice!.retrievability;
-    if (ra !== rb) return ra - rb;
-    const aa = a.practice!.lastRating === "again" ? 0 : 1;
-    const ab = b.practice!.lastRating === "again" ? 0 : 1;
-    if (aa !== ab) return aa - ab;
-    return compareBinary(a.practice!.nextReviewAt, b.practice!.nextReviewAt) || compareBinary(a.phraseId, b.phraseId);
-  };
-  dueLearning.sort(compareDue);
-  dueLearned.sort(compareDue);
+  dueLearning.sort(compareDueItems);
+  dueLearned.sort(compareDueItems);
 
   const newTotal = Number((newCountResult.results[0] as { n: number } | undefined)?.n ?? 0);
   const newCandidates: ReviewCandidate[] = includeNew && newRowsResult
@@ -920,37 +948,10 @@ export async function getReviewBoard(
 ): Promise<ReviewBoard> {
   const nowIso = now.toISOString();
   // Strictly slice over learning_now and learnt/learned — never to_learn or pick.
+  const reviewStatuses = ["learning_now", "learnt", "learned"] as const;
   const [practicedResult, unpracticedResult] = await db.batch([
-    db.prepare(`
-      SELECT p.id AS phrase_id, p.text, p.source_type, progress.status,
-             ${practiceTranslation} AS translation,
-             CASE WHEN progress.practice_meaning_id = '' THEN '' ELSE ${practiceContext} END AS context,
-             state.practice_count, state.again_count, state.hard_count, state.good_count, state.easy_count,
-             state.last_error_context, state.last_rating, state.last_practiced_at, state.next_review_at,
-             state.fsrs_state, state.fsrs_stability, state.fsrs_difficulty, state.fsrs_reps,
-             state.fsrs_lapses, state.fsrs_scheduled_days, state.fsrs_learning_step,
-             state.fsrs_schedule_status, state.updated_at AS state_updated_at
-      FROM phrase_practice_state AS state
-      JOIN phrase_progress AS progress
-        ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
-      JOIN phrases AS p ON p.id = progress.phrase_id
-      ${personalMeaningJoin}
-      WHERE state.user_id = ?
-        AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
-        AND progress.status IN ('learning_now', 'learnt', 'learned')
-    `).bind(userId, userId),
-    db.prepare(`
-      SELECT COUNT(*) AS n
-      FROM phrase_progress AS progress
-      JOIN phrases AS p ON p.id = progress.phrase_id
-      WHERE progress.user_id = ?
-        AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
-        AND progress.status IN ('learning_now', 'learnt', 'learned')
-        AND NOT EXISTS (
-          SELECT 1 FROM phrase_practice_state AS state
-          WHERE state.user_id = progress.user_id AND state.phrase_id = progress.phrase_id
-        )
-    `).bind(userId),
+    practicedRowsQuery(db, userId, reviewStatuses),
+    unpracticedCountQuery(db, userId, reviewStatuses),
   ]);
 
   const dueToday: ReviewBoardItem[] = [];
@@ -983,16 +984,7 @@ export async function getReviewBoard(
     }
   }
 
-  dueToday.sort((a, b) => {
-    if (a.practice.retrievability !== b.practice.retrievability) {
-      return a.practice.retrievability - b.practice.retrievability;
-    }
-    const aa = a.practice.lastRating === "again" ? 0 : 1;
-    const ab = b.practice.lastRating === "again" ? 0 : 1;
-    return (aa - ab)
-      || compareBinary(a.practice.nextReviewAt, b.practice.nextReviewAt)
-      || compareBinary(a.phraseId, b.phraseId);
-  });
+  dueToday.sort(compareDueItems);
   problematic.sort((a, b) =>
     (b.practice.ratings.again - a.practice.ratings.again)
     || (b.practice.ratings.hard - a.practice.ratings.hard)
@@ -1119,52 +1111,43 @@ export async function restorePracticeEvent(
   eventId: string,
   rating: PracticeRating,
   rawErrorContext: string,
+  expected: { rating: PracticeRating; errorContext: string },
   now: Date = new Date(),
-): Promise<{ restored: true; phraseId: string; eventId: string; practice: PracticeSummary } | null> {
+): Promise<
+  | { ok: true; restored: true; phraseId: string; eventId: string; practice: PracticeSummary }
+  | { ok: false; reason: "not_found" | "conflict" }
+> {
   const cleaned = cleanErrorContext(rating, rawErrorContext);
-  if (!cleaned.ok) return null;
+  if (!cleaned.ok) return { ok: false, reason: "conflict" };
   const nowIso = now.toISOString();
   for (let attempt = 0; attempt <= MAX_CONCURRENCY_RETRIES; attempt += 1) {
-    const [active, history] = await db.batch([
-      db.prepare(ACTIVE_PHRASE_EXISTS_SQL).bind(userId, phraseId),
-      db.prepare(`
-        SELECT id, rating, error_context, practiced_at
-        FROM phrase_practice_events
-        WHERE user_id = ? AND phrase_id = ?
-        ORDER BY practiced_at ASC, id ASC
-      `).bind(userId, phraseId),
+    const [active, events] = await Promise.all([
+      db.prepare(ACTIVE_PHRASE_EXISTS_SQL).bind(userId, phraseId).first(),
+      readOrderedEvents(db, userId, phraseId),
     ]);
-    if (!active.results.length) return null;
-    const events = history.results as PracticeEventRow[];
-    const idx = events.findIndex(event => event.id === eventId);
-    if (idx === -1) return null;
+    if (!active) return { ok: false, reason: "not_found" };
+    const latest = events.at(-1);
+    if (!latest || latest.id !== eventId) {
+      return events.some(event => event.id === eventId)
+        ? { ok: false, reason: "conflict" }
+        : { ok: false, reason: "not_found" };
+    }
+    if (latest.rating !== expected.rating || latest.error_context !== expected.errorContext) {
+      return { ok: false, reason: "conflict" };
+    }
 
-    const updatedEvents = events.map((event, i) =>
-      i === idx ? { ...event, rating, error_context: cleaned.value } : event);
+    const updatedEvents = [
+      ...events.slice(0, -1),
+      { ...latest, rating, error_context: cleaned.value },
+    ];
     const recomputed = replayPracticeEvents(updatedEvents, phraseId, nowIso);
     const [updated] = await db.batch([
-      db.prepare(`
-        UPDATE phrase_practice_events
-        SET rating = ?, error_context = ?
-        WHERE id = ? AND user_id = ? AND phrase_id = ?
-          AND EXISTS (${ACTIVE_PHRASE_EXISTS_SQL})
-          AND ${EVENT_SNAPSHOT_SQL} = ?
-      `).bind(
-        rating,
-        cleaned.value,
-        eventId,
-        userId,
-        phraseId,
-        userId,
-        phraseId,
-        userId,
-        phraseId,
-        eventSnapshot(events),
-      ),
+      updateEventStatement(db, userId, phraseId, eventId, rating, cleaned.value, eventSnapshot(events)),
       upsertStateStatement(db, userId, phraseId, recomputed, true),
     ]);
     if (updated.meta.changes === 1) {
       return {
+        ok: true,
         restored: true,
         phraseId,
         eventId,
@@ -1172,5 +1155,5 @@ export async function restorePracticeEvent(
       };
     }
   }
-  return null;
+  return { ok: false, reason: "conflict" };
 }

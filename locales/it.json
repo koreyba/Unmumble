@@ -803,7 +803,6 @@
   "repeat.saveError": "Impossibile salvare la valutazione.",
   "repeat.saved": "Salvato — prossimo ripasso {when}",
   "repeat.updatedSession": "Aggiornato per questa sessione",
-  "repeat.deletedEntry": "Voce rimossa",
   "repeat.stats": "{total} totali · {ok} ok · {fail} errori",
   "repeat.last": "Ultima: {when}",
   "repeat.next": "Prossima: {when}",

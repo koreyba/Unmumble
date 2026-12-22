@@ -803,7 +803,6 @@
   "repeat.saveError": "Nie udało się zapisać oceny.",
   "repeat.saved": "Zapisano — kolejna powtórka: {when}",
   "repeat.updatedSession": "Zaktualizowano dla tej sesji",
-  "repeat.deletedEntry": "Usunięto wpis",
   "repeat.stats": "{total} razem · {ok} dobrze · {fail} błędy",
   "repeat.last": "Ostatnio: {when}",
   "repeat.next": "Następna: {when}",

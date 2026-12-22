@@ -38,15 +38,19 @@ type FlipSnapshot = FlipSnapshotOptions & {
   headingRects: Map<string, DOMRect>;
 };
 
-const DEFAULT_FLIP_DURATION = 240;
-const DEFAULT_FLIP_EASING = "cubic-bezier(.22, 1, .36, 1)";
+export const DEFAULT_FLIP_DURATION = 240;
+export const DEFAULT_FLIP_EASING = "cubic-bezier(.22, 1, .36, 1)";
 
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   return typeof window === "undefined"
     || Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 }
 
-function animateTranslateY(el: HTMLElement, dy: number, duration: number, easing: string) {
+export function rowFlyOrigin(rect: DOMRect): DropOrigin {
+  return { x: rect.left + Math.min(rect.width * 0.35, 140), y: rect.top + Math.min(rect.height / 2, 34) };
+}
+
+export function animateTranslateY(el: HTMLElement, dy: number, duration = DEFAULT_FLIP_DURATION, easing = DEFAULT_FLIP_EASING) {
   if (Math.abs(dy) <= 1 || Math.abs(dy) >= 1400 || typeof el.animate !== "function") return;
   el.animate(
     [
@@ -131,30 +135,40 @@ export function usePracticeMotion(
     deleteGhostTimers.current.add(timer);
   }
 
-  function launchDeleteGhost(phrase: Phrase, swipeX = 0, kind: "delete" | "move" = "delete") {
-    if (prefersReducedMotion()) return;
+  function findPracticeRowRect(phraseId: string): DOMRect | null {
     const container = containerRef.current;
-    if (!container) return;
-    let rowEl: HTMLElement | null = null;
+    if (!container) return null;
     for (const el of container.querySelectorAll<HTMLElement>("[data-practice-id]")) {
-      if (el.dataset.practiceId === phrase.id) {
-        rowEl = el;
-        break;
+      if (el.dataset.practiceId === phraseId) {
+        return el.getBoundingClientRect();
       }
     }
-    if (!rowEl) return;
-    launchRowGhost(
-      { text: phrase.text, sub: phraseDetail(phrase), rect: rowEl.getBoundingClientRect() },
-      swipeX,
-      kind,
-    );
+    return null;
   }
 
-  function launchFlyToTarget(text: string, selector: string, origin?: DropOrigin) {
+  function launchDeleteGhost(phrase: Phrase, swipeX = 0) {
+    const rect = findPracticeRowRect(phrase.id);
+    if (!rect) return;
+    launchRowGhost({ text: phrase.text, sub: phraseDetail(phrase), rect }, swipeX, "delete");
+  }
+
+  function launchFlyToTarget(text: string, targetRef: HTMLElement | string, origin?: DropOrigin) {
     if (prefersReducedMotion()) return;
-    const target = document.querySelector<HTMLElement>(selector);
+    let target: HTMLElement | null = null;
+    if (typeof targetRef === "string") {
+      for (const candidate of document.querySelectorAll<HTMLElement>(targetRef)) {
+        const rect = candidate.getBoundingClientRect();
+        if (rect.width > 0 || rect.height > 0) {
+          target = candidate;
+          break;
+        }
+      }
+    } else {
+      target = targetRef;
+    }
     if (!target) return;
     const targetRect = target.getBoundingClientRect();
+    if (targetRect.width <= 0 && targetRect.height <= 0) return;
     const fromX = origin?.x ?? targetRect.left + targetRect.width / 2;
     const fromY = origin?.y ?? targetRect.bottom + 56;
     if (flyPillTimer.current) window.clearTimeout(flyPillTimer.current);
@@ -305,6 +319,7 @@ export function usePracticeMotion(
     deleteGhosts,
     clearPulseTab: () => setPulseTabId(null),
     captureFlipSnapshot,
+    findPracticeRowRect,
     launchDeleteGhost,
     launchRowGhost,
     launchFlyToTarget,

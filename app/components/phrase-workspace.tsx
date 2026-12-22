@@ -34,9 +34,10 @@ import { PracticeEmpty } from "@/app/components/workspace/practice-empty";
 import { PracticeForm } from "@/app/components/workspace/practice-form";
 import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
 import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
+import { requestPracticeJson } from "@/app/components/workspace/practice-memory-client";
 import type { ReviewBoard } from "@/lib/vocabulary/spaced-repetition";
 import { type DropOrigin, type DropPosition, usePracticeDrag } from "@/app/components/workspace/use-practice-drag";
-import { usePracticeMotion } from "@/app/components/workspace/use-practice-motion";
+import { rowFlyOrigin, usePracticeMotion } from "@/app/components/workspace/use-practice-motion";
 import { UNDO_MS, useSwipeRemoval } from "@/app/components/workspace/use-swipe-removal";
 import { readMigratedStorage, writeMigratedStorage } from "@/lib/browser-storage";
 import type { CatalogAnalysis } from "@/lib/catalog/catalog-api";
@@ -135,9 +136,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [openMenuPhraseId, setOpenMenuPhraseId] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ phrase: Phrase; adding?: boolean } | null>(null);
-  const [movingPhraseId, setMovingPhraseId] = useState<string | null>(null);
   const [collapsedByTab, setCollapsedByTab] = useState<Partial<Record<PhraseStatus, PracticeTimeBucket[]>>>({});
   const practiceSectionRef = useRef<HTMLElement | null>(null);
+  const boardRequestSeqRef = useRef(0);
+  const boardAbortRef = useRef<AbortController | null>(null);
   const phraseSortReady = useRef(false);
   const [tabResolved, setTabResolved] = useState(surface !== "practice");
 
@@ -169,21 +171,39 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   }
 
   const loadReviewBoard = useCallback(async () => {
+    boardAbortRef.current?.abort();
+    const controller = new AbortController();
+    boardAbortRef.current = controller;
+    const seq = ++boardRequestSeqRef.current;
     setReviewLoading(true);
     setReviewError("");
     try {
-      const response = await fetch("/api/practice-memory", { cache: "no-store" });
-      const data = await response.json() as ReviewBoard & { error?: string };
-      if (!response.ok || !Array.isArray(data.dueToday)) {
-        throw new Error(data.error || "Could not load your review list.");
+      const data = await requestPracticeJson<ReviewBoard>(
+        "/api/practice-memory",
+        { cache: "no-store", signal: controller.signal },
+        "repeat.loadError",
+      );
+      if (!Array.isArray(data.dueToday)) {
+        throw new Error("repeat.loadError");
       }
-      setReviewBoard(data);
+      if (seq === boardRequestSeqRef.current) setReviewBoard(data);
     } catch (reason) {
-      setReviewError(reason instanceof Error ? reason.message : "Could not load your review list.");
+      if (reason instanceof Error && reason.name === "AbortError") return;
+      if (seq === boardRequestSeqRef.current) setReviewError("repeat.loadError");
     } finally {
-      setReviewLoading(false);
+      if (seq === boardRequestSeqRef.current) setReviewLoading(false);
     }
   }, []);
+
+  const handleReviewBoardChange = useCallback((next: ReviewBoard) => {
+    boardRequestSeqRef.current += 1;
+    boardAbortRef.current?.abort();
+    setReviewBoard(next);
+    setReviewError("");
+    setReviewLoading(false);
+  }, []);
+
+  useEffect(() => () => boardAbortRef.current?.abort(), []);
 
   function selectPracticeTab(nextTab: PhraseStatus | "review") {
     if (nextTab === "review") {
@@ -273,6 +293,11 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     }
     setMode("guest");
     setViewer(null);
+    boardRequestSeqRef.current += 1;
+    boardAbortRef.current?.abort();
+    setReviewBoard(null);
+    setReviewError("");
+    setReviewLoading(false);
     setGuestLibrary(next);
     try {
       const response = await fetch("/api/catalog");
@@ -506,7 +531,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     deleteGhosts,
     clearPulseTab,
     captureFlipSnapshot,
-    launchDeleteGhost,
+    findPracticeRowRect,
     launchRowGhost,
     launchFlyToTarget,
     flashLanded,
@@ -541,8 +566,6 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     const rect = findPracticeRowRect(phrase.id);
     if (rect) {
       launchRowGhost({ text: phrase.text, sub: phraseDetail(phrase), rect }, swipeX, "delete");
-    } else {
-      launchDeleteGhost(phrase, swipeX);
     }
     captureFlipSnapshot({
       duration: 200,
@@ -655,18 +678,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     }
   }
 
-  function findPracticeRowRect(phraseId: string): DOMRect | null {
-    for (const el of practiceSectionRef.current?.querySelectorAll<HTMLElement>("[data-practice-id]") ?? []) {
-      if (el.dataset.practiceId === phraseId) {
-        return el.getBoundingClientRect();
-      }
-    }
-    return null;
-  }
-
   async function changeStatus(id: string, status: PhraseStatus, dragged?: Phrase, origin?: DropOrigin) {
     const suggestion = phrases.find(item => item.id === id && item.status === "pick");
     const addingSuggestion = surface === "practice" && status === "to_learn" && suggestion;
+    const previousStatus = (dragged ?? phrases.find((item) => item.id === id))?.status;
     if (mode === "guest" && suggestion && status !== "pick") {
       const target = normalizeVocabularyTarget(suggestion.text);
       const active = phrases.filter(item => item.status !== "pick" && normalizeVocabularyTarget(item.text) === target);
@@ -691,7 +706,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
         launchFlyToTarget(
           movingPhrase.text,
           `[data-practice-tab="${status}"]`,
-          movingRect ? { x: movingRect.left + Math.min(movingRect.width * 0.35, 140), y: movingRect.top + movingRect.height / 2 } : undefined,
+          movingRect ? rowFlyOrigin(movingRect) : undefined,
         );
         flashTab(status, 150);
       } else {
@@ -709,7 +724,6 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
         setRecentlyAdded(null);
         setNotice("Returned to the catalog.");
       }
-      setMovingPhraseId(null);
       setBusyId(null);
       return;
     }
@@ -725,14 +739,21 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       });
       const data = await response.json() as PhraseMutationResponse;
       if (!response.ok) throw new Error(data.error || "Could not update the phrase status.");
+      const resolvedStatus = data.status || status;
       setPhrases((currentPhrases) => currentPhrases.map((phrase) => phrase.id === id
         ? {
             ...phrase,
-            status: data.status || status,
+            status: resolvedStatus,
             translation: data.translation ?? phrase.translation,
             updated_at: data.updated_at || new Date().toISOString(),
           }
         : phrase));
+      if (
+        surface === "practice"
+        && (previousStatus === "learning_now" || previousStatus === "learnt" || resolvedStatus === "learning_now" || resolvedStatus === "learnt")
+      ) {
+        void loadReviewBoard();
+      }
       if (surface === "library" && status === "to_learn") {
         setRecentlyAdded(id);
       } else if (status === "to_learn" && !dragged) {
@@ -749,7 +770,6 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       }
       setError(reason instanceof Error ? reason.message : "Could not update the phrase status.");
     } finally {
-      setMovingPhraseId(null);
       setBusyId(null);
     }
   }
@@ -769,14 +789,12 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       if (surface === "practice" && !swiped) {
         if (removingRect) {
           launchRowGhost({ text: phrase.text, sub: phraseDetail(phrase), rect: removingRect }, 0, "delete");
-        } else {
-          launchDeleteGhost(phrase, 0);
         }
         captureFlipSnapshot({ duration: 220, easing: "cubic-bezier(.22, 1, .36, 1)" });
       }
       persistGuestState(removeGuestPhrase(guestLibrary, phrase.id));
       setNotice(focus ? "Phrase removed" : "Phrase removed from the guest library.");
-      setBusyId(null);
+      if (!swiped) setBusyId(null);
       return;
     }
     try {
@@ -795,6 +813,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
           ? { ...currentPhrase, status: "pick", updated_at: new Date().toISOString() }
           : currentPhrase)
         : currentPhrases.filter((currentPhrase) => currentPhrase.id !== phrase.id));
+      if (surface === "practice") void loadReviewBoard();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not remove the phrase.");
     } finally {
@@ -966,6 +985,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
         if (item.id !== phrase.id) return [item];
         return personalCopy ? [{ ...item, status: "pick", translation: "" }, edited] : [edited];
       }));
+      if (surface === "practice" && personalCopy) void loadReviewBoard();
     }
     if (personalCopy) {
       if (!practiceSources.has("custom")) setPracticeSources(new Set(["custom", "catalog"]));
@@ -1079,7 +1099,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       swipe={swipe?.phrase.id === phrase.id ? swipe : undefined}
       focus={focus}
       key={phrase.id}
-      moving={movingPhraseId === phrase.id}
+      moving={false}
       onChangeStatus={changeStatus}
       onEdit={phrase => setEditor({ phrase })}
       onOpen={openPhrase}
@@ -1350,12 +1370,13 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                 {reviewOpen ? (
                   <RepeatPanel
                     board={reviewBoard}
-                    error={reviewError}
+                    error={reviewError ? t(reviewError) : ""}
                     loading={reviewLoading || loading}
                     mode={mode}
-                    onBoardChange={setReviewBoard}
+                    onBoardChange={handleReviewBoardChange}
                     onDepartGhost={launchRowGhost}
                     onFlyPhrase={launchFlyToTarget}
+                    onPrepareOpen={speech.stop}
                     onRetry={() => void loadReviewBoard()}
                     returnTo={returnTo}
                     searchQuery={practiceSearch}

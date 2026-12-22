@@ -45,17 +45,7 @@ export function registerPracticeMemory(server: McpServer, db: D1Database, userId
     description: "Record 1–20 practice outcomes using FSRS grades: again (missed), hard (recalled with effort, form error or light hint), good (normal recall), easy (instant recall). Supply errorContext (<=200 chars) only for again or hard; pass null or omit otherwise. Server assigns timestamps and updates FSRS-6 scheduling (90% target retention) without changing card categories. Repeated logs for the same phrase within 20 minutes update the latest session event (preserving an existing errorContext on again/hard if omitted). Check results[i].ok (partial or total entry failures do not set isError).",
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     inputSchema: logInput,
-  }, async ({ entries }) => {
-    const logged = await recordPracticeReviews(db, userId, entries);
-    return result({
-      ...logged,
-      results: logged.results.map((item) => {
-        const copy = { ...item };
-        delete copy.previousEvent;
-        return copy;
-      }),
-    });
-  });
+  }, async ({ entries }) => result(await recordPracticeReviews(db, userId, entries)));
 
   server.registerTool("get_review_candidates", {
     description: "Return prioritized words to practice from learning and learned cards only (never to_learn). Ranks due learning cards by lowest FSRS recall probability first (reason 'recent_again' or 'due'), then due learned cards ('due_learned', unless includeLearned is false), then unpracticed learning cards ('new', unless includeNew is false). Pass category='learning' or 'learned' to restrict to one group; category='learned' also includes unpracticed learned cards (counts.newLearned). counts report pre-limit totals for queried buckets (unqueried buckets report 0).",

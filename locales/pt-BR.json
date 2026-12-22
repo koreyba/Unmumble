@@ -803,7 +803,6 @@
   "repeat.saveError": "Não foi possível salvar sua avaliação.",
   "repeat.saved": "Salvo — próxima revisão {when}",
   "repeat.updatedSession": "Atualizado para esta sessão",
-  "repeat.deletedEntry": "Registro removido",
   "repeat.stats": "{total} total · {ok} acertos · {fail} erros",
   "repeat.last": "Última: {when}",
   "repeat.next": "Próxima: {when}",

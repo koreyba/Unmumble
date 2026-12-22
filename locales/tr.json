@@ -803,7 +803,6 @@
   "repeat.saveError": "Değerlendirme kaydedilemedi.",
   "repeat.saved": "Kaydedildi — sonraki tekrar {when}",
   "repeat.updatedSession": "Bu oturum için güncellendi",
-  "repeat.deletedEntry": "Kayıt silindi",
   "repeat.stats": "{total} toplam · {ok} doğru · {fail} hata",
   "repeat.last": "Son: {when}",
   "repeat.next": "Sonraki: {when}",

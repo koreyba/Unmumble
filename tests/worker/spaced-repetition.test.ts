@@ -529,21 +529,76 @@ it("builds non-overlapping getReviewBoard sections over learning and learned onl
     easy: expect.any(Number),
   });
 
-  // Debounced overwrite exposes previousEvent and restorePracticeEvent rolls it back cleanly.
+  // Debounced overwrite omits undo metadata by default (MCP) and exposes previousEvent/nextEvent when requested.
   const firstAgain = await recordPracticeReviews(db, userId, [
     { phraseId: "b-due", rating: "easy" },
   ], new Date("2026-12-01T10:05:00.000Z"));
   expect(firstAgain.results[0].debounced).toBe(true);
-  expect(firstAgain.results[0].previousEvent).toEqual({ rating: "again", errorContext: "missed prep" });
+  expect(firstAgain.results[0].previousEvent).toBeUndefined();
+  expect(firstAgain.results[0].nextEvent).toBeUndefined();
+
+  const undoable = await recordPracticeReviews(db, userId, [
+    { phraseId: "b-due", rating: "good" },
+  ], new Date("2026-12-01T10:06:00.000Z"), { includeUndoMeta: true });
+  expect(undoable.results[0].debounced).toBe(true);
+  expect(undoable.results[0].previousEvent).toEqual({ rating: "easy", errorContext: "" });
+  expect(undoable.results[0].nextEvent).toEqual({ rating: "good", errorContext: "" });
+
+  const dueEventId = undoable.results[0].eventId!;
+  // Mismatched expected snapshot and wrong user/eventId must be rejected safely.
+  expect(await restorePracticeEvent(
+    db, userId, "b-due", dueEventId, "again", "missed prep",
+    { rating: "easy", errorContext: "" }, new Date("2026-12-10T12:00:00.000Z"),
+  )).toEqual({ ok: false, reason: "conflict" });
+  expect(await restorePracticeEvent(
+    db, "bob", "b-due", dueEventId, "again", "missed prep",
+    { rating: "good", errorContext: "" }, new Date("2026-12-10T12:00:00.000Z"),
+  )).toEqual({ ok: false, reason: "not_found" });
+  expect(await restorePracticeEvent(
+    db, userId, "b-due", "missing-event", "again", "missed prep",
+    { rating: "good", errorContext: "" }, new Date("2026-12-10T12:00:00.000Z"),
+  )).toEqual({ ok: false, reason: "not_found" });
+
+  // Restoring to "again" reverts rating, errorContext, counts, and nextReviewAt.
   const restored = await restorePracticeEvent(
-    db,
-    userId,
-    "b-due",
-    firstAgain.results[0].eventId!,
-    "again",
-    "missed prep",
-    new Date("2026-12-10T12:00:00.000Z"),
+    db, userId, "b-due", dueEventId, "again", "missed prep",
+    { rating: "good", errorContext: "" }, new Date("2026-12-10T12:00:00.000Z"),
   );
-  expect(restored?.practice.lastRating).toBe("again");
-  expect(restored?.practice.lastErrorContext).toBe("missed prep");
+  expect(restored.ok).toBe(true);
+  if (restored.ok) {
+    expect(restored.practice).toMatchObject({
+      practiceCount: 1,
+      successCount: 0,
+      failureCount: 1,
+      lastRating: "again",
+      lastErrorContext: "missed prep",
+      nextReviewAt: "2026-12-02T10:00:00.000Z",
+    });
+  }
+
+  // Restoring back to "good" clears errorContext on the lone event.
+  const restoredGood = await restorePracticeEvent(
+    db, userId, "b-due", dueEventId, "good", "",
+    { rating: "again", errorContext: "missed prep" }, new Date("2026-12-10T12:00:00.000Z"),
+  );
+  expect(restoredGood.ok).toBe(true);
+  if (restoredGood.ok) {
+    expect(restoredGood.practice).toMatchObject({
+      practiceCount: 1,
+      successCount: 1,
+      failureCount: 0,
+      lastRating: "good",
+      lastErrorContext: "",
+      nextReviewAt: "2026-12-04T10:00:00.000Z",
+    });
+  }
+
+  // Trying to restore a non-latest event must return conflict.
+  await recordPracticeReviews(db, userId, [
+    { phraseId: "b-due", rating: "easy" },
+  ], new Date("2026-12-01T11:00:00.000Z"));
+  expect(await restorePracticeEvent(
+    db, userId, "b-due", dueEventId, "again", "missed prep",
+    { rating: "good", errorContext: "" }, new Date("2026-12-10T12:00:00.000Z"),
+  )).toEqual({ ok: false, reason: "conflict" });
 });

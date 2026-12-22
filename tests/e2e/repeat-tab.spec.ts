@@ -3,30 +3,35 @@ import { stubCatalog } from "./helpers/catalog";
 
 const evaluatedAt = "2026-12-22T12:00:00.000Z";
 
-function makeBoard(overrides?: Partial<{ dueToday: object[]; problematic: object[]; upcoming: object[] }>) {
+const defaultDueItem = {
+  phraseId: "p-due",
+  text: "run into",
+  sourceType: "custom",
+  category: "learning",
+  translation: "случайно встретить",
+  context: "I ran into Alex yesterday.",
+  problematic: true,
+  nextDays: { again: 1, hard: 2, good: 3, easy: 4 },
+  practice: {
+    practiceCount: 3,
+    successCount: 1,
+    failureCount: 2,
+    ratings: { again: 2, hard: 0, good: 1, easy: 0 },
+    lastRating: "again",
+    lastErrorContext: "confused with run across",
+    lastPracticedAt: "2026-12-20T12:00:00.000Z",
+    nextReviewAt: "2026-12-21T12:00:00.000Z",
+    retrievability: 0.72,
+  },
+};
+
+type BoardItem = typeof defaultDueItem;
+
+function makeBoard(overrides?: Partial<{ dueToday: BoardItem[]; problematic: BoardItem[]; upcoming: BoardItem[] }>) {
   return {
     evaluatedAt,
     unpracticedCount: 0,
-    dueToday: overrides?.dueToday ?? [{
-      phraseId: "p-due",
-      text: "run into",
-      sourceType: "custom",
-      category: "learning",
-      translation: "случайно встретить",
-      context: "I ran into Alex yesterday.",
-      problematic: true,
-      practice: {
-        practiceCount: 3,
-        successCount: 1,
-        failureCount: 2,
-        ratings: { again: 2, hard: 0, good: 1, easy: 0 },
-        lastRating: "again",
-        lastErrorContext: "confused with run across",
-        lastPracticedAt: "2026-12-20T12:00:00.000Z",
-        nextReviewAt: "2026-12-21T12:00:00.000Z",
-        retrievability: 0.72,
-      },
-    }],
+    dueToday: overrides?.dueToday ?? [defaultDueItem],
     problematic: overrides?.problematic ?? [{
       phraseId: "p-prob",
       text: "put off",
@@ -80,7 +85,8 @@ test("guest Review tab invites sign-in cleanly", async ({ page }) => {
 test("signed-in Review tab shows sections, hides translations until revealed, rates, and deletes history", async ({ page }) => {
   let board = makeBoard();
   let historyEntries = [
-    { eventId: "e-1", rating: "again", errorContext: "confused with run across", practicedAt: "2026-12-20T12:00:00.000Z" },
+    { eventId: "e-2", rating: "again", errorContext: "confused with run across", practicedAt: "2026-12-20T12:00:00.000Z" },
+    { eventId: "e-1", rating: "good", errorContext: "", practicedAt: "2026-12-18T12:00:00.000Z" },
   ];
 
   await stubCatalog(page);
@@ -110,6 +116,7 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
           debounced: true,
           eventId: "e-1",
           previousEvent: { rating: "again", errorContext: "confused with run across" },
+          nextEvent: { rating: "good", errorContext: "" },
           practice: { nextReviewAt: "2026-12-25T12:00:00.000Z" },
         },
         board,
@@ -122,21 +129,42 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
       return;
     }
     if (route.request().method() === "PATCH") {
-      const payload = route.request().postDataJSON() as { phraseId: string; eventId: string; rating: string; errorContext: string };
+      const payload = route.request().postDataJSON() as {
+        phraseId: string;
+        eventId: string;
+        rating: string;
+        errorContext: string;
+        expected: { rating: string; errorContext: string };
+      };
       expect(payload).toEqual({
         phraseId: "p-due",
         eventId: "e-1",
         rating: "again",
         errorContext: "confused with run across",
+        expected: { rating: "good", errorContext: "" },
       });
       board = makeBoard();
       await route.fulfill({ json: { restored: true, phraseId: "p-due", eventId: "e-1", board } });
       return;
     }
     const payload = route.request().postDataJSON() as { phraseId: string; eventId: string };
-    expect(payload).toEqual({ phraseId: "p-due", eventId: "e-1" });
-    historyEntries = [];
-    await route.fulfill({ json: { deleted: true, phraseId: "p-due", eventId: "e-1", practice: null, board } });
+    expect(payload).toEqual({ phraseId: "p-due", eventId: "e-2" });
+    historyEntries = historyEntries.filter((entry) => entry.eventId !== payload.eventId);
+    board = makeBoard({
+      dueToday: [{
+        ...board.dueToday[0],
+        practice: {
+          ...board.dueToday[0].practice,
+          practiceCount: 1,
+          successCount: 1,
+          failureCount: 0,
+          ratings: { again: 0, hard: 0, good: 1, easy: 0 },
+          lastRating: "good",
+          lastErrorContext: "",
+        },
+      }],
+    });
+    await route.fulfill({ json: { deleted: true, phraseId: "p-due", eventId: "e-2", practice: board.dueToday[0].practice, board } });
   });
 
   await page.goto("/practice");
@@ -152,7 +180,7 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await expect(page.getByText("случайно встретить")).toBeHidden();
   await expect(page.locator(".repeat-row[data-phrase-id='p-due']").getByText("Struggling")).toBeVisible();
 
-  // Upcoming is collapsed by default; Struggling filter auto-expands it and hides non-struggling items.
+  // Upcoming is collapsed by default; Struggling filter switches it to an open section and hides non-struggling items.
   const upcomingDetails = page.locator("details.repeat-upcoming");
   await expect(upcomingDetails).not.toHaveAttribute("open", "");
   const assertPopoverInBounds = async (label: string) => {
@@ -165,12 +193,16 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
       return rect.left >= 0 && rect.right <= window.innerWidth + 1;
     });
     expect(inside, `${label} popover should stay within viewport`).toBe(true);
+    const overflowWhileOpen = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+    expect(overflowWhileOpen, `${label} popover should not overflow horizontally`).toBe(true);
     await page.keyboard.press("Escape");
+    await expect(popover).toBeHidden();
+    await expect(trigger).toBeFocused();
   };
   await assertPopoverInBounds("Explain How Review works");
   await assertPopoverInBounds("Explain Struggling");
   await page.getByRole("button", { name: /^Struggling/ }).click();
-  await expect(upcomingDetails).toHaveAttribute("open", "");
+  await expect(page.locator("section.repeat-upcoming")).toBeVisible();
   await expect(page.getByText("put off")).toBeVisible();
   await expect(page.getByText("figure out")).toBeHidden();
   await page.getByRole("button", { name: "All", exact: true }).click();
@@ -178,19 +210,27 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await upcomingDetails.locator("summary").click();
   await expect(page.getByText("figure out")).toBeVisible();
 
-  // History dialog + delete rollback.
+  // History dialog: deleting 1 of 2 entries keeps sheet open and refreshes header stats from board.
   const dueCard = page.locator(".repeat-row[data-phrase-id='p-due']");
   await dueCard.getByRole("button", { name: "History" }).click();
   const dialog = page.getByRole("dialog", { name: "Practice history" });
+  await expect(dialog.getByText("3 total · 1 ok · 2 missed")).toBeVisible();
   await expect(dialog.getByText("confused with run across")).toBeVisible();
-  await dialog.getByRole("button", { name: "Delete entry" }).click();
+  await dialog.getByRole("button", { name: "Delete entry" }).first().click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText("1 total · 1 ok · 0 missed")).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
-  // Reveal translation, verify rating legend popover bounds, and rate Good.
-  await dueCard.getByRole("button", { name: "Show translation" }).click();
+  // Reveal translation, verify nextDays & rating legend popover bounds, and rate Good.
+  const revealBtn = dueCard.getByRole("button", { name: "Show translation" });
+  await expect(revealBtn).toHaveAttribute("aria-expanded", "false");
+  await revealBtn.click();
+  await expect(dueCard.getByRole("button", { name: "Hide translation" })).toHaveAttribute("aria-expanded", "true");
   await expect(dueCard.getByText("случайно встретить")).toBeVisible();
-  await assertPopoverInBounds("Explain Review");
-  await dueCard.getByRole("button", { name: "Good" }).click();
+  await expect(dueCard.getByRole("button", { name: /Good\s*3 d/ })).toBeVisible();
+  await assertPopoverInBounds("Explain Review — run into");
+  await dueCard.getByRole("button", { name: /Good/ }).click();
   await expect(page.getByText("All caught up for today.")).toBeVisible();
   // Undo stays available even on a debounced session overwrite and restores the previous card.
   await page.getByRole("button", { name: "Undo" }).click();
@@ -199,4 +239,44 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   // Ensure no horizontal overflow at current viewport (desktop and mobile projects).
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
   expect(overflow).toBe(true);
+});
+
+test("Review tab handles Struggling reaching zero and Upcoming 0 -> 1 cleanly", async ({ page }) => {
+  let board = makeBoard({ problematic: [], upcoming: [] });
+  await stubCatalog(page);
+  await page.route("**/api/session", (route) => route.fulfill({
+    json: { user: { id: "u1", email: "user@example.org", name: "User" } },
+  }));
+  await page.route("**/api/phrases", (route) => route.fulfill({
+    json: { user: { id: "u1", email: "user@example.org", name: "User" }, phrases: [] },
+  }));
+  await page.route("**/api/practice-memory", async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ json: board });
+      return;
+    }
+    const moved = {
+      ...board.dueToday[0],
+      problematic: false,
+      practice: { ...board.dueToday[0].practice, nextReviewAt: "2026-12-26T12:00:00.000Z", lastRating: "easy" },
+    };
+    board = makeBoard({ dueToday: [], problematic: [], upcoming: [moved] });
+    await route.fulfill({
+      json: {
+        result: { ok: true, debounced: false, eventId: "e-new", practice: moved.practice },
+        board,
+      },
+    });
+  });
+
+  await page.goto("/practice");
+  await page.getByRole("tab", { name: /Review/ }).click();
+  await page.getByRole("button", { name: /^Struggling/ }).click();
+  const dueCard = page.locator(".repeat-row[data-phrase-id='p-due']");
+  await dueCard.getByRole("button", { name: "Show translation" }).click();
+  await dueCard.getByRole("button", { name: /Easy/ }).click();
+  await expect(page.getByText("All caught up for today.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reset filters" })).toBeVisible();
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await expect(page.locator("details.repeat-upcoming")).toContainText("1");
 });

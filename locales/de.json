@@ -803,7 +803,6 @@
   "repeat.saveError": "Bewertung konnte nicht gespeichert werden.",
   "repeat.saved": "Gespeichert — nächste Wiederholung {when}",
   "repeat.updatedSession": "Für diese Sitzung aktualisiert",
-  "repeat.deletedEntry": "Eintrag entfernt",
   "repeat.stats": "{total} gesamt · {ok} richtig · {fail} falsch",
   "repeat.last": "Zuletzt: {when}",
   "repeat.next": "Nächste: {when}",

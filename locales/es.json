@@ -803,7 +803,6 @@
   "repeat.saveError": "No se pudo guardar tu valoración.",
   "repeat.saved": "Guardado — próximo repaso {when}",
   "repeat.updatedSession": "Actualizado para esta sesión",
-  "repeat.deletedEntry": "Registro eliminado",
   "repeat.stats": "{total} total · {ok} bien · {fail} fallos",
   "repeat.last": "Última: {when}",
   "repeat.next": "Próxima: {when}",

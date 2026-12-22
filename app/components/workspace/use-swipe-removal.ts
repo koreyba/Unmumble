@@ -47,7 +47,9 @@ export function useSwipeRemoval(all: Phrase[], remove: (batch: Phrase[]) => Prom
   return {
     phrases,
     pending,
-    queueRemoval: (phrase: Phrase) => setPending(current => [...current, phrase]),
-    undoRemoval: (phrase?: Phrase) => setPending(current => phrase ? current.filter(item => item !== phrase) : []),
+    queueRemoval: (phrase: Phrase) => setPending(current =>
+      current.some(item => item.id === phrase.id) ? current : [...current, phrase]),
+    undoRemoval: (phrase?: Phrase) => setPending(current =>
+      phrase ? current.filter(item => item.id !== phrase.id) : []),
   };
 }

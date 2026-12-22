@@ -803,7 +803,6 @@
   "repeat.saveError": "Не вдалося зберегти оцінку.",
   "repeat.saved": "Збережено — наступне повторення: {when}",
   "repeat.updatedSession": "Оновлено для цієї сесії",
-  "repeat.deletedEntry": "Запис видалено",
   "repeat.stats": "{total} усього · {ok} усп. · {fail} пом.",
   "repeat.last": "Востаннє: {when}",
   "repeat.next": "Далі: {when}",

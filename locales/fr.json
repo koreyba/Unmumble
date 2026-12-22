@@ -803,7 +803,6 @@
   "repeat.saveError": "Impossible d’enregistrer la note.",
   "repeat.saved": "Enregistré — prochaine révision {when}",
   "repeat.updatedSession": "Mis à jour pour cette session",
-  "repeat.deletedEntry": "Entrée supprimée",
   "repeat.stats": "{total} au total · {ok} réussies · {fail} ratées",
   "repeat.last": "Dernière : {when}",
   "repeat.next": "Suivante : {when}",

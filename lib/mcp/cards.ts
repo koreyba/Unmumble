@@ -7,6 +7,7 @@ import {
 } from "@/lib/vocabulary/edit-practice-phrase";
 import { pageFilterSql, type PageFilters } from "@/lib/vocabulary/page-filters";
 import { readPhraseDetail } from "@/lib/vocabulary/phrase-detail";
+import { getPracticeSummary } from "@/lib/vocabulary/spaced-repetition";
 
 type CardCursor = VocabularyPageCursor & { rank?: number; query?: string; category?: string };
 type CardPage = PageFilters & { query?: string; category?: VocabularyCategory; cursor?: CardCursor; limit?: number };
@@ -86,7 +87,10 @@ export async function readCardPage(db: D1Database, userId: string, input: CardPa
 export async function readCard(db: D1Database, userId: string, phraseId: string) {
   // At most a legacy value and a personal value are needed to identify the
   // active translation, or an opaque restore target on a hidden card.
-  const row = await readPhraseDetail(db, userId, { phraseId, limit: 2, activeOnly: true });
+  const [row, practice] = await Promise.all([
+    readPhraseDetail(db, userId, { phraseId, limit: 2, activeOnly: true }),
+    getPracticeSummary(db, userId, phraseId),
+  ]);
   if (!row) return null;
   const target = row.activeMeaningId
     ? row.meanings.find(item => item.id === row.activeMeaningId)
@@ -97,5 +101,6 @@ export async function readCard(db: D1Database, userId: string, phraseId: string)
     addedAt: row.addedAt, updatedAt: row.updatedAt, analysis: row.analysis, exampleCount: row.exampleCount,
     activeMeaningId: row.activeMeaningId, activeVersion: row.activeVersion,
     meaningTarget: target ? { meaningId: target.id, version: target.version } : null,
+    practice,
   };
 }

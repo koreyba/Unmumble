@@ -93,7 +93,7 @@ export function registerVocabulary(server: McpServer, db: D1Database, user: Auth
   }
 
   server.registerTool("get_phrase", {
-    description: "Read one saved card's translation, context, analysis and example count. Use activeVersion to rename the card or hide its translation. Use meaningTarget for select_meaning or delete_meaning.",
+    description: "Read one saved card's translation, context, analysis, example count and compact practice summary (or null if never practiced). Use activeVersion to rename the card or hide its translation. Use meaningTarget for select_meaning or delete_meaning.",
     annotations: read,
     inputSchema: { phraseId: id },
   }, ({ phraseId }) => phraseResult(phraseId));

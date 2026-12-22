@@ -189,6 +189,7 @@ export async function editPracticePhrase(
     for (const [table, column] of [
       ["phrase_progress", "phrase_id"], ["phrase_meanings", "phrase_id"],
       ["phrase_examples", "phrase_id"], ["saved_videos", "origin_phrase_id"],
+      ["phrase_practice_state", "phrase_id"], ["phrase_practice_events", "phrase_id"],
     ]) {
       statements.push(db.prepare(`
         UPDATE ${table} SET ${column} = ? WHERE user_id = ? AND ${column} = ? AND ${created}

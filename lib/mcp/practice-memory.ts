@@ -1,0 +1,78 @@
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { z } from "zod";
+import {
+  deletePracticeEvent,
+  getReviewCandidates,
+  isPracticeTimestamp,
+  listPracticeHistory,
+  PRACTICE_LOG_BATCH_LIMIT,
+  PRACTICE_RATINGS,
+  PRACTICE_READ_LIMIT,
+  recordPracticeReviews,
+} from "@/lib/vocabulary/spaced-repetition";
+import { fail, result } from "./result";
+
+const id = z.string().trim().min(1).max(120);
+const timestamp = z.string().max(32).refine(isPracticeTimestamp, "Use a canonical UTC ISO millisecond timestamp.");
+const rating = z.enum(PRACTICE_RATINGS);
+const limit = z.number().int().min(1).max(PRACTICE_READ_LIMIT).optional();
+
+const logInput = z.strictObject({
+  entries: z.array(z.strictObject({
+    phraseId: id,
+    rating,
+    errorContext: z.string().max(1000).nullish(),
+  })).min(1).max(PRACTICE_LOG_BATCH_LIMIT),
+});
+
+const candidatesInput = z.strictObject({
+  limit,
+  category: z.enum(["learning", "learned"]).optional(),
+  includeLearned: z.boolean().optional(),
+  includeNew: z.boolean().optional(),
+});
+
+const historyInput = z.strictObject({
+  phraseId: id,
+  limit,
+  cursor: z.strictObject({ phraseId: id, practicedAt: timestamp, eventId: id }).optional(),
+});
+
+const deleteEventInput = z.strictObject({ phraseId: id, eventId: id });
+
+export function registerPracticeMemory(server: McpServer, db: D1Database, userId: string) {
+  server.registerTool("log_practice", {
+    description: "Record 1–20 practice outcomes using FSRS grades: again (missed), hard (recalled with effort, form error or light hint), good (normal recall), easy (instant recall). Supply errorContext (<=200 chars) only for again or hard; pass null or omit otherwise. Server assigns timestamps and updates FSRS-6 scheduling (90% target retention) without changing card categories. Repeated logs for the same phrase within 20 minutes update the latest session event (preserving an existing errorContext on again/hard if omitted). Check results[i].ok (partial or total entry failures do not set isError).",
+    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    inputSchema: logInput,
+  }, async ({ entries }) => result(await recordPracticeReviews(db, userId, entries)));
+
+  server.registerTool("get_review_candidates", {
+    description: "Return prioritized words to practice from learning and learned cards only (never to_learn). Ranks due learning cards by lowest FSRS recall probability first (reason 'recent_again' or 'due'), then due learned cards ('due_learned', unless includeLearned is false), then unpracticed learning cards ('new', unless includeNew is false). Pass category='learning' or 'learned' to restrict to one group; category='learned' also includes unpracticed learned cards (counts.newLearned). counts report pre-limit totals for queried buckets (unqueried buckets report 0).",
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    inputSchema: candidatesInput,
+  }, async input => {
+    if (input.category === "learned" && input.includeLearned === false) {
+      return fail("includeLearned cannot be false when category is 'learned'.");
+    }
+    return result(await getReviewCandidates(db, userId, input));
+  });
+
+  server.registerTool("get_practice_history", {
+    description: "List compact practice history (eventId, rating, errorContext, practicedAt) for one saved phrase, newest first. Set limit to 1–20 and pass nextCursor back as cursor with the same phraseId.",
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    inputSchema: historyInput,
+  }, async ({ phraseId, limit, cursor }) => {
+    const page = await listPracticeHistory(db, userId, phraseId, { limit, cursor });
+    return page.ok ? result(page) : fail(page.error);
+  });
+
+  server.registerTool("delete_practice_event", {
+    description: "Delete one mistaken practice history entry by phraseId and eventId from get_practice_history, then recompute counts, lastErrorContext and FSRS scheduling from the remaining history. Deleting the final event resets practice to null.",
+    annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+    inputSchema: deleteEventInput,
+  }, async ({ phraseId, eventId }) => {
+    const deleted = await deletePracticeEvent(db, userId, phraseId, eventId);
+    return deleted ? result(deleted) : fail("Practice event not found.");
+  });
+}

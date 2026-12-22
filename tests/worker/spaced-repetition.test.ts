@@ -1,0 +1,487 @@
+/// <reference types="@cloudflare/vitest-plugin/types" />
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { env } from "cloudflare:workers";
+import { applyD1Migrations, type D1Migration } from "cloudflare:test";
+import { beforeAll, expect, it } from "vitest";
+import { registerPracticeMemory } from "../../lib/mcp/practice-memory";
+import { registerVocabulary } from "../../lib/mcp/vocabulary";
+import { editPracticePhrase, readPracticePhrase } from "../../lib/vocabulary/edit-practice-phrase";
+import {
+  cleanErrorContext,
+  deletePracticeEvent,
+  estimateRetrievability,
+  getPracticeSummary,
+  getReviewCandidates,
+  isPracticeTimestamp,
+  listPracticeHistory,
+  presentPracticeSummary,
+  recordPracticeReviews,
+  replayPracticeEvents,
+} from "../../lib/vocabulary/spaced-repetition";
+
+const db = env.DB;
+
+beforeAll(async () => {
+  await applyD1Migrations(db, (env as Env & { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS);
+  await db.batch([
+    db.prepare("INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES ('alice', 'alice@example.org', 'Alice', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'), ('bob', 'bob@example.org', 'Bob', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'), ('temp-user', 'temp@example.org', 'Temp', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')"),
+    db.prepare(`INSERT INTO phrases (id, text, pattern, translation, source_type, owner_id, card_key, created_at, updated_at) VALUES
+      ('c-to-learn', 'put off', 'put off', 'откладывать', 'custom', 'alice', 'k1', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('c-learn-1', 'run into', 'run into', 'случайно встретить', 'custom', 'alice', 'k2', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('c-learn-2', 'run into', 'run into', 'врезаться', 'custom', 'alice', 'k3', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('c-learn-3', 'figure out', 'figure out', 'разобраться', 'custom', 'alice', 'k4', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('c-learned-1', 'show up', 'show up', 'появиться', 'custom', 'alice', 'k5', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('c-learned-new', 'give up', 'give up', 'сдаваться', 'custom', 'alice', 'k6', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('c-delete-me', 'drop by', 'drop by', 'заглянуть', 'custom', 'alice', 'k7', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('c-future', 'call off', 'call off', 'отменить', 'custom', 'alice', 'k8', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('c-rollback', 'look up', 'look up', 'искать', 'custom', 'alice', 'k9', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('c-race', 'bring up', 'bring up', 'поднять тему', 'custom', 'alice', 'k10', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('c-bob', 'hold on', 'hold on', 'подождать', 'custom', 'bob', 'k11', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('c-temp', 'take off', 'take off', 'взлететь', 'custom', 'temp-user', 'k12', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`),
+    db.prepare(`INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at) VALUES
+      ('alice', 'c-to-learn', 'to_learn', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('alice', 'c-learn-1', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T01:00:00.000Z'),
+      ('alice', 'c-learn-2', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T02:00:00.000Z'),
+      ('alice', 'c-learn-3', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T03:00:00.000Z'),
+      ('alice', 'c-learned-1', 'learnt', '2026-12-01T00:00:00.000Z', '2026-12-01T04:00:00.000Z'),
+      ('alice', 'c-learned-new', 'learned', '2026-12-01T00:00:00.000Z', '2026-12-01T05:00:00.000Z'),
+      ('alice', 'c-delete-me', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T06:00:00.000Z'),
+      ('alice', 'c-future', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T07:00:00.000Z'),
+      ('alice', 'c-rollback', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T08:00:00.000Z'),
+      ('alice', 'c-race', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T09:00:00.000Z'),
+      ('alice', 'a01', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T10:00:00.000Z'),
+      ('alice', 'a02', 'pick', '2026-12-01T00:00:00.000Z', '2026-12-01T11:00:00.000Z'),
+      ('alice', 'a03', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T12:00:00.000Z'),
+      ('bob', 'a01', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('bob', 'c-bob', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('temp-user', 'c-temp', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`),
+  ]);
+});
+
+async function callMcp(name: string, args: object, subject = "alice") {
+  const server = new McpServer({ name: "test", version: "1" });
+  const user = { subject, email: `${subject}@example.org`, name: subject };
+  registerVocabulary(server, db, user);
+  registerPracticeMemory(server, db, subject);
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    sessionIdGenerator: undefined, enableJsonResponse: true,
+  });
+  await server.connect(transport);
+  try {
+    const response = await transport.handleRequest(new Request("https://example.org/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      body: JSON.stringify({ jsonrpc: "2.0", method: "tools/call", params: { name, arguments: args }, id: 1 }),
+    }));
+    const { result } = await response.json<{
+      result: { isError?: boolean; structuredContent?: Record<string, unknown>; content?: { text: string }[] };
+    }>();
+    return result;
+  } finally {
+    await server.close();
+  }
+}
+
+it("schedules continuous-day FSRS-6 intervals without UTC midnight cliffs", () => {
+  const base = "2026-12-01T12:00:00.000Z";
+  const expectedDays: Array<["again" | "hard" | "good" | "easy", number]> = [
+    ["again", 1], ["hard", 2], ["good", 3], ["easy", 8],
+  ];
+  for (const [rating, days] of expectedDays) {
+    const state = replayPracticeEvents(
+      [{ id: "e1", rating, error_context: "", practiced_at: base }],
+      "p1",
+      base,
+    );
+    expect(state.fsrs_scheduled_days).toBe(days);
+    expect(state.next_review_at).toBe(new Date(Date.parse(base) + days * 86_400_000).toISOString());
+    expect(state.fsrs_schedule_status).toBe("review");
+  }
+
+  // Crossing UTC midnight after 25m must produce the exact same state as same UTC day +25m.
+  const midnight = replayPracticeEvents([
+    { id: "e1", rating: "good", error_context: "", practiced_at: "2026-12-01T23:50:00.000Z" },
+    { id: "e2", rating: "good", error_context: "", practiced_at: "2026-12-02T00:15:00.000Z" },
+  ], "p1", "2026-12-02T00:15:00.000Z");
+  const sameDay = replayPracticeEvents([
+    { id: "e1", rating: "good", error_context: "", practiced_at: "2026-12-01T10:00:00.000Z" },
+    { id: "e2", rating: "good", error_context: "", practiced_at: "2026-12-01T10:25:00.000Z" },
+  ], "p1", "2026-12-01T10:25:00.000Z");
+  expect(midnight.fsrs_stability).toBeCloseTo(sameDay.fsrs_stability, 6);
+  expect(midnight.fsrs_scheduled_days).toBe(sameDay.fsrs_scheduled_days);
+
+  // Out-of-order input events are sorted deterministically before replay.
+  const sorted = replayPracticeEvents([
+    { id: "e2", rating: "again", error_context: "forgot meaning", practiced_at: "2026-12-12T12:00:00.000Z" },
+    { id: "e1", rating: "good", error_context: "", practiced_at: "2026-12-01T12:00:00.000Z" },
+    { id: "e3", rating: "good", error_context: "", practiced_at: "2026-12-04T12:00:00.000Z" },
+  ], "p1", "2026-12-12T12:00:00.000Z");
+  expect(sorted.fsrs_lapses).toBe(1);
+  expect(sorted.last_error_context).toBe("forgot meaning");
+  expect(sorted.practice_count).toBe(3);
+
+  expect(() => replayPracticeEvents([], "p1", base)).toThrow();
+
+  const goodState = replayPracticeEvents(
+    [{ id: "e1", rating: "good", error_context: "", practiced_at: base }],
+    "p1",
+    base,
+  );
+  const rPast = estimateRetrievability(goodState, new Date(Date.parse(base) - 86_400_000));
+  const r0 = estimateRetrievability(goodState, new Date(base));
+  const r3 = estimateRetrievability(goodState, new Date(Date.parse(base) + 3 * 86_400_000));
+  const r30 = estimateRetrievability(goodState, new Date(Date.parse(base) + 30 * 86_400_000));
+  expect(rPast).toBe(r0);
+  expect(r0!).toBeGreaterThan(r3!);
+  expect(r3!).toBeGreaterThan(r30!);
+  expect(estimateRetrievability(null, new Date(base))).toBeNull();
+
+  const summary = presentPracticeSummary(goodState, new Date(base));
+  expect(summary).toMatchObject({
+    practiceCount: 1,
+    successCount: 1,
+    failureCount: 0,
+    ratings: { again: 0, hard: 0, good: 1, easy: 0 },
+  });
+  expect(summary).not.toHaveProperty("fsrs_stability");
+  expect(summary).not.toHaveProperty("fsrs_difficulty");
+});
+
+it("validates errorContext and strict UTC millisecond timestamps", () => {
+  expect(cleanErrorContext("again", null)).toEqual({ ok: true, value: "" });
+  expect(cleanErrorContext("again", undefined)).toEqual({ ok: true, value: "" });
+  expect(cleanErrorContext("again", "  wrong\n\tpreposition  ")).toEqual({ ok: true, value: "wrong preposition" });
+  expect(cleanErrorContext("again", "a\u0085b\u200bc\u202ed\ufeffe")).toEqual({ ok: true, value: "a b c d e" });
+  expect(cleanErrorContext("hard", "e\u0301".repeat(200))).toEqual({ ok: true, value: "\u00e9".repeat(200) });
+  expect(cleanErrorContext("hard", "😀".repeat(200)).ok).toBe(true);
+  expect(cleanErrorContext("hard", "😀".repeat(201)).ok).toBe(false);
+  expect(cleanErrorContext("again", "x".repeat(201)).ok).toBe(false);
+  expect(cleanErrorContext("good", "should fail").ok).toBe(false);
+  expect(cleanErrorContext("easy", "should fail").ok).toBe(false);
+  expect(cleanErrorContext("good", "   ")).toEqual({ ok: true, value: "" });
+  expect(cleanErrorContext("easy", "\u200b")).toEqual({ ok: true, value: "" });
+
+  expect(isPracticeTimestamp("2026-12-02T10:00:00.000Z")).toBe(true);
+  expect(isPracticeTimestamp("2026-12-02 10:00:00")).toBe(false);
+  expect(isPracticeTimestamp("2026-12-02T10:00:00Z")).toBe(false);
+  expect(isPracticeTimestamp("2026-02-30T10:00:00.000Z")).toBe(false);
+});
+
+it("records batches, handles debounce/note-preservation/clock-skew, and keeps incremental state identical to replay", async () => {
+  const t0 = new Date("2026-12-02T10:00:00.000Z");
+  const batch = await recordPracticeReviews(db, "alice", [
+    { phraseId: "c-learn-1", rating: "again", errorContext: 'confused with "run\\across" 😀' },
+    { phraseId: "c-learn-1", rating: "hard" }, // omitted errorContext preserves prior note during debounce
+    { phraseId: "c-learn-2", rating: "good", errorContext: null },
+    { phraseId: "c-learn-3", rating: "good", errorContext: "invalid note" },
+    { phraseId: "a02", rating: "good" },
+    { phraseId: "c-bob", rating: "good" },
+    { phraseId: "missing-id", rating: "good" },
+  ], t0);
+  expect(batch.recorded).toBe(2);
+  expect(batch.updated).toBe(1);
+  expect(batch.failed).toBe(4);
+  expect(batch.results[0]).toMatchObject({ ok: true, debounced: false });
+  expect(batch.results[1]).toMatchObject({
+    ok: true,
+    debounced: true,
+    eventId: batch.results[0].eventId,
+    practice: {
+      practiceCount: 1,
+      successCount: 1,
+      failureCount: 0,
+      lastRating: "hard",
+      lastErrorContext: 'confused with "run\\across" 😀',
+    },
+  });
+  expect(batch.results[3].ok).toBe(false);
+  expect(batch.results[4].ok).toBe(false);
+  expect(batch.results[5].ok).toBe(false);
+  expect(batch.results[6].ok).toBe(false);
+
+  // Backward clock skew (earlier than latest.practiced_at) must debounce safely without throwing.
+  const skew = await recordPracticeReviews(db, "alice", [
+    { phraseId: "c-learn-1", rating: "again", errorContext: "blanked out" },
+  ], new Date(t0.getTime() - 2 * 86_400_000));
+  expect(skew.updated).toBe(1);
+  expect(skew.results[0].practice).toMatchObject({
+    practiceCount: 1,
+    failureCount: 1,
+    lastPracticedAt: t0.toISOString(),
+    lastErrorContext: "blanked out",
+  });
+
+  // 20m - 1ms still debounces; explicit "" clears errorContext on again/hard.
+  const clearedNote = await recordPracticeReviews(db, "alice", [
+    { phraseId: "c-learn-1", rating: "again", errorContext: "" },
+  ], new Date(t0.getTime() + 20 * 60_000 - 1));
+  expect(clearedNote.updated).toBe(1);
+  expect(clearedNote.results[0].practice?.lastErrorContext).toBe("");
+
+  // Restore non-empty note for later tests, then advance past exact 20m boundary.
+  await recordPracticeReviews(db, "alice", [
+    { phraseId: "c-learn-1", rating: "again", errorContext: "blanked out" },
+  ], new Date(t0.getTime() + 20 * 60_000 - 1));
+
+  // Exact 20m boundary creates a new event via incremental advancePracticeState.
+  const t20m = new Date(t0.getTime() + 20 * 60_000);
+  const second = await recordPracticeReviews(db, "alice", [
+    { phraseId: "c-learn-1", rating: "good" },
+  ], t20m);
+  expect(second.recorded).toBe(1);
+  expect(second.results[0].practice).toMatchObject({
+    practiceCount: 2,
+    successCount: 1,
+    failureCount: 1,
+    lastRating: "good",
+    lastErrorContext: "blanked out",
+  });
+
+  // Verify incremental state matches full event replay exactly.
+  const { results: storedEvents } = await db.prepare(
+    "SELECT id, rating, error_context, practiced_at FROM phrase_practice_events WHERE user_id = 'alice' AND phrase_id = 'c-learn-1' ORDER BY practiced_at ASC, id ASC",
+  ).all<{ id: string; rating: "again" | "hard" | "good" | "easy"; error_context: string; practiced_at: string }>();
+  const replayed = replayPracticeEvents(storedEvents, "c-learn-1", t20m.toISOString());
+  const storedState = await db.prepare(
+    "SELECT fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, fsrs_scheduled_days, next_review_at FROM phrase_practice_state WHERE user_id = 'alice' AND phrase_id = 'c-learn-1'",
+  ).first();
+  expect(storedState).toEqual({
+    fsrs_stability: replayed.fsrs_stability,
+    fsrs_difficulty: replayed.fsrs_difficulty,
+    fsrs_reps: replayed.fsrs_reps,
+    fsrs_lapses: replayed.fsrs_lapses,
+    fsrs_scheduled_days: replayed.fsrs_scheduled_days,
+    next_review_at: replayed.next_review_at,
+  });
+
+  // Categories and phrase_progress.updated_at must never change automatically.
+  const statuses = await db.prepare(
+    "SELECT phrase_id, status, updated_at FROM phrase_progress WHERE user_id = 'alice' AND phrase_id IN ('c-learn-1', 'c-learn-2', 'c-to-learn') ORDER BY phrase_id",
+  ).all();
+  expect(statuses.results).toEqual([
+    { phrase_id: "c-learn-1", status: "learning_now", updated_at: "2026-12-01T01:00:00.000Z" },
+    { phrase_id: "c-learn-2", status: "learning_now", updated_at: "2026-12-01T02:00:00.000Z" },
+    { phrase_id: "c-to-learn", status: "to_learn", updated_at: "2026-12-01T00:00:00.000Z" },
+  ]);
+
+  // Different translations of the same spelling stay independent.
+  expect(batch.results[2].practice?.practiceCount).toBe(1);
+  expect(second.results[0].practice?.practiceCount).toBe(2);
+});
+
+it("keeps concurrent log_practice and deletePracticeEvent consistent and uses the due index", async () => {
+  // Concurrent appends on the same card must not lose an event from practice_count.
+  const t0 = new Date("2026-12-05T10:00:00.000Z");
+  await Promise.all([
+    recordPracticeReviews(db, "alice", [{ phraseId: "c-race", rating: "good" }], t0),
+    recordPracticeReviews(db, "alice", [{ phraseId: "c-race", rating: "hard", errorContext: "slow" }], new Date(t0.getTime() + 1000)),
+  ]);
+  const eventCount = await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_events WHERE user_id = 'alice' AND phrase_id = 'c-race'").first("n");
+  const stateCount = await db.prepare("SELECT practice_count FROM phrase_practice_state WHERE user_id = 'alice' AND phrase_id = 'c-race'").first("practice_count");
+  expect(eventCount).toBe(1); // second call debounces onto the first via snapshot guard + retry
+  expect(stateCount).toBe(eventCount);
+
+  // Confirm SQLite uses idx_phrase_practice_state_user_due for the due lookup.
+  const plan = await db.prepare(`
+    EXPLAIN QUERY PLAN
+    SELECT p.id FROM phrase_practice_state AS state
+    JOIN phrase_progress AS progress ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
+    JOIN phrases AS p ON p.id = progress.phrase_id
+    WHERE state.user_id = 'alice' AND state.next_review_at <= '2026-12-10T00:00:00.000Z'
+      AND progress.status IN ('learning_now', 'learnt', 'learned')
+  `).all<{ detail: string }>();
+  expect(plan.results.map(r => r.detail).join(" ")).toContain("idx_phrase_practice_state_user_due");
+});
+
+it("ranks review candidates from learning and due learned cards only (never to_learn or future)", async () => {
+  await recordPracticeReviews(db, "alice", [
+    { phraseId: "c-learned-1", rating: "good" },
+  ], new Date("2026-12-01T12:00:00.000Z"));
+  await recordPracticeReviews(db, "alice", [
+    { phraseId: "c-learn-3", rating: "again", errorContext: "total miss" },
+  ], new Date("2026-12-02T12:00:00.000Z"));
+  // Future-due card (Dec 9 + 8d = Dec 17 > Dec 10) must be excluded.
+  await recordPracticeReviews(db, "alice", [
+    { phraseId: "c-future", rating: "easy" },
+  ], new Date("2026-12-09T12:00:00.000Z"));
+
+  const now = new Date("2026-12-10T12:00:00.000Z");
+  const all = await getReviewCandidates(db, "alice", { limit: 10, now });
+  const ids = all.candidates.map(c => c.phraseId);
+  expect(ids).not.toContain("c-to-learn");
+  expect(ids).not.toContain("a02");
+  expect(ids).not.toContain("c-bob");
+  expect(ids).not.toContain("c-learned-new");
+  expect(ids).not.toContain("c-future");
+  expect(ids.indexOf("c-learned-1")).toBeLessThan(ids.indexOf("c-delete-me"));
+  expect(all.candidates.find(c => c.phraseId === "c-learn-3")?.reason).toBe("recent_again");
+  expect(all.candidates.find(c => c.phraseId === "c-learned-1")?.reason).toBe("due_learned");
+  expect(all.candidates.find(c => c.phraseId === "a01")?.reason).toBe("new");
+
+  const truncated = await getReviewCandidates(db, "alice", { limit: 1, includeNew: false, now });
+  expect(truncated.candidates).toHaveLength(1);
+  expect(truncated.counts.dueLearning).toBeGreaterThan(1);
+  expect(truncated.counts.newLearning).toBeGreaterThan(0);
+
+  const withoutLearned = await getReviewCandidates(db, "alice", { includeLearned: false, includeNew: false, now });
+  expect(withoutLearned.candidates.every(c => c.category === "learning" && c.reason !== "new")).toBe(true);
+  expect(withoutLearned.counts.dueLearned).toBe(0);
+
+  const learnedOnly = await getReviewCandidates(db, "alice", { category: "learned", now });
+  expect(learnedOnly.candidates.map(c => c.phraseId)).toEqual(["c-learned-1", "c-learned-new"]);
+  expect(learnedOnly.counts).toMatchObject({ dueLearning: 0, dueLearned: 1, newLearning: 0, newLearned: 1 });
+
+  const learnedDueOnly = await getReviewCandidates(db, "alice", { category: "learned", includeNew: false, now });
+  expect(learnedDueOnly.candidates.map(c => c.phraseId)).toEqual(["c-learned-1"]);
+
+  // Conflicting flags are rejected over MCP.
+  expect((await callMcp("get_review_candidates", { category: "learned", includeLearned: false })).isError).toBe(true);
+});
+
+it("paginates history, reverts errors accurately across middle/first/last deletes, and enforces MCP validation", async () => {
+  const history1 = await callMcp("get_practice_history", { phraseId: "c-learn-1", limit: 1 });
+  expect(history1.isError).not.toBe(true);
+  const page1 = history1.structuredContent as {
+    entries: Array<{ eventId: string; rating: string; errorContext: string; practicedAt: string }>;
+    nextCursor: { phraseId: string; practicedAt: string; eventId: string };
+    hasMore: boolean;
+  };
+  expect(page1.hasMore).toBe(true);
+  expect(page1.entries[0].rating).toBe("good");
+
+  const history2 = await callMcp("get_practice_history", { phraseId: "c-learn-1", limit: 1, cursor: page1.nextCursor });
+  expect(history2.isError).not.toBe(true);
+  expect(history2.structuredContent).toMatchObject({ hasMore: false, nextCursor: null });
+  expect((history2.structuredContent?.entries as Array<{ rating: string; errorContext: string }>)[0])
+    .toMatchObject({ rating: "again", errorContext: "blanked out" });
+
+  // Strict cursor validation, mismatched phraseId, and cross-user isolation.
+  expect((await callMcp("get_practice_history", { phraseId: "c-learn-2", cursor: page1.nextCursor })).isError).toBe(true);
+  expect((await callMcp("get_practice_history", {
+    phraseId: "c-learn-1",
+    cursor: { ...page1.nextCursor, practicedAt: "2026-12-02 10:00:00" },
+  })).isError).toBe(true);
+  expect((await callMcp("get_practice_history", { phraseId: "c-learn-1" }, "bob")).isError).toBe(true);
+  expect((await callMcp("delete_practice_event", { phraseId: "c-learn-1", eventId: page1.entries[0].eventId }, "bob")).isError).toBe(true);
+  // Valid eventId with wrong phraseId must fail.
+  expect((await callMcp("delete_practice_event", { phraseId: "c-learn-2", eventId: page1.entries[0].eventId })).isError).toBe(true);
+
+  // get_phrase exposes compact practice summary and hides raw FSRS internals.
+  const phrase = await callMcp("get_phrase", { phraseId: "c-learn-1" });
+  expect(phrase.structuredContent?.practice).toMatchObject({
+    practiceCount: 2,
+    successCount: 1,
+    failureCount: 1,
+    lastErrorContext: "blanked out",
+  });
+  expect(phrase.structuredContent?.practice).not.toHaveProperty("fsrs_stability");
+  expect((await callMcp("get_phrase", { phraseId: "c-to-learn" })).structuredContent?.practice).toBeNull();
+
+  // Multi-event rollback reverting lastErrorContext after deleting the event owning it.
+  await recordPracticeReviews(db, "alice", [{ phraseId: "c-rollback", rating: "again", errorContext: "err 1" }], new Date("2026-12-01T10:00:00.000Z"));
+  await recordPracticeReviews(db, "alice", [{ phraseId: "c-rollback", rating: "hard", errorContext: "err 2" }], new Date("2026-12-02T10:00:00.000Z"));
+  await recordPracticeReviews(db, "alice", [{ phraseId: "c-rollback", rating: "good" }], new Date("2026-12-04T10:00:00.000Z"));
+  const rbHist = await listPracticeHistory(db, "alice", "c-rollback", { limit: 10 });
+  expect(rbHist.ok).toBe(true);
+  if (rbHist.ok) {
+    const middleId = rbHist.entries[1].eventId; // "err 2"
+    const afterMiddle = await deletePracticeEvent(db, "alice", "c-rollback", middleId);
+    expect(afterMiddle?.practice).toMatchObject({
+      practiceCount: 2,
+      lastRating: "good",
+      lastErrorContext: "err 1",
+    });
+    const oldestId = rbHist.entries[2].eventId; // "err 1"
+    const afterOldest = await deletePracticeEvent(db, "alice", "c-rollback", oldestId);
+    expect(afterOldest?.practice).toMatchObject({
+      practiceCount: 1,
+      lastRating: "good",
+      lastErrorContext: "",
+    });
+  }
+
+  // Delete final event on c-learn-2 via MCP -> resets practice to null.
+  const learn2Hist = await callMcp("get_practice_history", { phraseId: "c-learn-2" });
+  const learn2EventId = (learn2Hist.structuredContent?.entries as Array<{ eventId: string }>)[0].eventId;
+  const cleared = await callMcp("delete_practice_event", { phraseId: "c-learn-2", eventId: learn2EventId });
+  expect(cleared.isError).not.toBe(true);
+  expect(cleared.structuredContent?.practice).toBeNull();
+  expect((await callMcp("delete_practice_event", { phraseId: "c-learn-2", eventId: learn2EventId })).isError).toBe(true);
+
+  // Removed catalog phrase hides getPracticeSummary.
+  await recordPracticeReviews(db, "alice", [{ phraseId: "a03", rating: "again", errorContext: "hidden after remove" }], new Date("2026-12-01T12:00:00.000Z"));
+  await db.prepare("UPDATE phrase_progress SET status = 'pick' WHERE user_id = 'alice' AND phrase_id = 'a03'").run();
+  expect(await getPracticeSummary(db, "alice", "a03")).toBeNull();
+  expect((await recordPracticeReviews(db, "alice", [{ phraseId: "a03", rating: "hard", errorContext: "must not stick" }], new Date("2026-12-01T12:05:00.000Z"))).failed).toBe(1);
+  // Original stored event/state must remain untouched when debounced update rejects.
+  expect(await db.prepare("SELECT last_rating, last_error_context FROM phrase_practice_state WHERE user_id = 'alice' AND phrase_id = 'a03'").first())
+    .toEqual({ last_rating: "again", last_error_context: "hidden after remove" });
+
+  // Schema/input rejections over MCP.
+  expect((await callMcp("get_review_candidates", { category: "to_learn" })).isError).toBe(true);
+  expect((await callMcp("log_practice", { entries: [] })).isError).toBe(true);
+  expect((await callMcp("log_practice", { entries: [{ phraseId: "c-delete-me", rating: "bad" }] })).isError).toBe(true);
+  expect((await callMcp("log_practice", { entries: [{ phraseId: "c-delete-me", rating: "easy", extra: 1 }] })).isError).toBe(true);
+  const logViaMcp = await callMcp("log_practice", { entries: [{ phraseId: "c-delete-me", rating: "easy" }] });
+  expect(logViaMcp.isError).not.toBe(true);
+  expect(logViaMcp.structuredContent).toMatchObject({ recorded: 1, updated: 0, failed: 0 });
+});
+
+it("enforces SQLite CHECK constraints, cascades user/phrase deletes, and isolates catalog forks", async () => {
+  // Invalid rating & note on good/easy rejected by CHECK.
+  await expect(db.prepare(
+    "INSERT INTO phrase_practice_events (id, user_id, phrase_id, rating, error_context, practiced_at) VALUES ('bad1', 'alice', 'c-learn-1', 'ok', '', '2026-12-01T00:00:00.000Z')",
+  ).run()).rejects.toThrow();
+  await expect(db.prepare(
+    "INSERT INTO phrase_practice_events (id, user_id, phrase_id, rating, error_context, practiced_at) VALUES ('bad2', 'alice', 'c-learn-1', 'good', 'note', '2026-12-01T00:00:00.000Z')",
+  ).run()).rejects.toThrow();
+  await expect(db.prepare(
+    `INSERT INTO phrase_practice_events (id, user_id, phrase_id, rating, error_context, practiced_at) VALUES ('bad3', 'alice', 'c-learn-1', 'again', '${"x".repeat(201)}', '2026-12-01T00:00:00.000Z')`,
+  ).run()).rejects.toThrow();
+  await expect(db.prepare(
+    `INSERT INTO phrase_practice_state (
+      user_id, phrase_id, practice_count, again_count, hard_count, good_count, easy_count,
+      last_error_context, last_rating, last_practiced_at, next_review_at,
+      fsrs_state, fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses,
+      fsrs_scheduled_days, fsrs_learning_step, fsrs_schedule_status, updated_at
+    ) VALUES ('alice', 'c-to-learn', 1, 1, 0, 0, 0, '', 'again', '2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z', 2, -1, 5, 1, 0, 1, 0, 'review', '2026-12-01T00:00:00.000Z')`,
+  ).run()).rejects.toThrow();
+  await expect(db.prepare(
+    `INSERT INTO phrase_practice_state (
+      user_id, phrase_id, practice_count, again_count, hard_count, good_count, easy_count,
+      last_error_context, last_rating, last_practiced_at, next_review_at,
+      fsrs_state, fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses,
+      fsrs_scheduled_days, fsrs_learning_step, fsrs_schedule_status, updated_at
+    ) VALUES ('alice', 'c-to-learn', 2, 1, 0, 0, 0, '', 'again', '2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z', 2, 1, 5, 1, 0, 1, 0, 'review', '2026-12-01T00:00:00.000Z')`,
+  ).run()).rejects.toThrow();
+
+  // Custom phrase delete cascades.
+  await db.prepare("DELETE FROM phrases WHERE id = 'c-delete-me' AND owner_id = 'alice'").run();
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_state WHERE user_id = 'alice' AND phrase_id = 'c-delete-me'").first("n")).toBe(0);
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_events WHERE user_id = 'alice' AND phrase_id = 'c-delete-me'").first("n")).toBe(0);
+
+  // User delete cascades.
+  await recordPracticeReviews(db, "temp-user", [{ phraseId: "c-temp", rating: "good" }], new Date("2026-12-01T12:00:00.000Z"));
+  await db.prepare("DELETE FROM users WHERE id = 'temp-user'").run();
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_state WHERE user_id = 'temp-user'").first("n")).toBe(0);
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_events WHERE user_id = 'temp-user'").first("n")).toBe(0);
+
+  // Catalog fork moves only Alice's practice memory and leaves Bob's intact on a01.
+  await recordPracticeReviews(db, "alice", [{ phraseId: "a01", rating: "hard", errorContext: "missed elision" }], new Date("2026-12-03T12:00:00.000Z"));
+  await recordPracticeReviews(db, "bob", [{ phraseId: "a01", rating: "easy" }], new Date("2026-12-03T12:00:00.000Z"));
+  const entry = await readPracticePhrase(db, "alice", "a01");
+  expect(entry).not.toBeNull();
+  const forkedId = await editPracticePhrase(db, "alice", entry!, {
+    text: "tell him now",
+    translation: entry!.translation || "скажи ему сейчас",
+    context: entry!.context,
+  });
+  expect(forkedId).toBeTruthy();
+  expect(forkedId).not.toBe("a01");
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_state WHERE user_id = 'alice' AND phrase_id = 'a01'").first("n")).toBe(0);
+  expect(await db.prepare("SELECT last_error_context FROM phrase_practice_state WHERE user_id = 'alice' AND phrase_id = ?").bind(forkedId).first("last_error_context"))
+    .toBe("missed elision");
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_events WHERE user_id = 'alice' AND phrase_id = ?").bind(forkedId).first("n")).toBe(1);
+  expect(await db.prepare("SELECT last_rating FROM phrase_practice_state WHERE user_id = 'bob' AND phrase_id = 'a01'").first("last_rating")).toBe("easy");
+});

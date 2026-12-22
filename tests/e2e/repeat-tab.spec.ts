@@ -222,12 +222,21 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
-  // Reveal translation, verify nextDays & rating legend popover bounds, and rate Good.
+  // Reveal context independently without spoiling translation, then toggle off; also verify no duplicates when translation opens.
+  const contextBtn = dueCard.getByRole("button", { name: "Show context" });
+  await expect(contextBtn).toHaveAttribute("aria-expanded", "false");
+  await contextBtn.click();
+  await expect(dueCard.getByRole("button", { name: "Hide context" })).toHaveAttribute("aria-expanded", "true");
+  await expect(dueCard.getByText("I ran into Alex yesterday.")).toBeVisible();
+  await expect(dueCard.getByText("случайно встретить")).toBeHidden();
+
+  // Reveal translation, verify single context copy, nextDays & rating legend popover bounds, and rate Good.
   const revealBtn = dueCard.getByRole("button", { name: "Show translation" });
   await expect(revealBtn).toHaveAttribute("aria-expanded", "false");
   await revealBtn.click();
   await expect(dueCard.getByRole("button", { name: "Hide translation" })).toHaveAttribute("aria-expanded", "true");
   await expect(dueCard.getByText("случайно встретить")).toBeVisible();
+  await expect(dueCard.getByText("I ran into Alex yesterday.")).toHaveCount(1);
   await expect(dueCard.getByRole("button", { name: /Good\s*3 d/ })).toBeVisible();
   await assertPopoverInBounds("Explain Review — run into");
   await dueCard.getByRole("button", { name: /Good/ }).click();
@@ -235,6 +244,11 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   // Undo stays available even on a debounced session overwrite and restores the previous card.
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.locator(".repeat-row[data-phrase-id='p-due']")).toBeVisible();
+
+  // Upcoming (already expanded earlier) item without context displays "No context".
+  const upNoContext = page.locator(".repeat-row[data-phrase-id='p-up']");
+  await upNoContext.getByRole("button", { name: "Show context" }).click();
+  await expect(upNoContext.getByText("No context")).toBeVisible();
 
   // Ensure no horizontal overflow at current viewport (desktop and mobile projects).
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);

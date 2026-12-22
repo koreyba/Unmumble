@@ -75,6 +75,7 @@ export function RepeatPanel({
 }>) {
   const t = useTranslate();
   const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
+  const [contextOpenIds, setContextOpenIds] = useState<Set<string>>(() => new Set());
   const [filter, setFilter] = useState<"all" | "struggling">("all");
   const [upcomingOpen, setUpcomingOpen] = useState(false);
   const [openHelpId, setOpenHelpId] = useState<string | null>(null);
@@ -170,13 +171,21 @@ export function RepeatPanel({
     setHistoryPhraseId(null);
   }
 
-  function toggleReveal(phraseId: string) {
-    setRevealedIds((current) => {
+  function toggleId(setter: typeof setRevealedIds, phraseId: string) {
+    setter((current) => {
       const next = new Set(current);
       if (next.has(phraseId)) next.delete(phraseId);
       else next.add(phraseId);
       return next;
     });
+  }
+
+  function toggleReveal(phraseId: string) {
+    toggleId(setRevealedIds, phraseId);
+  }
+
+  function toggleContext(phraseId: string) {
+    toggleId(setContextOpenIds, phraseId);
   }
 
   async function rate(item: ReviewBoardItem, rating: PracticeRating) {
@@ -191,6 +200,11 @@ export function RepeatPanel({
       && Date.parse(predictedItem.practice.nextReviewAt) < Date.parse(item.practice.nextReviewAt);
 
     setRevealedIds((current) => {
+      const next = new Set(current);
+      next.delete(item.phraseId);
+      return next;
+    });
+    setContextOpenIds((current) => {
       const next = new Set(current);
       next.delete(item.phraseId);
       return next;
@@ -357,6 +371,7 @@ export function RepeatPanel({
   const renderRow = (item: ReviewBoardItem, showDueDate: boolean) => (
     <RepeatRow
       busy={controlsDisabled}
+      contextOpen={contextOpenIds.has(item.phraseId)}
       evaluatedAt={evaluatedAt}
       helpOpen={openHelpId === item.phraseId}
       item={item}
@@ -365,6 +380,7 @@ export function RepeatPanel({
       onOpenHistory={() => void openHistory(item)}
       onPrepareOpen={onPrepareOpen}
       onRate={(rating) => void rate(item, rating)}
+      onToggleContext={() => toggleContext(item.phraseId)}
       onToggleReveal={() => toggleReveal(item.phraseId)}
       restored={restoredId === item.phraseId}
       revealed={revealedIds.has(item.phraseId)}

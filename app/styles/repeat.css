@@ -265,6 +265,14 @@ details.repeat-upcoming:not([open]) {
   line-height: 1.45;
 }
 
+.repeat-row__context--standalone {
+  margin-top: 2px;
+}
+
+.repeat-row__context.is-empty {
+  font-style: normal;
+}
+
 .repeat-row__ratings-wrap {
   position: relative;
   display: flex;

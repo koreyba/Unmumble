@@ -12,9 +12,11 @@ export function RepeatRow({
   busy,
   restored,
   revealed,
+  contextOpen,
   helpOpen,
   onHelpOpenChange,
   onToggleReveal,
+  onToggleContext,
   onRate,
   onOpenHistory,
   onPrepareOpen,
@@ -26,9 +28,11 @@ export function RepeatRow({
   busy: boolean;
   restored: boolean;
   revealed: boolean;
+  contextOpen: boolean;
   helpOpen: boolean;
   onHelpOpenChange: (open: boolean) => void;
   onToggleReveal: () => void;
+  onToggleContext: () => void;
   onRate: (rating: PracticeRating) => void;
   onOpenHistory: () => void;
   onPrepareOpen?: () => void;
@@ -36,6 +40,7 @@ export function RepeatRow({
   const t = useTranslate();
   const { practice } = item;
   const answerId = `repeat-answer-${item.phraseId}`;
+  const contextId = `repeat-context-${item.phraseId}`;
   return (
     <article
       className={cx("repeat-row", restored && "is-just-landed")}
@@ -68,12 +73,22 @@ export function RepeatRow({
           <p className="repeat-row__note">{practice.lastErrorContext}</p>
         )}
 
+        {contextOpen && (
+          <p
+            className={cx("repeat-row__context repeat-row__context--standalone", !item.context && "is-empty")}
+            id={contextId}
+            lang={item.context ? "en" : undefined}
+          >
+            {item.context || t("repeat.noContext")}
+          </p>
+        )}
+
         {revealed && (
           <div className="repeat-row__answer" id={answerId}>
             <p className="repeat-row__translation">
               {item.translation || t("repeat.noTranslation")}
             </p>
-            {item.context && <p className="repeat-row__context" lang="en">{item.context}</p>}
+            {item.context && !contextOpen && <p className="repeat-row__context" lang="en">{item.context}</p>}
             <div className="repeat-row__ratings-wrap">
               <div className="repeat-row__ratings" role="group" aria-label={`${t("practice.review")}: ${item.text}`}>
                 {ratingOptions.map((option) => {
@@ -127,6 +142,16 @@ export function RepeatRow({
             type="button"
           >
             {t(revealed ? "trainer.hideTranslation" : "repeat.showTranslation")}
+          </button>
+          <span aria-hidden="true" className="repeat-row__sep">·</span>
+          <button
+            aria-controls={contextOpen ? contextId : undefined}
+            aria-expanded={contextOpen}
+            className="repeat-link-btn"
+            onClick={onToggleContext}
+            type="button"
+          >
+            {t(contextOpen ? "repeat.hideContext" : "repeat.showContext")}
           </button>
           <span aria-hidden="true" className="repeat-row__sep">·</span>
           <button className="repeat-link-btn" onClick={onOpenHistory} type="button">

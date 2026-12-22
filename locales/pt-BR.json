@@ -819,11 +819,13 @@
   "repeat.emptyDescription": "Palavras de Aprendendo e Aprendidas aparecem aqui após a prática.",
   "repeat.allCaughtUp": "Tudo em dia por hoje.",
   "repeat.unpracticedHint": "{count} palavras em Aprendendo e Aprendidas ainda não foram praticadas.",
-  "repeat.hint": "Teste-se e avalie — o FSRS-6 escolhe o próximo dia de revisão.",
+  "repeat.hint": "Fixe os significados — o FSRS-6 traz cada frase de volta logo antes de você esquecê-la.",
   "repeat.daysShort": "{count} d",
   "repeat.strugglingHint": "Marcado quando a última nota foi Again ou houve vários erros (Again ≥ 2 ou Again + Hard).",
   "repeat.againHint": "Esqueci — mostrar em breve.",
   "repeat.hardHint": "Lembrado com esforço ou pequeno erro.",
   "repeat.goodHint": "Lembrado com clareza.",
-  "repeat.easyHint": "Soube na hora."
+  "repeat.easyHint": "Soube na hora.",
+  "repeat.howItWorksTitle": "Como funciona o Review",
+  "repeat.howItWorksBody": "Esta aba ajuda você a lembrar traduções de Learning Now e Learned (nunca To Learn). Tente lembrar o significado, confira e avalie o quão fácil foi. O FSRS-6 se adapta às suas respostas: quanto mais fácil, maior o intervalo."
 }

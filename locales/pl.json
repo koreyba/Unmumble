@@ -819,11 +819,13 @@
   "repeat.emptyDescription": "Słowa z sekcji W trakcie i Opanowane pojawią się tutaj po ćwiczeniu.",
   "repeat.allCaughtUp": "Wszystko na dziś powtórzone.",
   "repeat.unpracticedHint": "{count} słów w sekcjach W trakcie i Opanowane nie było jeszcze ćwiczonych.",
-  "repeat.hint": "Sprawdź się i oceń — FSRS-6 wyznaczy kolejny dzień powtórki.",
+  "repeat.hint": "Utrwalaj znaczenia — FSRS-6 przywraca zwrot tuż zanim go zapomnisz.",
   "repeat.daysShort": "{count} d",
   "repeat.strugglingHint": "Oznaczane, gdy ostatnio wybrano Again lub było kilka błędów (Again ≥ 2 lub Again + Hard).",
   "repeat.againHint": "Zapomniałem — pokaż wkrótce.",
   "repeat.hardHint": "Przypomniane z wysiłkiem lub drobnym błędem.",
   "repeat.goodHint": "Przypomniane pewnie.",
-  "repeat.easyHint": "Wiedziałem od razu."
+  "repeat.easyHint": "Wiedziałem od razu.",
+  "repeat.howItWorksTitle": "Jak działa Review",
+  "repeat.howItWorksBody": "Ta zakładka pomaga zapamiętywać tłumaczenia z Learning Now i Learned (bez To Learn). Spróbuj przypomnieć sobie znaczenie, sprawdź i oceń, jak łatwo poszło. FSRS-6 dopasowuje się do odpowiedzi: im łatwiej, tym dłuższa przerwa."
 }

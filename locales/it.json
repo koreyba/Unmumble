@@ -819,11 +819,13 @@
   "repeat.emptyDescription": "Le parole in Studio e Imparate appaiono qui dopo la pratica.",
   "repeat.allCaughtUp": "Hai finito tutto per oggi.",
   "repeat.unpracticedHint": "{count} parole in Studio e Imparate non sono ancora state praticate.",
-  "repeat.hint": "Mettiti alla prova e valuta — FSRS-6 sceglie il prossimo giorno di ripasso.",
+  "repeat.hint": "Fissa i significati — FSRS-6 ripropone ogni frase appena prima che tu la dimentichi.",
   "repeat.daysShort": "{count} g",
   "repeat.strugglingHint": "Segnalato se l’ultima volta hai scelto Again o hai sbagliato più volte (Again ≥ 2 o Again + Hard).",
   "repeat.againHint": "Dimenticato — riproporre presto.",
   "repeat.hardHint": "Ricordato con fatica o piccolo errore.",
   "repeat.goodHint": "Ricordato bene.",
-  "repeat.easyHint": "Saputo subito."
+  "repeat.easyHint": "Saputo subito.",
+  "repeat.howItWorksTitle": "Come funziona Review",
+  "repeat.howItWorksBody": "Questa scheda ti aiuta a ricordare le traduzioni di Learning Now e Learned (mai To Learn). Prova a ricordare il significato, controlla e valuta quanto è stato facile. FSRS-6 si adatta alle tue risposte: più è facile, più lunga è la pausa."
 }

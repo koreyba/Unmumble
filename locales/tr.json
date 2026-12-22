@@ -819,11 +819,13 @@
   "repeat.emptyDescription": "Öğreniyorum ve Öğrenildi içindeki kelimeler pratikten sonra burada görünür.",
   "repeat.allCaughtUp": "Bugünlük hepsi tamam.",
   "repeat.unpracticedHint": "Öğreniyorum ve Öğrenildi içinde henüz pratik yapılmamış {count} kelime var.",
-  "repeat.hint": "Kendini test et ve puanla — bir sonraki tekrar gününü FSRS-6 seçer.",
+  "repeat.hint": "Anlamları kalıcılaştır — FSRS-6 her ifadeyi unutmadan hemen önce geri getirir.",
   "repeat.daysShort": "{count} g",
   "repeat.strugglingHint": "Son seferde Again seçildiğinde veya birden fazla hata yapıldığında işaretlenir (Again ≥ 2 veya Again + Hard).",
   "repeat.againHint": "Unuttum — yakında tekrar göster.",
   "repeat.hardHint": "Zorlanarak veya küçük bir hatayla hatırlandı.",
   "repeat.goodHint": "Net bir şekilde hatırlandı.",
-  "repeat.easyHint": "Anında bildim."
+  "repeat.easyHint": "Anında bildim.",
+  "repeat.howItWorksTitle": "Review nasıl çalışır",
+  "repeat.howItWorksBody": "Bu sekme Learning Now ve Learned içindeki çevirileri hatırlamana yardımcı olur (To Learn hariç). Anlamı hatırlamaya çalış, kontrol et ve ne kadar kolay olduğunu puanla. FSRS-6 yanıtlarına göre uyum sağlar: ne kadar kolaysa, aralık o kadar uzun olur."
 }

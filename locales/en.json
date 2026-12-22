@@ -819,11 +819,13 @@
   "repeat.emptyDescription": "Words from Learning Now and Learned appear here once you practice them.",
   "repeat.allCaughtUp": "All caught up for today.",
   "repeat.unpracticedHint": "{count} words in Learning Now and Learned have not been practiced yet.",
-  "repeat.hint": "Test yourself and rate it — FSRS-6 picks the next review day.",
+  "repeat.hint": "Lock in word meanings — FSRS-6 brings each phrase back right before you forget it.",
   "repeat.daysShort": "{count} d",
   "repeat.strugglingHint": "Marked when you rated Again last time, or missed it multiple times (Again ≥ 2, or Again + Hard).",
   "repeat.againHint": "Forgot it — show again soon.",
   "repeat.hardHint": "Recalled with effort or a small mistake.",
   "repeat.goodHint": "Recalled clearly.",
-  "repeat.easyHint": "Knew it right away."
+  "repeat.easyHint": "Knew it right away.",
+  "repeat.howItWorksTitle": "How Review works",
+  "repeat.howItWorksBody": "This tab helps you remember translations from Learning Now and Learned (never To Learn). Try to recall the meaning, check yourself, and rate how easy it was. FSRS-6 adapts to your answers: the easier a phrase feels, the longer the gap before the next review."
 }

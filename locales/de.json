@@ -819,11 +819,13 @@
   "repeat.emptyDescription": "Wörter aus „Lerne ich“ und „Gelernt“ erscheinen hier nach dem Üben.",
   "repeat.allCaughtUp": "Für heute alles erledigt.",
   "repeat.unpracticedHint": "{count} Wörter in „Lerne ich“ und „Gelernt“ wurden noch nicht geübt.",
-  "repeat.hint": "Prüfe dich und bewerte — FSRS-6 wählt den nächsten Wiederholungstag.",
+  "repeat.hint": "Festige Wortbedeutungen — FSRS-6 holt jede Phrase kurz vor dem Vergessen zurück.",
   "repeat.daysShort": "{count} T",
   "repeat.strugglingHint": "Wird gesetzt, wenn zuletzt Again gewählt wurde oder es mehrere Fehler gab (Again ≥ 2 oder Again + Hard).",
   "repeat.againHint": "Vergessen — bald wieder zeigen.",
   "repeat.hardHint": "Mit Mühe oder kleinem Fehler erinnert.",
   "repeat.goodHint": "Sicher erinnert.",
-  "repeat.easyHint": "Sofort gewusst."
+  "repeat.easyHint": "Sofort gewusst.",
+  "repeat.howItWorksTitle": "So funktioniert Review",
+  "repeat.howItWorksBody": "Dieser Tab hilft dir, Übersetzungen aus Learning Now und Learned zu behalten (To Learn bleibt außen vor). Versuche dich an die Bedeutung zu erinnern, prüfe sie und bewerte, wie leicht es war. FSRS-6 passt sich an: je leichter es fiel, desto länger die Pause."
 }

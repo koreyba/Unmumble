@@ -819,11 +819,13 @@
   "repeat.emptyDescription": "Les mots de En cours et Appris apparaissent ici après pratique.",
   "repeat.allCaughtUp": "Tout est à jour pour aujourd’hui.",
   "repeat.unpracticedHint": "{count} mots dans En cours et Appris n’ont pas encore été pratiqués.",
-  "repeat.hint": "Teste-toi et évalue — FSRS-6 choisit le prochain jour de révision.",
+  "repeat.hint": "Ancre les traductions — FSRS-6 rappelle chaque expression juste avant que tu ne l’oublies.",
   "repeat.daysShort": "{count} j",
   "repeat.strugglingHint": "Indiqué si la dernière note était Again ou après plusieurs erreurs (Again ≥ 2 ou Again + Hard).",
   "repeat.againHint": "Oublié — à revoir bientôt.",
   "repeat.hardHint": "Retrouvé avec effort ou petite erreur.",
   "repeat.goodHint": "Retrouvé clairement.",
-  "repeat.easyHint": "Su immédiatement."
+  "repeat.easyHint": "Su immédiatement.",
+  "repeat.howItWorksTitle": "Comment fonctionne Review",
+  "repeat.howItWorksBody": "Cet onglet t’aide à mémoriser les traductions de Learning Now et Learned (jamais To Learn). Essaie de retrouver le sens, vérifie puis évalue la facilité. FSRS-6 s’adapte à tes réponses : plus c’est facile, plus la pause est longue."
 }

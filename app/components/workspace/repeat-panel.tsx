@@ -417,7 +417,17 @@ export function RepeatPanel({
   return (
     <div className="practice-time-groups repeat-board">
       <div className="repeat-toolbar">
-        <p className="repeat-hint">{t("repeat.hint")}</p>
+        <div className="repeat-hint-wrap">
+          <p className="repeat-hint">{t("repeat.hint")}</p>
+          <InfoPopover
+            label={t("repeat.howItWorksTitle")}
+            onOpenChange={(open) => setOpenHelpId(open ? "overview" : null)}
+            open={openHelpId === "overview"}
+            title={t("repeat.howItWorksTitle")}
+          >
+            {t("repeat.howItWorksBody")}
+          </InfoPopover>
+        </div>
         <div className="repeat-filters" role="group" aria-label={t("practice.review")}>
           <ChipButton active={filter === "all"} onClick={() => setFilter("all")}>
             {t("trainer.all")}

@@ -12,6 +12,13 @@
   margin: 4px 0 8px;
 }
 
+.repeat-hint-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
 .repeat-hint {
   margin: 0;
   color: var(--quiet, var(--color-text-secondary));

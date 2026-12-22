@@ -6,6 +6,7 @@ import {
   Button,
   ChevronRightIcon,
   ChipButton,
+  cx,
   EmptyState,
   IconButton,
   InfoPopover,
@@ -30,11 +31,15 @@ const ratingOptions: Array<{ value: PracticeRating; label: string; hint: string 
   { value: "easy", label: "repeat.ratingEasy", hint: "repeat.easyHint" },
 ];
 
+const MOVE_OUT_MS = 190;
+const RESTORE_FLASH_MS = 720;
+
 type RecentOutcome = {
   key: number;
   phraseId: string;
   text: string;
   eventId?: string;
+  previousEvent?: { rating: PracticeRating; errorContext: string };
   debounced: boolean;
   whenLabel: string;
 };
@@ -79,6 +84,8 @@ function RepeatRow({
   showStrugglingFlag,
   showDueDate,
   busy,
+  movingOut,
+  restored,
   revealed,
   helpOpen,
   onHelpOpenChange,
@@ -91,6 +98,8 @@ function RepeatRow({
   showStrugglingFlag: boolean;
   showDueDate: boolean;
   busy: boolean;
+  movingOut: boolean;
+  restored: boolean;
   revealed: boolean;
   helpOpen: boolean;
   onHelpOpenChange: (open: boolean) => void;
@@ -101,7 +110,10 @@ function RepeatRow({
   const t = useTranslate();
   const { practice } = item;
   return (
-    <article className="repeat-row" data-phrase-id={item.phraseId}>
+    <article
+      className={cx("repeat-row", movingOut && "is-moving-out", restored && "is-just-landed")}
+      data-phrase-id={item.phraseId}
+    >
       <IconButton
         className="phrase-row__play repeat-row__play"
         label={t("phrase.open")}
@@ -226,6 +238,8 @@ export function RepeatPanel({
   const [upcomingOpen, setUpcomingOpen] = useState(false);
   const [openHelpId, setOpenHelpId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [movingOutId, setMovingOutId] = useState<string | null>(null);
+  const [restoredId, setRestoredId] = useState<string | null>(null);
   const [undoingId, setUndoingId] = useState<string | null>(null);
   const [localError, setLocalError] = useState("");
   const [lastOutcome, setLastOutcome] = useState<RecentOutcome | null>(null);
@@ -241,6 +255,12 @@ export function RepeatPanel({
     const timer = window.setTimeout(() => setLastOutcome(null), UNDO_MS);
     return () => window.clearTimeout(timer);
   }, [lastOutcome]);
+
+  useEffect(() => {
+    if (!restoredId) return;
+    const timer = window.setTimeout(() => setRestoredId(null), RESTORE_FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [restoredId]);
 
   if (mode === "guest") {
     return (
@@ -287,21 +307,36 @@ export function RepeatPanel({
       });
       const data = await response.json() as {
         error?: string;
-        result?: { debounced?: boolean; eventId?: string; practice?: { nextReviewAt: string } };
+        result?: {
+          debounced?: boolean;
+          eventId?: string;
+          previousEvent?: { rating: PracticeRating; errorContext: string };
+          practice?: { nextReviewAt: string };
+        };
         board?: ReviewBoard;
       };
       if (!response.ok || !data.board) {
         throw new Error(data.error || t("repeat.saveError"));
       }
-      onBoardChange(data.board);
+      const nextBoard = data.board;
+      const wasInDue = Boolean(board?.dueToday.some((entry) => entry.phraseId === item.phraseId));
+      const leavesDue = wasInDue && !nextBoard.dueToday.some((entry) => entry.phraseId === item.phraseId);
+      const reducedMotion = typeof window !== "undefined"
+        && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       setRevealedIds((current) => {
         const next = new Set(current);
         next.delete(item.phraseId);
         return next;
       });
       if (openHelpId === item.phraseId) setOpenHelpId(null);
+      if (leavesDue && !reducedMotion) {
+        setMovingOutId(item.phraseId);
+        await new Promise((resolve) => window.setTimeout(resolve, MOVE_OUT_MS));
+        setMovingOutId(null);
+      }
+      onBoardChange(nextBoard);
       const rawWhen = data.result?.practice?.nextReviewAt
-        ? formatDue(t, data.result.practice.nextReviewAt, data.board.evaluatedAt)
+        ? formatDue(t, data.result.practice.nextReviewAt, nextBoard.evaluatedAt)
         : t("practice.time.today");
       const whenLabel = rawWhen ? rawWhen.charAt(0).toLowerCase() + rawWhen.slice(1) : rawWhen;
       outcomeKeyRef.current += 1;
@@ -309,7 +344,8 @@ export function RepeatPanel({
         key: outcomeKeyRef.current,
         phraseId: item.phraseId,
         text: item.text,
-        eventId: data.result?.debounced ? undefined : data.result?.eventId,
+        eventId: data.result?.eventId,
+        previousEvent: data.result?.debounced ? data.result?.previousEvent : undefined,
         debounced: Boolean(data.result?.debounced),
         whenLabel,
       });
@@ -322,19 +358,23 @@ export function RepeatPanel({
 
   async function undoLastOutcome() {
     if (!lastOutcome?.eventId) return;
-    setUndoingId(lastOutcome.phraseId);
+    const { phraseId, eventId, previousEvent } = lastOutcome;
+    setUndoingId(phraseId);
     setLocalError("");
     try {
       const response = await fetch("/api/practice-memory/history", {
-        method: "DELETE",
+        method: previousEvent ? "PATCH" : "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phraseId: lastOutcome.phraseId, eventId: lastOutcome.eventId }),
+        body: JSON.stringify(previousEvent
+          ? { phraseId, eventId, rating: previousEvent.rating, errorContext: previousEvent.errorContext }
+          : { phraseId, eventId }),
       });
       const data = await response.json() as { error?: string; board?: ReviewBoard };
       if (!response.ok || !data.board) {
         throw new Error(data.error || t("repeat.historyError"));
       }
       onBoardChange(data.board);
+      setRestoredId(phraseId);
       setLastOutcome(null);
     } catch (reason) {
       setLocalError(reason instanceof Error ? reason.message : t("repeat.historyError"));
@@ -492,10 +532,12 @@ export function RepeatPanel({
                   helpOpen={openHelpId === item.phraseId}
                   item={item}
                   key={item.phraseId}
+                  movingOut={movingOutId === item.phraseId}
                   onHelpOpenChange={(open) => setOpenHelpId(open ? item.phraseId : null)}
                   onOpenHistory={() => void openHistory(item)}
                   onRate={(rating) => void rate(item, rating)}
                   onToggleReveal={() => toggleReveal(item.phraseId)}
+                  restored={restoredId === item.phraseId}
                   revealed={revealedIds.has(item.phraseId)}
                   showDueDate={false}
                   showStrugglingFlag={item.problematic}
@@ -529,10 +571,12 @@ export function RepeatPanel({
                 helpOpen={openHelpId === item.phraseId}
                 item={item}
                 key={item.phraseId}
+                movingOut={movingOutId === item.phraseId}
                 onHelpOpenChange={(open) => setOpenHelpId(open ? item.phraseId : null)}
                 onOpenHistory={() => void openHistory(item)}
                 onRate={(rating) => void rate(item, rating)}
                 onToggleReveal={() => toggleReveal(item.phraseId)}
+                restored={restoredId === item.phraseId}
                 revealed={revealedIds.has(item.phraseId)}
                 showDueDate
                 showStrugglingFlag={item.problematic}

@@ -1,12 +1,20 @@
 import { getD1 } from "@/db";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
 import {
+  cleanErrorContext,
   deletePracticeEvent,
   getReviewBoard,
   isPracticeTimestamp,
   listPracticeHistory,
+  PRACTICE_RATINGS,
   PRACTICE_READ_LIMIT,
+  restorePracticeEvent,
+  type PracticeRating,
 } from "@/lib/vocabulary/spaced-repetition";
+
+function isRating(value: unknown): value is PracticeRating {
+  return typeof value === "string" && (PRACTICE_RATINGS as readonly string[]).includes(value);
+}
 
 export const dynamic = "force-dynamic";
 
@@ -70,5 +78,40 @@ export async function DELETE(request: Request) {
   } catch (error) {
     console.error("Practice history DELETE failed:", error);
     return Response.json({ error: "Could not delete practice entry." }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  const user = await getCurrentUser(request);
+  if (!user) return unauthorizedResponse();
+
+  try {
+    const payload = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+    const phraseId = typeof payload?.phraseId === "string" ? payload.phraseId.trim() : "";
+    const eventId = typeof payload?.eventId === "string" ? payload.eventId.trim() : "";
+    const rating = payload?.rating;
+    const rawErrorContext = payload?.errorContext === undefined || payload?.errorContext === null
+      ? ""
+      : typeof payload.errorContext === "string"
+        ? payload.errorContext
+        : null;
+    if (!phraseId || phraseId.length > 120 || !eventId || eventId.length > 120 || !isRating(rating) || rawErrorContext === null) {
+      return Response.json({ error: "Provide valid phraseId, eventId, and rating." }, { status: 400 });
+    }
+    const cleaned = cleanErrorContext(rating, rawErrorContext);
+    if (!cleaned.ok) {
+      return Response.json({ error: cleaned.error }, { status: 400 });
+    }
+
+    const db = getD1();
+    const restored = await restorePracticeEvent(db, user.subject, phraseId, eventId, rating, cleaned.value);
+    if (!restored) {
+      return Response.json({ error: "Practice event not found." }, { status: 404 });
+    }
+    const board = await getReviewBoard(db, user.subject);
+    return Response.json({ ...restored, board });
+  } catch (error) {
+    console.error("Practice history PATCH failed:", error);
+    return Response.json({ error: "Could not restore practice entry." }, { status: 500 });
   }
 }

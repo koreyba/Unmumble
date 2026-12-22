@@ -105,7 +105,13 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
     board = makeBoard({ dueToday: [] });
     await route.fulfill({
       json: {
-        result: { ok: true, debounced: false, eventId: "e-2", practice: { nextReviewAt: "2026-12-25T12:00:00.000Z" } },
+        result: {
+          ok: true,
+          debounced: true,
+          eventId: "e-1",
+          previousEvent: { rating: "again", errorContext: "confused with run across" },
+          practice: { nextReviewAt: "2026-12-25T12:00:00.000Z" },
+        },
         board,
       },
     });
@@ -113,6 +119,18 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await page.route("**/api/practice-memory/history**", async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({ json: { ok: true, entries: historyEntries, nextCursor: null, hasMore: false } });
+      return;
+    }
+    if (route.request().method() === "PATCH") {
+      const payload = route.request().postDataJSON() as { phraseId: string; eventId: string; rating: string; errorContext: string };
+      expect(payload).toEqual({
+        phraseId: "p-due",
+        eventId: "e-1",
+        rating: "again",
+        errorContext: "confused with run across",
+      });
+      board = makeBoard();
+      await route.fulfill({ json: { restored: true, phraseId: "p-due", eventId: "e-1", board } });
       return;
     }
     const payload = route.request().postDataJSON() as { phraseId: string; eventId: string };
@@ -174,6 +192,9 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await assertPopoverInBounds("Explain Review");
   await dueCard.getByRole("button", { name: "Good" }).click();
   await expect(page.getByText("All caught up for today.")).toBeVisible();
+  // Undo stays available even on a debounced session overwrite and restores the previous card.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".repeat-row[data-phrase-id='p-due']")).toBeVisible();
 
   // Ensure no horizontal overflow at current viewport (desktop and mobile projects).
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);

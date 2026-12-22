@@ -116,6 +116,7 @@ type PracticeLogEntryResult = {
   ok: boolean;
   debounced?: boolean;
   eventId?: string;
+  previousEvent?: { rating: PracticeRating; errorContext: string };
   practice?: PracticeSummary;
   error?: string;
 };
@@ -597,6 +598,7 @@ export async function recordPracticeReviews(
           ok: true as const,
           debounced: true,
           eventId: target.id,
+          previousEvent: { rating: target.rating, errorContext: target.error_context },
           practice: presentPracticeSummary(nextState, now),
         };
       }
@@ -1104,6 +1106,69 @@ export async function deletePracticeEvent(
         phraseId,
         eventId,
         practice: recomputed ? presentPracticeSummary(recomputed, now) : null,
+      };
+    }
+  }
+  return null;
+}
+
+export async function restorePracticeEvent(
+  db: D1Database,
+  userId: string,
+  phraseId: string,
+  eventId: string,
+  rating: PracticeRating,
+  rawErrorContext: string,
+  now: Date = new Date(),
+): Promise<{ restored: true; phraseId: string; eventId: string; practice: PracticeSummary } | null> {
+  const cleaned = cleanErrorContext(rating, rawErrorContext);
+  if (!cleaned.ok) return null;
+  const nowIso = now.toISOString();
+  for (let attempt = 0; attempt <= MAX_CONCURRENCY_RETRIES; attempt += 1) {
+    const [active, history] = await db.batch([
+      db.prepare(ACTIVE_PHRASE_EXISTS_SQL).bind(userId, phraseId),
+      db.prepare(`
+        SELECT id, rating, error_context, practiced_at
+        FROM phrase_practice_events
+        WHERE user_id = ? AND phrase_id = ?
+        ORDER BY practiced_at ASC, id ASC
+      `).bind(userId, phraseId),
+    ]);
+    if (!active.results.length) return null;
+    const events = history.results as PracticeEventRow[];
+    const idx = events.findIndex(event => event.id === eventId);
+    if (idx === -1) return null;
+
+    const updatedEvents = events.map((event, i) =>
+      i === idx ? { ...event, rating, error_context: cleaned.value } : event);
+    const recomputed = replayPracticeEvents(updatedEvents, phraseId, nowIso);
+    const [updated] = await db.batch([
+      db.prepare(`
+        UPDATE phrase_practice_events
+        SET rating = ?, error_context = ?
+        WHERE id = ? AND user_id = ? AND phrase_id = ?
+          AND EXISTS (${ACTIVE_PHRASE_EXISTS_SQL})
+          AND ${EVENT_SNAPSHOT_SQL} = ?
+      `).bind(
+        rating,
+        cleaned.value,
+        eventId,
+        userId,
+        phraseId,
+        userId,
+        phraseId,
+        userId,
+        phraseId,
+        eventSnapshot(events),
+      ),
+      upsertStateStatement(db, userId, phraseId, recomputed, true),
+    ]);
+    if (updated.meta.changes === 1) {
+      return {
+        restored: true,
+        phraseId,
+        eventId,
+        practice: presentPracticeSummary(recomputed, now),
       };
     }
   }

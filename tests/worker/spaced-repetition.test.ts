@@ -19,6 +19,7 @@ import {
   presentPracticeSummary,
   recordPracticeReviews,
   replayPracticeEvents,
+  restorePracticeEvent,
 } from "../../lib/vocabulary/spaced-repetition";
 
 const db = env.DB;
@@ -521,4 +522,28 @@ it("builds non-overlapping getReviewBoard sections over learning and learned onl
   expect(board.problematic.map(i => i.phraseId)).toEqual(["b-problem"]);
   expect(board.upcoming.map(i => i.phraseId)).toEqual(["b-upcoming"]);
   expect(board.unpracticedCount).toBe(1);
+  expect(board.dueToday[0].nextDays).toEqual({
+    again: expect.any(Number),
+    hard: expect.any(Number),
+    good: expect.any(Number),
+    easy: expect.any(Number),
+  });
+
+  // Debounced overwrite exposes previousEvent and restorePracticeEvent rolls it back cleanly.
+  const firstAgain = await recordPracticeReviews(db, userId, [
+    { phraseId: "b-due", rating: "easy" },
+  ], new Date("2026-12-01T10:05:00.000Z"));
+  expect(firstAgain.results[0].debounced).toBe(true);
+  expect(firstAgain.results[0].previousEvent).toEqual({ rating: "again", errorContext: "missed prep" });
+  const restored = await restorePracticeEvent(
+    db,
+    userId,
+    "b-due",
+    firstAgain.results[0].eventId!,
+    "again",
+    "missed prep",
+    new Date("2026-12-10T12:00:00.000Z"),
+  );
+  expect(restored?.practice.lastRating).toBe("again");
+  expect(restored?.practice.lastErrorContext).toBe("missed prep");
 });

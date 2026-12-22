@@ -79,35 +79,23 @@ test("AI Chat has a public shell with an explicit account boundary", async () =>
   assert.match(styles, /@media \(max-width: 760px\)[\s\S]*?\.ai-chat-shell \{/);
 });
 
-test("every navigation keeps Beta with the brand and places a GitHub icon in the right controls", async () => {
-  const [navigation, trainer, styles] = await Promise.all([
+test("every navigation keeps Beta with the brand and omits the private repository link", async () => {
+  const [navigation, trainer] = await Promise.all([
     readFile(new URL("../app/components/site-navigation.tsx", import.meta.url), "utf8"),
     readFile(new URL("../public/trainer.html", import.meta.url), "utf8"),
-    readFile(new URL("../public/site-navigation.css", import.meta.url), "utf8"),
   ]);
 
   for (const source of [navigation, trainer]) {
     const brandIndex = source.indexOf("site-brand-context");
     const betaIndex = source.indexOf("site-beta-badge");
     const accountIndex = source.indexOf("site-account");
-    const githubIndex = source.indexOf("site-github-link");
 
     assert.ok(brandIndex < betaIndex && betaIndex < accountIndex);
-    assert.ok(accountIndex < githubIndex);
+    assert.doesNotMatch(source, /github\.com\/koreyba\/Unmumble/i);
     assert.match(source, source === navigation
       ? /className="site-beta-badge">\{t\("nav\.beta"\)\}</
       : /class="site-beta-badge">Beta</);
-    assert.match(source, /class(?:Name)?="site-github-link"/);
-    assert.match(source, source === navigation
-      ? /aria-label=\{t\("nav\.github"\)\}/
-      : /aria-label="Open source on GitHub"/);
-    assert.match(source, /href="https:\/\/github\.com\/koreyba\/Unmumble"/);
-    assert.match(source, /class(?:Name)?="site-github-icon"/);
-    assert.doesNotMatch(source, />Open source on GitHub/);
   }
-
-  assert.match(styles, /\.site-github-link \{/);
-  assert.match(styles, /\.site-github-icon \{/);
 });
 
 test("unified navigation stays on top for desktop and moves to the bottom on mobile", async () => {

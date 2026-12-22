@@ -52,7 +52,6 @@
   }
   .site-navigation .theme-toggle:hover { color: var(--ink); }
   .site-navigation .site-account { gap: 4px; }
-  .site-navigation .site-github-link { color: var(--quiet); }
   .site-navigation .site-account-link {
     --ui-bg: var(--wash);
     --ui-bg-hover: var(--hairline);

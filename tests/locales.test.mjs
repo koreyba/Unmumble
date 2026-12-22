@@ -36,11 +36,11 @@ test("each released catalog matches the English source", async t => {
   // These labels have identical spelling in the corresponding languages.
   const identical = {
     de: ["chat.chats", "nav.beta", "nav.videos", "feedback.open", "feedback.screenshot", "theme.system"],
-    es: ["chat.chats", "nav.beta"],
+    es: ["chat.chats", "nav.beta", "repeat.daysShort"],
     fr: ["filters.source", "phrase.options", "trainer.accent", "chat.message", "chat.messages"],
     it: ["nav.beta", "settings.account"],
-    pl: ["nav.beta"],
-    "pt-BR": ["nav.beta"],
+    pl: ["nav.beta", "repeat.daysShort"],
+    "pt-BR": ["nav.beta", "repeat.daysShort"],
     tr: ["nav.beta"],
   };
   const files = await readdir(directory);

@@ -1,0 +1,77 @@
+import type { Translate } from "../interface-language.tsx";
+import type {
+  PracticeRating,
+  ReviewBoard,
+  ReviewBoardItem,
+} from "../../../lib/vocabulary/spaced-repetition.ts";
+
+export const MS_PER_DAY = 86_400_000;
+
+export const ratingOptions: Array<{ value: PracticeRating; label: string; hint: string }> = [
+  { value: "again", label: "repeat.ratingAgain", hint: "repeat.againHint" },
+  { value: "hard", label: "repeat.ratingHard", hint: "repeat.hardHint" },
+  { value: "good", label: "repeat.ratingGood", hint: "repeat.goodHint" },
+  { value: "easy", label: "repeat.ratingEasy", hint: "repeat.easyHint" },
+];
+
+export function formatPast(t: Translate, iso: string, evaluatedAt: string): string {
+  const days = Math.floor((Date.parse(evaluatedAt) - Date.parse(iso)) / MS_PER_DAY);
+  if (!Number.isFinite(days) || days <= 0) return t("practice.time.today");
+  return t("repeat.daysAgo", { count: days });
+}
+
+export function formatDue(t: Translate, iso: string, evaluatedAt: string): string {
+  const diffMs = Date.parse(iso) - Date.parse(evaluatedAt);
+  if (!Number.isFinite(diffMs) || diffMs <= 0) return t("practice.time.today");
+  const days = Math.max(1, Math.ceil(diffMs / MS_PER_DAY));
+  return t("repeat.inDays", { count: days });
+}
+
+export function formatTimestamp(iso: string): string {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return iso;
+  return new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(ms);
+}
+
+export function ratingLabel(t: Translate, rating: PracticeRating): string {
+  return t(ratingOptions.find((option) => option.value === rating)?.label ?? "repeat.ratingGood");
+}
+
+export function matchesSearch(item: ReviewBoardItem, query: string): boolean {
+  if (!query) return true;
+  const hay = `${item.text} ${item.translation} ${item.context} ${item.practice.lastErrorContext}`.toLowerCase();
+  return hay.includes(query);
+}
+
+export function findBoardItem(board: ReviewBoard | null, phraseId: string | null): ReviewBoardItem | null {
+  if (!board || !phraseId) return null;
+  return board.dueToday.find((item) => item.phraseId === phraseId)
+    ?? board.problematic.find((item) => item.phraseId === phraseId)
+    ?? board.upcoming.find((item) => item.phraseId === phraseId)
+    ?? null;
+}
+
+export function predictNextReviewItem(
+  item: ReviewBoardItem,
+  rating: PracticeRating,
+  evaluatedAt: string,
+): ReviewBoardItem {
+  const predictedDays = item.nextDays?.[rating];
+  const nextReviewAt = typeof predictedDays === "number"
+    ? new Date(Date.parse(evaluatedAt) + predictedDays * MS_PER_DAY).toISOString()
+    : item.practice.nextReviewAt;
+  return {
+    ...item,
+    practice: {
+      ...item.practice,
+      lastRating: rating,
+      nextReviewAt,
+    },
+  };
+}
+
+export function sortUpcomingItems(items: readonly ReviewBoardItem[]): ReviewBoardItem[] {
+  return [...items].sort((a, b) =>
+    a.practice.nextReviewAt.localeCompare(b.practice.nextReviewAt)
+    || a.phraseId.localeCompare(b.phraseId));
+}

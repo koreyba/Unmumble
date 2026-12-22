@@ -71,11 +71,15 @@
     background: var(--paper);
     display: flex;
     gap: clamp(16px, 3vw, 40px);
+    overflow-x: auto;
+    scrollbar-width: none;
     border-bottom: 1px solid var(--hairline);
     margin-top: 21px;
   }
+  .library-formats::-webkit-scrollbar { display: none; }
   .library-formats button {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 8px;
     padding: 0;
@@ -661,7 +665,7 @@
   @media (max-width: 760px) {
     .practice-search { flex: 1; }
     .phrase-grid, .practice-virtual-list { margin-top: 4px; }
-    .practice-queues button { gap: 5px; }
+    .practice-queues button { gap: 4px; font-size: clamp(12px, 3.35vw, 15px); }
     .workspace-main[data-dragging] .practice-queues button[aria-selected=false]::before { inset-inline: -2px; }
     .practice-bucket-dropbar {
       bottom: calc(68px + env(safe-area-inset-bottom));
@@ -1027,11 +1031,24 @@
   box-sizing: border-box;
   border-radius: 12px;
   border: 1px solid color-mix(in srgb, var(--color-danger) 28%, transparent);
-  background: color-mix(in srgb, var(--color-danger) 7%, color-mix(in srgb, var(--paper) 92%, transparent));
-  backdrop-filter: blur(6px);
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, var(--color-danger) 8%, var(--paper));
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--ink) 10%, transparent);
   will-change: transform, opacity;
-  animation: practice-delete-out .25s cubic-bezier(.4, 0, .2, 1) forwards;
+  animation: practice-delete-out .26s cubic-bezier(.4, 0, .2, 1) forwards;
+}
+.practice-delete-ghost[data-kind^="move"] {
+  border-color: var(--hairline);
+  background: var(--paper);
+}
+.practice-delete-ghost[data-kind^="move"] .practice-delete-ghost__play {
+  color: var(--play);
+  background: color-mix(in srgb, var(--play) 10%, transparent);
+}
+.practice-delete-ghost[data-kind="move-down"] {
+  animation: practice-move-down-out .26s cubic-bezier(.4, 0, .2, 1) forwards;
+}
+.practice-delete-ghost[data-kind="move-up"] {
+  animation: practice-move-up-out .26s cubic-bezier(.4, 0, .2, 1) forwards;
 }
 .practice-delete-ghost[data-swiped] {
   animation: practice-swipe-delete-out .26s cubic-bezier(.4, 0, .2, 1) forwards;
@@ -1049,6 +1066,28 @@
   100% {
     opacity: 0;
     transform: translate3d(28px, -4px, 0) scale(.93);
+  }
+}
+
+@keyframes practice-move-down-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 56px, 0) scale(.97);
+  }
+}
+
+@keyframes practice-move-up-out {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, -56px, 0) scale(.97);
   }
 }
 

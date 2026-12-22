@@ -8,6 +8,7 @@ import type { WorkspacePhrase } from "@/lib/catalog/guest-catalog";
 
 export type Surface = "library" | "practice";
 export type PhraseStatus = "pick" | "to_learn" | "learning_now" | "learnt";
+export type PracticeTabId = Exclude<PhraseStatus, "pick"> | "review";
 export type Phrase = WorkspacePhrase;
 export type PracticeSource = "catalog" | "custom";
 export type PhraseSort = "recommended" | "added_desc" | "added_asc" | "alpha_asc" | "alpha_desc";
@@ -17,6 +18,12 @@ export const practiceTabs: Array<{ id: Exclude<PhraseStatus, "pick">; label: str
   { id: "learning_now", label: "practice.learning", hint: "practice.learningHint" },
   { id: "learnt", label: "practice.learned", hint: "practice.learnedHint" },
 ];
+
+export const reviewTab: { id: "review"; label: string; hint: string } = {
+  id: "review",
+  label: "practice.review",
+  hint: "practice.reviewHint",
+};
 
 export const practiceSortOptions: Array<{ value: PhraseSort; label: string }> = [
   { value: "added_desc", label: "sort.newest" },
@@ -73,4 +80,10 @@ export function phraseTranslationOrIpa(phrase: Phrase): string {
 /** Drag cards and delete animations only have room for one detail. */
 export function phraseDetail(phrase: Phrase): string {
   return phraseTranslationOrIpa(phrase) || phrase.context || "";
+}
+
+export function buildTrainerHref(phraseId: string, text: string, fromPractice = false): string {
+  const params = new URLSearchParams({ phrase: text, phraseId, play: "1" });
+  if (fromPractice) params.set("from", "practice");
+  return `/trainer?${params.toString()}`;
 }

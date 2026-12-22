@@ -5,9 +5,9 @@ import {
   practiceTimeBucketsForSort,
   type PracticeTimeBucket,
 } from "@/lib/practice-time-groups";
-import { practiceTabs, type PhraseStatus } from "./model";
+import { practiceTabs, reviewTab, type PhraseStatus, type PracticeTabId } from "./model";
 
-type TabId = Exclude<PhraseStatus, "pick">;
+type DropTabId = Exclude<PhraseStatus, "pick">;
 
 export type BucketDropBarProps = {
   originBucket: PracticeTimeBucket;
@@ -50,34 +50,45 @@ function BucketDropBar({ originBucket, dropTarget, reverse }: Readonly<BucketDro
 export function PracticeTabs({
   active,
   counts,
+  reviewCount,
   pulseId,
   dropTarget,
   bucketDropBar,
   focus,
   onChange,
 }: Readonly<{
-  active: PhraseStatus | null;
+  active: PhraseStatus | "review" | null;
   counts: Record<PhraseStatus, number>;
+  reviewCount?: number | null;
   pulseId: string | null;
-  dropTarget?: TabId;
+  dropTarget?: DropTabId;
   bucketDropBar?: BucketDropBarProps;
   focus?: boolean;
-  onChange: (tab: TabId) => void;
+  onChange: (tab: PracticeTabId) => void;
 }>) {
   const t = useTranslate();
-  const dropProps = (id: TabId) => ({
+  const tabs: Array<{ id: PracticeTabId; label: string; hint: string; droppable: boolean }> = [
+    ...practiceTabs.map((tab) => ({ ...tab, droppable: true })),
+    { ...reviewTab, droppable: false },
+  ];
+  const countFor = (id: PracticeTabId) => (id === "review" ? (reviewCount ?? 0) : (counts[id] || 0));
+  const showCountFor = (id: PracticeTabId, hasManualPhrases: boolean) =>
+    id === "review" ? reviewCount != null : hasManualPhrases;
+  const dropProps = (id: PracticeTabId, droppable: boolean) => ({
     disabled: active === null,
-    "data-practice-tab": id,
-    "data-drop-target": dropTarget === id || undefined,
+    ...(droppable ? {
+      "data-practice-tab": id,
+      "data-drop-target": dropTarget === id || undefined,
+    } : {}),
   });
   if (focus) {
     const hasPhrases = practiceTabs.some(({ id }) => counts[id] > 0);
     return (
       <div className="practice-queues-sticky">
         <div aria-label={t("practice.tabs")} className="library-formats practice-queues" role="tablist">
-          {practiceTabs.map((tab, index) => (
+          {tabs.map((tab, index) => (
             <button
-              {...dropProps(tab.id)}
+              {...dropProps(tab.id, tab.droppable)}
               aria-selected={active === tab.id}
               className={cx(pulseId === tab.id && "is-pulsing")}
               key={tab.id}
@@ -89,7 +100,7 @@ export function PracticeTabs({
                 const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
                 if (!step) return;
                 event.preventDefault();
-                const nextIndex = (index + step + practiceTabs.length) % practiceTabs.length;
+                const nextIndex = (index + step + tabs.length) % tabs.length;
                 const next = event.currentTarget.parentElement?.querySelectorAll("button")[nextIndex];
                 next?.focus();
                 next?.click();
@@ -99,7 +110,7 @@ export function PracticeTabs({
               type="button"
             >
               {t(tab.label)}
-              {hasPhrases && <span className="library-format-count">{counts[tab.id]}</span>}
+              {showCountFor(tab.id, hasPhrases) && <span className="library-format-count">{countFor(tab.id)}</span>}
             </button>
           ))}
         </div>
@@ -110,12 +121,12 @@ export function PracticeTabs({
   return (
     <div className="practice-queues-sticky practice-queues-sticky--classic">
       <div aria-label={t("practice.tabs")} className="practice-chips mobile-only" role="tablist">
-        {practiceTabs.map((tab) => (
+        {tabs.map((tab) => (
           <ChipButton
-            {...dropProps(tab.id)}
+            {...dropProps(tab.id, tab.droppable)}
             active={active === tab.id}
             className={cx(pulseId === tab.id && "is-pulsing")}
-            count={counts[tab.id] || 0}
+            count={tab.id === "review" && reviewCount == null ? undefined : countFor(tab.id)}
             key={tab.id}
             onClick={() => onChange(tab.id)}
             role="tab"
@@ -126,9 +137,9 @@ export function PracticeTabs({
       </div>
 
       <div aria-label={t("practice.tabs")} className="practice-tabs desktop-only" role="tablist">
-        {practiceTabs.map((tab) => (
+        {tabs.map((tab) => (
           <button
-            {...dropProps(tab.id)}
+            {...dropProps(tab.id, tab.droppable)}
             aria-selected={active === tab.id}
             className={cx("practice-tab", active === tab.id && "is-active", pulseId === tab.id && "is-pulsing")}
             key={tab.id}
@@ -140,7 +151,9 @@ export function PracticeTabs({
               <b>{t(tab.label)}</b>
               <small>{t(tab.hint)}</small>
             </span>
-            <strong className="practice-tab__count">{counts[tab.id] || 0}</strong>
+            <strong className="practice-tab__count">
+              {tab.id === "review" && reviewCount == null ? "—" : countFor(tab.id)}
+            </strong>
           </button>
         ))}
       </div>

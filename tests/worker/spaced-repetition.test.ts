@@ -12,12 +12,14 @@ import {
   deletePracticeEvent,
   estimateRetrievability,
   getPracticeSummary,
+  getReviewBoard,
   getReviewCandidates,
   isPracticeTimestamp,
   listPracticeHistory,
   presentPracticeSummary,
   recordPracticeReviews,
   replayPracticeEvents,
+  restorePracticeEvent,
 } from "../../lib/vocabulary/spaced-repetition";
 
 const db = env.DB;
@@ -484,4 +486,119 @@ it("enforces SQLite CHECK constraints, cascades user/phrase deletes, and isolate
     .toBe("missed elision");
   expect(await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_events WHERE user_id = 'alice' AND phrase_id = ?").bind(forkedId).first("n")).toBe(1);
   expect(await db.prepare("SELECT last_rating FROM phrase_practice_state WHERE user_id = 'bob' AND phrase_id = 'a01'").first("last_rating")).toBe("easy");
+});
+
+it("builds non-overlapping getReviewBoard sections over learning and learned only", async () => {
+  const userId = "board-user";
+  await db.batch([
+    db.prepare("INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES (?, 'board@example.org', 'Board', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')").bind(userId),
+    db.prepare(`INSERT INTO phrases (id, text, pattern, translation, source_type, owner_id, card_key, created_at, updated_at) VALUES
+      ('b-to-learn', 'skip me', 'skip me', 'пропустить', 'custom', 'board-user', 'bk1', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('b-due', 'due word', 'due word', 'просроченное', 'custom', 'board-user', 'bk2', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('b-problem', 'stubborn word', 'stubborn word', 'трудное', 'custom', 'board-user', 'bk3', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('b-upcoming', 'future word', 'future word', 'будущее', 'custom', 'board-user', 'bk4', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('b-unpracticed', 'fresh word', 'fresh word', 'новое', 'custom', 'board-user', 'bk5', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`),
+    db.prepare(`INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at) VALUES
+      ('board-user', 'b-to-learn', 'to_learn', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('board-user', 'b-due', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('board-user', 'b-problem', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('board-user', 'b-upcoming', 'learned', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('board-user', 'b-unpracticed', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`),
+  ]);
+
+  // to_learn practiced & overdue must NEVER appear on the board.
+  await recordPracticeReviews(db, userId, [{ phraseId: "b-to-learn", rating: "again", errorContext: "hidden" }], new Date("2026-12-01T10:00:00.000Z"));
+  // b-due: missed on Dec 1 -> due on Dec 2, problematic=true.
+  await recordPracticeReviews(db, userId, [{ phraseId: "b-due", rating: "again", errorContext: "missed prep" }], new Date("2026-12-01T10:00:00.000Z"));
+  // b-problem: missed on Dec 1, hard on Dec 10 -> next review > Dec 10, still in problematic!
+  await recordPracticeReviews(db, userId, [{ phraseId: "b-problem", rating: "again", errorContext: "confused" }], new Date("2026-12-01T10:00:00.000Z"));
+  await recordPracticeReviews(db, userId, [{ phraseId: "b-problem", rating: "hard", errorContext: "still shaky" }], new Date("2026-12-10T10:00:00.000Z"));
+  // b-upcoming: easy on Dec 9 -> due Dec 17 > Dec 10.
+  await recordPracticeReviews(db, userId, [{ phraseId: "b-upcoming", rating: "easy" }], new Date("2026-12-09T10:00:00.000Z"));
+
+  const board = await getReviewBoard(db, userId, new Date("2026-12-10T12:00:00.000Z"));
+  expect(board.dueToday.map(i => i.phraseId)).toEqual(["b-due"]);
+  expect(board.dueToday[0].problematic).toBe(true);
+  expect(board.problematic.map(i => i.phraseId)).toEqual(["b-problem"]);
+  expect(board.upcoming.map(i => i.phraseId)).toEqual(["b-upcoming"]);
+  expect(board.unpracticedCount).toBe(1);
+  expect(board.dueToday[0].nextDays).toEqual({
+    again: expect.any(Number),
+    hard: expect.any(Number),
+    good: expect.any(Number),
+    easy: expect.any(Number),
+  });
+
+  // Debounced overwrite omits undo metadata by default (MCP) and exposes previousEvent/nextEvent when requested.
+  const firstAgain = await recordPracticeReviews(db, userId, [
+    { phraseId: "b-due", rating: "easy" },
+  ], new Date("2026-12-01T10:05:00.000Z"));
+  expect(firstAgain.results[0].debounced).toBe(true);
+  expect(firstAgain.results[0].previousEvent).toBeUndefined();
+  expect(firstAgain.results[0].nextEvent).toBeUndefined();
+
+  const undoable = await recordPracticeReviews(db, userId, [
+    { phraseId: "b-due", rating: "good" },
+  ], new Date("2026-12-01T10:06:00.000Z"), { includeUndoMeta: true });
+  expect(undoable.results[0].debounced).toBe(true);
+  expect(undoable.results[0].previousEvent).toEqual({ rating: "easy", errorContext: "" });
+  expect(undoable.results[0].nextEvent).toEqual({ rating: "good", errorContext: "" });
+
+  const dueEventId = undoable.results[0].eventId!;
+  // Mismatched expected snapshot and wrong user/eventId must be rejected safely.
+  expect(await restorePracticeEvent(
+    db, userId, "b-due", dueEventId, "again", "missed prep",
+    { rating: "easy", errorContext: "" }, new Date("2026-12-10T12:00:00.000Z"),
+  )).toEqual({ ok: false, reason: "conflict" });
+  expect(await restorePracticeEvent(
+    db, "bob", "b-due", dueEventId, "again", "missed prep",
+    { rating: "good", errorContext: "" }, new Date("2026-12-10T12:00:00.000Z"),
+  )).toEqual({ ok: false, reason: "not_found" });
+  expect(await restorePracticeEvent(
+    db, userId, "b-due", "missing-event", "again", "missed prep",
+    { rating: "good", errorContext: "" }, new Date("2026-12-10T12:00:00.000Z"),
+  )).toEqual({ ok: false, reason: "not_found" });
+
+  // Restoring to "again" reverts rating, errorContext, counts, and nextReviewAt.
+  const restored = await restorePracticeEvent(
+    db, userId, "b-due", dueEventId, "again", "missed prep",
+    { rating: "good", errorContext: "" }, new Date("2026-12-10T12:00:00.000Z"),
+  );
+  expect(restored.ok).toBe(true);
+  if (restored.ok) {
+    expect(restored.practice).toMatchObject({
+      practiceCount: 1,
+      successCount: 0,
+      failureCount: 1,
+      lastRating: "again",
+      lastErrorContext: "missed prep",
+      nextReviewAt: "2026-12-02T10:00:00.000Z",
+    });
+  }
+
+  // Restoring back to "good" clears errorContext on the lone event.
+  const restoredGood = await restorePracticeEvent(
+    db, userId, "b-due", dueEventId, "good", "",
+    { rating: "again", errorContext: "missed prep" }, new Date("2026-12-10T12:00:00.000Z"),
+  );
+  expect(restoredGood.ok).toBe(true);
+  if (restoredGood.ok) {
+    expect(restoredGood.practice).toMatchObject({
+      practiceCount: 1,
+      successCount: 1,
+      failureCount: 0,
+      lastRating: "good",
+      lastErrorContext: "",
+      nextReviewAt: "2026-12-04T10:00:00.000Z",
+    });
+  }
+
+  // Trying to restore a non-latest event must return conflict.
+  await recordPracticeReviews(db, userId, [
+    { phraseId: "b-due", rating: "easy" },
+  ], new Date("2026-12-01T11:00:00.000Z"));
+  expect(await restorePracticeEvent(
+    db, userId, "b-due", dueEventId, "again", "missed prep",
+    { rating: "good", errorContext: "" }, new Date("2026-12-10T12:00:00.000Z"),
+  )).toEqual({ ok: false, reason: "conflict" });
 });

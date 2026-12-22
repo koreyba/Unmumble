@@ -110,7 +110,7 @@ test("custom phrases are added from every Practice tab into To Learn", async () 
   assert.match(workspace, /\{surface === "practice" && \(\s*<>\s*<PracticeForm[\s\S]*?onSubmit=\{addCustom\}/);
   assert.doesNotMatch(workspace, /\{surface === "library" && \(\s*<>\s*<PracticeForm/);
   assert.match(workspace, /const nextPhrase: Phrase = \{[\s\S]*?status: nextStatus,[\s\S]*?\};/);
-  assert.match(workspace, /setActiveTab\(nextStatus\)/);
+  assert.match(workspace, /selectPracticeTab\(nextStatus\)/);
 });
 
 test("Practice omits fabricated analysis placeholders for custom and legacy phrases", async () => {
@@ -162,7 +162,7 @@ test("MobileFilterButton component is reused across Library and Practice with ac
 
   // One instance, handed to both toolbars.
   assert.equal((workspace.match(/<MobileFilterButton activeCount=\{activeFiltersCount\}/g) ?? []).length, 1);
-  assert.equal((workspace.match(/filterButton=\{filterButton\}/g) ?? []).length, 2, "Library and Practice both render the filter trigger");
+  assert.equal((workspace.match(/filterButton=\{(?:reviewOpen \? null : )?filterButton\}/g) ?? []).length, 2, "Library and Practice both render the filter trigger");
 });
 
 test("Library preserves added phrases with green checkmark badge and suppresses undo banner", async () => {

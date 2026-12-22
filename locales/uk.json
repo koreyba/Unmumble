@@ -819,7 +819,7 @@
   "repeat.emptyDescription": "Слова з «Вчу» і «Вивчено» з’являться тут після першої практики.",
   "repeat.allCaughtUp": "На сьогодні все повторено.",
   "repeat.unpracticedHint": "Ще без практики у «Вчу» і «Вивчено»: {count}.",
-  "repeat.hint": "Згадай переклад, перевір себе та оціни, наскільки легко згадалося.",
+  "repeat.hint": "Перевір себе й оціни — FSRS-6 підкаже, коли повторити знову.",
   "repeat.daysShort": "{count} д",
   "repeat.strugglingHint": "Ставиться, якщо востаннє було Again або помилок було кілька (Again ≥ 2 або Again + Hard).",
   "repeat.againHint": "Забув — показати знову скоро.",

@@ -819,7 +819,7 @@
   "repeat.emptyDescription": "Las palabras de Aprendiendo y Aprendidas aparecen aquí cuando las practicas.",
   "repeat.allCaughtUp": "Todo al día por hoy.",
   "repeat.unpracticedHint": "{count} palabras en Aprendiendo y Aprendidas aún no se han practicado.",
-  "repeat.hint": "Recuerda el significado, compruébalo y evalúa qué tan fácil fue.",
+  "repeat.hint": "Pruébate y evalúa — FSRS-6 elige el próximo día de repaso.",
   "repeat.daysShort": "{count} d",
   "repeat.strugglingHint": "Se marca si la última vez elegiste Again o fallaste varias veces (Again ≥ 2 o Again + Hard).",
   "repeat.againHint": "Lo olvidé — mostrar pronto.",

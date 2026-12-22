@@ -819,7 +819,7 @@
   "repeat.emptyDescription": "Words from Learning Now and Learned appear here once you practice them.",
   "repeat.allCaughtUp": "All caught up for today.",
   "repeat.unpracticedHint": "{count} words in Learning Now and Learned have not been practiced yet.",
-  "repeat.hint": "Recall the meaning, check yourself, then rate how easy it was.",
+  "repeat.hint": "Test yourself and rate it — FSRS-6 picks the next review day.",
   "repeat.daysShort": "{count} d",
   "repeat.strugglingHint": "Marked when you rated Again last time, or missed it multiple times (Again ≥ 2, or Again + Hard).",
   "repeat.againHint": "Forgot it — show again soon.",

@@ -819,7 +819,7 @@
   "repeat.emptyDescription": "Les mots de En cours et Appris apparaissent ici après pratique.",
   "repeat.allCaughtUp": "Tout est à jour pour aujourd’hui.",
   "repeat.unpracticedHint": "{count} mots dans En cours et Appris n’ont pas encore été pratiqués.",
-  "repeat.hint": "Retrouve le sens, vérifie puis évalue la facilité de rappel.",
+  "repeat.hint": "Teste-toi et évalue — FSRS-6 choisit le prochain jour de révision.",
   "repeat.daysShort": "{count} j",
   "repeat.strugglingHint": "Indiqué si la dernière note était Again ou après plusieurs erreurs (Again ≥ 2 ou Again + Hard).",
   "repeat.againHint": "Oublié — à revoir bientôt.",

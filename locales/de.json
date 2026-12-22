@@ -819,7 +819,7 @@
   "repeat.emptyDescription": "Wörter aus „Lerne ich“ und „Gelernt“ erscheinen hier nach dem Üben.",
   "repeat.allCaughtUp": "Für heute alles erledigt.",
   "repeat.unpracticedHint": "{count} Wörter in „Lerne ich“ und „Gelernt“ wurden noch nicht geübt.",
-  "repeat.hint": "Erinnere dich an die Bedeutung, prüfe sie und bewerte, wie leicht es fiel.",
+  "repeat.hint": "Prüfe dich und bewerte — FSRS-6 wählt den nächsten Wiederholungstag.",
   "repeat.daysShort": "{count} T",
   "repeat.strugglingHint": "Wird gesetzt, wenn zuletzt Again gewählt wurde oder es mehrere Fehler gab (Again ≥ 2 oder Again + Hard).",
   "repeat.againHint": "Vergessen — bald wieder zeigen.",

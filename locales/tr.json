@@ -819,7 +819,7 @@
   "repeat.emptyDescription": "Öğreniyorum ve Öğrenildi içindeki kelimeler pratikten sonra burada görünür.",
   "repeat.allCaughtUp": "Bugünlük hepsi tamam.",
   "repeat.unpracticedHint": "Öğreniyorum ve Öğrenildi içinde henüz pratik yapılmamış {count} kelime var.",
-  "repeat.hint": "Anlamını hatırla, kontrol et ve ne kadar kolay hatırladığını puanla.",
+  "repeat.hint": "Kendini test et ve puanla — bir sonraki tekrar gününü FSRS-6 seçer.",
   "repeat.daysShort": "{count} g",
   "repeat.strugglingHint": "Son seferde Again seçildiğinde veya birden fazla hata yapıldığında işaretlenir (Again ≥ 2 veya Again + Hard).",
   "repeat.againHint": "Unuttum — yakında tekrar göster.",

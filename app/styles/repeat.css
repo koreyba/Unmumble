@@ -184,7 +184,7 @@ details.repeat-upcoming:not([open]) {
 .repeat-row__heading {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: 4px 10px;
 }
 
@@ -211,6 +211,7 @@ details.repeat-upcoming:not([open]) {
   color: var(--quiet, var(--color-text-secondary));
   font-size: 13.5px;
   font-weight: 450;
+  line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 

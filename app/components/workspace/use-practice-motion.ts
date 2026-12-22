@@ -21,6 +21,7 @@ export type DeleteGhost = {
   width: number;
   height: number;
   fromX: number;
+  kind?: "delete" | "move";
 };
 
 export type FlipSnapshotOptions = {
@@ -100,7 +101,37 @@ export function usePracticeMotion(
     flipSnapshotRef.current = { rects, headingRects, ...options };
   }
 
-  function launchDeleteGhost(phrase: Phrase, swipeX = 0) {
+  function launchRowGhost(
+    item: { text: string; sub: string; rect: DOMRect },
+    swipeX = 0,
+    kind: "delete" | "move" = "move",
+  ) {
+    if (prefersReducedMotion()) return;
+    const { rect } = item;
+    if (rect.height <= 0 || rect.width <= 0) return;
+    const key = ++deleteGhostSeq.current;
+    setDeleteGhosts((current) => [
+      ...current,
+      {
+        key,
+        text: item.text,
+        sub: item.sub,
+        top: rect.top,
+        left: rect.left,
+        width: rect.width,
+        height: rect.height,
+        fromX: swipeX,
+        kind,
+      },
+    ]);
+    const timer = window.setTimeout(() => {
+      deleteGhostTimers.current.delete(timer);
+      setDeleteGhosts((current) => current.filter((entry) => entry.key !== key));
+    }, 260);
+    deleteGhostTimers.current.add(timer);
+  }
+
+  function launchDeleteGhost(phrase: Phrase, swipeX = 0, kind: "delete" | "move" = "delete") {
     if (prefersReducedMotion()) return;
     const container = containerRef.current;
     if (!container) return;
@@ -112,27 +143,11 @@ export function usePracticeMotion(
       }
     }
     if (!rowEl) return;
-    const rect = rowEl.getBoundingClientRect();
-    if (rect.height <= 0 || rect.width <= 0) return;
-    const key = ++deleteGhostSeq.current;
-    setDeleteGhosts((current) => [
-      ...current,
-      {
-        key,
-        text: phrase.text,
-        sub: phraseDetail(phrase),
-        top: rect.top,
-        left: rect.left,
-        width: rect.width,
-        height: rect.height,
-        fromX: swipeX,
-      },
-    ]);
-    const timer = window.setTimeout(() => {
-      deleteGhostTimers.current.delete(timer);
-      setDeleteGhosts((current) => current.filter((item) => item.key !== key));
-    }, 280);
-    deleteGhostTimers.current.add(timer);
+    launchRowGhost(
+      { text: phrase.text, sub: phraseDetail(phrase), rect: rowEl.getBoundingClientRect() },
+      swipeX,
+      kind,
+    );
   }
 
   function launchFlyToTarget(text: string, selector: string, origin?: DropOrigin) {
@@ -291,6 +306,7 @@ export function usePracticeMotion(
     clearPulseTab: () => setPulseTabId(null),
     captureFlipSnapshot,
     launchDeleteGhost,
+    launchRowGhost,
     launchFlyToTarget,
     flashLanded,
     flashRestored,

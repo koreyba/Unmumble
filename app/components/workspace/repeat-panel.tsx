@@ -20,6 +20,7 @@ import type {
   ReviewBoard,
   ReviewBoardItem,
 } from "@/lib/vocabulary/spaced-repetition";
+import type { DropOrigin } from "./use-practice-drag";
 import { UNDO_MS } from "./use-swipe-removal";
 
 const MS_PER_DAY = 86_400_000;
@@ -31,7 +32,6 @@ const ratingOptions: Array<{ value: PracticeRating; label: string; hint: string 
   { value: "easy", label: "repeat.ratingEasy", hint: "repeat.easyHint" },
 ];
 
-const MOVE_OUT_MS = 190;
 const RESTORE_FLASH_MS = 720;
 
 type RecentOutcome = {
@@ -222,6 +222,8 @@ export function RepeatPanel({
   searchQuery = "",
   onRetry,
   onBoardChange,
+  onDepartGhost,
+  onFlyPhrase,
 }: Readonly<{
   mode: "guest" | "account";
   returnTo: string;
@@ -231,14 +233,16 @@ export function RepeatPanel({
   searchQuery?: string;
   onRetry: () => void;
   onBoardChange: (next: ReviewBoard) => void;
+  onDepartGhost?: (item: { text: string; sub: string; rect: DOMRect }, swipeX?: number, kind?: "delete" | "move") => void;
+  onFlyPhrase?: (text: string, selector: string, origin?: DropOrigin) => void;
 }>) {
   const t = useTranslate();
   const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
   const [filter, setFilter] = useState<"all" | "struggling">("all");
   const [upcomingOpen, setUpcomingOpen] = useState(false);
+  const [upcomingPulseKey, setUpcomingPulseKey] = useState(0);
   const [openHelpId, setOpenHelpId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [movingOutId, setMovingOutId] = useState<string | null>(null);
   const [restoredId, setRestoredId] = useState<string | null>(null);
   const [undoingId, setUndoingId] = useState<string | null>(null);
   const [localError, setLocalError] = useState("");
@@ -261,6 +265,12 @@ export function RepeatPanel({
     const timer = window.setTimeout(() => setRestoredId(null), RESTORE_FLASH_MS);
     return () => window.clearTimeout(timer);
   }, [restoredId]);
+
+  useEffect(() => {
+    if (!upcomingPulseKey) return;
+    const timer = window.setTimeout(() => setUpcomingPulseKey(0), 420);
+    return () => window.clearTimeout(timer);
+  }, [upcomingPulseKey]);
 
   if (mode === "guest") {
     return (
@@ -321,18 +331,33 @@ export function RepeatPanel({
       const nextBoard = data.board;
       const wasInDue = Boolean(board?.dueToday.some((entry) => entry.phraseId === item.phraseId));
       const leavesDue = wasInDue && !nextBoard.dueToday.some((entry) => entry.phraseId === item.phraseId);
-      const reducedMotion = typeof window !== "undefined"
-        && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       setRevealedIds((current) => {
         const next = new Set(current);
         next.delete(item.phraseId);
         return next;
       });
       if (openHelpId === item.phraseId) setOpenHelpId(null);
-      if (leavesDue && !reducedMotion) {
-        setMovingOutId(item.phraseId);
-        await new Promise((resolve) => window.setTimeout(resolve, MOVE_OUT_MS));
-        setMovingOutId(null);
+      if (leavesDue && typeof document !== "undefined") {
+        let rowEl: HTMLElement | null = null;
+        for (const el of document.querySelectorAll<HTMLElement>(".repeat-row[data-phrase-id]")) {
+          if (el.dataset.phraseId === item.phraseId) {
+            rowEl = el;
+            break;
+          }
+        }
+        const rect = rowEl?.getBoundingClientRect();
+        if (rect) {
+          onDepartGhost?.({ text: item.text, sub: item.translation || item.practice.lastErrorContext, rect }, 0, "move");
+          const targetSelector = document.querySelector("details.repeat-upcoming summary")
+            ? "details.repeat-upcoming summary"
+            : '[role="tab"][aria-selected="true"]';
+          onFlyPhrase?.(
+            item.text,
+            targetSelector,
+            { x: rect.left + Math.min(rect.width * 0.35, 140), y: rect.top + rect.height / 2 },
+          );
+        }
+        setUpcomingPulseKey((current) => current + 1);
       }
       onBoardChange(nextBoard);
       const rawWhen = data.result?.practice?.nextReviewAt
@@ -532,7 +557,7 @@ export function RepeatPanel({
                   helpOpen={openHelpId === item.phraseId}
                   item={item}
                   key={item.phraseId}
-                  movingOut={movingOutId === item.phraseId}
+                  movingOut={false}
                   onHelpOpenChange={(open) => setOpenHelpId(open ? item.phraseId : null)}
                   onOpenHistory={() => void openHistory(item)}
                   onRate={(rating) => void rate(item, rating)}
@@ -550,7 +575,7 @@ export function RepeatPanel({
 
       {upcoming.length > 0 && (
         <details
-          className="practice-time-group repeat-upcoming"
+          className={cx("practice-time-group repeat-upcoming", upcomingPulseKey > 0 && "is-count-pulsing")}
           onToggle={(event) => {
             if (filter === "all") setUpcomingOpen(event.currentTarget.open);
           }}
@@ -571,7 +596,7 @@ export function RepeatPanel({
                 helpOpen={openHelpId === item.phraseId}
                 item={item}
                 key={item.phraseId}
-                movingOut={movingOutId === item.phraseId}
+                movingOut={false}
                 onHelpOpenChange={(open) => setOpenHelpId(open ? item.phraseId : null)}
                 onOpenHistory={() => void openHistory(item)}
                 onRate={(rating) => void rate(item, rating)}

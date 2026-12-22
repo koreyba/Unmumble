@@ -1037,6 +1037,14 @@
   will-change: transform, opacity;
   animation: practice-delete-out .25s cubic-bezier(.4, 0, .2, 1) forwards;
 }
+.practice-delete-ghost[data-kind="move"] {
+  border-color: var(--hairline);
+  background: color-mix(in srgb, var(--paper) 94%, var(--wash));
+}
+.practice-delete-ghost[data-kind="move"] .practice-delete-ghost__play {
+  color: var(--play);
+  background: color-mix(in srgb, var(--play) 10%, transparent);
+}
 .practice-delete-ghost[data-swiped] {
   animation: practice-swipe-delete-out .26s cubic-bezier(.4, 0, .2, 1) forwards;
 }

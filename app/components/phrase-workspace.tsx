@@ -506,6 +506,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     clearPulseTab,
     captureFlipSnapshot,
     launchDeleteGhost,
+    launchRowGhost,
     launchFlyToTarget,
     flashLanded,
     flashRestored,
@@ -659,15 +660,28 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     setError("");
     if (surface === "practice" && status !== "pick") {
       captureFlipSnapshot();
+      const movingPhrase = dragged ?? phrases.find((item) => item.id === id);
       if (dragged) {
         launchFlyToTarget(dragged.text, `[data-practice-tab="${status}"]`, origin);
         flashTab(status, 150);
+      } else if (movingPhrase && movingPhrase.status !== "pick" && movingPhrase.status !== status) {
+        let rowEl: HTMLElement | null = null;
+        for (const el of practiceSectionRef.current?.querySelectorAll<HTMLElement>("[data-practice-id]") ?? []) {
+          if (el.dataset.practiceId === id) {
+            rowEl = el;
+            break;
+          }
+        }
+        const rect = rowEl?.getBoundingClientRect();
+        launchDeleteGhost(movingPhrase, 0, "move");
+        launchFlyToTarget(
+          movingPhrase.text,
+          `[data-practice-tab="${status}"]`,
+          rect ? { x: rect.left + Math.min(rect.width * 0.35, 140), y: rect.top + rect.height / 2 } : undefined,
+        );
+        flashTab(status, 150);
       } else {
         flashTab(status);
-        if (status !== "to_learn") {
-          setMovingPhraseId(id);
-          await new Promise((resolve) => setTimeout(resolve, 260));
-        }
       }
     }
     if (mode === "guest") {
@@ -1291,6 +1305,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                   <div
                     aria-hidden="true"
                     className="practice-delete-ghost"
+                    data-kind={ghost.kind === "move" ? "move" : undefined}
                     data-swiped={ghost.fromX !== 0 ? true : undefined}
                     key={ghost.key}
                     style={{
@@ -1318,6 +1333,8 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                     loading={reviewLoading || loading}
                     mode={mode}
                     onBoardChange={setReviewBoard}
+                    onDepartGhost={launchRowGhost}
+                    onFlyPhrase={launchFlyToTarget}
                     onRetry={() => void loadReviewBoard()}
                     returnTo={returnTo}
                     searchQuery={practiceSearch}

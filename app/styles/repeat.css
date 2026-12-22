@@ -109,6 +109,11 @@
   transform: rotate(90deg);
 }
 
+.repeat-upcoming.is-count-pulsing .practice-time-group__count {
+  color: var(--accent-ink);
+  animation: practice-count-pop .38s cubic-bezier(.22, 1, .36, 1);
+}
+
 .repeat-upcoming::details-content {
   grid-column: 2;
   min-width: 0;

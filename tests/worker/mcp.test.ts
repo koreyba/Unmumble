@@ -156,17 +156,19 @@ it("filters and pages search by import category while preserving existing progre
       learned: { catalog: 0, custom: 1 } },
   });
   const args = { query: "fresh", category: "learning", limit: 1 };
-  const first = (await call("search_phrases", args)).structuredContent as { nextCursor: object };
+  const first = (await call("list_phrases", args)).structuredContent as { nextCursor: object };
   expect(first).toMatchObject({ entries: [{ text: "fresh", category: "learning" }], hasMore: true });
   const cursor = first.nextCursor;
-  for (const change of [{ query: "air" }, { category: "learned" }, { cursor: { ...cursor, addedAt: "invalid" } }]) {
-    expect((await call("search_phrases", { ...args, cursor, ...change })).isError).toBe(true);
+  for (const change of [{ query: "air" }, { query: undefined }, { category: "learned" }, { cursor: { ...cursor, addedAt: "invalid" } }]) {
+    expect((await call("list_phrases", { ...args, cursor, ...change })).isError).toBe(true);
   }
-  const next = await call("search_phrases", { ...args, limit: 2, cursor });
+  const next = await call("list_phrases", { ...args, limit: 2, cursor });
   expect(next.structuredContent).toMatchObject({ hasMore: false, nextCursor: null,
     entries: expect.arrayContaining(phrases.slice(1).map(({ text }) => expect.objectContaining({ text }))) });
-  expect((await call("search_phrases", { query: "fresh", category: "learned" })).structuredContent)
+  expect((await call("list_phrases", { query: "fresh", category: "learned" })).structuredContent)
     .toMatchObject({ entries: [{ text: "fresh air" }] });
+  const unfiltered = (await call("list_phrases", { category: "learning", limit: 1 })).structuredContent as { nextCursor: object };
+  expect((await call("list_phrases", { query: "fresh", category: "learning", cursor: unfiltered.nextCursor })).isError).toBe(true);
 });
 
 it("searches 240 Unicode characters without truncating the query or treating it as a wildcard", async () => {
@@ -177,15 +179,15 @@ it("searches 240 Unicode characters without truncating the query or treating it 
   const added = await call("add_phrases", { phrases: [{ text, translation }] });
   expect(added.structuredContent).toMatchObject({ added: 1 });
   for (const value of [query, text.toUpperCase()]) {
-    const result = await call("search_phrases", { query: value });
+    const result = await call("list_phrases", { query: value });
     expect(result.structuredContent).toMatchObject({ entries: [{ text, translation }] });
-    expect((await call("search_phrases", { query: value + "x" })).isError).toBe(true);
+    expect((await call("list_phrases", { query: value + "x" })).isError).toBe(true);
   }
   for (const value of ["a".repeat(240), "%".repeat(240), "я".repeat(237) + "%x🚀"]) {
-    expect((await call("search_phrases", { query: value })).structuredContent).toMatchObject({ entries: [] });
+    expect((await call("list_phrases", { query: value })).structuredContent).toMatchObject({ entries: [] });
   }
   expect((await rpc("tools/list")).tools).toContainEqual(expect.objectContaining({
-    name: "search_phrases",
+    name: "list_phrases",
     inputSchema: expect.objectContaining({ properties: expect.objectContaining({
       query: expect.objectContaining({ maxLength: 240 }),
     }) }),
@@ -203,7 +205,7 @@ it("keeps reads, edits, moves and deletion scoped to one learner", async () => {
   const { call } = await connect("owner");
   const other = await connect("other");
   await call("add_phrases", { phrases: [{ text: "take off", translation: "взлететь", context: "plane" }] });
-  const found = await call("search_phrases", { query: "взлететь" });
+  const found = await call("list_phrases", { query: "взлететь" });
   expect(found.structuredContent).toMatchObject({ entries: [{ text: "take off", category: "to_learn" }] });
   const { phraseId, activeMeaningId } = (found.structuredContent as {
     entries: { phraseId: string; activeMeaningId: string }[];
@@ -216,13 +218,13 @@ it("keeps reads, edits, moves and deletion scoped to one learner", async () => {
     phraseId, text: "take off", category: "to_learn", activeMeaningId,
     translation: "взлететь", context: "plane", exampleCount: 0, analysis: null,
   });
-  expect((await other.call("update_phrases", changes)).isError).toBe(true);
+  expect((await other.call("update_phrase", changes)).isError).toBe(true);
   for (const [tool, args] of [["delete_phrases", {}], ["move_phrases", { category: "learning" }]] as const) {
     expect((await other.call(tool, { phraseIds: [phraseId], ...args })).isError).toBe(true);
   }
-  expect((await call("update_phrases", changes)).structuredContent)
+  expect((await call("update_phrase", changes)).structuredContent)
     .toMatchObject({ translation: "снять", context: "coat" });
-  expect((await call("update_phrases", { phraseId, text: "take it off" })).structuredContent)
+  expect((await call("update_phrase", { phraseId, text: "take it off" })).structuredContent)
     .toMatchObject({ text: "take it off" });
   expect((await call("delete_phrases", { phraseIds: [phraseId] })).isError).toBeFalsy();
   expect((await call("list_phrases", {})).structuredContent).toMatchObject({ entries: [] });
@@ -231,7 +233,7 @@ it("keeps reads, edits, moves and deletion scoped to one learner", async () => {
 it("plays unsaved text without adding it until an explicit add_phrases call", async () => {
   const { call } = await connect("listen-only");
   const phrase = "C++ & C#";
-  const result = await call("start_practice", { text: `  ${phrase}  ` });
+  const result = await call("start_listening_practice", { text: `  ${phrase}  ` });
   const url = origin + "/trainer?phrase=C%2B%2B+%26+C%23&play=1";
   expect(result.structuredContent).toEqual({ phrase, url });
   expect(result.content).toEqual([{ type: "text", text: `[Practice in Unmumble](${url})` }]);
@@ -242,7 +244,7 @@ it("plays unsaved text without adding it until an explicit add_phrases call", as
   expect((await call("list_phrases", {})).structuredContent).toMatchObject({ entries: [{ text: phrase }] });
 });
 
-it("hides, restores and deletes a card translation using an opaque target and fresh versions", async () => {
+it("deletes a card's personal translation using an opaque target and fresh versions", async () => {
   const { call } = await connect("select-owner");
   const other = await connect("select-other");
   const text = "translation sample bank";
@@ -250,51 +252,73 @@ it("hides, restores and deletes a card translation using an opaque target and fr
   const saved = await call("add_phrases", { category: "learning", phrases });
   const [shore, { phraseId }] = (saved.structuredContent as { rows: { phraseId: string }[] }).rows;
   const read = async () => (await call("get_phrase", { phraseId })).structuredContent as {
-    activeVersion: string; meaningTarget: { meaningId: string; version: string };
+    meaningTarget: { meaningId: string; version: string };
   };
   const initial = await read();
-  const bank = { phraseId, ...initial.meaningTarget };
-  expect((await other.call("delete_meaning", bank)).isError).toBe(true);
-  expect((await other.call("select_meaning", bank)).isError).toBe(true);
-  expect((await other.call("hide_translation", { phraseId, activeVersion: initial.activeVersion })).isError).toBe(true);
-  expect((await call("delete_meaning", { phraseId, meaningId: bank.meaningId })).isError).toBe(true);
-  const hidden = (await call("hide_translation", { phraseId, activeVersion: initial.activeVersion })).structuredContent;
-  expect(hidden).toMatchObject({ activeMeaningId: null, translation: "", context: "" });
-  expect(hidden).not.toHaveProperty("meanings");
-  expect(JSON.stringify(hidden)).not.toContain("банк");
-  expect((await call("delete_meaning", bank)).isError).toBe(true);
-  expect((await call("hide_translation", { phraseId, activeVersion: initial.activeVersion })).isError).toBe(true);
-  expect((await call("search_phrases", { query: "банк" })).structuredContent).toMatchObject({ entries: [] });
-  expect((await call("search_phrases", { query: "account" })).structuredContent).toMatchObject({ entries: [] });
-  expect((await call("select_meaning", { phraseId, ...(await read()).meaningTarget })).structuredContent)
-    .toMatchObject({ activeMeaningId: bank.meaningId, category: "learning", translation: "банк", context: "account" });
-  const remove = { phraseId, ...(await read()).meaningTarget };
-  expect((await call("delete_meaning", remove)).structuredContent).toMatchObject({
-    category: "learning", activeMeaningId: null, translation: "", meaningTarget: null,
+  const remove = { phraseId, ...initial.meaningTarget };
+  expect((await other.call("delete_meaning", remove)).isError).toBe(true);
+  expect((await call("delete_meaning", { phraseId, meaningId: remove.meaningId })).isError).toBe(true);
+  const deleted = (await call("delete_meaning", remove)).structuredContent;
+  expect(deleted).toMatchObject({
+    category: "learning", activeMeaningId: null, translation: "", context: "", meaningTarget: null,
   });
+  expect(deleted).not.toHaveProperty("meanings");
+  expect(JSON.stringify(deleted)).not.toContain("банк");
   expect((await call("delete_meaning", remove)).isError).toBe(true);
-  expect((await call("get_phrase", shore)).structuredContent).toMatchObject({ translation: "берег", context: "river" });
+  expect((await call("list_phrases", { query: "банк" })).structuredContent).toMatchObject({ entries: [] });
+  expect((await call("list_phrases", { query: "account" })).structuredContent).toMatchObject({ entries: [] });
+  expect((await call("get_phrase", { phraseId: shore.phraseId })).structuredContent).toMatchObject({ translation: "берег", context: "river" });
   expect((await call("get_vocabulary_stats", {})).structuredContent).toMatchObject({ total: 2, byCategory: { learning: 2 } });
 });
 
-it("separates actions for client approvals and exposes the practice widget and URL", async () => {
-  const { call, rpc } = await connect("practice");
-  const { tools } = await rpc("tools/list");
+it("separates actions for client approvals, documents every parameter and exposes the listening widget", async () => {
+  const { call, rpc } = await connect("practice", true);
+  const { tools } = await rpc("tools/list") as {
+    tools: {
+      name: string;
+      description?: string;
+      annotations?: Record<string, unknown>;
+      inputSchema?: { properties?: Record<string, { description?: string; properties?: Record<string, { description?: string }>; items?: { properties?: Record<string, { description?: string }> } }> };
+      _meta?: { ui: { resourceUri: string } };
+    }[];
+  };
   expect(tools).toMatchObject(expect.arrayContaining([
     expect.objectContaining({ name: "delete_phrases", annotations: expect.objectContaining({ destructiveHint: true }) }),
+    expect.objectContaining({ name: "delete_meaning", annotations: expect.objectContaining({ destructiveHint: true }) }),
+    expect.objectContaining({ name: "update_phrase", annotations: expect.objectContaining({ destructiveHint: true }) }),
+    expect.objectContaining({ name: "move_phrases", annotations: expect.objectContaining({ readOnlyHint: false, destructiveHint: false, idempotentHint: true }) }),
     expect.objectContaining({ name: "list_phrases", annotations: expect.objectContaining({ readOnlyHint: true }) }),
     expect.objectContaining({ name: "get_phrase", annotations: expect.objectContaining({ readOnlyHint: true }) }),
     expect.objectContaining({ name: "get_vocabulary_stats", annotations: expect.objectContaining({ readOnlyHint: true }) }),
-    ...["select_meaning", "hide_translation"].map(name => expect.objectContaining({
-      name, annotations: expect.objectContaining({ readOnlyHint: false, destructiveHint: false }),
-    })),
-    expect.objectContaining({ name: "delete_meaning", annotations: expect.objectContaining({ destructiveHint: true }) }),
   ]));
-  const result = await call("start_practice", { text: "rock & roll?" });
+  const names = tools.map(tool => tool.name);
+  for (const removed of ["search_phrases", "update_phrases", "select_meaning", "hide_translation", "start_practice"]) {
+    expect(names).not.toContain(removed);
+  }
+  const missingDescriptions: string[] = [];
+  function checkSchema(path: string, schema: Record<string, unknown> | undefined) {
+    if (!schema) return;
+    if (schema.properties && typeof schema.properties === "object") {
+      for (const [key, prop] of Object.entries(schema.properties as Record<string, Record<string, unknown>>)) {
+        if (typeof prop.description !== "string" || !prop.description.trim()) {
+          missingDescriptions.push(`${path}.${key}`);
+        }
+        checkSchema(`${path}.${key}`, prop);
+      }
+    }
+    if (schema.items && typeof schema.items === "object") {
+      checkSchema(`${path}[]`, schema.items as Record<string, unknown>);
+    }
+  }
+  for (const tool of tools) {
+    if (!tool.description?.trim()) missingDescriptions.push(tool.name);
+    checkSchema(tool.name, tool.inputSchema as Record<string, unknown>);
+  }
+  expect(missingDescriptions).toEqual([]);
+  const result = await call("start_listening_practice", { text: "rock & roll?" });
   expect(result.structuredContent).toMatchObject({ url: origin + "/trainer?phrase=rock+%26+roll%3F&play=1" });
   expect(JSON.stringify(result.content)).toContain("/trainer?phrase=");
-  const uri = (tools as { name: string; _meta: { ui: { resourceUri: string } } }[])
-    .find(tool => tool.name === "start_practice")!._meta.ui.resourceUri;
+  const uri = tools.find(tool => tool.name === "start_listening_practice")!._meta!.ui.resourceUri;
   const widget = await rpc("resources/read", { uri });
   expect(widget.contents).toMatchObject([{ mimeType: "text/html;profile=mcp-app",
     text: expect.stringContaining("ui/notifications/tool-result") }]);
@@ -315,7 +339,7 @@ it("supports the official client over Streamable HTTP and advertises a single ac
       "list_catalog", "add_catalog_phrase",
       "log_practice", "get_review_candidates", "get_practice_history", "delete_practice_event",
     ]));
-    const result = await client.callTool({ name: "start_practice", arguments: { text: "how are you" } });
+    const result = await client.callTool({ name: "start_listening_practice", arguments: { text: "how are you" } });
     expect(result.structuredContent).toMatchObject({ url: resource.replace("/mcp", "/trainer?phrase=how+are+you&play=1") });
     const added = await client.callTool({ name: "add_phrases", arguments: { phrases: [{ text: "catch up", translation: "наверстать" }], category: "learning" } });
     const phraseId = (added.structuredContent as { rows: { phraseId: string }[] }).rows[0].phraseId;
@@ -350,9 +374,9 @@ it("translates only missing terms in the learner’s language and links to a sav
     expect(JSON.parse(String(translate.mock.calls[0][1]?.body))).toMatchObject({ text: ["something"], target_lang: "DE" });
     const rows = (report.structuredContent as { rows: { phraseId: string }[] }).rows;
     const phraseId = rows[1].phraseId;
-    expect((await call("start_practice", { phraseId })).structuredContent)
+    expect((await call("start_listening_practice", { phraseId })).structuredContent)
       .toMatchObject({ url: origin + "/trainer?phrase=something&phraseId=" + phraseId + "&play=1" });
-    expect((await call("search_phrases", { query: "etwas" })).structuredContent)
+    expect((await call("list_phrases", { query: "etwas" })).structuredContent)
       .toMatchObject({ entries: [{ phraseId, translation: "etwas" }] });
   } finally {
     translate.mockRestore();
@@ -417,26 +441,26 @@ it.each([true, false])("gives each translation its own card across contexts (sam
   }
 });
 
-it("updates a specific translation or adds a separate card with its own progress", async () => {
+it("updates a specific translation in place and rejects creating a new card via update_phrase", async () => {
   const { call } = await connect("independent-cards");
   const other = await connect("independent-peer");
   const bank = { text: "bank", translation: "банк, финучреждение", context: account };
   const added = await call("add_phrases", { phrases: [bank], category: "learned" });
   const phraseId = (added.structuredContent as { rows: { phraseId: string }[] }).rows[0].phraseId;
   const newCard = { phraseId, translation: "берег", context: river };
-  expect((await other.call("update_phrases", newCard)).isError).toBe(true);
-  const saved = await call("update_phrases", newCard);
-  expect(saved.structuredContent).toMatchObject({
-    category: "to_learn", translation: "берег", context: river,
-  });
-  const shore = saved.structuredContent as { phraseId: string; activeMeaningId: string };
+  expect((await other.call("update_phrase", newCard)).isError).toBe(true);
+  expect((await call("update_phrase", newCard)).isError).toBe(true);
+  const addedShore = await call("add_phrases", { phrases: [{ text: "bank", translation: "берег", context: river }] });
+  const shoreId = (addedShore.structuredContent as { rows: { phraseId: string }[] }).rows[0].phraseId;
+  expect(shoreId).not.toBe(phraseId);
+  const shore = (await call("get_phrase", { phraseId: shoreId })).structuredContent as {
+    phraseId: string; activeMeaningId: string; category: string; translation: string; context: string;
+  };
+  expect(shore).toMatchObject({ category: "to_learn", translation: "берег", context: river });
   expect(shore).not.toHaveProperty("meanings");
-  expect(shore.phraseId).not.toBe(phraseId);
-  expect((await call("update_phrases", { phraseId: shore.phraseId, translation: "банк", context: river }))
-    .structuredContent).toMatchObject({ phraseId, category: "learned", translation: bank.translation, context: account });
   const edit = { phraseId: shore.phraseId, meaningId: shore.activeMeaningId };
-  expect((await call("update_phrases", { ...edit, translation: "финучреждение, БАНК" })).isError).toBe(true);
-  expect((await call("update_phrases", { ...edit, context: "A grassy bank." })).structuredContent)
+  expect((await call("update_phrase", { ...edit, translation: "финучреждение, БАНК" })).isError).toBe(true);
+  expect((await call("update_phrase", { ...edit, context: "A grassy bank." })).structuredContent)
     .toMatchObject({ phraseId: shore.phraseId, translation: "берег", context: "A grassy bank." });
   expect((await call("get_phrase", { phraseId })).structuredContent).toMatchObject({
     ...bank, category: "learned",
@@ -499,14 +523,14 @@ it("returns only the selected translation even when a legacy card has many store
   const detail = await call("get_phrase", { phraseId });
   expect(detail.structuredContent).toMatchObject({ ...card, meaningTarget: { meaningId: selected.id, version: expect.any(String) } });
   expect(detail.structuredContent).not.toHaveProperty("meanings");
-  for (const [tool, args] of [["list_phrases", {}], ["search_phrases", { query: "selected" }]] as const) {
-    const page = await call(tool, args);
+  for (const args of [{}, { query: "selected" }] as const) {
+    const page = await call("list_phrases", args);
     expect(page.structuredContent).toMatchObject({ entries: [card] });
     expect(page.structuredContent).not.toHaveProperty("entries.0.meanings");
     expect(JSON.stringify(page)).not.toContain("meaning-22");
   }
-  expect((await call("search_phrases", { query: "meaning-22" })).structuredContent).toMatchObject({ entries: [] });
-  const edited = await call("update_phrases", { phraseId, meaningId: selected.id, translation: "edited" });
+  expect((await call("list_phrases", { query: "meaning-22" })).structuredContent).toMatchObject({ entries: [] });
+  const edited = await call("update_phrase", { phraseId, meaningId: selected.id, translation: "edited" });
   expect(edited.structuredContent).toMatchObject({ ...card, translation: "edited" });
   expect(edited.structuredContent).not.toHaveProperty("meanings");
 }, 15000);
@@ -577,10 +601,10 @@ it("edits a saved catalog phrase and its active meaning together, keeping each l
     { ...edit, activeVersion: undefined }, { ...edit, activeVersion: first.activeVersion },
     { ...edit, translation: first.translation.toUpperCase() },
     { ...edit, meaningId: first.activeMeaningId },
-  ]) expect((await call("update_phrases", invalid)).isError).toBe(true);
-  expect((await other.call("update_phrases", edit)).isError).toBe(true);
+  ]) expect((await call("update_phrase", invalid)).isError).toBe(true);
+  expect((await other.call("update_phrase", edit)).isError).toBe(true);
   expect((await call("get_phrase", { phraseId })).structuredContent).toEqual(selection.structuredContent);
-  const saved = (await call("update_phrases", edit)).structuredContent as { phraseId: string; activeVersion: string };
+  const saved = (await call("update_phrase", edit)).structuredContent as { phraseId: string; activeVersion: string };
   expect(saved).toMatchObject({
     sourceType: "custom", text: "tell him later", category: "learning", translation: edit.translation,
     addedAt: before!.addedAt, updatedAt: before!.updatedAt, context: "later", activeMeaningId: second!.id,
@@ -589,7 +613,7 @@ it("edits a saved catalog phrase and its active meaning together, keeping each l
   expect(saved.phraseId).not.toBe(phraseId);
   expect((await call("get_phrase", { phraseId: saved.phraseId })).structuredContent).toEqual(saved);
   expect((await call("get_phrase", { phraseId })).isError).toBe(true);
-  expect((await call("update_phrases", edit)).isError).toBe(true);
+  expect((await call("update_phrase", edit)).isError).toBe(true);
   expect((await other.call("get_phrase", { phraseId: saved.phraseId })).isError).toBe(true);
   expect((await other.call("get_phrase", { phraseId })).structuredContent).toEqual(peer.structuredContent);
   for (const [user, target] of [[subject, saved.phraseId], ["copy-peer", phraseId]]) {
@@ -601,13 +625,13 @@ it("edits a saved catalog phrase and its active meaning together, keeping each l
   expect((await call("get_vocabulary_stats", {})).structuredContent)
     .toMatchObject({ total: 1, bySource: { catalog: 0, custom: 1 } });
   const revise = { phraseId: saved.phraseId, text: "tell him soon", translation: "сообщи ему скоро" };
-  expect((await call("update_phrases", revise)).isError).toBe(true);
-  expect((await call("update_phrases", { ...revise, activeVersion: saved.activeVersion })).structuredContent)
+  expect((await call("update_phrase", revise)).isError).toBe(true);
+  expect((await call("update_phrase", { ...revise, activeVersion: saved.activeVersion })).structuredContent)
     .toMatchObject({ ...revise, activeMeaningId: second!.id, context: "later" });
-  expect((await call("update_phrases", { ...revise, activeVersion: saved.activeVersion })).isError).toBe(true);
+  expect((await call("update_phrase", { ...revise, activeVersion: saved.activeVersion })).isError).toBe(true);
 });
 
-it("renames a catalog phrase without revealing hidden translations or editing the original", async () => {
+it("renames a catalog phrase without revealing cleared translations or editing the original", async () => {
   const { call } = await connect("hidden-fork");
   const phraseId = "hidden-catalog";
   const text = "Hidden catalog example";
@@ -615,13 +639,12 @@ it("renames a catalog phrase without revealing hidden translations or editing th
     VALUES (?, ?, '', 'preset', 'catalog', 'shared context', 0, 0)`).bind(phraseId, text).run();
   const added = await call("add_phrases", { phrases: [{ text, translation: "mine", context: "my context" }] });
   expect(added.structuredContent).toMatchObject({ rows: [{ phraseId }] });
-  const card = (await call("get_phrase", { phraseId })).structuredContent as { activeVersion: string };
-  const hidden = (await call("hide_translation", { phraseId, activeVersion: card.activeVersion })).structuredContent as {
-    activeVersion: string;
-  };
+  await env.DB.prepare("UPDATE phrase_progress SET practice_meaning_id = '' WHERE user_id = ? AND phrase_id = ?")
+    .bind("hidden-fork", phraseId).run();
+  const hidden = (await call("get_phrase", { phraseId })).structuredContent as { activeVersion: string };
   const edit = { phraseId, text: "My hidden example", activeVersion: hidden.activeVersion };
-  expect((await call("update_phrases", { ...edit, context: "cannot attach" })).isError).toBe(true);
-  const copy = await call("update_phrases", edit);
+  expect((await call("update_phrase", { ...edit, context: "cannot attach" })).isError).toBe(true);
+  const copy = await call("update_phrase", edit);
   expect(copy.structuredContent).toMatchObject({
     text: edit.text, sourceType: "custom", activeMeaningId: null, translation: "", context: "",
   });
@@ -638,9 +661,9 @@ it("keeps the active catalog translation and context when only the wording chang
   await call("add_phrases", { phrases: [{ text }], category: "learned" });
   const card = (await call("get_phrase", { phraseId })).structuredContent as { activeVersion: string };
   expect(card).toMatchObject({ activeMeaningId: "legacy" });
-  const same = await call("update_phrases", { phraseId, text: "Catalog  wording", activeVersion: card.activeVersion });
+  const same = await call("update_phrase", { phraseId, text: "Catalog  wording", activeVersion: card.activeVersion });
   expect(same.structuredContent).toEqual(card);
-  const copy = await call("update_phrases", { phraseId, text: "New wording", activeVersion: card.activeVersion });
+  const copy = await call("update_phrase", { phraseId, text: "New wording", activeVersion: card.activeVersion });
   expect(copy.structuredContent).toMatchObject({
     sourceType: "custom", text: "New wording", category: "learned", translation: "catalog",
     context: "shared context", activeMeaningId: expect.any(String),
@@ -682,19 +705,19 @@ it("filters and pages the learner's Practice queue and finds context, pattern an
   expect((await call("list_phrases", { sourceType: "custom", timeGroup: "today" })).structuredContent)
     .toMatchObject({ entries: [{ sourceType: "custom" }, { sourceType: "custom" }] });
   for (const query of [analysis!.ipa, analysis!.pattern, "marker 8"]) {
-    const found = await call("search_phrases", { query, ...filters, mechanism: analysis!.mechanism });
+    const found = await call("list_phrases", { query, ...filters, mechanism: analysis!.mechanism });
     expect(found.structuredContent).toMatchObject({ entries: expect.arrayContaining([expect.objectContaining({ phraseId: "a01" })]) });
   }
-  const found = await call("search_phrases", { query: "marker 8" });
+  const found = await call("list_phrases", { query: "marker 8" });
   expect((found.structuredContent as {entries:{context:string}[]}).entries[0].context)
     .toBe("example marker 8");
-  expect((await call("search_phrases", { query: "private token" })).structuredContent).toMatchObject({ entries: [] });
+  expect((await call("list_phrases", { query: "private token" })).structuredContent).toMatchObject({ entries: [] });
   const search = { query: "custom", sourceType: "custom", sort: "added_desc", limit: 1 };
-  const first = (await call("search_phrases", search)).structuredContent as { nextCursor: object; entries: object[] };
-  const next = await call("search_phrases", { ...search, cursor: first.nextCursor });
+  const first = (await call("list_phrases", search)).structuredContent as { nextCursor: object; entries: object[] };
+  const next = await call("list_phrases", { ...search, cursor: first.nextCursor });
   expect(next.structuredContent).toMatchObject({ hasMore: false });
   expect((next.structuredContent as { entries: object[] }).entries).not.toEqual(first.entries);
-  expect((await call("search_phrases", { ...search, cursor: first.nextCursor, sort: "added_asc" })).isError).toBe(true);
+  expect((await call("list_phrases", { ...search, cursor: first.nextCursor, sort: "added_asc" })).isError).toBe(true);
 });
 
 it("keeps the public AI guide in sync with all tools and its first read-only request", async () => {
@@ -767,7 +790,7 @@ it("builds direct and widget links for providers, accents and exact saved exampl
   const peer = await connect("start-peer", true);
   const phraseId = "a01";
   const launch = async (input: object) => {
-    const response = await call("start_practice", input);
+    const response = await call("start_listening_practice", input);
     const { url } = response.structuredContent as { url: string };
     expect(JSON.stringify(response.content)).toContain(url);
     return new URL(url).searchParams;
@@ -782,7 +805,7 @@ it("builds direct and widget links for providers, accents and exact saved exampl
     await client("add_phrases", { phrases: [{ text: "tell him", translation: "тест" }] });
     await client("add_phrases", { phrases: [{ text: "did you", translation: "другой" }] });
   }
-  expect((await call("start_practice", { phraseId, saved: true })).isError).toBe(true);
+  expect((await call("start_listening_practice", { phraseId, saved: true })).isError).toBe(true);
   const saved = await call("save_example", { phraseId, provider: "tatoeba", externalId: "12345", caption: "Private caption" });
   const { exampleId } = (saved.structuredContent as {example: {exampleId:string}}).example;
   const target = { phraseId, exampleId };
@@ -793,10 +816,10 @@ it("builds direct and widget links for providers, accents and exact saved exampl
   for (const input of [{ text: "bank", saved: true }, { text: "bank", exampleId }, { text: "bank", phraseId },
     { ...target, provider: "youglish" }, { ...target, saved: false }, { ...target, phraseId: "a07" },
     { text: "bank", provider: "tatoeba", accent: "uk" }]) {
-    expect((await call("start_practice", input)).isError).toBe(true);
+    expect((await call("start_listening_practice", input)).isError).toBe(true);
   }
-  expect((await old.call("start_practice", target)).isError).toBe(true);
-  expect((await peer.call("start_practice", target)).isError).toBe(true);
+  expect((await old.call("start_listening_practice", target)).isError).toBe(true);
+  expect((await peer.call("start_listening_practice", target)).isError).toBe(true);
   await call("delete_example", target);
-  expect((await call("start_practice", target)).isError).toBe(true);
+  expect((await call("start_listening_practice", target)).isError).toBe(true);
 });

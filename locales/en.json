@@ -83,7 +83,6 @@
   "connect.save": "Save words and phrases individually or in batches, with translations and examples.",
   "connect.find": "Find cards by word, translation, pronunciation, date or learning stage.",
   "connect.cards": "Edit words, translations and examples. Remove cards you no longer need.",
-  "connect.meanings": "Hide a translation to test yourself, show it again or delete your own version.",
   "connect.progress": "Move cards between learning stages and see how many you’ve learned.",
   "connect.library": "Browse connected speech patterns in the library and save phrases to your list.",
   "connect.listen": "Start listening practice for any phrase and choose an accent.",

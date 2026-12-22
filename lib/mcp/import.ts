@@ -11,15 +11,20 @@ import { translationMatch } from "@/lib/vocabulary/card-match";
 import { savePracticeCards } from "@/lib/vocabulary/practice-cards";
 
 const phrase = z.strictObject({
-  text: z.string().trim().min(1).max(VOCABULARY_LIMITS.entryTextCharacters),
-  translation: z.string().trim().max(VOCABULARY_LIMITS.meaningCharacters).optional(),
-  context: z.string().trim().max(VOCABULARY_LIMITS.contextCharacters).optional(),
+  text: z.string().trim().min(1).max(VOCABULARY_LIMITS.entryTextCharacters)
+    .describe(`English word or phrase to save (1–${VOCABULARY_LIMITS.entryTextCharacters} chars).`),
+  translation: z.string().trim().max(VOCABULARY_LIMITS.meaningCharacters).optional()
+    .describe(`Optional translation (up to ${VOCABULARY_LIMITS.meaningCharacters} chars). Omit to auto-translate with DeepL.`),
+  context: z.string().trim().max(VOCABULARY_LIMITS.contextCharacters).optional()
+    .describe(`Optional example sentence giving context for the translation (up to ${VOCABULARY_LIMITS.contextCharacters} chars).`),
 });
 
 // Keep row errors local so a single invalid entry cannot reject a whole import.
 export const importSchema = {
-  phrases: z.array(phrase.catch({ text: "" })).min(1).max(100),
-  category: z.enum(VOCABULARY_CATEGORIES).optional(),
+  phrases: z.array(phrase.catch({ text: "" })).min(1).max(100)
+    .describe("Phrases to import (1–100 items). Invalid rows fail locally without aborting the batch."),
+  category: z.enum(VOCABULARY_CATEGORIES).optional()
+    .describe("Destination learning stage for newly added cards (default to_learn). Existing cards keep their category."),
 };
 type Entry = z.infer<typeof phrase>;
 type Row = { index: number; status: "added" | "existing" | "error"; phraseId?: string;

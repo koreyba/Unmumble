@@ -83,7 +83,6 @@
   "connect.save": "Kelimeleri ve ifadeleri çevirileri ve örnekleriyle tek tek veya toplu kaydetme.",
   "connect.find": "Kelime, çeviri, telaffuz, tarih veya öğrenme aşamasına göre kart bulma.",
   "connect.cards": "Kelime, çeviri ve örnekleri düzenleme ve kartları silme.",
-  "connect.meanings": "Kendini sınamak için çevirileri gizleme, tekrar gösterme veya kendi çevirilerini silme.",
   "connect.progress": "Kartların öğrenme aşamasını değiştirme ve kaç kelime öğrendiğini görme.",
   "connect.library": "Kütüphaneden bağlantılı konuşma örnekleri bulup sözlüğüne kaydetme.",
   "connect.listen": "İstediğin ifadeyle dinleme alıştırması başlatma ve aksan seçme.",

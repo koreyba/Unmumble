@@ -19,26 +19,33 @@ const limit = z.number().int().min(1).max(PRACTICE_READ_LIMIT).optional();
 
 const logInput = z.strictObject({
   entries: z.array(z.strictObject({
-    phraseId: id,
-    rating,
-    errorContext: z.string().max(1000).nullish(),
-  })).min(1).max(PRACTICE_LOG_BATCH_LIMIT),
+    phraseId: id.describe("Saved phrase ID."),
+    rating: rating.describe("FSRS grade: again (missed), hard (effort, form error or light hint), good (normal recall), easy (instant recall)."),
+    errorContext: z.string().max(1000).nullish().describe("Note on the mistake or hint (<=200 chars). Only for again or hard; pass null or omit otherwise."),
+  })).min(1).max(PRACTICE_LOG_BATCH_LIMIT).describe(`1–${PRACTICE_LOG_BATCH_LIMIT} practice outcomes to record.`),
 });
 
 const candidatesInput = z.strictObject({
-  limit,
-  category: z.enum(["learning", "learned"]).optional(),
-  includeLearned: z.boolean().optional(),
-  includeNew: z.boolean().optional(),
+  limit: limit.describe(`Maximum candidates to return (1–${PRACTICE_READ_LIMIT}).`),
+  category: z.enum(["learning", "learned"]).optional().describe("Restrict to 'learning' or 'learned' cards (never 'to_learn'). Passing 'learned' also includes unpracticed learned cards."),
+  includeLearned: z.boolean().optional().describe("Include due learned cards when category is omitted (cannot be false when category is 'learned')."),
+  includeNew: z.boolean().optional().describe("Include unpracticed learning cards (reason 'new')."),
 });
 
 const historyInput = z.strictObject({
-  phraseId: id,
-  limit,
-  cursor: z.strictObject({ phraseId: id, practicedAt: timestamp, eventId: id }).optional(),
+  phraseId: id.describe("Saved phrase ID whose practice history to list."),
+  limit: limit.describe(`Maximum events to return (1–${PRACTICE_READ_LIMIT}).`),
+  cursor: z.strictObject({
+    phraseId: id.describe("Phrase ID matching the request."),
+    practicedAt: timestamp.describe("Canonical UTC ISO millisecond timestamp of the last event."),
+    eventId: id.describe("Event ID of the last event."),
+  }).optional().describe("Pass nextCursor from the previous page unchanged with the same phraseId."),
 });
 
-const deleteEventInput = z.strictObject({ phraseId: id, eventId: id });
+const deleteEventInput = z.strictObject({
+  phraseId: id.describe("Saved phrase ID owning the event."),
+  eventId: id.describe("eventId from get_practice_history to delete."),
+});
 
 export function registerPracticeMemory(server: McpServer, db: D1Database, userId: string) {
   server.registerTool("log_practice", {

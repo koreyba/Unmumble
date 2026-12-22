@@ -7,6 +7,7 @@ import {
   captionWithoutId,
   createTrainer,
   liveTraceScenario,
+  nextTurn,
   observeVideo,
 } from "./helpers/trainer-harness.mjs";
 
@@ -112,7 +113,7 @@ test("All mode reports no exact example when the last provider clip is loose", a
   assert.match(trainer.document.getElementById("noResultsText").textContent, /no exact examples/i);
 });
 
-test("Continue in video retains the first marked locator after playback advances", async t => {
+test("Save to Videos retains the first marked locator after playback advances", async t => {
   const trainer = await createTrainer();
   t.after(trainer.close);
 
@@ -135,13 +136,12 @@ test("Continue in video retains the first marked locator after playback advances
 
   const fetchCount = trainer.widgetCalls.fetch.length;
   trainer.controls.watchFullVideo.click();
-  const fullVideoUrl = new URL(trainer.location());
-
-  assert.equal(fullVideoUrl.searchParams.get("restoreQuery"), "the actual match");
+  assert.equal(trainer.storedVideos()[0]?.restoreQuery, "the actual match");
+  assert.equal(trainer.storedProgress("w66ecIT-Xkk")?.seconds, 104);
   assert.equal(trainer.widgetCalls.fetch.length, fetchCount);
 });
 
-test("Continue in video keeps an actively playing result playing", async t => {
+test("Save to Videos keeps an actively playing result playing", async t => {
   const trainer = await createTrainer();
   t.after(trainer.close);
 
@@ -159,7 +159,7 @@ test("Continue in video keeps an actively playing result playing", async t => {
   assert.equal(trainer.widgetCalls.pause, 0);
 });
 
-test("Continue in video measures and carries the original playback anchor", async t => {
+test("Save to Videos is available on an untimed match and still measures the anchor before a later click", async t => {
   const trainer = await createTrainer();
   t.after(trainer.close);
 
@@ -171,7 +171,7 @@ test("Continue in video measures and carries the original playback anchor", asyn
     "w66ecIT-Xkk",
   ));
 
-  assert.equal(trainer.controls.watchFullVideo.hidden, true);
+  assert.equal(trainer.controls.watchFullVideo.hidden, false);
 
   trainer.advanceTime(5_000);
   trainer.events.onCaptionChange(caption(
@@ -184,8 +184,209 @@ test("Continue in video measures and carries the original playback anchor", asyn
   assert.equal(trainer.controls.watchFullVideo.hidden, false);
   trainer.controls.watchFullVideo.click();
 
-  const fullVideoUrl = new URL(trainer.location());
-  assert.equal(fullVideoUrl.searchParams.get("restoreAnchorTime"), "100");
+  assert.equal(trainer.storedVideos()[0]?.restoreAnchorTime, 100);
+});
+
+const videoId = "w66ecIT-Xkk";
+
+async function untimedMatch(t, options) {
+  const trainer = await createTrainer(options);
+  t.after(trainer.close);
+  observeVideo(trainer, videoId, [caption("match", undefined, "A [[[matched phrase]]].", videoId)]);
+  return trainer;
+}
+
+test("an early video save keeps playback in place and saves the original match at the first timed caption", async t => {
+  const trainer = await untimedMatch(t);
+  const before = trainer.location();
+  const commands = trainer.widgetCalls.commands.length;
+  const save = trainer.controls.watchFullVideo;
+  save.click();
+  assert.equal(save.getAttribute("aria-busy"), "true");
+  assert.equal(save.disabled, true);
+  assert.equal(trainer.storedProgress(videoId), null);
+  assert.deepEqual(trainer.storedVideos(), []);
+
+  trainer.advanceTime(2_000);
+  trainer.events.onPlayerStateChange({ state: 3 });
+  trainer.advanceTime(9_000);
+  trainer.events.onPlayerStateChange({ state: 1 });
+  trainer.advanceTime(3_000);
+  trainer.events.onCaptionChange(caption("later", 105, "A later caption.", videoId));
+
+  assert.deepEqual(trainer.widgetCalls.commands.slice(commands), []);
+  assert.equal(trainer.location(), before);
+  assert.equal(trainer.document.body.classList.contains("full-video-mode"), false);
+  assert.equal(save.getAttribute("aria-label"), "Saved to Videos");
+  assert.equal(save.disabled, true);
+  assert.equal(trainer.storedProgress(videoId)?.captionId, "match");
+  const [saved] = trainer.storedVideos();
+  assert.equal(saved.restoreQuery, "matched phrase");
+  assert.equal(saved.originCaption, "A matched phrase.");
+  assert.equal(saved.restoreAnchorTime, 100);
+  assert.equal(trainer.storedProgress(videoId)?.seconds, 100);
+  trainer.events.onCaptionChange(caption("next", 111, "Another caption.", videoId));
+  assert.equal(trainer.storedProgress(videoId)?.seconds, 100);
+  assert.deepEqual(trainer.storedVideos(), [saved]);
+});
+
+test("leaving the page before timing preserves progress even if a late caption arrives", async t => {
+  const trainer = await untimedMatch(t);
+  const win = trainer.document.defaultView;
+  const previous = { seconds: 481, captionId: "previous" };
+  win.localStorage.setItem("unmumble-youtube-progress-v1:anonymous", JSON.stringify({ videos: { [videoId]: previous } }));
+  trainer.events.onPlayerStateChange({ state: 2 });
+  const commands = trainer.widgetCalls.commands.length;
+  trainer.controls.watchFullVideo.click();
+  assert.deepEqual(trainer.widgetCalls.commands.slice(commands), []);
+  trainer.events.onCaptionChange(caption("match", null, "A [[[matched phrase]]].", videoId));
+  trainer.events.onPlayerStateChange({ state: 2 });
+  win.dispatchEvent(new win.Event("pagehide"));
+  assert.deepEqual(trainer.storedProgress(videoId), previous);
+  trainer.events.onCaptionChange(caption("late", 105, "Delayed caption.", videoId));
+  assert.equal(trainer.controls.watchFullVideo.disabled, false);
+  assert.deepEqual(trainer.storedVideos(), []);
+  assert.deepEqual(trainer.storedProgress(videoId), previous);
+});
+
+test("guest storage failure keeps the video save available for a retry", async t => {
+  const trainer = await untimedMatch(t);
+  const { Storage } = trainer.document.defaultView;
+  const original = Storage.prototype.setItem;
+  Storage.prototype.setItem = () => { throw new Error("Storage unavailable"); };
+  trainer.controls.watchFullVideo.click();
+  trainer.events.onCaptionChange(caption("later", 120, "Later.", videoId));
+  assert.equal(trainer.controls.watchFullVideo.disabled, false);
+  assert.equal(trainer.storedProgress(videoId), null);
+  assert.deepEqual(trainer.storedVideos(), []);
+  Storage.prototype.setItem = original;
+  trainer.controls.watchFullVideo.click();
+  assert.equal(trainer.storedVideos().length, 1);
+});
+
+async function accountMatch(t, posts) {
+  return untimedMatch(t, {
+    fetchImpl: async (url, options) => {
+      if (url === "/api/videos" && options?.method === "POST") posts.push(JSON.parse(options.body));
+      return { ok: true, json: async () => ({ user: { id: "listener" }, phrases: [], examples: [] }) };
+    },
+  });
+}
+
+test("an early video save sends the account only a timed start for the same video, including a real zero", async t => {
+  const posts = [];
+  const trainer = await accountMatch(t, posts);
+  trainer.controls.watchFullVideo.click();
+  trainer.events.onPlayerStateChange({ state: 2 });
+  trainer.events.onCaptionChange(caption("wrong", 90, "Other video.", "M7lc1UVf-VE"));
+  await nextTurn();
+  assert.deepEqual(posts, []);
+  trainer.events.onCaptionChange(caption("match", 0, "A [[[matched phrase]]].", videoId));
+  await nextTurn();
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].videoId, videoId);
+  assert.equal(posts[0].restoreQuery, "matched phrase");
+  assert.equal(posts[0].restoreAnchorTime, 0);
+  assert.equal(posts[0].progress.seconds, 0);
+  assert.equal(posts[0].progress.captionId, "match");
+  assert.deepEqual(trainer.storedVideos(), []);
+  trainer.events.onCaptionChange(caption("later", 12, "Keep playing.", videoId));
+  trainer.events.onPlayerStateChange({ state: 2 });
+  await nextTurn();
+  assert.equal(posts.length, 1);
+});
+
+test("a save in progress cannot mark the next result saved or submit twice", async t => {
+  let complete;
+  let writes = 0;
+  const trainer = await untimedMatch(t, {
+    fetchImpl: async (url, options) => {
+      if (url === "/api/videos" && options?.method === "POST") {
+        writes++;
+        await new Promise(resolve => { complete = resolve; });
+      }
+      return { ok: true, json: async () => ({ user: { id: "listener" }, phrases: [], videos: [] }) };
+    },
+  });
+  const save = trainer.controls.watchFullVideo;
+  save.click();
+  trainer.events.onCaptionChange(caption("later", 104, "The next line.", videoId));
+  await nextTurn();
+  assert.equal(save.getAttribute("aria-busy"), "true");
+  save.click();
+  observeVideo(trainer, "M7lc1UVf-VE", [caption("next", 180, "Another [[[result]]].")]);
+  complete();
+  await nextTurn();
+  assert.equal(writes, 1);
+  assert.equal(save.getAttribute("aria-label"), "Save to Videos");
+  assert.equal(save.disabled, false);
+  observeVideo(trainer, videoId, [caption("match", 100, "[[[matched phrase]]]")]);
+  assert.equal(save.getAttribute("aria-label"), "Saved to Videos");
+  assert.equal(save.disabled, true);
+});
+
+test("an account video already in Videos cannot be overwritten by a Practice click", async t => {
+  const writes = [];
+  const trainer = await untimedMatch(t, {
+    fetchImpl: async (url, options) => {
+      if (options?.method === "POST") writes.push(url);
+      return { ok: true, json: async () => ({ user: { id: "listener" }, videos: [{ videoId }], phrases: [] }) };
+    },
+  });
+  trainer.controls.watchFullVideo.click();
+  trainer.events.onCaptionChange(caption("next", 200, "Next.", videoId));
+  await nextTurn();
+  assert.equal(trainer.controls.watchFullVideo.getAttribute("aria-label"), "Saved to Videos");
+  assert.deepEqual(writes, []);
+});
+
+test("an early video save ignores a timestamp without a video ID after the widget switched videos", async t => {
+  const trainer = await untimedMatch(t);
+  trainer.controls.watchFullVideo.click();
+  trainer.events.onVideoChange({ trackNumber: 1, video: "M7lc1UVf-VE" });
+  trainer.events.onCaptionChange(caption("foreign", 100, "From a different video."));
+  trainer.events.onPlayerStateChange({ state: 2 });
+  assert.equal(trainer.controls.watchFullVideo.hidden, true);
+  assert.deepEqual(trainer.storedVideos(), []);
+  assert.equal(trainer.storedProgress(videoId), null);
+  trainer.events.onCaptionChange(caption("next", 180, "Another [[[result]]].", "M7lc1UVf-VE"));
+  assert.equal(trainer.controls.watchFullVideo.disabled, false);
+  assert.deepEqual(trainer.storedVideos(), []);
+});
+
+test("an early video save ignores a late timestamp while Replay is waiting for its target", async t => {
+  const trainer = await untimedMatch(t);
+  trainer.advanceTime(1_000);
+  trainer.controls.replay.click();
+  trainer.controls.watchFullVideo.click();
+  trainer.events.onCaptionChange(caption("stale", 500, "Ignored while returning.", videoId));
+  assert.deepEqual(trainer.storedVideos(), []);
+  trainer.events.onCaptionChange(caption("match", 100, "A [[[matched phrase]]].", videoId));
+  assert.equal(trainer.storedVideos()[0]?.restoreAnchorTime, 100);
+  assert.equal(trainer.storedProgress(videoId)?.seconds, 100);
+});
+
+test("saving after a replay uses the measured start instead of zero", async t => {
+  const trainer = await untimedMatch(t);
+  trainer.advanceTime(3_000);
+  trainer.events.onCaptionChange(caption("later", 103, "Later.", videoId));
+  trainer.controls.previous.click();
+  trainer.events.onCaptionChange(caption("match", undefined, "A [[[matched phrase]]].", videoId));
+  trainer.controls.watchFullVideo.click();
+  assert.equal(trainer.storedVideos()[0]?.restoreAnchorTime, 100);
+  assert.equal(trainer.storedProgress(videoId)?.seconds, 100);
+  assert.equal(trainer.storedProgress(videoId)?.captionId, "match");
+});
+
+test("an early video save counts time at each playback speed before the first timestamp", async t => {
+  const trainer = await untimedMatch(t);
+  trainer.controls.watchFullVideo.click();
+  trainer.advanceTime(2_000);
+  trainer.document.getElementById("slowPlaybackBtn").click();
+  trainer.advanceTime(4_000);
+  trainer.events.onSpeedChange({ speed: 1 });
+  trainer.advanceTime(1_000);
+  trainer.events.onCaptionChange(caption("later", 106, "Later.", videoId));
   assert.equal(trainer.storedVideos()[0]?.restoreAnchorTime, 100);
 });
 
@@ -212,7 +413,7 @@ test("restore anchor clock starts when a new result begins after the previous vi
   ));
 
   trainer.controls.watchFullVideo.click();
-  assert.equal(new URL(trainer.location()).searchParams.get("restoreAnchorTime"), "100");
+  assert.equal(trainer.storedVideos()[0]?.restoreAnchorTime, 100);
 });
 
 test("cold Full Video keeps a non-blocking in-player banner until the saved position is confirmed", async t => {

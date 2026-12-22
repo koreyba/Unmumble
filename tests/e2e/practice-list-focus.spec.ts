@@ -4,7 +4,9 @@ import { catalogFixture, stubCatalog } from "./helpers/catalog";
 test("the first visit suggests real phrases without saving them, then keeps the focused navigation", async ({ page, isMobile }) => {
   const suggested = {
     ...catalogFixture[0],
-    analysis: { ...catalogFixture[0].analysis, kind: "stack" },
+    id: "preset-0",
+    text: "I don't know if it's",
+    analysis: { ...catalogFixture[0].analysis, kind: "stack", pattern: "[I don't know] [if it's]" },
   };
   await page.route("**/api/catalog", route => route.fulfill({ json: { cards: [suggested] } }));
   await page.route("https://youglish.com/public/emb/widget.js", route => route.fulfill({
@@ -20,11 +22,18 @@ test("the first visit suggests real phrases without saving them, then keeps the 
   if (isMobile) expect(box.y + box.height).toBeCloseTo(page.viewportSize()!.height, 0);
   else expect(box.y).toBeLessThan(80);
 
-  await page.getByRole("button", { name: "Add to Learn" }).click();
+  const preview = page.getByRole("article").filter({ hasText: suggested.text });
+  await preview.getByRole("button", { name: "Open in trainer" }).click();
+  await expect(page.locator("#loginLink")).toHaveAttribute("href", /returnTo=/);
+  await expect(page.locator("#addViewerPhraseBtn")).toBeHidden();
+  await nav.getByRole("link", { name: "Practice" }).click();
+  await preview.getByRole("button", { name: "Add to Learn" }).click();
   await expect(page.locator(".phrase-row--practice")).toHaveCount(1);
   await expect(page.getByRole("tab", { selected: true })).toContainText("To Learn");
   await page.getByRole("button", { name: "Open in trainer" }).click();
   await expect(page).toHaveURL(/\/trainer\?.*play=1/);
+  await expect(page.getByRole("button", { name: "Phrase saved" })).toBeDisabled();
+  await expect(page).toHaveURL(/phraseId=preset-0/);
   await nav.getByRole("link", { name: "Practice" }).click();
   await expect(page).toHaveURL(/\/practice/);
   await expect(page.locator(".phrase-row--practice")).toHaveCount(1);
@@ -32,6 +41,24 @@ test("the first visit suggests real phrases without saving them, then keeps the 
   await expect(page).toHaveURL(/\/library/);
   await nav.getByRole("link", { name: "Practice" }).click();
   await expect(page).toHaveURL(/\/practice/);
+});
+
+test("playing a Practice suggestion hides Add only until the next search", async ({ page, isMobile }) => {
+  const phrase = { ...catalogFixture[1], id: "s004", analysis: { ...catalogFixture[1].analysis, kind: "stack" } };
+  await page.route("**/api/catalog", route => route.fulfill({ json: { cards: [phrase] } }));
+  await page.route("https://youglish.com/**", route => route.fulfill({ contentType: "application/javascript", body: "" }));
+  await page.goto("/practice");
+  await page.getByRole("article").filter({ hasText: phrase.text }).getByRole("button", { name: "Open in trainer" }).click();
+  await expect(page.locator("h1")).toHaveText("a couple of");
+  await expect(page.locator("#loginLink")).toHaveAttribute("href", /returnTo=/);
+  await expect(page.locator("#addViewerPhraseBtn")).toBeHidden();
+  if (isMobile) await page.getByRole("button", { name: "Search", exact: true }).tap();
+  const input = page.getByRole("searchbox");
+  await input.fill("something else");
+  await input.press("Enter");
+  await expect(page.getByRole("button", { name: "Add phrase" })).toBeEnabled();
+  await page.locator("#backBtn").click();
+  await expect(page.getByText("Pick your first phrase")).toBeVisible();
 });
 
 test("actions move a long phrase through all three lists and remove it", async ({ page }) => {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslate } from "./interface-language";
-import { ButtonLink, ChevronRightIcon, PlayIcon } from "./ui";
+import { ButtonLink, ChevronRightIcon, ChromeIcon, PlayIcon } from "./ui";
 import { listenHref } from "./focus-view";
 import { InstallApp } from "./install-app";
 import { Listener } from "./listener";
@@ -29,6 +29,14 @@ export function HomeFocus({ children }: { children?: React.ReactNode }) {
                   <path d="M3 5.5A1.5 1.5 0 0 1 4.5 4H11v16H4.5A1.5 1.5 0 0 1 3 18.5zM21 5.5A1.5 1.5 0 0 0 19.5 4H13v16h6.5a1.5 1.5 0 0 0 1.5-1.5z" />
                 </svg>
                 {t("home.browse")}
+              </ButtonLink>
+              <ButtonLink native href="/ai" className="home-mcp" aria-label={t("home.mcp")}>
+                <span aria-hidden="true" className="home-mcp-logo" />
+                <span>{t("home.mcp")}</span>
+              </ButtonLink>
+              <ButtonLink native href="/extension" className="home-extension-cta">
+                <ChromeIcon size={19} />
+                <span>{t("home.chrome")}</span>
               </ButtonLink>
               <InstallApp />
             </div>

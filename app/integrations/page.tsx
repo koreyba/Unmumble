@@ -9,12 +9,35 @@ import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { NativeLanguageCombobox, type NativeLanguageOption } from "@/app/components/native-language-combobox";
 import { SiteNavigation } from "@/app/components/site-navigation";
-import { Badge, Button, ButtonLink, Card, Field, Notice, Skeleton, TextInput } from "@/app/components/ui";
+import { ArrowUpRightIcon, Badge, Button, ButtonLink, Card, Field, Notice, Skeleton, TextInput } from "@/app/components/ui";
 import {
   accountSession,
   signInHref,
   type AccountSessionUser,
 } from "@/lib/client-session";
+
+function ExtensionLink() {
+  const t = useTranslate();
+  return (
+    <div className="settings-line">
+      <div>
+        <h2>{t("home.chrome")}</h2>
+        <p>{t("extension.settingsHint")}</p>
+      </div>
+      <div><ButtonLink href="/extension" native>{t("extension.settingsAction")} <ArrowUpRightIcon size={16} /></ButtonLink></div>
+    </div>
+  );
+}
+
+function AssistantLink() {
+  const t = useTranslate();
+  return (
+    <div className="settings-line">
+      <h2>{t("connect.link")}</h2>
+      <div><ButtonLink href="/ai" native>{t("connect.guide")} <ArrowUpRightIcon size={16} /></ButtonLink></div>
+    </div>
+  );
+}
 
 type Integration = {
   provider: "deepl";
@@ -198,6 +221,8 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           <AppearanceSettings />
           <InterfaceLanguageSettings />
           <InstallSettings />
+          <ExtensionLink />
+          <AssistantLink />
         </main>
       </>
     );
@@ -298,6 +323,8 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           <AppearanceSettings />
           <InterfaceLanguageSettings />
           <InstallSettings />
+          <ExtensionLink />
+          <AssistantLink />
           <section className="settings-line" aria-labelledby="language-heading">
             <div><h2 id="language-heading">{t("settings.nativeLanguage")}</h2><p>{t("settings.newTranslations")}</p></div>
             {languageField}

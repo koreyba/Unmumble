@@ -295,6 +295,24 @@ test("Repeat loops an untimed first caption with a timed return once its duratio
   assert.match(trainer.controls.captionText.textContent, /first/);
 });
 
+test("Save to Videos records the looped match when Repeat intercepts the first timestamp", async t => {
+  const trainer = await openTrainer(t);
+  const video = "w66ecIT-Xkk";
+  observeVideo(trainer, video, [caption("a1", undefined, "[[[first]]] words", video)]);
+  trainer.controls.repeat.click();
+  trainer.controls.watchFullVideo.click();
+  trainer.advanceTime(3_000);
+  consumeInto(trainer, "a1", caption("a2", 603, "second", video));
+
+  assertDeltas(trainer.widgetCalls.move, [returnDelta(600, 603)]);
+  assert.match(trainer.controls.captionText.textContent, /first words/);
+  assert.equal(trainer.storedVideos()[0]?.restoreAnchorTime, 600);
+  assert.equal(trainer.storedProgress(video)?.captionId, "a1");
+  trainer.events.onCaptionChange(caption("a1", undefined, "first words", video));
+  trainer.events.onPlayerStateChange({ state: 2 });
+  assert.equal(trainer.storedProgress(video)?.seconds, 600);
+});
+
 test("an untimed first caption keeps its measured start across return cycles", async t => {
   const trainer = await openTrainer(t);
 
@@ -473,6 +491,30 @@ test("a Next click after the consumed callback takes precedence over the Repeat 
 
   consumeInto(trainer, "a3", caption("a4", 611, "fourth"));
   assertDeltas(trainer.widgetCalls.move.slice(-1), [returnDelta(607, 611)]);
+});
+
+test("a word lookup cancels a pending repeat until the learner presses Play", async t => {
+  const trainer = await loopingTrainer(t, {
+    constants: { REPEAT_OVERSHOOT_TIMEOUT_MS: 10 },
+    fetchImpl: async () => ({ ok: true, json: async () => ({ translation: "второй" }) }),
+  });
+  const { controls, events, widgetCalls } = trainer;
+  events.onPlayerStateChange({ state: 1 });
+  events.onCaptionConsumed({ id: "a2" });
+  controls.captionText.querySelector(".caption-word").click();
+  assert.equal(widgetCalls.pause, 1);
+  events.onPlayerStateChange({ state: 2 });
+  events.onCaptionConsumed({ id: "a2" });
+  await new Promise(resolve => setTimeout(resolve, 40));
+
+  assert.equal(widgetCalls.play, 0);
+  assert.equal(widgetCalls.move.length, 0);
+  assert.equal(controls.repeat.getAttribute("aria-pressed"), "true");
+  controls.playPause.click();
+  assert.equal(widgetCalls.play, 1);
+  events.onPlayerStateChange({ state: 1 });
+  consumeInto(trainer, "a2", caption("a3", 607, "third"));
+  assertDeltas(widgetCalls.move, [returnDelta(603, 607)]);
 });
 
 test("duplicate consumed callbacks arm a single Repeat return", async t => {

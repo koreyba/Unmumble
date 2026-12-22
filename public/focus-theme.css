@@ -29,7 +29,19 @@
     border: 0;
     backdrop-filter: none;
   }
-  .site-beta-badge, .site-signin-full { display: none; }
+  .site-brand-context { gap: 8px; }
+  .site-beta-badge {
+    display: inline-flex;
+    min-height: 18px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--accent-ink) 10%, transparent);
+    color: var(--accent-ink);
+    font-size: 9px;
+    letter-spacing: .06em;
+  }
+  .site-signin-full { display: none; }
   .site-signin-short { display: inline; }
   .site-navigation .theme-toggle {
     --ui-bg-hover: var(--wash);
@@ -84,6 +96,15 @@
   }
   @media (min-width: 761px) and (max-height: 850px) {
     .site-navigation-inner { padding-top: 4px; min-height: 48px; }
+  }
+  @media (min-width: 761px) and (max-width: 860px) {
+    .site-brand-logo { width: 104px; }
+    .site-navigation .site-primary-link { padding-inline: 6px; }
+  }
+  @media (max-width: 359px) {
+    .site-navigation-inner { padding-inline: 10px; }
+    .site-brand-context { gap: 5px; }
+    .site-navigation .site-account-link { margin-left: 0; padding-inline: 9px; }
   }
   @media (max-width: 760px) {
     .site-primary-links {

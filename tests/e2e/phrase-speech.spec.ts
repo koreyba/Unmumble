@@ -1,0 +1,106 @@
+import { expect, test, type Page } from "@playwright/test";
+import { stubCatalog } from "./helpers/catalog";
+
+type RecordedSpeech = SpeechSynthesis & {
+  calls: string[];
+  spoken: SpeechSynthesisUtterance[];
+};
+
+async function mockSpeech(page: Page, withVoices = true) {
+  await page.addInitScript(available => {
+    const calls: string[] = [];
+    const spoken: SpeechSynthesisUtterance[] = [];
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      value: class {
+        constructor(public text: string) {}
+      },
+    });
+    Object.defineProperty(window, "speechSynthesis", {
+      value: {
+        calls,
+        spoken,
+        getVoices: () => available ? [
+          { name: "German", lang: "de-DE", default: true },
+          { name: "Google US English", lang: "en-US" },
+        ] : [],
+        speak(utterance: SpeechSynthesisUtterance) {
+          calls.push([utterance.text, utterance.lang, utterance.voice?.name].join("|"));
+          spoken.push(utterance);
+        },
+        cancel() { calls.push("cancel"); },
+      },
+    });
+  }, withVoices);
+  return () => page.evaluate(() => (window.speechSynthesis as RecordedSpeech).calls);
+}
+
+test("Practice pronounces just the term, switches instantly and stops on a second tap", async ({ page, isMobile }) => {
+  const calls = await mockSpeech(page);
+  const user = { id: "learner", email: "practice@example.com", name: "Learner" };
+  const phrases = [
+    { id: "one", text: "snap", translation: "щёлкать", context: "She snapped her fingers." },
+    { id: "two", text: "catch up", translation: "наверстать", context: "" },
+  ].map(item => ({ ...item, sourceType: "custom", status: "learning_now", analysis: null }));
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/phrases", route => route.fulfill({ json: { user, phrases } }));
+  const requests: string[] = [];
+  page.on("request", request => {
+    if (/youglish\.com|\/trainer\b/.test(request.url())) requests.push(request.url());
+  });
+  if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/practice");
+  const snap = page.getByRole("button", { name: "Listen to “snap”" });
+  if (isMobile) await snap.tap();
+  else await snap.press("Enter");
+  await expect(page.getByRole("button", { name: "Stop reading “snap”" })).toBeVisible();
+  await page.getByRole("button", { name: "Listen to “catch up”" }).click();
+  await page.evaluate(() => {
+    const previous = (window.speechSynthesis as RecordedSpeech).spoken[0];
+    previous.onerror?.({ error: "canceled" } as SpeechSynthesisErrorEvent);
+  });
+  await expect(snap).toBeVisible();
+  await expect(page.locator(".phrase-speech-error")).toHaveCount(0);
+  await page.getByRole("button", { name: "Stop reading “catch up”" }).click();
+  expect(await calls()).toEqual(["snap|en-US|Google US English", "cancel", "catch up|en-US|Google US English", "cancel"]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/practice$/);
+  expect(requests).toEqual([]);
+  await snap.click();
+  await page.getByRole("tab", { name: /To Learn/ }).click();
+  await expect.poll(calls).toHaveLength(6);
+  expect((await calls()).slice(-2)).toEqual(["snap|en-US|Google US English", "cancel"]);
+  await page.getByRole("tab", { name: /Learning Now/ }).click();
+  await page.locator(".phrase-row__text").first().click();
+  await expect(page.getByRole("dialog", { name: "Edit phrase" })).toBeVisible();
+});
+
+test("Library speaks plain text before voices load and recovers after a synthesis error", async ({ page }) => {
+  const calls = await mockSpeech(page, false);
+  await stubCatalog(page);
+  await page.goto("/library");
+  const listen = page.getByRole("button", { name: "Listen to “a couple of”" });
+  await listen.click();
+  expect(await calls()).toEqual(["a couple of|en-US|"]);
+  await page.evaluate(() => {
+    const utterance = (window.speechSynthesis as RecordedSpeech).spoken[0];
+    utterance.onerror?.({ error: "synthesis-failed" } as SpeechSynthesisErrorEvent);
+  });
+  await expect(page.getByText("Couldn’t play the pronunciation. Try again.")).toBeVisible();
+  await listen.click();
+  await page.evaluate(() => {
+    const utterance = (window.speechSynthesis as RecordedSpeech).spoken[1];
+    utterance.onend?.({} as SpeechSynthesisEvent);
+  });
+  await expect(listen).toBeVisible();
+  await expect(page.locator(".phrase-speech-error")).toHaveCount(0);
+  await expect(page.locator(".phrase-row__added")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/library$/);
+});
+
+test("browsers without speech keep their trainer controls", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, "speechSynthesis", { value: undefined }));
+  await stubCatalog(page);
+  await page.goto("/library");
+  await expect(page.getByRole("button", { name: "Open in trainer" }).first()).toBeVisible();
+  await expect(page.locator(".phrase-row__speak")).toHaveCount(0);
+});

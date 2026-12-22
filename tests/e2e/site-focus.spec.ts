@@ -1,5 +1,20 @@
 import { expect, test } from "@playwright/test";
 
+test("the Beta label fits between the logo and navigation on every screen", async ({ page, isMobile }) => {
+  await page.goto("/");
+  const badge = page.locator(".site-beta-badge");
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveText("Beta");
+  for (const width of isMobile ? [320, 390] : [768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const logo = (await page.locator(".site-brand-logo").boundingBox())!;
+    const label = (await badge.boundingBox())!;
+    const next = (await page.locator(isMobile ? ".site-account" : ".site-primary-links").boundingBox())!;
+    expect(label.x).toBeGreaterThan(logo.x + logo.width);
+    expect(label.x + label.width).toBeLessThan(next.x);
+  }
+});
+
 test("the new layout is the default across the whole site and opens a phrase in Practice", async ({ page, isMobile }) => {
   await page.route("https://youglish.com/**", route => route.abort());
   await page.goto("/");

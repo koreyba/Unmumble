@@ -26,7 +26,7 @@ test("trainer sends initial resume metadata and flushes changed progress on paus
   assert.match(trainer, /persistFullVideoProgress\(\{ flush: true \}\)/);
   assert.match(trainer, /pagehide[\s\S]*?persistFullVideoProgress\(\{ flush: true, keepalive: true \}\)/);
   assert.match(trainer, /accountVideoProgressSync\.flush\(\{ keepalive: Boolean\(options\.keepalive\) \}\)/);
-  assert.match(trainer, /JSON\.stringify\(progress \? \{ \.\.\.origin, progress \} : origin\)/);
+  assert.match(trainer, /JSON\.stringify\(\{ \.\.\.origin, progress \}\)/);
 });
 
 test("Videos uses D1 progress for accounts and anonymous local progress for guests", async () => {

@@ -52,6 +52,18 @@ export function MoreIcon(props: IconProps) {
   );
 }
 
+export function SpeakerIcon(props: IconProps) {
+  return (
+    <Icon strokeWidth={1.8} {...props}>
+      <path d="M3 9h4l5-4v14l-5-4H3zM16 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" />
+    </Icon>
+  );
+}
+
+export function StopIcon(props: IconProps) {
+  return <Icon strokeWidth={0} {...props}><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" /></Icon>;
+}
+
 export function PlayIcon(props: IconProps) {
   return <Icon strokeWidth={0} {...props}><path d="M8 5.6v12.8a1 1 0 0 0 1.5.86l10.4-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6z" fill="currentColor" /></Icon>;
 }
@@ -66,4 +78,14 @@ export function ChevronRightIcon(props: IconProps) {
 
 export function GlobeIcon(props: IconProps) {
   return <Icon strokeWidth={1.8} {...props}><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></Icon>;
+}
+
+export function ChromeIcon(props: IconProps) {
+  return (
+    <Icon strokeWidth={1.8} {...props}>
+      <circle cx="12" cy="12" r="9.5" />
+      <circle cx="12" cy="12" r="3.6" />
+      <path d="M12 8.4h8.8M8.9 13.8 4.5 6.2M15.1 13.8l-4.4 7.6" />
+    </Icon>
+  );
 }

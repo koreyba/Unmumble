@@ -485,3 +485,75 @@ export const aiChatVocabularyWriteProposals = sqliteTable("ai_chat_vocabulary_wr
     )`,
   ),
 ]);
+
+export const phrasePracticeState = sqliteTable("phrase_practice_state", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  phraseId: text("phrase_id").notNull().references(() => phrases.id, { onDelete: "cascade" }),
+  practiceCount: integer("practice_count").notNull(),
+  againCount: integer("again_count").notNull().default(0),
+  hardCount: integer("hard_count").notNull().default(0),
+  goodCount: integer("good_count").notNull().default(0),
+  easyCount: integer("easy_count").notNull().default(0),
+  lastErrorContext: text("last_error_context").notNull().default(""),
+  lastRating: text("last_rating").notNull(),
+  lastPracticedAt: text("last_practiced_at").notNull(),
+  nextReviewAt: text("next_review_at").notNull(),
+  fsrsState: integer("fsrs_state").notNull(),
+  fsrsStability: real("fsrs_stability").notNull(),
+  fsrsDifficulty: real("fsrs_difficulty").notNull(),
+  fsrsReps: integer("fsrs_reps").notNull(),
+  fsrsLapses: integer("fsrs_lapses").notNull(),
+  fsrsScheduledDays: integer("fsrs_scheduled_days").notNull(),
+  fsrsLearningStep: integer("fsrs_learning_step").notNull(),
+  fsrsScheduleStatus: text("fsrs_schedule_status").notNull(),
+  updatedAt: text("updated_at").notNull(),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.phraseId] }),
+  index("idx_phrase_practice_state_phrase_user").on(table.phraseId, table.userId),
+  index("idx_phrase_practice_state_user_due").on(table.userId, table.nextReviewAt, table.phraseId),
+  check(
+    "phrase_practice_state_counts_check",
+    sql`${table.practiceCount} > 0 AND ${table.againCount} >= 0 AND ${table.hardCount} >= 0 AND ${table.goodCount} >= 0 AND ${table.easyCount} >= 0 AND ${table.practiceCount} = ${table.againCount} + ${table.hardCount} + ${table.goodCount} + ${table.easyCount}`,
+  ),
+  check(
+    "phrase_practice_state_rating_check",
+    sql`${table.lastRating} IN ('again', 'hard', 'good', 'easy')`,
+  ),
+  check(
+    "phrase_practice_state_error_context_check",
+    sql`length(${table.lastErrorContext}) <= 200`,
+  ),
+  check(
+    "phrase_practice_state_fsrs_state_check",
+    sql`${table.fsrsState} BETWEEN 0 AND 3`,
+  ),
+  check(
+    "phrase_practice_state_fsrs_bounds_check",
+    sql`${table.fsrsStability} >= 0 AND ${table.fsrsDifficulty} BETWEEN 0 AND 10 AND ${table.fsrsReps} >= 0 AND ${table.fsrsLapses} >= 0 AND ${table.fsrsScheduledDays} >= 0 AND ${table.fsrsLearningStep} >= 0`,
+  ),
+  check(
+    "phrase_practice_state_schedule_status_check",
+    sql`${table.fsrsScheduleStatus} IN ('new', 'learning', 'review')`,
+  ),
+]);
+
+export const phrasePracticeEvents = sqliteTable("phrase_practice_events", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  phraseId: text("phrase_id").notNull().references(() => phrases.id, { onDelete: "cascade" }),
+  rating: text("rating").notNull(),
+  errorContext: text("error_context").notNull().default(""),
+  practicedAt: text("practiced_at").notNull(),
+}, (table) => [
+  index("idx_phrase_practice_events_phrase_user").on(table.phraseId, table.userId),
+  index("idx_phrase_practice_events_user_phrase_time")
+    .on(table.userId, table.phraseId, sql`${table.practicedAt} DESC`, sql`${table.id} DESC`),
+  check(
+    "phrase_practice_events_rating_check",
+    sql`${table.rating} IN ('again', 'hard', 'good', 'easy')`,
+  ),
+  check(
+    "phrase_practice_events_error_context_check",
+    sql`length(${table.errorContext}) <= 200 AND (${table.rating} IN ('again', 'hard') OR ${table.errorContext} = '')`,
+  ),
+]);

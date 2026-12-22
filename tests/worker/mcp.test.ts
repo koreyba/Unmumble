@@ -311,9 +311,24 @@ it("supports the official client over Streamable HTTP and advertises a single ac
     await client.connect(transport);
     const tools = await client.listTools();
     expect(tools.tools.map(tool => tool.name).sort()).toEqual(Object.values(vocabularyFeatures).flat().sort());
-    expect(tools.tools.map(tool => tool.name)).toEqual(expect.arrayContaining(["list_catalog", "add_catalog_phrase"]));
+    expect(tools.tools.map(tool => tool.name)).toEqual(expect.arrayContaining([
+      "list_catalog", "add_catalog_phrase",
+      "log_practice", "get_review_candidates", "get_practice_history", "delete_practice_event",
+    ]));
     const result = await client.callTool({ name: "start_practice", arguments: { text: "how are you" } });
     expect(result.structuredContent).toMatchObject({ url: resource.replace("/mcp", "/trainer?phrase=how+are+you&play=1") });
+    const added = await client.callTool({ name: "add_phrases", arguments: { phrases: [{ text: "catch up", translation: "наверстать" }], category: "learning" } });
+    const phraseId = (added.structuredContent as { rows: { phraseId: string }[] }).rows[0].phraseId;
+    const beforeLog = await client.callTool({ name: "get_review_candidates", arguments: { category: "learning" } });
+    expect((beforeLog.structuredContent as { candidates: { phraseId: string }[] }).candidates.map(c => c.phraseId)).toContain(phraseId);
+    const logged = await client.callTool({ name: "log_practice", arguments: { entries: [{ phraseId, rating: "hard", errorContext: "slow recall" }] } });
+    expect(logged.structuredContent).toMatchObject({ recorded: 1, updated: 0, failed: 0 });
+    const afterLog = await client.callTool({ name: "get_review_candidates", arguments: { category: "learning" } });
+    expect((afterLog.structuredContent as { candidates: { phraseId: string }[] }).candidates.map(c => c.phraseId)).not.toContain(phraseId);
+    const history = await client.callTool({ name: "get_practice_history", arguments: { phraseId } });
+    const eventId = (history.structuredContent as { entries: { eventId: string }[] }).entries[0].eventId;
+    const deleted = await client.callTool({ name: "delete_practice_event", arguments: { phraseId, eventId } });
+    expect(deleted.structuredContent).toMatchObject({ deleted: true, phraseId, eventId, practice: null });
     expect(await (await send("/.well-known/oauth-protected-resource/mcp")).json())
       .toMatchObject({ scopes_supported: ["vocabulary"] });
   } finally {

@@ -87,9 +87,29 @@ Existing connections keep their original access.
   For both tools, set `limit` to 1–20. To continue, pass `nextCursor` back
   as `cursor` with the same filters and query.
 - `get_phrase` takes a saved `phraseId` and returns its Practice translation
-  and context, catalog analysis when available and the count of saved
-  examples. Example contents stay private. Hidden translations and their
-  contexts do not appear in results or match searches.
+  and context, catalog analysis when available, the count of saved examples
+  and a compact `practice` summary (or `null` when never practiced). Example
+  contents stay private. Hidden translations and their contexts do not appear
+  in results or match searches.
+- `log_practice` accepts 1–20 `{ phraseId, rating, errorContext? }` entries
+  using FSRS-6 ratings (`again`, `hard`, `good`, `easy`). Keep `errorContext`
+  (up to 200 characters) for `again` or `hard` only. The server assigns
+  timestamps, keeps card categories unchanged, schedules day-level intervals
+  at 90% target retention and collapses repeat logs for the same card inside
+  a 20-minute window (preserving an existing error note on `again`/`hard` if
+  omitted). Check `results[i].ok` for per-entry errors.
+- `get_review_candidates` picks words from `learning` and `learned` only
+  (never `to_learn`), ranking due `learning` cards by lowest recall
+  probability first, then due `learned` cards and unpracticed `learning`
+  cards. Filter with `category` (`learning` or `learned`), `includeLearned`,
+  `includeNew` and `limit` (1–20). Passing `category: "learned"` also
+  includes unpracticed `learned` cards (`counts.newLearned`).
+- `get_practice_history` lists compact history (`eventId`, `rating`,
+  `errorContext`, `practicedAt`) newest first for one saved `phraseId`
+  (`limit` 1–20). Continue with `nextCursor` as `cursor`.
+- `delete_practice_event` removes a mistaken entry by `phraseId` and
+  `eventId`, then recomputes counts, `lastErrorContext` and FSRS state
+  (`practice` becomes `null` when deleting the final entry).
 - `get_vocabulary_stats` returns the saved total, category and source counts,
   and the catalog/custom breakdown within each category.
 - `list_catalog` browses active Connected Speech cards with pronunciation

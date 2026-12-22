@@ -46,7 +46,7 @@ async function authorize(request: Request, env: Env, oauth: OAuthHelpers) {
       <p>${client.clientDomain ? escapeHtml(client.clientDomain) : "This app’s name is unverified."}
       Access will go to <strong>${escapeHtml(client.redirectHost)}</strong>.</p>
       ${client.redirectIsLoopback ? "<p>Only continue if you started this connection on this device.</p>" : ""}
-      <p>Allow this app to read, add, edit, move and delete vocabulary and open practice for
+      <p>Allow this app to read, add, edit, move and delete vocabulary, record practice history and open practice for
       <strong>${escapeHtml(user.email || user.name)}</strong>.</p>
       ${scope.includes("examples") ? "<p>Also allow this app to read, add, play and delete saved examples, including captions and audio or video references.</p>" : ""}
       <form method="post" action="${authorizePath}">

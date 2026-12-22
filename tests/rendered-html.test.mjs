@@ -157,7 +157,7 @@ test("Library catalogs new phrases while Practice owns the learning queues", asy
   assert.match(workspace, /onOpen=\{openPhrase\}/);
   assert.match(workspace, /window\.location\.assign\(`\/trainer\?\$\{query\.toString\(\)\}`\)/);
   assert.match(workspace, /phrase\.markLearned/);
-  assert.match(styles, /\.practice-tabs \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+  assert.match(styles, /\.practice-tabs \{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
   assert.match(styles, /\.phrase-row \{[^}]*display: grid;/);
   assert.match(worker, /PUBLIC_DOCUMENT_PATHS[^;]*"\/practice"/);
   assert.match(worker, /PUBLIC_DOCUMENT_PATHS[^;]*"\/library"/);

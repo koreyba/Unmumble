@@ -26,7 +26,7 @@ const MS_PER_DAY = 86_400_000;
 const ACTIVE_STATUS_SQL = "'to_learn', 'learning_now', 'learnt', 'learned'";
 const ISO_MS_TIMESTAMP = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}:\d{2})\.(\d{3})Z$/u;
 
-type PracticeRating = (typeof PRACTICE_RATINGS)[number];
+export type PracticeRating = (typeof PRACTICE_RATINGS)[number];
 type PracticeReviewCategory = Exclude<VocabularyCategory, "to_learn">;
 type PracticeScheduleStatus = "new" | "learning" | "review";
 type PracticeCandidateReason = "recent_again" | "due" | "due_learned" | "new";
@@ -59,7 +59,7 @@ type PracticeStateRow = {
   updated_at: string;
 };
 
-type PracticeSummary = {
+export type PracticeSummary = {
   practiceCount: number;
   successCount: number;
   failureCount: number;
@@ -71,11 +71,30 @@ type PracticeSummary = {
   retrievability: number;
 };
 
-type PracticeHistoryEntry = {
+export type PracticeHistoryEntry = {
   eventId: string;
   rating: PracticeRating;
   errorContext: string;
   practicedAt: string;
+};
+
+export type ReviewBoardItem = {
+  phraseId: string;
+  text: string;
+  sourceType: "preset" | "custom";
+  category: PracticeReviewCategory;
+  translation: string;
+  context: string;
+  problematic: boolean;
+  practice: PracticeSummary;
+};
+
+export type ReviewBoard = {
+  evaluatedAt: string;
+  dueToday: ReviewBoardItem[];
+  problematic: ReviewBoardItem[];
+  upcoming: ReviewBoardItem[];
+  unpracticedCount: number;
 };
 
 export type PracticeHistoryCursor = {
@@ -864,6 +883,111 @@ export async function getReviewCandidates(
       newLearning: category === "learned" ? 0 : newTotal,
       ...(category === "learned" ? { newLearned: newTotal } : {}),
     },
+  };
+}
+
+export function isProblematicPractice(
+  state: Pick<PracticeStateRow, "again_count" | "hard_count" | "last_rating">,
+): boolean {
+  return state.again_count >= 2
+    || (state.again_count >= 1 && state.hard_count >= 1)
+    || state.last_rating === "again";
+}
+
+export async function getReviewBoard(
+  db: D1Database,
+  userId: string,
+  now: Date = new Date(),
+): Promise<ReviewBoard> {
+  const nowIso = now.toISOString();
+  // Strictly slice over learning_now and learnt/learned — never to_learn or pick.
+  const [practicedResult, unpracticedResult] = await db.batch([
+    db.prepare(`
+      SELECT p.id AS phrase_id, p.text, p.source_type, progress.status,
+             ${practiceTranslation} AS translation,
+             CASE WHEN progress.practice_meaning_id = '' THEN '' ELSE ${practiceContext} END AS context,
+             state.practice_count, state.again_count, state.hard_count, state.good_count, state.easy_count,
+             state.last_error_context, state.last_rating, state.last_practiced_at, state.next_review_at,
+             state.fsrs_state, state.fsrs_stability, state.fsrs_difficulty, state.fsrs_reps,
+             state.fsrs_lapses, state.fsrs_scheduled_days, state.fsrs_learning_step,
+             state.fsrs_schedule_status, state.updated_at AS state_updated_at
+      FROM phrase_practice_state AS state
+      JOIN phrase_progress AS progress
+        ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
+      JOIN phrases AS p ON p.id = progress.phrase_id
+      ${personalMeaningJoin}
+      WHERE state.user_id = ?
+        AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+        AND progress.status IN ('learning_now', 'learnt', 'learned')
+    `).bind(userId, userId),
+    db.prepare(`
+      SELECT COUNT(*) AS n
+      FROM phrase_progress AS progress
+      JOIN phrases AS p ON p.id = progress.phrase_id
+      WHERE progress.user_id = ?
+        AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+        AND progress.status IN ('learning_now', 'learnt', 'learned')
+        AND NOT EXISTS (
+          SELECT 1 FROM phrase_practice_state AS state
+          WHERE state.user_id = progress.user_id AND state.phrase_id = progress.phrase_id
+        )
+    `).bind(userId),
+  ]);
+
+  const dueToday: ReviewBoardItem[] = [];
+  const problematic: ReviewBoardItem[] = [];
+  const upcoming: ReviewBoardItem[] = [];
+
+  for (const row of practicedResult.results as CandidateRow[]) {
+    const mappedCategory = vocabularyCategoryFromStatus(row.status);
+    if (mappedCategory === "to_learn") continue;
+    const state = rowToState(row);
+    const practice = presentPracticeSummary(state, now);
+    const isProblematic = isProblematicPractice(state);
+    const item: ReviewBoardItem = {
+      phraseId: row.phrase_id,
+      text: row.text,
+      sourceType: row.source_type,
+      category: mappedCategory,
+      translation: row.translation,
+      context: row.context,
+      problematic: isProblematic,
+      practice,
+    };
+    if (state.next_review_at <= nowIso) {
+      dueToday.push(item);
+    } else if (isProblematic) {
+      problematic.push(item);
+    } else {
+      upcoming.push(item);
+    }
+  }
+
+  dueToday.sort((a, b) => {
+    if (a.practice.retrievability !== b.practice.retrievability) {
+      return a.practice.retrievability - b.practice.retrievability;
+    }
+    const aa = a.practice.lastRating === "again" ? 0 : 1;
+    const ab = b.practice.lastRating === "again" ? 0 : 1;
+    return (aa - ab)
+      || compareBinary(a.practice.nextReviewAt, b.practice.nextReviewAt)
+      || compareBinary(a.phraseId, b.phraseId);
+  });
+  problematic.sort((a, b) =>
+    (b.practice.ratings.again - a.practice.ratings.again)
+    || (b.practice.ratings.hard - a.practice.ratings.hard)
+    || (a.practice.retrievability - b.practice.retrievability)
+    || compareBinary(a.phraseId, b.phraseId));
+  upcoming.sort((a, b) =>
+    compareBinary(a.practice.nextReviewAt, b.practice.nextReviewAt)
+    || compareBinary(a.phraseId, b.phraseId));
+
+  return {
+    evaluatedAt: nowIso,
+    dueToday,
+    problematic,
+    upcoming,
+    unpracticedCount: Number((unpracticedResult.results[0] as { n: number } | undefined)?.n ?? 0),
   };
 }
 

@@ -2,6 +2,7 @@
 
 import "../styles/workspace.css";
 import "../styles/library-focus.css";
+import "../styles/repeat.css";
 import { type Translate, useTranslate } from "@/app/components/interface-language";
 import { type CSSProperties, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
@@ -32,6 +33,8 @@ import { PhraseRow } from "@/app/components/workspace/phrase-row";
 import { PracticeEmpty } from "@/app/components/workspace/practice-empty";
 import { PracticeForm } from "@/app/components/workspace/practice-form";
 import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
+import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
+import type { ReviewBoard } from "@/lib/vocabulary/spaced-repetition";
 import { type DropOrigin, type DropPosition, usePracticeDrag } from "@/app/components/workspace/use-practice-drag";
 import { usePracticeMotion } from "@/app/components/workspace/use-practice-motion";
 import { UNDO_MS, useSwipeRemoval } from "@/app/components/workspace/use-swipe-removal";
@@ -111,6 +114,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const [activeTab, setActiveTab] = useState<PhraseStatus>(
     surface === "practice" ? "learning_now" : "pick",
   );
+  const [reviewOpen, setReviewOpen] = useState(false);
+  const [reviewBoard, setReviewBoard] = useState<ReviewBoard | null>(null);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [reviewError, setReviewError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -161,11 +168,35 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     });
   }
 
-  function selectPracticeTab(nextStatus: PhraseStatus) {
-    setActiveTab(nextStatus);
-    setTabResolved(true);
+  const loadReviewBoard = useCallback(async () => {
+    setReviewLoading(true);
+    setReviewError("");
     try {
-      window.sessionStorage.setItem(PRACTICE_TAB_STORAGE_KEY, nextStatus);
+      const response = await fetch("/api/practice-memory", { cache: "no-store" });
+      const data = await response.json() as ReviewBoard & { error?: string };
+      if (!response.ok || !Array.isArray(data.dueToday)) {
+        throw new Error(data.error || "Could not load your review list.");
+      }
+      setReviewBoard(data);
+    } catch (reason) {
+      setReviewError(reason instanceof Error ? reason.message : "Could not load your review list.");
+    } finally {
+      setReviewLoading(false);
+    }
+  }, []);
+
+  function selectPracticeTab(nextTab: PhraseStatus | "review") {
+    if (nextTab === "review") {
+      setReviewOpen(true);
+      setTabResolved(true);
+      if (mode === "account") void loadReviewBoard();
+    } else {
+      setReviewOpen(false);
+      setActiveTab(nextTab);
+      setTabResolved(true);
+    }
+    try {
+      window.sessionStorage.setItem(PRACTICE_TAB_STORAGE_KEY, nextTab);
     } catch {
       // The selection still works in memory when browser storage is disabled.
     }
@@ -270,12 +301,13 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       }
       setViewer(data.user || sessionUser);
       setPhrases(data.phrases);
+      if (surface === "practice") void loadReviewBoard();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not load account phrases.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadReviewBoard, surface]);
 
 
   useEffect(() => {
@@ -287,8 +319,12 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       if (surface === "practice") {
         try {
           const stored = window.sessionStorage.getItem(PRACTICE_TAB_STORAGE_KEY);
-          const previous = practiceTabs.find(({ id }) => id === stored);
-          if (previous) setActiveTab(previous.id);
+          if (stored === "review") {
+            setReviewOpen(true);
+          } else {
+            const previous = practiceTabs.find(({ id }) => id === stored);
+            if (previous) setActiveTab(previous.id);
+          }
         } catch {
           // A new visit starts on Learning Now, even when that queue is empty.
         }
@@ -1186,21 +1222,23 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
             {surface === "practice" && (
               <>
-                <PracticeForm
-                  busy={focus ? loading || Boolean(busyId) : busyId === "new"}
-                  focus={focus}
-                  filterButton={filterButton}
-                  onChange={setPracticeSearch}
-                  onSortChange={setPhraseSort}
-                  onSubmit={addCustom}
-                  sort={phraseSort}
-                  sortButton={practiceSortButton}
-                  sortOptions={sortOptions}
-                  value={practiceSearch}
-                />
+                {!reviewOpen && (
+                  <PracticeForm
+                    busy={focus ? loading || Boolean(busyId) : busyId === "new"}
+                    focus={focus}
+                    filterButton={filterButton}
+                    onChange={setPracticeSearch}
+                    onSortChange={setPhraseSort}
+                    onSubmit={addCustom}
+                    sort={phraseSort}
+                    sortButton={practiceSortButton}
+                    sortOptions={sortOptions}
+                    value={practiceSearch}
+                  />
+                )}
 
                 <PracticeTabs
-                  active={tabResolved ? activeTab : null}
+                  active={tabResolved ? (reviewOpen ? "review" : activeTab) : null}
                   bucketDropBar={drag && canGroupByTime ? {
                     originBucket: drag.bucket,
                     dropTarget: drag.target?.kind === "bucket" ? drag.target.bucket : undefined,
@@ -1211,6 +1249,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                   focus={focus}
                   onChange={selectPracticeTab}
                   pulseId={pulseTabId}
+                  reviewCount={mode === "account" && reviewBoard ? reviewBoard.dueToday.length : null}
                 />
                 <div
                   aria-hidden="true"
@@ -1274,6 +1313,18 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                   </div>
                 ))}
 
+                {reviewOpen ? (
+                  <RepeatPanel
+                    board={reviewBoard}
+                    error={reviewError}
+                    loading={reviewLoading || loading}
+                    mode={mode}
+                    onBoardChange={setReviewBoard}
+                    onRetry={() => void loadReviewBoard()}
+                    returnTo={returnTo}
+                  />
+                ) : (
+                  <>
                 {focus && practiceFiltered && (
                   <div className="filter-chips">
                     {practiceSources.size < 2 && (
@@ -1328,6 +1379,8 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                     pulseBucketId={pulseBucketId}
                     renderItem={renderRow}
                   />
+                )}
+                  </>
                 )}
               </>
             )}

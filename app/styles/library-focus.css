@@ -71,11 +71,15 @@
     background: var(--paper);
     display: flex;
     gap: clamp(16px, 3vw, 40px);
+    overflow-x: auto;
+    scrollbar-width: none;
     border-bottom: 1px solid var(--hairline);
     margin-top: 21px;
   }
+  .library-formats::-webkit-scrollbar { display: none; }
   .library-formats button {
     display: flex;
+    flex: none;
     align-items: center;
     gap: 8px;
     padding: 0;

@@ -188,7 +188,15 @@ details.repeat-upcoming:not([open]) {
   gap: 4px 10px;
 }
 
+.repeat-row__term {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .repeat-row__text {
+  min-width: 0;
   color: var(--ink, var(--color-text-primary));
   font-size: 19px;
   font-weight: 600;

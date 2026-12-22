@@ -104,3 +104,124 @@ test("browsers without speech keep their trainer controls", async ({ page }) => 
   await expect(page.getByRole("button", { name: "Open in trainer" }).first()).toBeVisible();
   await expect(page.locator(".phrase-row__speak")).toHaveCount(0);
 });
+
+const reviewBoard = {
+  evaluatedAt: "2026-12-22T12:00:00.000Z",
+  unpracticedCount: 0,
+  dueToday: [{
+    phraseId: "p-due",
+    text: "run into",
+    sourceType: "custom",
+    category: "learning",
+    translation: "случайно встретить",
+    context: "I ran into Alex yesterday.",
+    problematic: true,
+    nextDays: { again: 1, hard: 2, good: 3, easy: 4 },
+    practice: {
+      practiceCount: 3,
+      successCount: 1,
+      failureCount: 2,
+      ratings: { again: 2, hard: 0, good: 1, easy: 0 },
+      lastRating: "again",
+      lastErrorContext: "confused with run across",
+      lastPracticedAt: "2026-12-20T12:00:00.000Z",
+      nextReviewAt: "2026-12-21T12:00:00.000Z",
+      retrievability: 0.72,
+    },
+  }],
+  problematic: [],
+  upcoming: [{
+    phraseId: "p-up",
+    text: "figure out",
+    sourceType: "custom",
+    category: "learned",
+    translation: "разобраться",
+    context: "",
+    problematic: false,
+    practice: {
+      practiceCount: 1,
+      successCount: 1,
+      failureCount: 0,
+      ratings: { again: 0, hard: 0, good: 0, easy: 1 },
+      lastRating: "easy",
+      lastErrorContext: "",
+      lastPracticedAt: "2026-12-22T09:00:00.000Z",
+      nextReviewAt: "2026-12-30T09:00:00.000Z",
+      retrievability: 0.99,
+    },
+  }],
+};
+
+async function stubReviewAccount(page: Page) {
+  const user = { id: "learner", email: "practice@example.com", name: "Learner" };
+  const phrases = [
+    { id: "one", text: "snap", translation: "щёлкать", context: "", sourceType: "custom", status: "learning_now", analysis: null },
+  ];
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/phrases", route => route.fulfill({ json: { user, phrases } }));
+  await page.route("**/api/practice-memory", route => route.fulfill({ json: reviewBoard }));
+}
+
+test("Review tab pronounces just the term, cancels across tab switches and recovers after errors", async ({ page, isMobile }) => {
+  const calls = await mockSpeech(page);
+  await stubReviewAccount(page);
+  const requests: string[] = [];
+  page.on("request", request => {
+    if (/youglish\.com|\/trainer\b/.test(request.url())) requests.push(request.url());
+  });
+  if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/practice");
+
+  await page.getByRole("button", { name: "Listen to “snap”" }).click();
+  await page.getByRole("tab", { name: /Review/ }).click();
+  await expect(page.getByRole("heading", { name: "Due today" })).toBeVisible();
+  await expect.poll(calls).toEqual(["snap|en-US|Google US English", "cancel"]);
+
+  const runInto = page.getByRole("button", { name: "Listen to “run into”" });
+  if (isMobile) await runInto.tap();
+  else await runInto.press("Enter");
+  await expect(page.getByRole("button", { name: "Stop reading “run into”" })).toBeVisible();
+
+  await page.locator("details.repeat-upcoming summary").click();
+  const figureOut = page.getByRole("button", { name: "Listen to “figure out”" });
+  await figureOut.click();
+  await page.evaluate(() => {
+    const previous = (window.speechSynthesis as RecordedSpeech).spoken[1];
+    previous.onerror?.({ error: "canceled" } as SpeechSynthesisErrorEvent);
+  });
+  await expect(runInto).toBeVisible();
+  await expect(page.locator(".phrase-speech-error")).toHaveCount(0);
+
+  await page.evaluate(() => {
+    const utterance = (window.speechSynthesis as RecordedSpeech).spoken[2];
+    utterance.onerror?.({ error: "synthesis-failed" } as SpeechSynthesisErrorEvent);
+  });
+  await expect(page.getByText("Couldn’t play the pronunciation. Try again.")).toBeVisible();
+
+  await figureOut.click();
+  await expect(page.getByRole("button", { name: "Stop reading “figure out”" })).toBeVisible();
+  await expect(page.locator(".phrase-speech-error")).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+
+  await page.getByRole("tab", { name: /Learning Now/ }).click();
+  await expect.poll(calls).toEqual([
+    "snap|en-US|Google US English",
+    "cancel",
+    "run into|en-US|Google US English",
+    "cancel",
+    "figure out|en-US|Google US English",
+    "figure out|en-US|Google US English",
+    "cancel",
+  ]);
+  await expect(page).toHaveURL(/\/practice$/);
+  expect(requests).toEqual([]);
+});
+
+test("Review tab keeps trainer links when speech synthesis is unavailable", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, "speechSynthesis", { value: undefined }));
+  await stubReviewAccount(page);
+  await page.goto("/practice");
+  await page.getByRole("tab", { name: /Review/ }).click();
+  await expect(page.locator(".repeat-row[data-phrase-id='p-due'] a.repeat-row__play")).toBeVisible();
+  await expect(page.locator(".phrase-row__speak")).toHaveCount(0);
+});

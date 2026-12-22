@@ -24,6 +24,8 @@ function englishVoice(synth: SpeechSynthesis) {
   }
 }
 
+export type SpeakablePhrase = Pick<Phrase, "id" | "text">;
+
 /** One utterance for the entire list, including virtualized rows. */
 export function usePhraseSpeech(list: string) {
   const [synth] = useState(getSynth);
@@ -59,7 +61,7 @@ export function usePhraseSpeech(list: string) {
     return () => window.clearTimeout(timer);
   }, [failed]);
 
-  function toggle(phrase: Phrase) {
+  function toggle(phrase: SpeakablePhrase) {
     if (!synth) return;
     setFailed(false);
     try {

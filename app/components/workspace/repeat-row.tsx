@@ -2,7 +2,9 @@ import { useTranslate } from "@/app/components/interface-language";
 import { cx, InfoPopover, PlayIcon } from "@/app/components/ui";
 import type { PracticeRating, ReviewBoardItem } from "@/lib/vocabulary/spaced-repetition";
 import { buildTrainerHref } from "./model";
+import { PhraseSpeakButton } from "./phrase-speak-button";
 import { formatDue, ratingOptions } from "./repeat-format";
+import type { SpeakablePhrase } from "./use-phrase-speech";
 
 export function RepeatRow({
   item,
@@ -20,6 +22,8 @@ export function RepeatRow({
   onRate,
   onOpenHistory,
   onPrepareOpen,
+  onSpeak,
+  speaking = false,
 }: Readonly<{
   item: ReviewBoardItem;
   evaluatedAt: string;
@@ -36,6 +40,8 @@ export function RepeatRow({
   onRate: (rating: PracticeRating) => void;
   onOpenHistory: () => void;
   onPrepareOpen?: () => void;
+  onSpeak?: (phrase: SpeakablePhrase) => void;
+  speaking?: boolean;
 }>) {
   const t = useTranslate();
   const { practice } = item;
@@ -57,7 +63,16 @@ export function RepeatRow({
 
       <div className="repeat-row__body">
         <div className="repeat-row__heading">
-          <span className="repeat-row__text" lang="en">{item.text}</span>
+          <div className="repeat-row__term">
+            <span className="repeat-row__text" lang="en">{item.text}</span>
+            {onSpeak && (
+              <PhraseSpeakButton
+                onClick={() => onSpeak({ id: item.phraseId, text: item.text })}
+                speaking={speaking}
+                text={item.text}
+              />
+            )}
+          </div>
           {showStrugglingFlag && (
             <span className="repeat-row__flag" title={t("repeat.strugglingHint")}>
               <span aria-hidden="true" className="repeat-dot" data-rating="again" />

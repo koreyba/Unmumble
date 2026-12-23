@@ -414,7 +414,6 @@ body:has(.focus-panel[open]) { overflow: hidden; }
 .focus-panel .example-count { font-size: 12px; padding: 0; font-weight: 550; min-width: auto; background: none; }
 .focus-panel p { margin: 13px 0 0; font-size: 13px; font-weight: 400; line-height: 1.5; color: var(--quiet); }
 .focus-panel .site-account { gap: 4px; padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--hairline); }
-.focus-panel .site-github-link { display: grid; margin-right: auto; }
 .focus-panel .site-account-link { font-size: 13px; padding-inline: 10px; }
 .focus-panel .feedback-trigger {
   position: relative;

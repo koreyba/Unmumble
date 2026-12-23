@@ -79,30 +79,6 @@
   text-transform: uppercase;
 }
 
-.site-github-link {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  flex: 0 0 40px;
-  border-radius: 50%;
-  color: var(--muted);
-  place-items: center;
-  text-decoration: none;
-  transition: background-color var(--duration-base) var(--ease-out), color var(--duration-base) var(--ease-out), transform var(--duration-base) var(--ease-out);
-}
-
-.site-github-link:hover {
-  background: var(--color-overlay-soft);
-  color: var(--text);
-  transform: translateY(-1px);
-}
-
-.site-github-icon {
-  width: 20px;
-  height: 20px;
-  fill: currentColor;
-}
-
 .site-primary-links {
   display: flex;
   align-items: center;
@@ -153,7 +129,6 @@
 }
 
 .site-brand:focus-visible,
-.site-github-link:focus-visible,
 .site-primary-link:focus-visible,
 .site-account-link:focus-visible,
 .theme-toggle:focus-visible {
@@ -223,7 +198,6 @@
   .site-primary-link { padding: 0 12px; }
   .site-brand-logo { width: 116px; }
   .site-beta-badge { display: none; }
-  .site-github-link { display: none; }
 }
 
 @media (max-width: 760px) {
@@ -319,8 +293,6 @@
     margin-left: auto;
   }
 
-  .site-github-link { display: none; }
-
   .site-signin-full { display: none; }
   .site-signin-short { display: inline; }
 
@@ -340,7 +312,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .site-brand,
-  .site-github-link,
   .site-primary-link,
   .site-primary-link-icon,
   .theme-toggle-sun,

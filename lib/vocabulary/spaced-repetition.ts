@@ -7,6 +7,7 @@ import {
   cleanErrorContext,
   compareBinary,
   estimateRetrievability,
+  isFirstLearningState,
   isPracticeTimestamp,
   isProblematicPractice,
   PRACTICE_LOG_BATCH_LIMIT,
@@ -26,6 +27,7 @@ export {
   clampLimit,
   cleanErrorContext,
   estimateRetrievability,
+  isFirstLearningState,
   isPracticeTimestamp,
   isProblematicPractice,
   PRACTICE_LOG_BATCH_LIMIT,
@@ -263,9 +265,13 @@ export async function getPracticeSummary(
 }
 
 function compareDueItems(
-  a: { phraseId: string; practice: PracticeSummary | null },
-  b: { phraseId: string; practice: PracticeSummary | null },
+  a: { phraseId: string; practice: PracticeSummary | null; firstLearning: boolean },
+  b: { phraseId: string; practice: PracticeSummary | null; firstLearning: boolean },
 ): number {
+  // Prioritize Day-1 follow-ups first without misreporting their retrievability as 0.
+  const fa = a.firstLearning ? 0 : 1;
+  const fb = b.firstLearning ? 0 : 1;
+  if (fa !== fb) return fa - fb;
   const ra = a.practice!.retrievability;
   const rb = b.practice!.retrievability;
   if (ra !== rb) return ra - rb;
@@ -638,18 +644,29 @@ export async function getReviewCandidates(
     ? await db.batch([dueQuery, newCountQuery, newRowsQuery])
     : await db.batch([dueQuery, newCountQuery]);
 
-  const dueLearning: ReviewCandidate[] = [];
-  const dueLearned: ReviewCandidate[] = [];
+  const dueLearning: Array<{ candidate: ReviewCandidate; phraseId: string; practice: PracticeSummary; firstLearning: boolean }> = [];
+  const dueLearned: Array<{ candidate: ReviewCandidate; phraseId: string; practice: PracticeSummary; firstLearning: boolean }> = [];
 
   for (const row of dueResult.results as CandidateRow[]) {
     const mappedCategory = vocabularyCategoryFromStatus(row.status);
     if (mappedCategory === "to_learn") continue;
     const state = rowToState(row);
     const summary = presentPracticeSummary(state, now);
+    const firstLearning = isFirstLearningState(state);
     if (mappedCategory === "learning") {
-      dueLearning.push(projectCandidate(row, "learning", state.last_rating === "again" ? "recent_again" : "due", summary));
+      dueLearning.push({
+        candidate: projectCandidate(row, "learning", state.last_rating === "again" ? "recent_again" : "due", summary),
+        phraseId: row.phrase_id,
+        practice: summary,
+        firstLearning,
+      });
     } else {
-      dueLearned.push(projectCandidate(row, "learned", "due_learned", summary));
+      dueLearned.push({
+        candidate: projectCandidate(row, "learned", "due_learned", summary),
+        phraseId: row.phrase_id,
+        practice: summary,
+        firstLearning,
+      });
     }
   }
 
@@ -664,7 +681,11 @@ export async function getReviewCandidates(
 
   return {
     evaluatedAt: nowIso,
-    candidates: [...dueLearning, ...dueLearned, ...newCandidates].slice(0, limit),
+    candidates: [
+      ...dueLearning.map(entry => entry.candidate),
+      ...dueLearned.map(entry => entry.candidate),
+      ...newCandidates,
+    ].slice(0, limit),
     counts: {
       dueLearning: dueLearning.length,
       dueLearned: dueLearned.length,
@@ -689,7 +710,8 @@ export async function getReviewBoard(
     unpracticedCountQuery(db, userId, reviewStatuses),
   ]);
 
-  const dueToday: ReviewBoardItem[] = [];
+  const nowMs = now.getTime();
+  const dueTodayEntries: Array<{ item: ReviewBoardItem; phraseId: string; practice: PracticeSummary; firstLearning: boolean }> = [];
   const problematic: ReviewBoardItem[] = [];
   const upcoming: ReviewBoardItem[] = [];
 
@@ -699,6 +721,11 @@ export async function getReviewBoard(
     const state = rowToState(row);
     const practice = presentPracticeSummary(state, now);
     const isProblematic = isProblematicPractice(state);
+    const firstLearning = isFirstLearningState(state);
+    const lastMs = Date.parse(state.last_practiced_at);
+    const isFirstSessionDebounced = firstLearning
+      && Number.isFinite(lastMs)
+      && (nowMs < lastMs || nowMs - lastMs < PRACTICE_DEBOUNCE_MS);
     const item: ReviewBoardItem = {
       phraseId: row.phrase_id,
       text: row.text,
@@ -707,12 +734,14 @@ export async function getReviewBoard(
       translation: row.translation,
       context: row.context,
       problematic: isProblematic,
-      nextDays: previewNextReviewDays(state, now),
+      nextDays: isFirstSessionDebounced
+        ? { again: 1, hard: 1, good: 1, easy: 1 }
+        : previewNextReviewDays(state, now),
       practice,
     };
     // Exclude cards already practiced today so 25h/26h DST fall-back days do not keep rated cards in Due today.
     if (state.next_review_at < dueWindow.endIso && state.last_practiced_at < dueWindow.startIso) {
-      dueToday.push(item);
+      dueTodayEntries.push({ item, phraseId: row.phrase_id, practice, firstLearning });
     } else if (isProblematic) {
       problematic.push(item);
     } else {
@@ -720,7 +749,8 @@ export async function getReviewBoard(
     }
   }
 
-  dueToday.sort(compareDueItems);
+  dueTodayEntries.sort(compareDueItems);
+  const dueToday = dueTodayEntries.map(entry => entry.item);
   problematic.sort((a, b) =>
     (b.practice.ratings.again - a.practice.ratings.again)
     || (b.practice.ratings.hard - a.practice.ratings.hard)

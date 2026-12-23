@@ -807,6 +807,7 @@
   "repeat.stats": "{total} усього · {ok} усп. · {fail} пом.",
   "repeat.last": "Востаннє: {when}",
   "repeat.next": "Далі: {when}",
+  "repeat.tomorrow": "Завтра",
   "repeat.inDays": "Через {count} дн.",
   "repeat.daysAgo": "{count} дн. тому",
   "repeat.ratingAgain": "Не згадав",

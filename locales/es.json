@@ -807,6 +807,7 @@
   "repeat.stats": "{total} total · {ok} bien · {fail} fallos",
   "repeat.last": "Última: {when}",
   "repeat.next": "Próxima: {when}",
+  "repeat.tomorrow": "Mañana",
   "repeat.inDays": "En {count} d",
   "repeat.daysAgo": "Hace {count} d",
   "repeat.ratingAgain": "Otra vez",

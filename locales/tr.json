@@ -807,6 +807,7 @@
   "repeat.stats": "{total} toplam · {ok} doğru · {fail} hata",
   "repeat.last": "Son: {when}",
   "repeat.next": "Sonraki: {when}",
+  "repeat.tomorrow": "Yarın",
   "repeat.inDays": "{count} gün sonra",
   "repeat.daysAgo": "{count} gün önce",
   "repeat.ratingAgain": "Yine",

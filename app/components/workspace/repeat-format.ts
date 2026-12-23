@@ -41,6 +41,7 @@ export function formatDue(
   if (!Number.isFinite(targetMs) || !Number.isFinite(baseMs)) return t("practice.time.today");
   const days = Math.max(minimumDays, calendarDaysBetween(baseMs, targetMs, timeZone));
   if (days <= 0) return t("practice.time.today");
+  if (days === 1) return t("repeat.tomorrow");
   return t("repeat.inDays", { count: days });
 }
 

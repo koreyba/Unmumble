@@ -51,7 +51,7 @@ const deleteEventInput = z.strictObject({
 
 export function registerPracticeMemory(server: McpServer, db: D1Database, userId: string) {
   server.registerTool("log_practice", {
-    description: "Record 1–20 practice outcomes using FSRS grades: again (missed), hard (recalled with effort, form error or light hint), good (normal recall), easy (instant recall). Supply errorContext (<=200 chars) only for again or hard; pass null or omit otherwise. Server assigns timestamps and updates FSRS-6 scheduling (90% target retention) without changing card categories. Repeated logs for the same phrase within 20 minutes update the latest session event (preserving an existing errorContext on again/hard if omitted). Check results[i].ok (partial or total entry failures do not set isError).",
+    description: "Record 1–20 practice outcomes using FSRS grades: again (missed), hard (recalled with effort, form error or light hint), good (normal recall), easy (instant recall). Grade the first cold recall before hints or explanation, not the final answer after practice. Supply errorContext (<=200 chars) only for again or hard; pass null or omit otherwise. Server assigns timestamps and updates FSRS-6 scheduling (90% target retention) without changing card categories. Repeated logs for the same phrase within 20 minutes update the latest session event (preserving an existing errorContext on again/hard if omitted). Check results[i].ok (partial or total entry failures do not set isError).",
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     inputSchema: logInput,
   }, async ({ entries }) => result(await recordPracticeReviews(db, userId, entries)));

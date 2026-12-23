@@ -18,6 +18,7 @@ import {
   isPracticeTimestamp,
   listPracticeHistory,
   presentPracticeSummary,
+  previewNextReviewDays,
   recordPracticeReviews,
   replayPracticeEvents,
   restorePracticeEvent,
@@ -86,28 +87,52 @@ async function callMcp(name: string, args: object, subject = "alice") {
   }
 }
 
-it("schedules continuous-day FSRS-6 intervals without UTC midnight cliffs", () => {
+it("schedules a 1-day first learning step and continuous-day FSRS-6 intervals starting on the second review", () => {
   const base = "2026-12-01T12:00:00.000Z";
+  const day1 = "2026-12-02T12:00:00.000Z";
   const expectedDays: Array<["again" | "hard" | "good" | "easy", number]> = [
     ["again", 1], ["hard", 2], ["good", 3], ["easy", 8],
   ];
   for (const [rating, days] of expectedDays) {
-    const state = replayPracticeEvents(
-      [{ id: "e1", rating, error_context: "", practiced_at: base }],
+    // First practice always schedules tomorrow regardless of grade and leaves real FSRS for review #2.
+    const firstState = replayPracticeEvents(
+      [{ id: "e0", rating, error_context: "", practiced_at: base }],
       "p1",
       base,
     );
-    expect(state.fsrs_scheduled_days).toBe(days);
-    expect(state.next_review_at).toBe(new Date(Date.parse(base) + days * 86_400_000).toISOString());
-    expect(state.fsrs_schedule_status).toBe("review");
+    expect(firstState.fsrs_scheduled_days).toBe(1);
+    expect(firstState.next_review_at).toBe(day1);
+    expect(firstState.fsrs_schedule_status).toBe("learning");
+    expect(firstState.fsrs_reps).toBe(0);
+    expect(firstState.fsrs_stability).toBe(0);
+    expect(estimateRetrievability(firstState, new Date(day1))).toBe(0);
+    expect(previewNextReviewDays(firstState, new Date(day1))).toEqual({
+      again: 1, hard: 2, good: 3, easy: 8,
+    });
+
+    // Second review runs real FSRS-6 from a fresh card (1d / 2d / 3d / 8d).
+    const secondState = replayPracticeEvents(
+      [
+        { id: "e0", rating: "easy", error_context: "", practiced_at: base },
+        { id: "e1", rating, error_context: "", practiced_at: day1 },
+      ],
+      "p1",
+      day1,
+    );
+    expect(secondState.fsrs_scheduled_days).toBe(days);
+    expect(secondState.next_review_at).toBe(new Date(Date.parse(day1) + days * 86_400_000).toISOString());
+    expect(secondState.fsrs_schedule_status).toBe("review");
+    expect(secondState.fsrs_reps).toBe(1);
   }
 
-  // Crossing UTC midnight after 25m must produce the exact same state as same UTC day +25m.
+  // Crossing UTC midnight after 25m on follow-up FSRS reviews must produce the exact same state as same UTC day +25m.
   const midnight = replayPracticeEvents([
+    { id: "e0", rating: "good", error_context: "", practiced_at: "2026-11-30T10:00:00.000Z" },
     { id: "e1", rating: "good", error_context: "", practiced_at: "2026-12-01T23:50:00.000Z" },
     { id: "e2", rating: "good", error_context: "", practiced_at: "2026-12-02T00:15:00.000Z" },
   ], "p1", "2026-12-02T00:15:00.000Z");
   const sameDay = replayPracticeEvents([
+    { id: "e0", rating: "good", error_context: "", practiced_at: "2026-11-30T10:00:00.000Z" },
     { id: "e1", rating: "good", error_context: "", practiced_at: "2026-12-01T10:00:00.000Z" },
     { id: "e2", rating: "good", error_context: "", practiced_at: "2026-12-01T10:25:00.000Z" },
   ], "p1", "2026-12-01T10:25:00.000Z");
@@ -117,35 +142,39 @@ it("schedules continuous-day FSRS-6 intervals without UTC midnight cliffs", () =
   // Out-of-order input events are sorted deterministically before replay.
   const sorted = replayPracticeEvents([
     { id: "e2", rating: "again", error_context: "forgot meaning", practiced_at: "2026-12-12T12:00:00.000Z" },
+    { id: "e0", rating: "good", error_context: "", practiced_at: "2026-11-30T12:00:00.000Z" },
     { id: "e1", rating: "good", error_context: "", practiced_at: "2026-12-01T12:00:00.000Z" },
     { id: "e3", rating: "good", error_context: "", practiced_at: "2026-12-04T12:00:00.000Z" },
   ], "p1", "2026-12-12T12:00:00.000Z");
   expect(sorted.fsrs_lapses).toBe(1);
   expect(sorted.last_error_context).toBe("forgot meaning");
-  expect(sorted.practice_count).toBe(3);
+  expect(sorted.practice_count).toBe(4);
 
   expect(() => replayPracticeEvents([], "p1", base)).toThrow();
 
   const goodState = replayPracticeEvents(
-    [{ id: "e1", rating: "good", error_context: "", practiced_at: base }],
+    [
+      { id: "e0", rating: "good", error_context: "", practiced_at: base },
+      { id: "e1", rating: "good", error_context: "", practiced_at: day1 },
+    ],
     "p1",
-    base,
+    day1,
   );
-  const rPast = estimateRetrievability(goodState, new Date(Date.parse(base) - 86_400_000));
-  const r0 = estimateRetrievability(goodState, new Date(base));
-  const r3 = estimateRetrievability(goodState, new Date(Date.parse(base) + 3 * 86_400_000));
-  const r30 = estimateRetrievability(goodState, new Date(Date.parse(base) + 30 * 86_400_000));
+  const rPast = estimateRetrievability(goodState, new Date(Date.parse(day1) - 86_400_000));
+  const r0 = estimateRetrievability(goodState, new Date(day1));
+  const r3 = estimateRetrievability(goodState, new Date(Date.parse(day1) + 3 * 86_400_000));
+  const r30 = estimateRetrievability(goodState, new Date(Date.parse(day1) + 30 * 86_400_000));
   expect(rPast).toBe(r0);
   expect(r0!).toBeGreaterThan(r3!);
   expect(r3!).toBeGreaterThan(r30!);
-  expect(estimateRetrievability(null, new Date(base))).toBeNull();
+  expect(estimateRetrievability(null, new Date(day1))).toBeNull();
 
-  const summary = presentPracticeSummary(goodState, new Date(base));
+  const summary = presentPracticeSummary(goodState, new Date(day1));
   expect(summary).toMatchObject({
-    practiceCount: 1,
-    successCount: 1,
+    practiceCount: 2,
+    successCount: 2,
     failureCount: 0,
-    ratings: { again: 0, hard: 0, good: 1, easy: 0 },
+    ratings: { again: 0, hard: 0, good: 2, easy: 0 },
   });
   expect(summary).not.toHaveProperty("fsrs_stability");
   expect(summary).not.toHaveProperty("fsrs_difficulty");
@@ -305,7 +334,10 @@ it("ranks review candidates from learning and due learned cards only (never to_l
   await recordPracticeReviews(db, "alice", [
     { phraseId: "c-learn-3", rating: "again", errorContext: "total miss" },
   ], new Date("2026-12-02T12:00:00.000Z"));
-  // Future-due card (Dec 9 + 8d = Dec 17 > Dec 10) must be excluded.
+  // Future-due card: first exposure on Dec 8 -> second review 'easy' on Dec 9 (+8d = Dec 17 > Dec 10) must be excluded.
+  await recordPracticeReviews(db, "alice", [
+    { phraseId: "c-future", rating: "good" },
+  ], new Date("2026-12-08T12:00:00.000Z"));
   await recordPracticeReviews(db, "alice", [
     { phraseId: "c-future", rating: "easy" },
   ], new Date("2026-12-09T12:00:00.000Z"));
@@ -515,8 +547,9 @@ it("builds non-overlapping getReviewBoard sections over learning and learned onl
   // b-problem: missed on Dec 1, hard on Dec 10 -> next review > Dec 10, still in problematic!
   await recordPracticeReviews(db, userId, [{ phraseId: "b-problem", rating: "again", errorContext: "confused" }], new Date("2026-12-01T10:00:00.000Z"));
   await recordPracticeReviews(db, userId, [{ phraseId: "b-problem", rating: "hard", errorContext: "still shaky" }], new Date("2026-12-10T10:00:00.000Z"));
-  // b-upcoming: easy on Dec 9 -> due Dec 17 > Dec 10.
-  await recordPracticeReviews(db, userId, [{ phraseId: "b-upcoming", rating: "easy" }], new Date("2026-12-09T10:00:00.000Z"));
+  // b-upcoming: first exposure on Dec 8, second review 'easy' on Dec 9 -> due Dec 17 > Dec 10.
+  await recordPracticeReviews(db, "board-user", [{ phraseId: "b-upcoming", rating: "good" }], new Date("2026-12-08T10:00:00.000Z"));
+  await recordPracticeReviews(db, "board-user", [{ phraseId: "b-upcoming", rating: "easy" }], new Date("2026-12-09T10:00:00.000Z"));
 
   const board = await getReviewBoard(db, userId, new Date("2026-12-10T12:00:00.000Z"));
   expect(board.dueToday.map(i => i.phraseId)).toEqual(["b-due"]);
@@ -578,7 +611,7 @@ it("builds non-overlapping getReviewBoard sections over learning and learned onl
     });
   }
 
-  // Restoring back to "good" clears errorContext on the lone event.
+  // Restoring back to "good" on the lone first event clears errorContext and keeps nextReviewAt at +1 day.
   const restoredGood = await restorePracticeEvent(
     db, userId, "b-due", dueEventId, "good", "",
     { rating: "again", errorContext: "missed prep" }, new Date("2026-12-10T12:00:00.000Z"),
@@ -591,7 +624,7 @@ it("builds non-overlapping getReviewBoard sections over learning and learned onl
       failureCount: 0,
       lastRating: "good",
       lastErrorContext: "",
-      nextReviewAt: "2026-12-04T10:00:00.000Z",
+      nextReviewAt: "2026-12-02T10:00:00.000Z",
     });
   }
 
@@ -621,14 +654,14 @@ it("includes cards due later the same local day using strict midnight cutoffs an
       ('tz-user', 'tz-early', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`),
   ]);
 
-  // tz-later-today: good on Dec 20 22:30Z -> due Dec 23 22:30Z (23:30 CET in Europe/Zagreb).
+  // tz-later-today: good on Dec 20 22:30Z -> due Dec 21 22:30Z (still due on Dec 23).
   await recordPracticeReviews(db, userId, [{ phraseId: "tz-later-today", rating: "good" }], new Date("2026-12-20T22:30:00.000Z"));
   // tz-problem-today: again on Dec 22 22:00Z -> due Dec 23 22:00Z (23:00 CET), problematic=true.
   await recordPracticeReviews(db, userId, [{ phraseId: "tz-problem-today", rating: "again", errorContext: "missed" }], new Date("2026-12-22T22:00:00.000Z"));
   // tz-midnight: again on Dec 22 23:00Z -> due Dec 23 23:00Z (exact 00:00 Dec 24 CET).
   await recordPracticeReviews(db, userId, [{ phraseId: "tz-midnight", rating: "again" }], new Date("2026-12-22T23:00:00.000Z"));
-  // tz-early: good on Dec 20 23:30Z -> due Dec 23 23:30Z (00:30 Dec 24 CET, still Dec 23 in UTC).
-  await recordPracticeReviews(db, userId, [{ phraseId: "tz-early", rating: "good" }], new Date("2026-12-20T23:30:00.000Z"));
+  // tz-early: good on Dec 22 23:30Z -> due Dec 23 23:30Z (00:30 Dec 24 CET, still Dec 23 in UTC).
+  await recordPracticeReviews(db, userId, [{ phraseId: "tz-early", rating: "good" }], new Date("2026-12-22T23:30:00.000Z"));
 
   const morning = new Date("2026-12-23T07:00:00.000Z"); // 08:00 CET in Europe/Zagreb
   expect(startOfNextLocalDayIso("Europe/Zagreb", morning)).toBe("2026-12-23T23:00:00.000Z");

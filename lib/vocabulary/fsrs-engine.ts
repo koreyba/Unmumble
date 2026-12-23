@@ -175,6 +175,45 @@ function stateFromCard(
   };
 }
 
+function isFirstLearningState(
+  state: Pick<PracticeStateRow, "fsrs_state" | "fsrs_reps" | "fsrs_schedule_status">,
+): boolean {
+  return state.fsrs_schedule_status === "learning"
+    && state.fsrs_reps === 0
+    && state.fsrs_state === 0;
+}
+
+function firstLearningState(
+  event: PracticeEventRow,
+  updatedAt: string,
+): PracticeStateRow {
+  const counts: Record<PracticeRating, number> = { again: 0, hard: 0, good: 0, easy: 0 };
+  counts[event.rating] = 1;
+  const lastErrorContext = (event.rating === "again" || event.rating === "hard") && event.error_context
+    ? event.error_context
+    : "";
+  return {
+    practice_count: 1,
+    again_count: counts.again,
+    hard_count: counts.hard,
+    good_count: counts.good,
+    easy_count: counts.easy,
+    last_error_context: lastErrorContext,
+    last_rating: event.rating,
+    last_practiced_at: event.practiced_at,
+    next_review_at: new Date(Date.parse(event.practiced_at) + MS_PER_DAY).toISOString(),
+    fsrs_state: 0,
+    fsrs_stability: 0,
+    fsrs_difficulty: 0,
+    fsrs_reps: 0,
+    fsrs_lapses: 0,
+    fsrs_scheduled_days: 1,
+    fsrs_learning_step: 0,
+    fsrs_schedule_status: "learning",
+    updated_at: updatedAt,
+  };
+}
+
 export function replayPracticeEvents(
   events: readonly PracticeEventRow[],
   _phraseId: string,
@@ -184,12 +223,20 @@ export function replayPracticeEvents(
     throw new Error("Cannot compute practice state without events.");
   }
   const ordered = sortEvents(events);
-  let card = scheduler.newCard({
-    now: new Date(ordered[0].practiced_at),
-  });
+  const first = ordered[0];
+  if (ordered.length === 1) {
+    return firstLearningState(first, updatedAt);
+  }
   const counts: Record<PracticeRating, number> = { again: 0, hard: 0, good: 0, easy: 0 };
-  let lastErrorContext = "";
-  for (const event of ordered) {
+  counts[first.rating] = 1;
+  let lastErrorContext = (first.rating === "again" || first.rating === "hard") && first.error_context
+    ? first.error_context
+    : "";
+  // Start real FSRS-6 scheduling on the second review so first exposure always returns tomorrow.
+  let card = scheduler.newCard({
+    now: new Date(ordered[1].practiced_at),
+  });
+  for (const event of ordered.slice(1)) {
     card = scheduler.review({
       card,
       grade: GRADE_BY_RATING[event.rating],
@@ -222,7 +269,7 @@ export function previewNextReviewDays(
   previous: PracticeStateRow,
   now: Date = new Date(),
 ): Record<PracticeRating, number> {
-  const card = toFsrsCard(previous);
+  const card = isFirstLearningState(previous) ? scheduler.newCard({ now }) : toFsrsCard(previous);
   return {
     again: scheduler.review({ card, grade: GRADE_BY_RATING.again, now }).card.scheduledDays,
     hard: scheduler.review({ card, grade: GRADE_BY_RATING.hard, now }).card.scheduledDays,
@@ -238,7 +285,7 @@ export function advancePracticeState(
 ): PracticeStateRow {
   const reviewedAt = new Date(event.practiced_at);
   const { card } = scheduler.review({
-    card: toFsrsCard(previous),
+    card: isFirstLearningState(previous) ? scheduler.newCard({ now: reviewedAt }) : toFsrsCard(previous),
     grade: GRADE_BY_RATING[event.rating],
     now: reviewedAt,
   });
@@ -268,6 +315,7 @@ export function estimateRetrievability(
   now: Date = new Date(),
 ): number | null {
   if (!state) return null;
+  if (state.fsrs_stability <= 0) return 0;
   const elapsedDays = Math.max(0, (now.getTime() - Date.parse(state.last_practiced_at)) / MS_PER_DAY);
   const raw = scheduler.model.forgettingCurve(
     { stability: state.fsrs_stability, difficulty: state.fsrs_difficulty },

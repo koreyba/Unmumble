@@ -6,6 +6,7 @@ import { formatDue, formatPast, formatTimestamp, ratingLabel } from "./repeat-fo
 export function RepeatHistorySheet({
   open,
   item,
+  isDue = false,
   evaluatedAt,
   timeZone,
   entries,
@@ -17,6 +18,7 @@ export function RepeatHistorySheet({
 }: Readonly<{
   open: boolean;
   item: ReviewBoardItem | null;
+  isDue?: boolean;
   evaluatedAt: string;
   timeZone?: string;
   entries: readonly PracticeHistoryEntry[];
@@ -43,9 +45,9 @@ export function RepeatHistorySheet({
                   fail: item.practice.failureCount,
                 })}</span>
                 <span aria-hidden="true">·</span>
-                <span>{t("repeat.last", { when: formatPast(t, item.practice.lastPracticedAt, evaluatedAt) })}</span>
+                <span>{t("repeat.last", { when: formatPast(t, item.practice.lastPracticedAt, evaluatedAt, timeZone) })}</span>
                 <span aria-hidden="true">·</span>
-                <span>{t("repeat.next", { when: formatDue(t, item.practice.nextReviewAt, evaluatedAt, timeZone) })}</span>
+                <span>{t("repeat.next", { when: formatDue(t, item.practice.nextReviewAt, evaluatedAt, timeZone, isDue ? 0 : 1) })}</span>
               </p>
             </div>
           )}

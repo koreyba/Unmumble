@@ -7,7 +7,7 @@ import { beforeAll, expect, it } from "vitest";
 import { registerPracticeMemory } from "../../lib/mcp/practice-memory";
 import { registerVocabulary } from "../../lib/mcp/vocabulary";
 import { editPracticePhrase, readPracticePhrase } from "../../lib/vocabulary/edit-practice-phrase";
-import { startOfNextLocalDayIso } from "../../lib/vocabulary/page-filters";
+import { INVALID_TIME_ZONE_ERROR, startOfNextLocalDayIso } from "../../lib/vocabulary/page-filters";
 import {
   cleanErrorContext,
   deletePracticeEvent,
@@ -285,13 +285,14 @@ it("keeps concurrent log_practice and deletePracticeEvent consistent and uses th
   expect(eventCount).toBe(1); // second call debounces onto the first via snapshot guard + retry
   expect(stateCount).toBe(eventCount);
 
-  // Confirm SQLite uses idx_phrase_practice_state_user_due for the due lookup.
+  // Confirm SQLite uses idx_phrase_practice_state_user_due for the due lookup (including last_practiced_at guard).
   const plan = await db.prepare(`
     EXPLAIN QUERY PLAN
     SELECT p.id FROM phrase_practice_state AS state
     JOIN phrase_progress AS progress ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
     JOIN phrases AS p ON p.id = progress.phrase_id
     WHERE state.user_id = 'alice' AND state.next_review_at < '2026-12-10T00:00:00.000Z'
+      AND state.last_practiced_at < '2026-12-09T00:00:00.000Z'
       AND progress.status IN ('learning_now', 'learnt', 'learned')
   `).all<{ detail: string }>();
   expect(plan.results.map(r => r.detail).join(" ")).toContain("idx_phrase_practice_state_user_due");
@@ -660,10 +661,47 @@ it("includes cards due later the same local day using strict midnight cutoffs an
   expect(afterMorning.dueToday.map(i => i.phraseId)).toEqual(["tz-later-today"]);
   expect(afterMorning.problematic.map(i => i.phraseId).sort()).toEqual(["tz-midnight", "tz-problem-today"]);
 
-  // getReviewCandidates matches getReviewBoard for the same timeZone and rejects invalid timeZone over MCP.
+  // Extreme offsets: Pacific/Kiritimati (UTC+14) and Etc/GMT+12 (UTC-12).
+  expect(startOfNextLocalDayIso("Pacific/Kiritimati", new Date("2026-12-23T12:00:00.000Z"))).toBe("2026-12-24T10:00:00.000Z");
+  expect(startOfNextLocalDayIso("Etc/GMT+12", new Date("2026-12-23T12:00:00.000Z"))).toBe("2026-12-24T12:00:00.000Z");
+
+  // getReviewCandidates matches getReviewBoard for the same timeZone, including exact -1ms cutoff.
   const zagrebCandidates = await getReviewCandidates(db, userId, { includeNew: false, now: morning, timeZone: "Europe/Zagreb" });
   expect(zagrebCandidates.candidates.map(c => c.phraseId)).toEqual(["tz-later-today"]);
+  const oneMsBeforeMidnight = new Date("2026-12-23T22:59:59.999Z");
+  const rightBeforeCutoff = await getReviewCandidates(db, userId, { includeNew: false, now: oneMsBeforeMidnight, timeZone: "Europe/Zagreb" });
+  expect(rightBeforeCutoff.candidates.map(c => c.phraseId)).toEqual(["tz-later-today"]);
   const utcCandidates = await getReviewCandidates(db, userId, { includeNew: false, now: morning, timeZone: "UTC" });
   expect(utcCandidates.candidates.map(c => c.phraseId).sort()).toEqual(["tz-early", "tz-later-today", "tz-midnight"]);
-  expect((await callMcp("get_review_candidates", { timeZone: "Mars/Olympus" })).isError).toBe(true);
+
+  // Fall-back 25h DST day (America/New_York 2026-11-01): rating 'again' at 00:30 EDT (+24h = 23:30 EST same day)
+  // leaves Due today immediately because last_practiced_at is already in the current local day,
+  // while a card practiced Oct 31 and due at 23:30 EST Nov 1 remains due today.
+  await db.batch([
+    db.prepare(`INSERT INTO phrases (id, text, pattern, translation, source_type, owner_id, card_key, created_at, updated_at) VALUES
+      ('tz-dst-rated', 'dst rated', 'dst rated', 'оценено сегодня', 'custom', 'tz-user', 'tzk5', '2026-10-01T00:00:00.000Z', '2026-10-01T00:00:00.000Z'),
+      ('tz-dst-due', 'dst due', 'dst due', 'пора вечером', 'custom', 'tz-user', 'tzk6', '2026-10-01T00:00:00.000Z', '2026-10-01T00:00:00.000Z')`),
+    db.prepare(`INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at) VALUES
+      ('tz-user', 'tz-dst-rated', 'learning_now', '2026-10-01T00:00:00.000Z', '2026-10-01T00:00:00.000Z'),
+      ('tz-user', 'tz-dst-due', 'learning_now', '2026-10-01T00:00:00.000Z', '2026-10-01T00:00:00.000Z')`),
+  ]);
+  const fallBackNow = new Date("2026-11-01T04:30:00.000Z"); // 00:30 EDT Nov 1
+  await recordPracticeReviews(db, userId, [{ phraseId: "tz-dst-rated", rating: "again" }], fallBackNow);
+  await recordPracticeReviews(db, userId, [{ phraseId: "tz-dst-due", rating: "again" }], new Date("2026-11-01T03:30:00.000Z")); // 23:30 EST/EDT Oct 31 (still Oct 31 local!)
+  const fallBackBoard = await getReviewBoard(db, userId, fallBackNow, "America/New_York");
+  expect(fallBackBoard.dueToday.map(i => i.phraseId)).toEqual(["tz-dst-due"]);
+  expect(fallBackBoard.problematic.map(i => i.phraseId)).toContain("tz-dst-rated");
+  const fallBackCandidates = await getReviewCandidates(db, userId, { includeNew: false, now: fallBackNow, timeZone: "America/New_York" });
+  expect(fallBackCandidates.candidates.map(c => c.phraseId)).toEqual(["tz-dst-due"]);
+
+  // MCP get_review_candidates validates timeZone strictly and accepts valid IANA zones.
+  const validMcp = await callMcp("get_review_candidates", { timeZone: "Europe/Zagreb", includeNew: false });
+  expect(validMcp.isError).not.toBe(true);
+  const badMcp = await callMcp("get_review_candidates", { timeZone: "Mars/Olympus" });
+  expect(badMcp.isError).toBe(true);
+  expect(badMcp.content?.[0]?.text).toBe(INVALID_TIME_ZONE_ERROR);
+  expect((await callMcp("get_review_candidates", { timeZone: "+02:00" })).isError).toBe(true);
+  expect((await callMcp("get_review_candidates", { timeZone: null })).isError).toBe(true);
+  expect((await callMcp("get_review_candidates", { timeZone: "" })).isError).toBe(true);
+  expect((await callMcp("get_review_candidates", { timeZone: `${" ".repeat(62)}UTC` })).isError).toBe(true);
 });

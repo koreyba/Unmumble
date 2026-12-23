@@ -41,10 +41,14 @@ function makeItem(overrides = {}) {
   };
 }
 
-test("formatPast and formatDue format relative day offsets and guard invalid dates", () => {
-  assert.equal(formatPast(t, "2026-12-22T11:00:00.000Z", base), "practice.time.today");
-  assert.equal(formatPast(t, "2026-12-20T12:00:00.000Z", base), "repeat.daysAgo:count=2");
-  assert.equal(formatPast(t, "invalid", base), "practice.time.today");
+test("formatPast and formatDue format calendar day offsets across time zones and guard invalid dates", () => {
+  assert.equal(formatPast(t, "2026-12-22T11:00:00.000Z", base, "UTC"), "practice.time.today");
+  assert.equal(formatPast(t, "2026-12-20T12:00:00.000Z", base, "UTC"), "repeat.daysAgo:count=2");
+  // Europe/Zagreb (UTC+1): 22:30Z is Dec 22 23:30 local, 23:30Z is Dec 23 00:30 local.
+  assert.equal(formatPast(t, "2026-12-22T22:30:00.000Z", "2026-12-22T23:30:00.000Z", "Europe/Zagreb"), "repeat.daysAgo:count=1");
+  assert.equal(formatPast(t, "2026-12-22T22:30:00.000Z", "2026-12-22T23:30:00.000Z", "UTC"), "practice.time.today");
+  assert.equal(formatPast(t, "2026-12-22T22:30:00.000Z", "2026-12-22T23:30:00.000Z"), "practice.time.today");
+  assert.equal(formatPast(t, "invalid", base, "UTC"), "practice.time.today");
 
   assert.equal(formatDue(t, "2026-12-22T12:00:00.000Z", base, "UTC"), "practice.time.today");
   assert.equal(formatDue(t, "2026-12-22T13:00:00.000Z", base, "UTC"), "practice.time.today");
@@ -56,8 +60,14 @@ test("formatPast and formatDue format relative day offsets and guard invalid dat
   // Europe/Zagreb (UTC+1 in winter): 2026-12-22T22:30Z is 23:30 local, 2026-12-22T23:30Z is 00:30 Dec 23 local.
   assert.equal(formatDue(t, "2026-12-22T23:30:00.000Z", "2026-12-22T22:30:00.000Z", "Europe/Zagreb"), "repeat.inDays:count=1");
   assert.equal(formatDue(t, "2026-12-22T23:30:00.000Z", "2026-12-22T22:30:00.000Z", "UTC"), "practice.time.today");
-  // Across DST spring-forward in America/New_York (2026-03-08 is a 23-hour day).
-  assert.equal(formatDue(t, "2026-03-09T06:00:00.000Z", "2026-03-08T06:00:00.000Z", "America/New_York"), "repeat.inDays:count=1");
+  // Omitted and invalid timeZones default safely to UTC (matching server fallback).
+  assert.equal(formatDue(t, "2026-12-22T23:30:00.000Z", "2026-12-22T22:30:00.000Z"), "practice.time.today");
+  assert.equal(formatDue(t, "2026-12-22T23:30:00.000Z", "2026-12-22T22:30:00.000Z", "Mars/Olympus"), "practice.time.today");
+  // DST spring-forward in America/New_York: 23:30 EST Mar 7 + 24h lands at 00:30 EDT Mar 9 (2 calendar dates ahead).
+  assert.equal(formatDue(t, "2026-03-09T04:30:00.000Z", "2026-03-08T04:30:00.000Z", "America/New_York"), "repeat.inDays:count=2");
+  // DST fall-back 25h day in America/New_York: 00:30 EDT Nov 1 + 24h lands at 23:30 EST Nov 1 (same calendar date).
+  assert.equal(formatDue(t, "2026-11-02T04:30:00.000Z", "2026-11-01T04:30:00.000Z", "America/New_York"), "practice.time.today");
+  assert.equal(formatDue(t, "2026-11-02T04:30:00.000Z", "2026-11-01T04:30:00.000Z", "America/New_York", 1), "repeat.inDays:count=1");
   assert.equal(formatDue(t, "invalid", base, "UTC"), "practice.time.today");
 });
 

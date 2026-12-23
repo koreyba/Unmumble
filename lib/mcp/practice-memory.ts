@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { INVALID_TIME_ZONE_ERROR, MAX_TIME_ZONE_LENGTH } from "@/lib/vocabulary/page-filters";
+import { MAX_TIME_ZONE_LENGTH, parseTimeZone } from "@/lib/vocabulary/page-filters";
 import {
   deletePracticeEvent,
   getReviewCandidates,
@@ -31,7 +31,7 @@ const candidatesInput = z.strictObject({
   category: z.enum(["learning", "learned"]).optional().describe("Restrict to 'learning' or 'learned' cards (never 'to_learn'). Passing 'learned' also includes unpracticed learned cards."),
   includeLearned: z.boolean().optional().describe("Include due learned cards when category is omitted (cannot be false when category is 'learned')."),
   includeNew: z.boolean().optional().describe("Include unpracticed learning cards (reason 'new')."),
-  timeZone: z.string().trim().min(1).max(MAX_TIME_ZONE_LENGTH).optional().describe("IANA timezone for end-of-day due cutoff (e.g. Europe/Zagreb). Defaults to UTC."),
+  timeZone: z.string().max(MAX_TIME_ZONE_LENGTH).trim().min(1).optional().describe("IANA timezone for end-of-day due cutoff (e.g. Europe/Zagreb). Defaults to UTC."),
 });
 
 const historyInput = z.strictObject({
@@ -64,12 +64,11 @@ export function registerPracticeMemory(server: McpServer, db: D1Database, userId
     if (input.category === "learned" && input.includeLearned === false) {
       return fail("includeLearned cannot be false when category is 'learned'.");
     }
-    try {
-      return result(await getReviewCandidates(db, userId, input));
-    } catch (error) {
-      if (error instanceof RangeError) return fail(INVALID_TIME_ZONE_ERROR);
-      throw error;
+    const timeZone = parseTimeZone(input.timeZone);
+    if (!timeZone.ok) {
+      return fail(timeZone.error);
     }
+    return result(await getReviewCandidates(db, userId, { ...input, timeZone: timeZone.value }));
   });
 
   server.registerTool("get_practice_history", {

@@ -1,10 +1,9 @@
-const MAX_TIME_ZONE_LENGTH = 64;
+import { parseTimeZone } from "@/lib/vocabulary/page-filters";
 
 export function getBrowserTimeZone(): string | undefined {
   try {
-    const raw = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    const trimmed = typeof raw === "string" ? raw.trim() : "";
-    return trimmed && trimmed.length <= MAX_TIME_ZONE_LENGTH ? trimmed : undefined;
+    const parsed = parseTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    return parsed.ok ? parsed.value : undefined;
   } catch {
     return undefined;
   }

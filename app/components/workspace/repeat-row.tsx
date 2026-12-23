@@ -82,7 +82,7 @@ export function RepeatRow({
             </span>
           )}
           {showDueDate && (
-            <span className="repeat-row__due">{formatDue(t, practice.nextReviewAt, evaluatedAt, timeZone)}</span>
+            <span className="repeat-row__due">{formatDue(t, practice.nextReviewAt, evaluatedAt, timeZone, 1)}</span>
           )}
         </div>
 

@@ -1,6 +1,6 @@
 import { vocabularyCategoryFromStatus, type VocabularyCategory, type VocabularyStatus } from "./contracts.ts";
 import { personalMeaningJoin, practiceContext, practiceTranslation } from "./edit-practice-phrase.ts";
-import { startOfNextLocalDayIso } from "./page-filters.ts";
+import { localDayBoundsIso } from "./page-filters.ts";
 import {
   advancePracticeState,
   clampLimit,
@@ -298,7 +298,7 @@ function practicedRowsQuery(
   db: D1Database,
   userId: string,
   statuses: readonly string[],
-  dueBeforeIso?: string,
+  dueWindow?: { startIso: string; endIso: string },
 ) {
   const placeholders = statuses.map(() => "?").join(", ");
   return db.prepare(`
@@ -316,10 +316,10 @@ function practicedRowsQuery(
     JOIN phrases AS p ON p.id = progress.phrase_id
     ${personalMeaningJoin}
     WHERE state.user_id = ?
-      ${dueBeforeIso ? "AND state.next_review_at < ?" : ""}
+      ${dueWindow ? "AND state.next_review_at < ? AND state.last_practiced_at < ?" : ""}
       AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
       AND progress.status IN (${placeholders})
-  `).bind(userId, userId, ...(dueBeforeIso ? [dueBeforeIso] : []), ...statuses);
+  `).bind(userId, userId, ...(dueWindow ? [dueWindow.endIso, dueWindow.startIso] : []), ...statuses);
 }
 
 function unpracticedCountQuery(db: D1Database, userId: string, statuses: readonly string[]) {
@@ -599,7 +599,7 @@ export async function getReviewCandidates(
   } = options;
   const limit = clampLimit(options.limit);
   const nowIso = now.toISOString();
-  const dueBeforeIso = startOfNextLocalDayIso(timeZone, now);
+  const dueWindow = localDayBoundsIso(timeZone, now);
   // Never include to_learn or removed (pick) cards in review recommendations.
   const dueStatuses = category === "learning"
     ? ["learning_now"]
@@ -612,7 +612,7 @@ export async function getReviewCandidates(
   const statusPlaceholders = (list: readonly string[]) => list.map(() => "?").join(", ");
 
   // Query 1 drives from phrase_practice_state using idx_phrase_practice_state_user_due.
-  const dueQuery = practicedRowsQuery(db, userId, dueStatuses, dueBeforeIso);
+  const dueQuery = practicedRowsQuery(db, userId, dueStatuses, dueWindow);
   // Query 2 fetches only unpracticed cards for the eligible bucket (never unpracticed learned in mixed mode).
   const newCountQuery = unpracticedCountQuery(db, userId, newStatuses);
 
@@ -681,7 +681,7 @@ export async function getReviewBoard(
   timeZone = "UTC",
 ): Promise<ReviewBoard> {
   const nowIso = now.toISOString();
-  const dueBeforeIso = startOfNextLocalDayIso(timeZone, now);
+  const dueWindow = localDayBoundsIso(timeZone, now);
   // Strictly slice over learning_now and learnt/learned — never to_learn or pick.
   const reviewStatuses = ["learning_now", "learnt", "learned"] as const;
   const [practicedResult, unpracticedResult] = await db.batch([
@@ -710,7 +710,8 @@ export async function getReviewBoard(
       nextDays: previewNextReviewDays(state, now),
       practice,
     };
-    if (state.next_review_at < dueBeforeIso) {
+    // Exclude cards already practiced today so 25h/26h DST fall-back days do not keep rated cards in Due today.
+    if (state.next_review_at < dueWindow.endIso && state.last_practiced_at < dueWindow.startIso) {
       dueToday.push(item);
     } else if (isProblematic) {
       problematic.push(item);

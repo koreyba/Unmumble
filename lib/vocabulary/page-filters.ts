@@ -10,17 +10,50 @@ export type PageFilters = {
 };
 
 const MS_PER_DAY = 86_400_000;
+const RAW_OFFSET_TIME_ZONE = /^[+\-\u2212]/u;
+const MAX_CACHED_FORMATTERS = 64;
+const dateFormatterCache = new Map<string, Intl.DateTimeFormat>();
 
 export const MAX_TIME_ZONE_LENGTH = 64;
 export const INVALID_TIME_ZONE_ERROR = "Use a valid IANA timeZone such as Europe/Zagreb.";
 
-function createDateFormatter(timeZone?: string) {
-  return new Intl.DateTimeFormat("sv-SE", {
-    ...(timeZone ? { timeZone } : {}),
+function createDateFormatter(timeZone: string) {
+  const cached = dateFormatterCache.get(timeZone);
+  if (cached) return cached;
+  const formatter = new Intl.DateTimeFormat("sv-SE", {
+    timeZone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   });
+  if (dateFormatterCache.size >= MAX_CACHED_FORMATTERS) {
+    dateFormatterCache.clear();
+  }
+  dateFormatterCache.set(timeZone, formatter);
+  return formatter;
+}
+
+/**
+ * Validates an optional IANA timeZone string (defaulting `undefined` to "UTC").
+ * Rejects raw length overflow before trimming and rejects fixed numeric offsets.
+ */
+export function parseTimeZone(
+  raw: unknown,
+): { ok: true; value: string } | { ok: false; error: string } {
+  if (raw === undefined) return { ok: true, value: "UTC" };
+  if (typeof raw !== "string" || raw.length > MAX_TIME_ZONE_LENGTH) {
+    return { ok: false, error: INVALID_TIME_ZONE_ERROR };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed || RAW_OFFSET_TIME_ZONE.test(trimmed)) {
+    return { ok: false, error: INVALID_TIME_ZONE_ERROR };
+  }
+  try {
+    createDateFormatter(trimmed);
+    return { ok: true, value: trimmed };
+  } catch {
+    return { ok: false, error: INVALID_TIME_ZONE_ERROR };
+  }
 }
 
 function findLocalMidnightIso(
@@ -54,21 +87,36 @@ export function practiceDateRange(group: PracticeTimeBucket, timeZone: string, n
 }
 
 /**
+ * Returns the inclusive start and exclusive end UTC ISO timestamps for the
+ * local calendar day containing `now` in `timeZone`, handling DST at midnight.
+ */
+export function localDayBoundsIso(
+  timeZone: string,
+  now = new Date(),
+): { startIso: string; endIso: string } {
+  const format = createDateFormatter(timeZone);
+  const todayUtcMs = Date.parse(`${format.format(now)}T00:00:00Z`);
+  return {
+    startIso: findLocalMidnightIso(format, todayUtcMs, 0),
+    endIso: findLocalMidnightIso(format, todayUtcMs, 1),
+  };
+}
+
+/**
  * Returns the first UTC instant (exclusive upper bound for "today") of the
  * next local calendar day in `timeZone`, handling DST changes at midnight.
  */
 export function startOfNextLocalDayIso(timeZone: string, now = new Date()): string {
-  const format = createDateFormatter(timeZone);
-  const todayUtcMs = Date.parse(`${format.format(now)}T00:00:00Z`);
-  return findLocalMidnightIso(format, todayUtcMs, 1);
+  return localDayBoundsIso(timeZone, now).endIso;
 }
 
 /**
  * Returns the whole local calendar-day offset from `fromMs` to `toMs`
- * (`toMs` minus `fromMs`), unaffected by DST hour shifts.
+ * (`toMs` minus `fromMs`), unaffected by DST hour shifts. Defaults to UTC.
  */
-export function calendarDaysBetween(fromMs: number, toMs: number, timeZone?: string): number {
-  const format = createDateFormatter(timeZone);
+export function calendarDaysBetween(fromMs: number, toMs: number, timeZone = "UTC"): number {
+  const parsed = parseTimeZone(timeZone);
+  const format = createDateFormatter(parsed.ok ? parsed.value : "UTC");
   const fromDay = Date.parse(`${format.format(fromMs)}T00:00:00Z`);
   const toDay = Date.parse(`${format.format(toMs)}T00:00:00Z`);
   return Math.round((toDay - fromDay) / MS_PER_DAY);

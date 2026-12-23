@@ -121,7 +121,7 @@ export function RepeatPanel({
   const dueToday = filter === "struggling" ? allDueToday.filter((item) => item.problematic) : allDueToday;
   const upcoming = filter === "struggling" ? allUpcoming.filter((item) => item.problematic) : allUpcoming;
   const evaluatedAt = board?.evaluatedAt ?? new Date().toISOString();
-  const displayTimeZone = getBrowserTimeZone();
+  const displayTimeZone = getBrowserTimeZone() ?? "UTC";
   const hasAny = allDueToday.length > 0 || allUpcoming.length > 0;
   const historyItem = findBoardItem(board, historyPhraseId);
   const controlsDisabled = busyId !== null || undoingId !== null || deletingEventId !== null;
@@ -201,7 +201,8 @@ export function RepeatPanel({
     setLocalError("");
 
     const wasInDue = Boolean(board?.dueToday.some((entry) => entry.phraseId === item.phraseId));
-    const predictedItem = predictNextReviewItem(item, rating, evaluatedAt);
+    const leavingDue = wasInDue && typeof item.nextDays?.[rating] === "number" && item.nextDays[rating] > 0;
+    const predictedItem = predictNextReviewItem(item, rating, new Date().toISOString());
     const movingUp = !wasInDue
       && Date.parse(predictedItem.practice.nextReviewAt) < Date.parse(item.practice.nextReviewAt);
 
@@ -218,9 +219,11 @@ export function RepeatPanel({
     if (openHelpId === item.phraseId) setOpenHelpId(null);
     if (lastOutcome?.phraseId === item.phraseId) setLastOutcome(null);
 
-    motion.prepareMove(item, movingUp);
-    setPendingMove({ phraseId: item.phraseId, item: predictedItem, fromDue: wasInDue });
-    if (!wasInDue) setRestoredId(item.phraseId);
+    if (!wasInDue || leavingDue) {
+      motion.prepareMove(item, movingUp);
+      setPendingMove({ phraseId: item.phraseId, item: predictedItem, fromDue: leavingDue });
+    }
+    if (movingUp) setRestoredId(item.phraseId);
 
     try {
       const timeZone = getBrowserTimeZone();
@@ -247,10 +250,11 @@ export function RepeatPanel({
       motion.prepareFlip();
       setPendingMove(null);
       onBoardChange(nextBoard);
+      const nextIsDue = nextBoard.dueToday.some((entry) => entry.phraseId === item.phraseId);
       const rawWhen = data.result?.practice?.nextReviewAt
-        ? formatDue(t, data.result.practice.nextReviewAt, nextBoard.evaluatedAt, timeZone)
+        ? formatDue(t, data.result.practice.nextReviewAt, nextBoard.evaluatedAt, timeZone ?? "UTC", nextIsDue ? 0 : 1)
         : t("practice.time.today");
-      const whenLabel = rawWhen ? rawWhen.charAt(0).toLowerCase() + rawWhen.slice(1) : rawWhen;
+      const whenLabel = rawWhen ? rawWhen.charAt(0).toLocaleLowerCase() + rawWhen.slice(1) : rawWhen;
       outcomeKeyRef.current += 1;
       setLastOutcome({
         key: outcomeKeyRef.current,
@@ -534,6 +538,7 @@ export function RepeatPanel({
         entries={historyEntries}
         error={historyError}
         evaluatedAt={evaluatedAt}
+        isDue={Boolean(historyItem && board?.dueToday.some((entry) => entry.phraseId === historyItem.phraseId))}
         item={historyItem}
         loading={historyLoading}
         onClose={closeHistory}

@@ -1,5 +1,6 @@
 import { getD1 } from "@/db";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
+import { INVALID_TIME_ZONE_ERROR } from "@/lib/vocabulary/page-filters";
 import { getReviewBoard, recordPracticeReviews } from "@/lib/vocabulary/spaced-repetition";
 import { isRating, privateJson, readBoundedId, readErrorContext, readTimeZone, requireSameOrigin } from "./shared";
 
@@ -9,12 +10,16 @@ export async function GET(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
 
-  const timeZone = readTimeZone(new URL(request.url).searchParams.get("timeZone"));
-  if (!timeZone.ok) {
-    return privateJson({ error: timeZone.error }, 400);
-  }
-
   try {
+    const timeZoneValues = new URL(request.url).searchParams.getAll("timeZone");
+    if (timeZoneValues.length > 1) {
+      return privateJson({ error: INVALID_TIME_ZONE_ERROR }, 400);
+    }
+    const timeZone = readTimeZone(timeZoneValues.length === 0 ? undefined : timeZoneValues[0]);
+    if (!timeZone.ok) {
+      return privateJson({ error: timeZone.error }, 400);
+    }
+
     const board = await getReviewBoard(getD1(), user.subject, new Date(), timeZone.value);
     return privateJson(board);
   } catch (error) {
@@ -46,11 +51,12 @@ export async function POST(request: Request) {
     }
 
     const db = getD1();
+    const now = new Date();
     const recorded = await recordPracticeReviews(
       db,
       user.subject,
       [{ phraseId, rating, ...(errorContext.value !== undefined ? { errorContext: errorContext.value } : {}) }],
-      new Date(),
+      now,
       { includeUndoMeta: true },
     );
     const item = recorded.results[0];
@@ -58,7 +64,7 @@ export async function POST(request: Request) {
       const status = item?.error?.includes("not found") ? 404 : item?.error?.includes("changed") ? 409 : 400;
       return privateJson({ error: item?.error || "Could not save review." }, status);
     }
-    const board = await getReviewBoard(db, user.subject, new Date(), timeZone.value);
+    const board = await getReviewBoard(db, user.subject, now, timeZone.value);
     return privateJson({ result: item, board });
   } catch (error) {
     console.error("Practice memory POST failed:", error);

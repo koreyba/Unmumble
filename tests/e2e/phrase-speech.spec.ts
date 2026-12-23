@@ -115,7 +115,7 @@ async function stubReviewAccount(page: Page) {
   ];
   await page.route("**/api/session", route => route.fulfill({ json: { user } }));
   await page.route("**/api/phrases", route => route.fulfill({ json: { user, phrases } }));
-  await page.route(/\/api\/practice-memory(?:\?.*)?$/, route => route.fulfill({ json: reviewBoard }));
+  await page.route(/^https?:\/\/[^/]+\/api\/practice-memory(?:\?.*)?$/, route => route.fulfill({ json: reviewBoard }));
 }
 
 test("Review tab pronounces just the term, cancels across tab switches and recovers after errors", async ({ page, isMobile }) => {

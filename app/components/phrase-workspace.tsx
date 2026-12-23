@@ -35,7 +35,7 @@ import { PracticeEmpty } from "@/app/components/workspace/practice-empty";
 import { PracticeForm } from "@/app/components/workspace/practice-form";
 import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
 import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
-import { requestPracticeJson } from "@/app/components/workspace/practice-memory-client";
+import { getBrowserTimeZone, practiceMemoryUrl, requestPracticeJson } from "@/app/components/workspace/practice-memory-client";
 import type { ReviewBoard } from "@/lib/vocabulary/spaced-repetition";
 import { type DropOrigin, type DropPosition, usePracticeDrag } from "@/app/components/workspace/use-practice-drag";
 import { rowFlyOrigin, usePracticeMotion } from "@/app/components/workspace/use-practice-motion";
@@ -180,7 +180,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     setReviewError("");
     try {
       const data = await requestPracticeJson<ReviewBoard>(
-        "/api/practice-memory",
+        practiceMemoryUrl(getBrowserTimeZone()),
         { cache: "no-store", signal: controller.signal },
         "repeat.loadError",
       );

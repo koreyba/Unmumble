@@ -28,13 +28,21 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
       ],
     },
   }));
-  await page.route("**/api/practice-memory", async (route) => {
+  const seenTimeZones: { get: string[]; post: Array<string | undefined>; patch: Array<string | undefined>; del: Array<string | undefined> } = {
+    get: [],
+    post: [],
+    patch: [],
+    del: [],
+  };
+  await page.route(/^https?:\/\/[^/]+\/api\/practice-memory(?:\?.*)?$/, async (route) => {
     if (route.request().method() === "GET") {
+      seenTimeZones.get.push(new URL(route.request().url()).searchParams.get("timeZone") ?? "");
       await route.fulfill({ json: board });
       return;
     }
-    const payload = route.request().postDataJSON() as { phraseId: string; rating: string };
-    expect(payload).toEqual({ phraseId: "p-due", rating: "good" });
+    const payload = route.request().postDataJSON() as { phraseId: string; rating: string; timeZone?: string };
+    seenTimeZones.post.push(payload.timeZone);
+    expect(payload).toMatchObject({ phraseId: "p-due", rating: "good" });
     board = makeBoard({ dueToday: [] });
     await route.fulfill({
       json: {
@@ -62,8 +70,10 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
         rating: string;
         errorContext: string;
         expected: { rating: string; errorContext: string };
+        timeZone?: string;
       };
-      expect(payload).toEqual({
+      seenTimeZones.patch.push(payload.timeZone);
+      expect(payload).toMatchObject({
         phraseId: "p-due",
         eventId: "e-1",
         rating: "again",
@@ -74,8 +84,9 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
       await route.fulfill({ json: { restored: true, phraseId: "p-due", eventId: "e-1", board } });
       return;
     }
-    const payload = route.request().postDataJSON() as { phraseId: string; eventId: string };
-    expect(payload).toEqual({ phraseId: "p-due", eventId: "e-2" });
+    const payload = route.request().postDataJSON() as { phraseId: string; eventId: string; timeZone?: string };
+    seenTimeZones.del.push(payload.timeZone);
+    expect(payload).toMatchObject({ phraseId: "p-due", eventId: "e-2" });
     historyEntries = historyEntries.filter((entry) => entry.eventId !== payload.eventId);
     board = makeBoard({
       dueToday: [{
@@ -180,6 +191,13 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   // Ensure no horizontal overflow at current viewport (desktop and mobile projects).
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
   expect(overflow).toBe(true);
+
+  const browserTz = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+  expect(seenTimeZones.get.length).toBeGreaterThan(0);
+  expect(seenTimeZones.get.every((tz) => tz === browserTz)).toBe(true);
+  expect(seenTimeZones.post).toEqual([browserTz]);
+  expect(seenTimeZones.patch).toEqual([browserTz]);
+  expect(seenTimeZones.del).toEqual([browserTz]);
 });
 
 test("Review tab handles Struggling reaching zero and Upcoming 0 -> 1 cleanly", async ({ page }) => {
@@ -191,7 +209,7 @@ test("Review tab handles Struggling reaching zero and Upcoming 0 -> 1 cleanly", 
   await page.route("**/api/phrases", (route) => route.fulfill({
     json: { user: { id: "u1", email: "user@example.org", name: "User" }, phrases: [] },
   }));
-  await page.route("**/api/practice-memory", async (route) => {
+  await page.route(/^https?:\/\/[^/]+\/api\/practice-memory(?:\?.*)?$/, async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({ json: board });
       return;
@@ -241,7 +259,7 @@ test("Review tab sends move-down ghost when Upcoming is collapsed with no fly pi
   await page.route("**/api/phrases", (route) => route.fulfill({
     json: { user: { id: "u1", email: "user@example.org", name: "User" }, phrases: [] },
   }));
-  await page.route("**/api/practice-memory", async (route) => {
+  await page.route(/^https?:\/\/[^/]+\/api\/practice-memory(?:\?.*)?$/, async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({ json: board });
       return;
@@ -298,7 +316,7 @@ test("Review tab re-sorts expanded Upcoming in place before POST finishes", asyn
   await page.route("**/api/phrases", (route) => route.fulfill({
     json: { user: { id: "u1", email: "user@example.org", name: "User" }, phrases: [] },
   }));
-  await page.route("**/api/practice-memory", async (route) => {
+  await page.route(/^https?:\/\/[^/]+\/api\/practice-memory(?:\?.*)?$/, async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({ json: board });
       return;
@@ -329,4 +347,106 @@ test("Review tab re-sorts expanded Upcoming in place before POST finishes", asyn
   await expect(page.locator(".practice-delete-ghost")).toHaveCount(0);
   await expect(page.locator(".practice-fly-pill")).toHaveCount(0);
   await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test.describe("Europe/Zagreb calendar-day labels", () => {
+  test.use({ timezoneId: "Europe/Zagreb" });
+
+  test("renders Today in History for later-today card, In 1 d for late tomorrow, and calendar-day Last/toast labels", async ({ page }) => {
+    const nowIso = "2026-12-22T10:00:00.000Z"; // 11:00 CET Dec 22
+    const dueLater = {
+      ...defaultDueItem,
+      phraseId: "p-later",
+      text: "later tonight",
+      problematic: false,
+      practice: {
+        ...defaultDueItem.practice,
+        lastPracticedAt: "2026-12-21T22:00:00.000Z", // 23:00 CET Dec 21 (~12h ago, previous local day)
+        nextReviewAt: "2026-12-22T22:30:00.000Z", // 23:30 CET Dec 22 (later today)
+        lastRating: "good",
+        lastErrorContext: "",
+      },
+    };
+    const tomorrowLate = {
+      ...defaultDueItem,
+      phraseId: "p-tomorrow",
+      text: "tomorrow night",
+      problematic: false,
+      practice: {
+        ...defaultDueItem.practice,
+        lastPracticedAt: "2026-12-21T22:00:00.000Z",
+        nextReviewAt: "2026-12-23T22:30:00.000Z", // 23:30 CET Dec 23 (~36.5h away, still tomorrow)
+        lastRating: "good",
+        lastErrorContext: "",
+      },
+    };
+    let board = {
+      evaluatedAt: nowIso,
+      unpracticedCount: 0,
+      dueToday: [dueLater],
+      problematic: [],
+      upcoming: [tomorrowLate],
+    };
+    const seenGetTz: string[] = [];
+    const seenPostTz: Array<string | undefined> = [];
+
+    await stubCatalog(page);
+    await page.route("**/api/session", (route) => route.fulfill({
+      json: { user: { id: "u1", email: "user@example.org", name: "User" } },
+    }));
+    await page.route("**/api/phrases", (route) => route.fulfill({
+      json: { user: { id: "u1", email: "user@example.org", name: "User" }, phrases: [] },
+    }));
+    await page.route(/^https?:\/\/[^/]+\/api\/practice-memory(?:\?.*)?$/, async (route) => {
+      if (route.request().method() === "GET") {
+        seenGetTz.push(new URL(route.request().url()).searchParams.get("timeZone") ?? "");
+        await route.fulfill({ json: board });
+        return;
+      }
+      const payload = route.request().postDataJSON() as { timeZone?: string };
+      seenPostTz.push(payload.timeZone);
+      const nextReviewAt = "2026-12-23T22:30:00.000Z";
+      board = {
+        evaluatedAt: nowIso,
+        unpracticedCount: 0,
+        dueToday: [],
+        problematic: [],
+        upcoming: [tomorrowLate, { ...dueLater, practice: { ...dueLater.practice, nextReviewAt } }],
+      };
+      await route.fulfill({
+        json: {
+          result: { ok: true, debounced: false, eventId: "e-new", practice: { nextReviewAt } },
+          board,
+        },
+      });
+    });
+    await page.route("**/api/practice-memory/history**", async (route) => {
+      await route.fulfill({
+        json: {
+          ok: true,
+          entries: [{ eventId: "e-1", rating: "good", errorContext: "", practicedAt: "2026-12-21T22:00:00.000Z" }],
+          nextCursor: null,
+          hasMore: false,
+        },
+      });
+    });
+
+    await page.goto("/practice");
+    await page.getByRole("tab", { name: /Review/ }).click();
+    const dueCard = page.locator(".repeat-row[data-phrase-id='p-later']");
+    await dueCard.getByRole("button", { name: "History" }).click();
+    const dialog = page.getByRole("dialog", { name: "Practice history" });
+    await expect(dialog.getByText("Last: 1 d ago")).toBeVisible();
+    await expect(dialog.getByText("Next: Today")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await page.locator("details.repeat-upcoming summary").click();
+    await expect(page.locator(".repeat-row[data-phrase-id='p-tomorrow'] .repeat-row__due")).toHaveText("In 1 d");
+
+    await dueCard.getByRole("button", { name: "Show translation" }).click();
+    await dueCard.getByRole("button", { name: /Again/ }).click();
+    await expect(page.getByText("Saved — next review in 1 d")).toBeVisible();
+    expect(seenGetTz.every((tz) => tz === "Europe/Zagreb")).toBe(true);
+    expect(seenPostTz).toEqual(["Europe/Zagreb"]);
+  });
 });

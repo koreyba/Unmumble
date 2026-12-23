@@ -1,3 +1,4 @@
+import { calendarDaysBetween } from "../../../lib/vocabulary/page-filters.ts";
 import type { Translate } from "../interface-language.tsx";
 import type {
   PracticeRating,
@@ -14,16 +15,32 @@ export const ratingOptions: Array<{ value: PracticeRating; label: string; hint: 
   { value: "easy", label: "repeat.ratingEasy", hint: "repeat.easyHint" },
 ];
 
-export function formatPast(t: Translate, iso: string, evaluatedAt: string): string {
-  const days = Math.floor((Date.parse(evaluatedAt) - Date.parse(iso)) / MS_PER_DAY);
-  if (!Number.isFinite(days) || days <= 0) return t("practice.time.today");
+export function formatPast(
+  t: Translate,
+  iso: string,
+  evaluatedAt: string,
+  timeZone = "UTC",
+): string {
+  const pastMs = Date.parse(iso);
+  const baseMs = Date.parse(evaluatedAt);
+  if (!Number.isFinite(pastMs) || !Number.isFinite(baseMs)) return t("practice.time.today");
+  const days = calendarDaysBetween(pastMs, baseMs, timeZone);
+  if (days <= 0) return t("practice.time.today");
   return t("repeat.daysAgo", { count: days });
 }
 
-export function formatDue(t: Translate, iso: string, evaluatedAt: string): string {
-  const diffMs = Date.parse(iso) - Date.parse(evaluatedAt);
-  if (!Number.isFinite(diffMs) || diffMs <= 0) return t("practice.time.today");
-  const days = Math.max(1, Math.ceil(diffMs / MS_PER_DAY));
+export function formatDue(
+  t: Translate,
+  iso: string,
+  evaluatedAt: string,
+  timeZone = "UTC",
+  minimumDays = 0,
+): string {
+  const targetMs = Date.parse(iso);
+  const baseMs = Date.parse(evaluatedAt);
+  if (!Number.isFinite(targetMs) || !Number.isFinite(baseMs)) return t("practice.time.today");
+  const days = Math.max(minimumDays, calendarDaysBetween(baseMs, targetMs, timeZone));
+  if (days <= 0) return t("practice.time.today");
   return t("repeat.inDays", { count: days });
 }
 

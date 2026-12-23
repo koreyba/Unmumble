@@ -1,3 +1,20 @@
+import { parseTimeZone } from "@/lib/vocabulary/page-filters";
+
+export function getBrowserTimeZone(): string | undefined {
+  try {
+    const parsed = parseTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    return parsed.ok ? parsed.value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function practiceMemoryUrl(timeZone?: string): string {
+  return timeZone
+    ? `/api/practice-memory?timeZone=${encodeURIComponent(timeZone)}`
+    : "/api/practice-memory";
+}
+
 export async function requestPracticeJson<T>(
   url: string,
   init: RequestInit | undefined,

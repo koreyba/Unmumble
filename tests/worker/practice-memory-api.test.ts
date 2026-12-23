@@ -16,6 +16,7 @@ vi.mock("@/lib/auth", () => ({
   unauthorizedResponse: () => Response.json({ error: "Sign in required." }, { status: 401 }),
 }));
 
+import { startOfNextLocalDayIso } from "@/lib/vocabulary/page-filters";
 import { GET as getMemory, POST as postMemory } from "@/app/api/practice-memory/route";
 import {
   DELETE as deleteHistory,
@@ -141,4 +142,112 @@ it("returns undo metadata on debounced POST, guards PATCH with expected (409), a
     phraseId: "api-p1",
     eventId: secondJson.result.eventId,
   }))).status).toBe(404);
+});
+
+it("validates timeZone before mutations and applies it to returned review boards", async () => {
+  const invalidCases: Array<unknown> = [
+    "",
+    "   ",
+    "Invalid/Zone",
+    "+02:00",
+    "\u221205:00",
+    null,
+    123,
+    [],
+    {},
+    `${" ".repeat(62)}UTC`,
+  ];
+
+  for (const raw of ["", "%20%20", "Mars/Olympus", "+02:00", encodeURIComponent("\u221205:00"), encodeURIComponent(`${" ".repeat(62)}UTC`)]) {
+    const res = await getMemory(jsonReq(`/api/practice-memory?timeZone=${raw}`, "GET"));
+    expect(res.status, `GET ?timeZone=${raw}`).toBe(400);
+    expect(res.headers.get("Cache-Control")).toBe("private, no-store");
+  }
+  const dupGet = await getMemory(jsonReq("/api/practice-memory?timeZone=Europe/Zagreb&timeZone=UTC", "GET"));
+  expect(dupGet.status).toBe(400);
+  expect(dupGet.headers.get("Cache-Control")).toBe("private, no-store");
+
+  for (const badTz of invalidCases) {
+    const badPost = await postMemory(jsonReq("/api/practice-memory", "POST", {
+      phraseId: "api-p1",
+      rating: "good",
+      timeZone: badTz,
+    }));
+    expect(badPost.status, `POST timeZone=${JSON.stringify(badTz)}`).toBe(400);
+    expect(badPost.headers.get("Cache-Control")).toBe("private, no-store");
+  }
+  // Invalid timeZone must reject before recording any practice event.
+  expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM phrase_practice_events WHERE user_id = 'api-alice' AND phrase_id = 'api-p1'").first("n")).toBe(0);
+
+  const created = await postMemory(jsonReq("/api/practice-memory", "POST", {
+    phraseId: "api-p1",
+    rating: "again",
+    timeZone: "Europe/Zagreb",
+  }));
+  expect(created.status).toBe(200);
+  expect(created.headers.get("Cache-Control")).toBe("private, no-store");
+  const createdJson = await created.json<{
+    result: { eventId: string };
+    board: { dueToday: { phraseId: string }[]; problematic: { phraseId: string }[] };
+  }>();
+  expect(createdJson.board.dueToday.map(i => i.phraseId)).not.toContain("api-p1");
+  expect(createdJson.board.problematic.map(i => i.phraseId)).toContain("api-p1");
+
+  const badPatch = await patchHistory(jsonReq("/api/practice-memory/history", "PATCH", {
+    phraseId: "api-p1",
+    eventId: createdJson.result.eventId,
+    rating: "good",
+    expected: { rating: "again", errorContext: "" },
+    timeZone: "Bad/Zone",
+  }));
+  expect(badPatch.status).toBe(400);
+  expect(badPatch.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(await env.DB.prepare("SELECT last_rating FROM phrase_practice_state WHERE user_id = 'api-alice' AND phrase_id = 'api-p1'").first("last_rating")).toBe("again");
+
+  const patched = await patchHistory(jsonReq("/api/practice-memory/history", "PATCH", {
+    phraseId: "api-p1",
+    eventId: createdJson.result.eventId,
+    rating: "good",
+    expected: { rating: "again", errorContext: "" },
+    timeZone: "Europe/Zagreb",
+  }));
+  expect(patched.status).toBe(200);
+  expect(patched.headers.get("Cache-Control")).toBe("private, no-store");
+  const patchedJson = await patched.json<{ board: { upcoming: { phraseId: string }[] } }>();
+  expect(patchedJson.board.upcoming.map(i => i.phraseId)).toContain("api-p1");
+
+  const badDelete = await deleteHistory(jsonReq("/api/practice-memory/history", "DELETE", {
+    phraseId: "api-p1",
+    eventId: createdJson.result.eventId,
+    timeZone: "Bad/Zone",
+  }));
+  expect(badDelete.status).toBe(400);
+  expect(badDelete.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM phrase_practice_events WHERE user_id = 'api-alice' AND phrase_id = 'api-p1'").first("n")).toBe(1);
+
+  // Backdate last_practiced_at so only next_review_at drives the Zagreb midnight cutoff.
+  const zagrebMidnightIso = startOfNextLocalDayIso("Europe/Zagreb", new Date());
+  const beforeZagrebMidnightIso = new Date(Date.parse(zagrebMidnightIso) - 1).toISOString();
+  await env.DB.prepare("UPDATE phrase_practice_state SET last_practiced_at = '2026-12-01T00:00:00.000Z', next_review_at = ? WHERE user_id = 'api-alice' AND phrase_id = 'api-p1'")
+    .bind(zagrebMidnightIso)
+    .run();
+  const atMidnight = await (await getMemory(jsonReq("/api/practice-memory?timeZone=Europe/Zagreb", "GET"))).json<{ dueToday: { phraseId: string }[]; upcoming: { phraseId: string }[] }>();
+  expect(atMidnight.dueToday.map(i => i.phraseId)).not.toContain("api-p1");
+  expect(atMidnight.upcoming.map(i => i.phraseId)).toContain("api-p1");
+
+  await env.DB.prepare("UPDATE phrase_practice_state SET next_review_at = ? WHERE user_id = 'api-alice' AND phrase_id = 'api-p1'")
+    .bind(beforeZagrebMidnightIso)
+    .run();
+  const beforeMidnight = await (await getMemory(jsonReq("/api/practice-memory?timeZone=Europe/Zagreb", "GET"))).json<{ dueToday: { phraseId: string }[] }>();
+  expect(beforeMidnight.dueToday.map(i => i.phraseId)).toContain("api-p1");
+
+  const cleaned = await deleteHistory(jsonReq("/api/practice-memory/history", "DELETE", {
+    phraseId: "api-p1",
+    eventId: createdJson.result.eventId,
+    timeZone: "Europe/Zagreb",
+  }));
+  expect(cleaned.status).toBe(200);
+  const cleanedJson = await cleaned.json<{ board: { dueToday: { phraseId: string }[]; upcoming: { phraseId: string }[] } }>();
+  expect(cleanedJson.board.dueToday.map(i => i.phraseId)).not.toContain("api-p1");
+  expect(cleanedJson.board.upcoming.map(i => i.phraseId)).not.toContain("api-p1");
 });

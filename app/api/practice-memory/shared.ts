@@ -1,4 +1,5 @@
 import { hasSameOrigin } from "@/lib/ai-chat/contracts";
+import { parseTimeZone } from "@/lib/vocabulary/page-filters";
 import { cleanErrorContext, PRACTICE_RATINGS, type PracticeRating } from "@/lib/vocabulary/spaced-repetition";
 
 export const MAX_RAW_ERROR_CONTEXT_LENGTH = 1000;
@@ -34,4 +35,10 @@ export function readErrorContext(
   }
   const cleaned = cleanErrorContext(rating, raw);
   return cleaned.ok ? { ok: true, value: cleaned.value } : cleaned;
+}
+
+export function readTimeZone(
+  raw: unknown,
+): { ok: true; value: string } | { ok: false; error: string } {
+  return parseTimeZone(raw);
 }

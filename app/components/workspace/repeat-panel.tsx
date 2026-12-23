@@ -16,7 +16,7 @@ import type {
   ReviewBoard,
   ReviewBoardItem,
 } from "@/lib/vocabulary/spaced-repetition";
-import { requestPracticeJson } from "./practice-memory-client";
+import { getBrowserTimeZone, requestPracticeJson } from "./practice-memory-client";
 import {
   findBoardItem,
   formatDue,
@@ -121,6 +121,7 @@ export function RepeatPanel({
   const dueToday = filter === "struggling" ? allDueToday.filter((item) => item.problematic) : allDueToday;
   const upcoming = filter === "struggling" ? allUpcoming.filter((item) => item.problematic) : allUpcoming;
   const evaluatedAt = board?.evaluatedAt ?? new Date().toISOString();
+  const displayTimeZone = getBrowserTimeZone() ?? "UTC";
   const hasAny = allDueToday.length > 0 || allUpcoming.length > 0;
   const historyItem = findBoardItem(board, historyPhraseId);
   const controlsDisabled = busyId !== null || undoingId !== null || deletingEventId !== null;
@@ -200,7 +201,8 @@ export function RepeatPanel({
     setLocalError("");
 
     const wasInDue = Boolean(board?.dueToday.some((entry) => entry.phraseId === item.phraseId));
-    const predictedItem = predictNextReviewItem(item, rating, evaluatedAt);
+    const leavingDue = wasInDue && typeof item.nextDays?.[rating] === "number" && item.nextDays[rating] > 0;
+    const predictedItem = predictNextReviewItem(item, rating, new Date().toISOString());
     const movingUp = !wasInDue
       && Date.parse(predictedItem.practice.nextReviewAt) < Date.parse(item.practice.nextReviewAt);
 
@@ -217,11 +219,14 @@ export function RepeatPanel({
     if (openHelpId === item.phraseId) setOpenHelpId(null);
     if (lastOutcome?.phraseId === item.phraseId) setLastOutcome(null);
 
-    motion.prepareMove(item, movingUp);
-    setPendingMove({ phraseId: item.phraseId, item: predictedItem, fromDue: wasInDue });
-    if (!wasInDue) setRestoredId(item.phraseId);
+    if (!wasInDue || leavingDue) {
+      motion.prepareMove(item, movingUp);
+      setPendingMove({ phraseId: item.phraseId, item: predictedItem, fromDue: leavingDue });
+    }
+    if (movingUp) setRestoredId(item.phraseId);
 
     try {
+      const timeZone = getBrowserTimeZone();
       const data = await requestPracticeJson<{
         result?: {
           debounced?: boolean;
@@ -236,7 +241,7 @@ export function RepeatPanel({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phraseId: item.phraseId, rating }),
+          body: JSON.stringify({ phraseId: item.phraseId, rating, ...(timeZone ? { timeZone } : {}) }),
         },
         t("repeat.saveError"),
       );
@@ -245,10 +250,11 @@ export function RepeatPanel({
       motion.prepareFlip();
       setPendingMove(null);
       onBoardChange(nextBoard);
+      const nextIsDue = nextBoard.dueToday.some((entry) => entry.phraseId === item.phraseId);
       const rawWhen = data.result?.practice?.nextReviewAt
-        ? formatDue(t, data.result.practice.nextReviewAt, nextBoard.evaluatedAt)
+        ? formatDue(t, data.result.practice.nextReviewAt, nextBoard.evaluatedAt, timeZone ?? "UTC", nextIsDue ? 0 : 1)
         : t("practice.time.today");
-      const whenLabel = rawWhen ? rawWhen.charAt(0).toLowerCase() + rawWhen.slice(1) : rawWhen;
+      const whenLabel = rawWhen ? rawWhen.charAt(0).toLocaleLowerCase() + rawWhen.slice(1) : rawWhen;
       outcomeKeyRef.current += 1;
       setLastOutcome({
         key: outcomeKeyRef.current,
@@ -279,6 +285,7 @@ export function RepeatPanel({
     setUndoingId(phraseId);
     setLocalError("");
     try {
+      const timeZone = getBrowserTimeZone();
       const data = await requestPracticeJson<{ board?: ReviewBoard }>(
         "/api/practice-memory/history",
         {
@@ -291,8 +298,9 @@ export function RepeatPanel({
                 rating: previousEvent.rating,
                 errorContext: previousEvent.errorContext,
                 expected: nextEvent,
+                ...(timeZone ? { timeZone } : {}),
               }
-            : { phraseId, eventId }),
+            : { phraseId, eventId, ...(timeZone ? { timeZone } : {}) }),
         },
         t("repeat.historyError"),
       );
@@ -345,12 +353,13 @@ export function RepeatPanel({
     setDeletingEventId(eventId);
     setHistoryError("");
     try {
+      const timeZone = getBrowserTimeZone();
       const data = await requestPracticeJson<{ board?: ReviewBoard }>(
         "/api/practice-memory/history",
         {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phraseId: activePhraseId, eventId }),
+          body: JSON.stringify({ phraseId: activePhraseId, eventId, ...(timeZone ? { timeZone } : {}) }),
         },
         t("repeat.historyError"),
       );
@@ -393,6 +402,7 @@ export function RepeatPanel({
       showDueDate={showDueDate}
       showStrugglingFlag={item.problematic}
       speaking={speakingId === item.phraseId}
+      timeZone={displayTimeZone}
     />
   );
 
@@ -528,11 +538,13 @@ export function RepeatPanel({
         entries={historyEntries}
         error={historyError}
         evaluatedAt={evaluatedAt}
+        isDue={Boolean(historyItem && board?.dueToday.some((entry) => entry.phraseId === historyItem.phraseId))}
         item={historyItem}
         loading={historyLoading}
         onClose={closeHistory}
         onDelete={(eventId) => void removeHistoryEntry(eventId)}
         open={historyPhraseId !== null}
+        timeZone={displayTimeZone}
       />
     </div>
   );

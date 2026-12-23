@@ -9,7 +9,7 @@ import {
   PRACTICE_READ_LIMIT,
   restorePracticeEvent,
 } from "@/lib/vocabulary/spaced-repetition";
-import { isRating, privateJson, readBoundedId, readErrorContext, requireSameOrigin } from "../shared";
+import { isRating, privateJson, readBoundedId, readErrorContext, readTimeZone, requireSameOrigin } from "../shared";
 
 export const dynamic = "force-dynamic";
 
@@ -62,13 +62,17 @@ export async function DELETE(request: Request) {
     if (!phraseId || !eventId) {
       return privateJson({ error: "Provide a valid phraseId and eventId." }, 400);
     }
+    const timeZone = readTimeZone(payload?.timeZone);
+    if (!timeZone.ok) {
+      return privateJson({ error: timeZone.error }, 400);
+    }
 
     const db = getD1();
     const deleted = await deletePracticeEvent(db, user.subject, phraseId, eventId);
     if (!deleted) {
       return privateJson({ error: "Practice event not found." }, 404);
     }
-    const board = await getReviewBoard(db, user.subject);
+    const board = await getReviewBoard(db, user.subject, new Date(), timeZone.value);
     return privateJson({ ...deleted, board });
   } catch (error) {
     console.error("Practice history DELETE failed:", error);
@@ -100,6 +104,10 @@ export async function PATCH(request: Request) {
     if (!expectedNote.ok) {
       return privateJson({ error: expectedNote.error }, 400);
     }
+    const timeZone = readTimeZone(payload?.timeZone);
+    if (!timeZone.ok) {
+      return privateJson({ error: timeZone.error }, 400);
+    }
 
     const db = getD1();
     const restored = await restorePracticeEvent(
@@ -117,7 +125,7 @@ export async function PATCH(request: Request) {
         restored.reason === "conflict" ? 409 : 404,
       );
     }
-    const board = await getReviewBoard(db, user.subject);
+    const board = await getReviewBoard(db, user.subject, new Date(), timeZone.value);
     return privateJson({ restored: true, phraseId: restored.phraseId, eventId: restored.eventId, practice: restored.practice, board });
   } catch (error) {
     console.error("Practice history PATCH failed:", error);

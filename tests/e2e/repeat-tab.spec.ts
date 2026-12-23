@@ -28,13 +28,15 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
       ],
     },
   }));
-  await page.route("**/api/practice-memory", async (route) => {
+  await page.route(/\/api\/practice-memory(?:\?.*)?$/, async (route) => {
     if (route.request().method() === "GET") {
+      expect(new URL(route.request().url()).searchParams.get("timeZone")).toBeTruthy();
       await route.fulfill({ json: board });
       return;
     }
-    const payload = route.request().postDataJSON() as { phraseId: string; rating: string };
-    expect(payload).toEqual({ phraseId: "p-due", rating: "good" });
+    const payload = route.request().postDataJSON() as { phraseId: string; rating: string; timeZone?: string };
+    expect(payload).toMatchObject({ phraseId: "p-due", rating: "good" });
+    expect(payload.timeZone).toBeTruthy();
     board = makeBoard({ dueToday: [] });
     await route.fulfill({
       json: {
@@ -62,20 +64,23 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
         rating: string;
         errorContext: string;
         expected: { rating: string; errorContext: string };
+        timeZone?: string;
       };
-      expect(payload).toEqual({
+      expect(payload).toMatchObject({
         phraseId: "p-due",
         eventId: "e-1",
         rating: "again",
         errorContext: "confused with run across",
         expected: { rating: "good", errorContext: "" },
       });
+      expect(payload.timeZone).toBeTruthy();
       board = makeBoard();
       await route.fulfill({ json: { restored: true, phraseId: "p-due", eventId: "e-1", board } });
       return;
     }
-    const payload = route.request().postDataJSON() as { phraseId: string; eventId: string };
-    expect(payload).toEqual({ phraseId: "p-due", eventId: "e-2" });
+    const payload = route.request().postDataJSON() as { phraseId: string; eventId: string; timeZone?: string };
+    expect(payload).toMatchObject({ phraseId: "p-due", eventId: "e-2" });
+    expect(payload.timeZone).toBeTruthy();
     historyEntries = historyEntries.filter((entry) => entry.eventId !== payload.eventId);
     board = makeBoard({
       dueToday: [{
@@ -191,7 +196,7 @@ test("Review tab handles Struggling reaching zero and Upcoming 0 -> 1 cleanly", 
   await page.route("**/api/phrases", (route) => route.fulfill({
     json: { user: { id: "u1", email: "user@example.org", name: "User" }, phrases: [] },
   }));
-  await page.route("**/api/practice-memory", async (route) => {
+  await page.route(/\/api\/practice-memory(?:\?.*)?$/, async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({ json: board });
       return;
@@ -241,7 +246,7 @@ test("Review tab sends move-down ghost when Upcoming is collapsed with no fly pi
   await page.route("**/api/phrases", (route) => route.fulfill({
     json: { user: { id: "u1", email: "user@example.org", name: "User" }, phrases: [] },
   }));
-  await page.route("**/api/practice-memory", async (route) => {
+  await page.route(/\/api\/practice-memory(?:\?.*)?$/, async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({ json: board });
       return;
@@ -298,7 +303,7 @@ test("Review tab re-sorts expanded Upcoming in place before POST finishes", asyn
   await page.route("**/api/phrases", (route) => route.fulfill({
     json: { user: { id: "u1", email: "user@example.org", name: "User" }, phrases: [] },
   }));
-  await page.route("**/api/practice-memory", async (route) => {
+  await page.route(/\/api\/practice-memory(?:\?.*)?$/, async (route) => {
     if (route.request().method() === "GET") {
       await route.fulfill({ json: board });
       return;

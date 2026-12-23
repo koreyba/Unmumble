@@ -16,7 +16,7 @@ import type {
   ReviewBoard,
   ReviewBoardItem,
 } from "@/lib/vocabulary/spaced-repetition";
-import { requestPracticeJson } from "./practice-memory-client";
+import { getBrowserTimeZone, requestPracticeJson } from "./practice-memory-client";
 import {
   findBoardItem,
   formatDue,
@@ -121,6 +121,7 @@ export function RepeatPanel({
   const dueToday = filter === "struggling" ? allDueToday.filter((item) => item.problematic) : allDueToday;
   const upcoming = filter === "struggling" ? allUpcoming.filter((item) => item.problematic) : allUpcoming;
   const evaluatedAt = board?.evaluatedAt ?? new Date().toISOString();
+  const displayTimeZone = getBrowserTimeZone();
   const hasAny = allDueToday.length > 0 || allUpcoming.length > 0;
   const historyItem = findBoardItem(board, historyPhraseId);
   const controlsDisabled = busyId !== null || undoingId !== null || deletingEventId !== null;
@@ -222,6 +223,7 @@ export function RepeatPanel({
     if (!wasInDue) setRestoredId(item.phraseId);
 
     try {
+      const timeZone = getBrowserTimeZone();
       const data = await requestPracticeJson<{
         result?: {
           debounced?: boolean;
@@ -236,7 +238,7 @@ export function RepeatPanel({
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phraseId: item.phraseId, rating }),
+          body: JSON.stringify({ phraseId: item.phraseId, rating, ...(timeZone ? { timeZone } : {}) }),
         },
         t("repeat.saveError"),
       );
@@ -246,7 +248,7 @@ export function RepeatPanel({
       setPendingMove(null);
       onBoardChange(nextBoard);
       const rawWhen = data.result?.practice?.nextReviewAt
-        ? formatDue(t, data.result.practice.nextReviewAt, nextBoard.evaluatedAt)
+        ? formatDue(t, data.result.practice.nextReviewAt, nextBoard.evaluatedAt, timeZone)
         : t("practice.time.today");
       const whenLabel = rawWhen ? rawWhen.charAt(0).toLowerCase() + rawWhen.slice(1) : rawWhen;
       outcomeKeyRef.current += 1;
@@ -279,6 +281,7 @@ export function RepeatPanel({
     setUndoingId(phraseId);
     setLocalError("");
     try {
+      const timeZone = getBrowserTimeZone();
       const data = await requestPracticeJson<{ board?: ReviewBoard }>(
         "/api/practice-memory/history",
         {
@@ -291,8 +294,9 @@ export function RepeatPanel({
                 rating: previousEvent.rating,
                 errorContext: previousEvent.errorContext,
                 expected: nextEvent,
+                ...(timeZone ? { timeZone } : {}),
               }
-            : { phraseId, eventId }),
+            : { phraseId, eventId, ...(timeZone ? { timeZone } : {}) }),
         },
         t("repeat.historyError"),
       );
@@ -345,12 +349,13 @@ export function RepeatPanel({
     setDeletingEventId(eventId);
     setHistoryError("");
     try {
+      const timeZone = getBrowserTimeZone();
       const data = await requestPracticeJson<{ board?: ReviewBoard }>(
         "/api/practice-memory/history",
         {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phraseId: activePhraseId, eventId }),
+          body: JSON.stringify({ phraseId: activePhraseId, eventId, ...(timeZone ? { timeZone } : {}) }),
         },
         t("repeat.historyError"),
       );
@@ -393,6 +398,7 @@ export function RepeatPanel({
       showDueDate={showDueDate}
       showStrugglingFlag={item.problematic}
       speaking={speakingId === item.phraseId}
+      timeZone={displayTimeZone}
     />
   );
 
@@ -533,6 +539,7 @@ export function RepeatPanel({
         onClose={closeHistory}
         onDelete={(eventId) => void removeHistoryEntry(eventId)}
         open={historyPhraseId !== null}
+        timeZone={displayTimeZone}
       />
     </div>
   );

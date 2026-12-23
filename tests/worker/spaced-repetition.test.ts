@@ -7,6 +7,7 @@ import { beforeAll, expect, it } from "vitest";
 import { registerPracticeMemory } from "../../lib/mcp/practice-memory";
 import { registerVocabulary } from "../../lib/mcp/vocabulary";
 import { editPracticePhrase, readPracticePhrase } from "../../lib/vocabulary/edit-practice-phrase";
+import { startOfNextLocalDayIso } from "../../lib/vocabulary/page-filters";
 import {
   cleanErrorContext,
   deletePracticeEvent,
@@ -290,7 +291,7 @@ it("keeps concurrent log_practice and deletePracticeEvent consistent and uses th
     SELECT p.id FROM phrase_practice_state AS state
     JOIN phrase_progress AS progress ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
     JOIN phrases AS p ON p.id = progress.phrase_id
-    WHERE state.user_id = 'alice' AND state.next_review_at <= '2026-12-10T00:00:00.000Z'
+    WHERE state.user_id = 'alice' AND state.next_review_at < '2026-12-10T00:00:00.000Z'
       AND progress.status IN ('learning_now', 'learnt', 'learned')
   `).all<{ detail: string }>();
   expect(plan.results.map(r => r.detail).join(" ")).toContain("idx_phrase_practice_state_user_due");
@@ -601,4 +602,68 @@ it("builds non-overlapping getReviewBoard sections over learning and learned onl
     db, userId, "b-due", dueEventId, "again", "missed prep",
     { rating: "good", errorContext: "" }, new Date("2026-12-10T12:00:00.000Z"),
   )).toEqual({ ok: false, reason: "conflict" });
+});
+
+it("includes cards due later the same local day using strict midnight cutoffs and DST-safe timeZone handling", async () => {
+  const userId = "tz-user";
+  await db.batch([
+    db.prepare("INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES (?, 'tz@example.org', 'TZ', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')").bind(userId),
+    db.prepare(`INSERT INTO phrases (id, text, pattern, translation, source_type, owner_id, card_key, created_at, updated_at) VALUES
+      ('tz-later-today', 'later today', 'later today', 'позже сегодня', 'custom', 'tz-user', 'tzk1', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('tz-problem-today', 'problem today', 'problem today', 'проблемное сегодня', 'custom', 'tz-user', 'tzk2', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('tz-midnight', 'next midnight', 'next midnight', 'ровно полночь', 'custom', 'tz-user', 'tzk3', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('tz-early', 'early morning', 'early morning', 'рано утром', 'custom', 'tz-user', 'tzk4', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`),
+    db.prepare(`INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at) VALUES
+      ('tz-user', 'tz-later-today', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('tz-user', 'tz-problem-today', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('tz-user', 'tz-midnight', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('tz-user', 'tz-early', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`),
+  ]);
+
+  // tz-later-today: good on Dec 20 22:30Z -> due Dec 23 22:30Z (23:30 CET in Europe/Zagreb).
+  await recordPracticeReviews(db, userId, [{ phraseId: "tz-later-today", rating: "good" }], new Date("2026-12-20T22:30:00.000Z"));
+  // tz-problem-today: again on Dec 22 22:00Z -> due Dec 23 22:00Z (23:00 CET), problematic=true.
+  await recordPracticeReviews(db, userId, [{ phraseId: "tz-problem-today", rating: "again", errorContext: "missed" }], new Date("2026-12-22T22:00:00.000Z"));
+  // tz-midnight: again on Dec 22 23:00Z -> due Dec 23 23:00Z (exact 00:00 Dec 24 CET).
+  await recordPracticeReviews(db, userId, [{ phraseId: "tz-midnight", rating: "again" }], new Date("2026-12-22T23:00:00.000Z"));
+  // tz-early: good on Dec 20 23:30Z -> due Dec 23 23:30Z (00:30 Dec 24 CET, still Dec 23 in UTC).
+  await recordPracticeReviews(db, userId, [{ phraseId: "tz-early", rating: "good" }], new Date("2026-12-20T23:30:00.000Z"));
+
+  const morning = new Date("2026-12-23T07:00:00.000Z"); // 08:00 CET in Europe/Zagreb
+  expect(startOfNextLocalDayIso("Europe/Zagreb", morning)).toBe("2026-12-23T23:00:00.000Z");
+  expect(startOfNextLocalDayIso("UTC", morning)).toBe("2026-12-24T00:00:00.000Z");
+  // America/Havana springs forward at midnight on 2026-03-08 (00:00 -> 01:00 CDT = 05:00Z).
+  expect(startOfNextLocalDayIso("America/Havana", new Date("2026-03-07T15:00:00.000Z"))).toBe("2026-03-08T05:00:00.000Z");
+
+  // In Europe/Zagreb, tz-later-today and tz-problem-today are due today; exact midnight (again -> problematic) & 00:30 tomorrow (good -> upcoming) stay out.
+  const zagrebBoard = await getReviewBoard(db, userId, morning, "Europe/Zagreb");
+  expect(zagrebBoard.dueToday.map(i => i.phraseId).sort()).toEqual(["tz-later-today", "tz-problem-today"]);
+  expect(zagrebBoard.problematic.map(i => i.phraseId)).toEqual(["tz-midnight"]);
+  expect(zagrebBoard.upcoming.map(i => i.phraseId)).toEqual(["tz-early"]);
+
+  // In UTC, tz-midnight (23:00Z) and tz-early (23:30Z) are still Dec 23 so all four are due today.
+  const utcBoard = await getReviewBoard(db, userId, morning, "UTC");
+  expect(utcBoard.dueToday.map(i => i.phraseId).sort()).toEqual([
+    "tz-early", "tz-later-today", "tz-midnight", "tz-problem-today",
+  ]);
+
+  // Early morning review after late-night 'again' preserves monotonic positive intervals and moves to tomorrow.
+  const earlyItem = zagrebBoard.dueToday.find(i => i.phraseId === "tz-problem-today")!;
+  expect(earlyItem.problematic).toBe(true);
+  expect(earlyItem.nextDays).toBeDefined();
+  expect(earlyItem.nextDays!.again).toBeGreaterThanOrEqual(1);
+  expect(earlyItem.nextDays!.again).toBeLessThanOrEqual(earlyItem.nextDays!.hard);
+  expect(earlyItem.nextDays!.hard).toBeLessThanOrEqual(earlyItem.nextDays!.good);
+  expect(earlyItem.nextDays!.good).toBeLessThanOrEqual(earlyItem.nextDays!.easy);
+  await recordPracticeReviews(db, userId, [{ phraseId: "tz-problem-today", rating: "again" }], morning);
+  const afterMorning = await getReviewBoard(db, userId, morning, "Europe/Zagreb");
+  expect(afterMorning.dueToday.map(i => i.phraseId)).toEqual(["tz-later-today"]);
+  expect(afterMorning.problematic.map(i => i.phraseId).sort()).toEqual(["tz-midnight", "tz-problem-today"]);
+
+  // getReviewCandidates matches getReviewBoard for the same timeZone and rejects invalid timeZone over MCP.
+  const zagrebCandidates = await getReviewCandidates(db, userId, { includeNew: false, now: morning, timeZone: "Europe/Zagreb" });
+  expect(zagrebCandidates.candidates.map(c => c.phraseId)).toEqual(["tz-later-today"]);
+  const utcCandidates = await getReviewCandidates(db, userId, { includeNew: false, now: morning, timeZone: "UTC" });
+  expect(utcCandidates.candidates.map(c => c.phraseId).sort()).toEqual(["tz-early", "tz-later-today", "tz-midnight"]);
+  expect((await callMcp("get_review_candidates", { timeZone: "Mars/Olympus" })).isError).toBe(true);
 });

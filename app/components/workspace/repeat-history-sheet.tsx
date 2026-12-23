@@ -7,6 +7,7 @@ export function RepeatHistorySheet({
   open,
   item,
   evaluatedAt,
+  timeZone,
   entries,
   loading,
   error,
@@ -17,6 +18,7 @@ export function RepeatHistorySheet({
   open: boolean;
   item: ReviewBoardItem | null;
   evaluatedAt: string;
+  timeZone?: string;
   entries: readonly PracticeHistoryEntry[];
   loading: boolean;
   error: string;
@@ -43,7 +45,7 @@ export function RepeatHistorySheet({
                 <span aria-hidden="true">·</span>
                 <span>{t("repeat.last", { when: formatPast(t, item.practice.lastPracticedAt, evaluatedAt) })}</span>
                 <span aria-hidden="true">·</span>
-                <span>{t("repeat.next", { when: formatDue(t, item.practice.nextReviewAt, evaluatedAt) })}</span>
+                <span>{t("repeat.next", { when: formatDue(t, item.practice.nextReviewAt, evaluatedAt, timeZone) })}</span>
               </p>
             </div>
           )}

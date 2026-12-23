@@ -9,29 +9,69 @@ export type PageFilters = {
   updatedBefore?: string;
 };
 
+const MS_PER_DAY = 86_400_000;
+
+export const MAX_TIME_ZONE_LENGTH = 64;
+export const INVALID_TIME_ZONE_ERROR = "Use a valid IANA timeZone such as Europe/Zagreb.";
+
+function createDateFormatter(timeZone?: string) {
+  return new Intl.DateTimeFormat("sv-SE", {
+    ...(timeZone ? { timeZone } : {}),
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+}
+
+function findLocalMidnightIso(
+  format: Intl.DateTimeFormat,
+  todayUtcMs: number,
+  dayOffset: number,
+): string {
+  const utc = todayUtcMs + dayOffset * MS_PER_DAY;
+  const target = new Date(utc).toISOString().slice(0, 10);
+  let low = utc - MS_PER_DAY;
+  let high = utc + MS_PER_DAY;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (format.format(mid) < target) low = mid + 1;
+    else high = mid;
+  }
+  return new Date(low).toISOString();
+}
+
 // Find the first instant of a local date, including zones with daylight saving
 // changes at midnight. Never assume that the preceding week is exactly 168 hours.
 export function practiceDateRange(group: PracticeTimeBucket, timeZone: string, now = new Date()) {
-  const format = new Intl.DateTimeFormat("sv-SE", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
-  const today = Date.parse(format.format(now) + "T00:00:00Z");
-  const day = 86_400_000;
-  function midnight(daysAgo: number) {
-    const utc = today - daysAgo * day;
-    const target = new Date(utc).toISOString().slice(0, 10);
-    let low = utc - day, high = utc + day;
-    while (low < high) {
-      const mid = Math.floor((low + high) / 2);
-      if (format.format(mid) < target) low = mid + 1;
-      else high = mid;
-    }
-    return new Date(low).toISOString();
-  }
+  const format = createDateFormatter(timeZone);
+  const todayUtcMs = Date.parse(`${format.format(now)}T00:00:00Z`);
   switch (group) {
-    case "today": return { updatedFrom: midnight(0) };
-    case "last_7_days": return { updatedFrom: midnight(7), updatedBefore: midnight(0) };
-    case "last_30_days": return { updatedFrom: midnight(30), updatedBefore: midnight(7) };
-    case "earlier": return { updatedBefore: midnight(30) };
+    case "today": return { updatedFrom: findLocalMidnightIso(format, todayUtcMs, 0) };
+    case "last_7_days": return { updatedFrom: findLocalMidnightIso(format, todayUtcMs, -7), updatedBefore: findLocalMidnightIso(format, todayUtcMs, 0) };
+    case "last_30_days": return { updatedFrom: findLocalMidnightIso(format, todayUtcMs, -30), updatedBefore: findLocalMidnightIso(format, todayUtcMs, -7) };
+    case "earlier": return { updatedBefore: findLocalMidnightIso(format, todayUtcMs, -30) };
   }
+}
+
+/**
+ * Returns the first UTC instant (exclusive upper bound for "today") of the
+ * next local calendar day in `timeZone`, handling DST changes at midnight.
+ */
+export function startOfNextLocalDayIso(timeZone: string, now = new Date()): string {
+  const format = createDateFormatter(timeZone);
+  const todayUtcMs = Date.parse(`${format.format(now)}T00:00:00Z`);
+  return findLocalMidnightIso(format, todayUtcMs, 1);
+}
+
+/**
+ * Returns the whole local calendar-day offset from `fromMs` to `toMs`
+ * (`toMs` minus `fromMs`), unaffected by DST hour shifts.
+ */
+export function calendarDaysBetween(fromMs: number, toMs: number, timeZone?: string): number {
+  const format = createDateFormatter(timeZone);
+  const fromDay = Date.parse(`${format.format(fromMs)}T00:00:00Z`);
+  const toDay = Date.parse(`${format.format(toMs)}T00:00:00Z`);
+  return Math.round((toDay - fromDay) / MS_PER_DAY);
 }
 
 export function pageFilterSql(filters: PageFilters, table: "phrases" | "p" = "phrases") {

@@ -1,4 +1,5 @@
 import { hasSameOrigin } from "@/lib/ai-chat/contracts";
+import { INVALID_TIME_ZONE_ERROR, MAX_TIME_ZONE_LENGTH } from "@/lib/vocabulary/page-filters";
 import { cleanErrorContext, PRACTICE_RATINGS, type PracticeRating } from "@/lib/vocabulary/spaced-repetition";
 
 export const MAX_RAW_ERROR_CONTEXT_LENGTH = 1000;
@@ -34,4 +35,21 @@ export function readErrorContext(
   }
   const cleaned = cleanErrorContext(rating, raw);
   return cleaned.ok ? { ok: true, value: cleaned.value } : cleaned;
+}
+
+export function readTimeZone(
+  raw: unknown,
+): { ok: true; value: string } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) return { ok: true, value: "UTC" };
+  if (typeof raw !== "string") return { ok: false, error: INVALID_TIME_ZONE_ERROR };
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > MAX_TIME_ZONE_LENGTH) {
+    return { ok: false, error: INVALID_TIME_ZONE_ERROR };
+  }
+  try {
+    new Intl.DateTimeFormat("sv-SE", { timeZone: trimmed });
+    return { ok: true, value: trimmed };
+  } catch {
+    return { ok: false, error: INVALID_TIME_ZONE_ERROR };
+  }
 }

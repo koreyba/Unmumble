@@ -46,10 +46,19 @@ test("formatPast and formatDue format relative day offsets and guard invalid dat
   assert.equal(formatPast(t, "2026-12-20T12:00:00.000Z", base), "repeat.daysAgo:count=2");
   assert.equal(formatPast(t, "invalid", base), "practice.time.today");
 
-  assert.equal(formatDue(t, "2026-12-22T12:00:00.000Z", base), "practice.time.today");
-  assert.equal(formatDue(t, "2026-12-22T13:00:00.000Z", base), "repeat.inDays:count=1");
-  assert.equal(formatDue(t, "2026-12-25T12:00:00.000Z", base), "repeat.inDays:count=3");
-  assert.equal(formatDue(t, "invalid", base), "practice.time.today");
+  assert.equal(formatDue(t, "2026-12-22T12:00:00.000Z", base, "UTC"), "practice.time.today");
+  assert.equal(formatDue(t, "2026-12-22T13:00:00.000Z", base, "UTC"), "practice.time.today");
+  assert.equal(formatDue(t, "2026-12-22T23:59:59.999Z", base, "UTC"), "practice.time.today");
+  assert.equal(formatDue(t, "2026-12-23T00:00:00.000Z", base, "UTC"), "repeat.inDays:count=1");
+  assert.equal(formatDue(t, "2026-12-23T22:00:00.000Z", "2026-12-22T08:00:00.000Z", "UTC"), "repeat.inDays:count=1");
+  assert.equal(formatDue(t, "2026-12-25T12:00:00.000Z", base, "UTC"), "repeat.inDays:count=3");
+  assert.equal(formatDue(t, "2026-12-21T12:00:00.000Z", base, "UTC"), "practice.time.today");
+  // Europe/Zagreb (UTC+1 in winter): 2026-12-22T22:30Z is 23:30 local, 2026-12-22T23:30Z is 00:30 Dec 23 local.
+  assert.equal(formatDue(t, "2026-12-22T23:30:00.000Z", "2026-12-22T22:30:00.000Z", "Europe/Zagreb"), "repeat.inDays:count=1");
+  assert.equal(formatDue(t, "2026-12-22T23:30:00.000Z", "2026-12-22T22:30:00.000Z", "UTC"), "practice.time.today");
+  // Across DST spring-forward in America/New_York (2026-03-08 is a 23-hour day).
+  assert.equal(formatDue(t, "2026-03-09T06:00:00.000Z", "2026-03-08T06:00:00.000Z", "America/New_York"), "repeat.inDays:count=1");
+  assert.equal(formatDue(t, "invalid", base, "UTC"), "practice.time.today");
 });
 
 test("ratingLabel, matchesSearch, and findBoardItem handle lookup cleanly", () => {

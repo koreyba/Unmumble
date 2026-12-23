@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { INVALID_TIME_ZONE_ERROR, MAX_TIME_ZONE_LENGTH } from "@/lib/vocabulary/page-filters";
 import {
   deletePracticeEvent,
   getReviewCandidates,
@@ -30,6 +31,7 @@ const candidatesInput = z.strictObject({
   category: z.enum(["learning", "learned"]).optional().describe("Restrict to 'learning' or 'learned' cards (never 'to_learn'). Passing 'learned' also includes unpracticed learned cards."),
   includeLearned: z.boolean().optional().describe("Include due learned cards when category is omitted (cannot be false when category is 'learned')."),
   includeNew: z.boolean().optional().describe("Include unpracticed learning cards (reason 'new')."),
+  timeZone: z.string().trim().min(1).max(MAX_TIME_ZONE_LENGTH).optional().describe("IANA timezone for end-of-day due cutoff (e.g. Europe/Zagreb). Defaults to UTC."),
 });
 
 const historyInput = z.strictObject({
@@ -55,14 +57,19 @@ export function registerPracticeMemory(server: McpServer, db: D1Database, userId
   }, async ({ entries }) => result(await recordPracticeReviews(db, userId, entries)));
 
   server.registerTool("get_review_candidates", {
-    description: "Return prioritized words to practice from learning and learned cards only (never to_learn). Ranks due learning cards by lowest FSRS recall probability first (reason 'recent_again' or 'due'), then due learned cards ('due_learned', unless includeLearned is false), then unpracticed learning cards ('new', unless includeNew is false). Pass category='learning' or 'learned' to restrict to one group; category='learned' also includes unpracticed learned cards (counts.newLearned). counts report pre-limit totals for queried buckets (unqueried buckets report 0).",
+    description: "Return prioritized words to practice from learning and learned cards only (never to_learn). Treats any card scheduled before the next local day in timeZone (default UTC) as due. Ranks due learning cards by lowest FSRS recall probability first (reason 'recent_again' or 'due'), then due learned cards ('due_learned', unless includeLearned is false), then unpracticed learning cards ('new', unless includeNew is false). Pass category='learning' or 'learned' to restrict to one group; category='learned' also includes unpracticed learned cards (counts.newLearned). counts report pre-limit totals for queried buckets (unqueried buckets report 0).",
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: candidatesInput,
   }, async input => {
     if (input.category === "learned" && input.includeLearned === false) {
       return fail("includeLearned cannot be false when category is 'learned'.");
     }
-    return result(await getReviewCandidates(db, userId, input));
+    try {
+      return result(await getReviewCandidates(db, userId, input));
+    } catch (error) {
+      if (error instanceof RangeError) return fail(INVALID_TIME_ZONE_ERROR);
+      throw error;
+    }
   });
 
   server.registerTool("get_practice_history", {

@@ -1,3 +1,4 @@
+import { calendarDaysBetween } from "../../../lib/vocabulary/page-filters.ts";
 import type { Translate } from "../interface-language.tsx";
 import type {
   PracticeRating,
@@ -20,10 +21,17 @@ export function formatPast(t: Translate, iso: string, evaluatedAt: string): stri
   return t("repeat.daysAgo", { count: days });
 }
 
-export function formatDue(t: Translate, iso: string, evaluatedAt: string): string {
-  const diffMs = Date.parse(iso) - Date.parse(evaluatedAt);
-  if (!Number.isFinite(diffMs) || diffMs <= 0) return t("practice.time.today");
-  const days = Math.max(1, Math.ceil(diffMs / MS_PER_DAY));
+export function formatDue(
+  t: Translate,
+  iso: string,
+  evaluatedAt: string,
+  timeZone?: string,
+): string {
+  const targetMs = Date.parse(iso);
+  const baseMs = Date.parse(evaluatedAt);
+  if (!Number.isFinite(targetMs) || !Number.isFinite(baseMs)) return t("practice.time.today");
+  const days = calendarDaysBetween(baseMs, targetMs, timeZone);
+  if (days <= 0) return t("practice.time.today");
   return t("repeat.inDays", { count: days });
 }
 

@@ -24,6 +24,7 @@ export function RepeatRow({
   onPrepareOpen,
   onSpeak,
   speaking = false,
+  timeZone,
 }: Readonly<{
   item: ReviewBoardItem;
   evaluatedAt: string;
@@ -42,6 +43,7 @@ export function RepeatRow({
   onPrepareOpen?: () => void;
   onSpeak?: (phrase: SpeakablePhrase) => void;
   speaking?: boolean;
+  timeZone?: string;
 }>) {
   const t = useTranslate();
   const { practice } = item;
@@ -80,7 +82,7 @@ export function RepeatRow({
             </span>
           )}
           {showDueDate && (
-            <span className="repeat-row__due">{formatDue(t, practice.nextReviewAt, evaluatedAt)}</span>
+            <span className="repeat-row__due">{formatDue(t, practice.nextReviewAt, evaluatedAt, timeZone)}</span>
           )}
         </div>
 

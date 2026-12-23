@@ -16,6 +16,7 @@ vi.mock("@/lib/auth", () => ({
   unauthorizedResponse: () => Response.json({ error: "Sign in required." }, { status: 401 }),
 }));
 
+import { startOfNextLocalDayIso } from "@/lib/vocabulary/page-filters";
 import { GET as getMemory, POST as postMemory } from "@/app/api/practice-memory/route";
 import {
   DELETE as deleteHistory,
@@ -141,4 +142,72 @@ it("returns undo metadata on debounced POST, guards PATCH with expected (409), a
     phraseId: "api-p1",
     eventId: secondJson.result.eventId,
   }))).status).toBe(404);
+});
+
+it("validates timeZone before mutations and applies it to returned review boards", async () => {
+  const badGet = await getMemory(jsonReq("/api/practice-memory?timeZone=Mars/Olympus", "GET"));
+  expect(badGet.status).toBe(400);
+  expect(badGet.headers.get("Cache-Control")).toBe("private, no-store");
+
+  const emptyGet = await getMemory(jsonReq("/api/practice-memory?timeZone=", "GET"));
+  expect(emptyGet.status).toBe(400);
+
+  const badPost = await postMemory(jsonReq("/api/practice-memory", "POST", {
+    phraseId: "api-p1",
+    rating: "good",
+    timeZone: "Invalid/Zone",
+  }));
+  expect(badPost.status).toBe(400);
+  expect(badPost.headers.get("Cache-Control")).toBe("private, no-store");
+  // Invalid timeZone must reject before recording any practice event.
+  expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM phrase_practice_events WHERE user_id = 'api-alice' AND phrase_id = 'api-p1'").first("n")).toBe(0);
+
+  const created = await postMemory(jsonReq("/api/practice-memory", "POST", {
+    phraseId: "api-p1",
+    rating: "again",
+    timeZone: "Europe/Zagreb",
+  }));
+  expect(created.status).toBe(200);
+  const createdJson = await created.json<{ result: { eventId: string } }>();
+
+  const badPatch = await patchHistory(jsonReq("/api/practice-memory/history", "PATCH", {
+    phraseId: "api-p1",
+    eventId: createdJson.result.eventId,
+    rating: "good",
+    expected: { rating: "again", errorContext: "" },
+    timeZone: "Bad/Zone",
+  }));
+  expect(badPatch.status).toBe(400);
+  expect(await env.DB.prepare("SELECT last_rating FROM phrase_practice_state WHERE user_id = 'api-alice' AND phrase_id = 'api-p1'").first("last_rating")).toBe("again");
+
+  const badDelete = await deleteHistory(jsonReq("/api/practice-memory/history", "DELETE", {
+    phraseId: "api-p1",
+    eventId: createdJson.result.eventId,
+    timeZone: "Bad/Zone",
+  }));
+  expect(badDelete.status).toBe(400);
+  expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM phrase_practice_events WHERE user_id = 'api-alice' AND phrase_id = 'api-p1'").first("n")).toBe(1);
+
+  // Exact Zagreb midnight is excluded (< cutoff), while 1 ms earlier is included regardless of wall-clock hour.
+  const zagrebMidnightIso = startOfNextLocalDayIso("Europe/Zagreb", new Date());
+  const beforeZagrebMidnightIso = new Date(Date.parse(zagrebMidnightIso) - 1).toISOString();
+  await env.DB.prepare("UPDATE phrase_practice_state SET next_review_at = ? WHERE user_id = 'api-alice' AND phrase_id = 'api-p1'")
+    .bind(zagrebMidnightIso)
+    .run();
+  const atMidnight = await (await getMemory(jsonReq("/api/practice-memory?timeZone=Europe/Zagreb", "GET"))).json<{ dueToday: { phraseId: string }[]; problematic: { phraseId: string }[] }>();
+  expect(atMidnight.dueToday.map(i => i.phraseId)).not.toContain("api-p1");
+  expect(atMidnight.problematic.map(i => i.phraseId)).toContain("api-p1");
+
+  await env.DB.prepare("UPDATE phrase_practice_state SET next_review_at = ? WHERE user_id = 'api-alice' AND phrase_id = 'api-p1'")
+    .bind(beforeZagrebMidnightIso)
+    .run();
+  const beforeMidnight = await (await getMemory(jsonReq("/api/practice-memory?timeZone=Europe/Zagreb", "GET"))).json<{ dueToday: { phraseId: string }[]; problematic: { phraseId: string }[] }>();
+  expect(beforeMidnight.dueToday.map(i => i.phraseId)).toContain("api-p1");
+
+  const cleaned = await deleteHistory(jsonReq("/api/practice-memory/history", "DELETE", {
+    phraseId: "api-p1",
+    eventId: createdJson.result.eventId,
+    timeZone: "Europe/Zagreb",
+  }));
+  expect(cleaned.status).toBe(200);
 });

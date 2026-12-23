@@ -1,7 +1,7 @@
 import { getD1 } from "@/db";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
 import { getReviewBoard, recordPracticeReviews } from "@/lib/vocabulary/spaced-repetition";
-import { isRating, privateJson, readBoundedId, readErrorContext, requireSameOrigin } from "./shared";
+import { isRating, privateJson, readBoundedId, readErrorContext, readTimeZone, requireSameOrigin } from "./shared";
 
 export const dynamic = "force-dynamic";
 
@@ -9,8 +9,13 @@ export async function GET(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
 
+  const timeZone = readTimeZone(new URL(request.url).searchParams.get("timeZone"));
+  if (!timeZone.ok) {
+    return privateJson({ error: timeZone.error }, 400);
+  }
+
   try {
-    const board = await getReviewBoard(getD1(), user.subject);
+    const board = await getReviewBoard(getD1(), user.subject, new Date(), timeZone.value);
     return privateJson(board);
   } catch (error) {
     console.error("Practice memory GET failed:", error);
@@ -35,6 +40,10 @@ export async function POST(request: Request) {
     if (!errorContext.ok) {
       return privateJson({ error: errorContext.error }, 400);
     }
+    const timeZone = readTimeZone(payload?.timeZone);
+    if (!timeZone.ok) {
+      return privateJson({ error: timeZone.error }, 400);
+    }
 
     const db = getD1();
     const recorded = await recordPracticeReviews(
@@ -49,7 +58,7 @@ export async function POST(request: Request) {
       const status = item?.error?.includes("not found") ? 404 : item?.error?.includes("changed") ? 409 : 400;
       return privateJson({ error: item?.error || "Could not save review." }, status);
     }
-    const board = await getReviewBoard(db, user.subject);
+    const board = await getReviewBoard(db, user.subject, new Date(), timeZone.value);
     return privateJson({ result: item, board });
   } catch (error) {
     console.error("Practice memory POST failed:", error);

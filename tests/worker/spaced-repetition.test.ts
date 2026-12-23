@@ -7,6 +7,7 @@ import { beforeAll, expect, it } from "vitest";
 import { registerPracticeMemory } from "../../lib/mcp/practice-memory";
 import { registerVocabulary } from "../../lib/mcp/vocabulary";
 import { editPracticePhrase, readPracticePhrase } from "../../lib/vocabulary/edit-practice-phrase";
+import { advancePracticeState, isFirstLearningState } from "../../lib/vocabulary/fsrs-engine";
 import { INVALID_TIME_ZONE_ERROR, startOfNextLocalDayIso } from "../../lib/vocabulary/page-filters";
 import {
   cleanErrorContext,
@@ -94,9 +95,9 @@ it("schedules a 1-day first learning step and continuous-day FSRS-6 intervals st
     ["again", 1], ["hard", 2], ["good", 3], ["easy", 8],
   ];
   for (const [rating, days] of expectedDays) {
-    // First practice always schedules tomorrow regardless of grade and leaves real FSRS for review #2.
+    // First practice always schedules tomorrow regardless of grade and leaves real FSRS for session #2.
     const firstState = replayPracticeEvents(
-      [{ id: "e0", rating, error_context: "", practiced_at: base }],
+      [{ id: "e0", rating, error_context: rating === "again" || rating === "hard" ? "hinted" : "", practiced_at: base }],
       "p1",
       base,
     );
@@ -105,25 +106,48 @@ it("schedules a 1-day first learning step and continuous-day FSRS-6 intervals st
     expect(firstState.fsrs_schedule_status).toBe("learning");
     expect(firstState.fsrs_reps).toBe(0);
     expect(firstState.fsrs_stability).toBe(0);
-    expect(estimateRetrievability(firstState, new Date(day1))).toBe(0);
+    expect(firstState.fsrs_difficulty).toBe(0);
+    expect(isFirstLearningState(firstState)).toBe(true);
+    expect(firstState.last_error_context).toBe(rating === "again" || rating === "hard" ? "hinted" : "");
+    expect(estimateRetrievability(firstState, new Date(day1))).toBe(0.9);
     expect(previewNextReviewDays(firstState, new Date(day1))).toEqual({
       again: 1, hard: 2, good: 3, easy: 8,
     });
 
-    // Second review runs real FSRS-6 from a fresh card (1d / 2d / 3d / 8d).
-    const secondState = replayPracticeEvents(
-      [
-        { id: "e0", rating: "easy", error_context: "", practiced_at: base },
-        { id: "e1", rating, error_context: "", practiced_at: day1 },
-      ],
-      "p1",
-      day1,
-    );
+    // Second session runs real FSRS-6 from a fresh card (1d / 2d / 3d / 8d), with full replay/incremental parity.
+    const e0 = { id: "e0", rating: "again" as const, error_context: "missed first time", practiced_at: base };
+    const e1 = { id: "e1", rating, error_context: "", practiced_at: day1 };
+    const firstWithNote = replayPracticeEvents([e0], "p1", base);
+    const secondState = replayPracticeEvents([e0, e1], "p1", day1);
+    const incrementalSecond = advancePracticeState(firstWithNote, e1, day1);
+    expect(incrementalSecond).toEqual(secondState);
     expect(secondState.fsrs_scheduled_days).toBe(days);
     expect(secondState.next_review_at).toBe(new Date(Date.parse(day1) + days * 86_400_000).toISOString());
     expect(secondState.fsrs_schedule_status).toBe("review");
     expect(secondState.fsrs_reps).toBe(1);
+    expect(secondState.last_error_context).toBe("missed first time");
+    expect(isFirstLearningState(secondState)).toBe(false);
+
+    // 2nd -> 3rd incremental parity matches full replay bit-for-bit.
+    const dayLater = new Date(Date.parse(day1) + days * 86_400_000).toISOString();
+    const e2 = { id: "e2", rating: "good" as const, error_context: "", practiced_at: dayLater };
+    expect(advancePracticeState(incrementalSecond, e2, dayLater)).toEqual(
+      replayPracticeEvents([e0, e1, e2], "p1", dayLater),
+    );
   }
+
+  // Legacy pre-PR-#90 row (reps >= 1, schedule_status = 'review') is not treated as first learning.
+  const legacyState = {
+    ...replayPracticeEvents([{ id: "e0", rating: "easy", error_context: "", practiced_at: base }], "p1", base),
+    fsrs_state: 2,
+    fsrs_stability: 8.2956,
+    fsrs_difficulty: 1,
+    fsrs_reps: 1,
+    fsrs_scheduled_days: 8,
+    fsrs_schedule_status: "review" as const,
+  };
+  expect(isFirstLearningState(legacyState)).toBe(false);
+  expect(previewNextReviewDays(legacyState, new Date(base)).easy).toBeGreaterThan(8);
 
   // Crossing UTC midnight after 25m on follow-up FSRS reviews must produce the exact same state as same UTC day +25m.
   const midnight = replayPracticeEvents([
@@ -276,14 +300,19 @@ it("records batches, handles debounce/note-preservation/clock-skew, and keeps in
   ).all<{ id: string; rating: "again" | "hard" | "good" | "easy"; error_context: string; practiced_at: string }>();
   const replayed = replayPracticeEvents(storedEvents, "c-learn-1", t20m.toISOString());
   const storedState = await db.prepare(
-    "SELECT fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, fsrs_scheduled_days, next_review_at FROM phrase_practice_state WHERE user_id = 'alice' AND phrase_id = 'c-learn-1'",
+    "SELECT fsrs_state, fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, fsrs_scheduled_days, fsrs_learning_step, fsrs_schedule_status, last_rating, last_error_context, next_review_at FROM phrase_practice_state WHERE user_id = 'alice' AND phrase_id = 'c-learn-1'",
   ).first();
   expect(storedState).toEqual({
+    fsrs_state: replayed.fsrs_state,
     fsrs_stability: replayed.fsrs_stability,
     fsrs_difficulty: replayed.fsrs_difficulty,
     fsrs_reps: replayed.fsrs_reps,
     fsrs_lapses: replayed.fsrs_lapses,
     fsrs_scheduled_days: replayed.fsrs_scheduled_days,
+    fsrs_learning_step: replayed.fsrs_learning_step,
+    fsrs_schedule_status: replayed.fsrs_schedule_status,
+    last_rating: replayed.last_rating,
+    last_error_context: replayed.last_error_context,
     next_review_at: replayed.next_review_at,
   });
 
@@ -434,6 +463,41 @@ it("paginates history, reverts errors accurately across middle/first/last delete
       practiceCount: 1,
       lastRating: "good",
       lastErrorContext: "",
+      nextReviewAt: "2026-12-05T10:00:00.000Z",
+      retrievability: 0.9,
+    });
+    const rollbackRow = await db.prepare(
+      "SELECT fsrs_state, fsrs_reps, fsrs_stability, fsrs_schedule_status FROM phrase_practice_state WHERE user_id = 'alice' AND phrase_id = 'c-rollback'",
+    ).first();
+    expect(rollbackRow).toEqual({
+      fsrs_state: 0,
+      fsrs_reps: 0,
+      fsrs_stability: 0,
+      fsrs_schedule_status: "learning",
+    });
+  }
+
+  // Deleting event #2 reverts a 2-event card back to its 1st-learning state (+1d, learning, retrievability 0.9).
+  await recordPracticeReviews(db, "alice", [{ phraseId: "c-learn-3", rating: "easy" }], new Date("2026-12-04T12:00:00.000Z"));
+  const learn3Hist = await listPracticeHistory(db, "alice", "c-learn-3", { limit: 10 });
+  expect(learn3Hist.ok).toBe(true);
+  if (learn3Hist.ok) {
+    const reverted = await deletePracticeEvent(db, "alice", "c-learn-3", learn3Hist.entries[0].eventId);
+    expect(reverted?.practice).toMatchObject({
+      practiceCount: 1,
+      lastRating: "again",
+      lastErrorContext: "total miss",
+      nextReviewAt: "2026-12-03T12:00:00.000Z",
+      retrievability: 0.9,
+    });
+    const row = await db.prepare(
+      "SELECT fsrs_state, fsrs_reps, fsrs_stability, fsrs_schedule_status FROM phrase_practice_state WHERE user_id = 'alice' AND phrase_id = 'c-learn-3'",
+    ).first();
+    expect(row).toEqual({
+      fsrs_state: 0,
+      fsrs_reps: 0,
+      fsrs_stability: 0,
+      fsrs_schedule_status: "learning",
     });
   }
 
@@ -548,8 +612,8 @@ it("builds non-overlapping getReviewBoard sections over learning and learned onl
   await recordPracticeReviews(db, userId, [{ phraseId: "b-problem", rating: "again", errorContext: "confused" }], new Date("2026-12-01T10:00:00.000Z"));
   await recordPracticeReviews(db, userId, [{ phraseId: "b-problem", rating: "hard", errorContext: "still shaky" }], new Date("2026-12-10T10:00:00.000Z"));
   // b-upcoming: first exposure on Dec 8, second review 'easy' on Dec 9 -> due Dec 17 > Dec 10.
-  await recordPracticeReviews(db, "board-user", [{ phraseId: "b-upcoming", rating: "good" }], new Date("2026-12-08T10:00:00.000Z"));
-  await recordPracticeReviews(db, "board-user", [{ phraseId: "b-upcoming", rating: "easy" }], new Date("2026-12-09T10:00:00.000Z"));
+  await recordPracticeReviews(db, userId, [{ phraseId: "b-upcoming", rating: "good" }], new Date("2026-12-08T10:00:00.000Z"));
+  await recordPracticeReviews(db, userId, [{ phraseId: "b-upcoming", rating: "easy" }], new Date("2026-12-09T10:00:00.000Z"));
 
   const board = await getReviewBoard(db, userId, new Date("2026-12-10T12:00:00.000Z"));
   expect(board.dueToday.map(i => i.phraseId)).toEqual(["b-due"]);
@@ -557,20 +621,25 @@ it("builds non-overlapping getReviewBoard sections over learning and learned onl
   expect(board.problematic.map(i => i.phraseId)).toEqual(["b-problem"]);
   expect(board.upcoming.map(i => i.phraseId)).toEqual(["b-upcoming"]);
   expect(board.unpracticedCount).toBe(1);
-  expect(board.dueToday[0].nextDays).toEqual({
-    again: expect.any(Number),
-    hard: expect.any(Number),
-    good: expect.any(Number),
-    easy: expect.any(Number),
+  expect(board.dueToday[0].nextDays).toEqual({ again: 1, hard: 2, good: 3, easy: 8 });
+
+  // Inside the 20m debounce window of a 1st-learning card, nextDays reports 1d across all grades.
+  const withinDebounceBoard = await getReviewBoard(db, userId, new Date("2026-12-01T10:10:00.000Z"));
+  expect(withinDebounceBoard.problematic.find(i => i.phraseId === "b-due")?.nextDays).toEqual({
+    again: 1, hard: 1, good: 1, easy: 1,
   });
 
-  // Debounced overwrite omits undo metadata by default (MCP) and exposes previousEvent/nextEvent when requested.
+  // Debounced overwrite omits undo metadata by default (MCP), preserves +1d scheduling, and exposes undo meta when requested.
   const firstAgain = await recordPracticeReviews(db, userId, [
     { phraseId: "b-due", rating: "easy" },
   ], new Date("2026-12-01T10:05:00.000Z"));
   expect(firstAgain.results[0].debounced).toBe(true);
   expect(firstAgain.results[0].previousEvent).toBeUndefined();
   expect(firstAgain.results[0].nextEvent).toBeUndefined();
+  expect(firstAgain.results[0].practice).toMatchObject({
+    nextReviewAt: "2026-12-02T10:00:00.000Z",
+    retrievability: 0.9,
+  });
 
   const undoable = await recordPracticeReviews(db, userId, [
     { phraseId: "b-due", rating: "good" },
@@ -654,7 +723,8 @@ it("includes cards due later the same local day using strict midnight cutoffs an
       ('tz-user', 'tz-early', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`),
   ]);
 
-  // tz-later-today: good on Dec 20 22:30Z -> due Dec 21 22:30Z (still due on Dec 23).
+  // tz-later-today: 1st exposure Dec 19, 2nd review 'good' Dec 20 22:30Z -> due Dec 23 22:30Z (23:30 CET, later today).
+  await recordPracticeReviews(db, userId, [{ phraseId: "tz-later-today", rating: "good" }], new Date("2026-12-19T22:30:00.000Z"));
   await recordPracticeReviews(db, userId, [{ phraseId: "tz-later-today", rating: "good" }], new Date("2026-12-20T22:30:00.000Z"));
   // tz-problem-today: again on Dec 22 22:00Z -> due Dec 23 22:00Z (23:00 CET), problematic=true.
   await recordPracticeReviews(db, userId, [{ phraseId: "tz-problem-today", rating: "again", errorContext: "missed" }], new Date("2026-12-22T22:00:00.000Z"));
@@ -726,6 +796,30 @@ it("includes cards due later the same local day using strict midnight cutoffs an
   expect(fallBackBoard.problematic.map(i => i.phraseId)).toContain("tz-dst-rated");
   const fallBackCandidates = await getReviewCandidates(db, userId, { includeNew: false, now: fallBackNow, timeZone: "America/New_York" });
   expect(fallBackCandidates.candidates.map(c => c.phraseId)).toEqual(["tz-dst-due"]);
+
+  // Day-1 first-practice cards rank ahead of older multi-review cards while keeping placeholder retrievability 0.9.
+  const rankUser = "rank-user";
+  await db.batch([
+    db.prepare("INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES (?, 'rank@example.org', 'Rank', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')").bind(rankUser),
+    db.prepare(`INSERT INTO phrases (id, text, pattern, translation, source_type, owner_id, card_key, created_at, updated_at) VALUES
+      ('r-old', 'old forgotten', 'old forgotten', 'старое', 'custom', 'rank-user', 'rk1', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'),
+      ('r-new-day1', 'yesterday easy', 'yesterday easy', 'вчерашнее', 'custom', 'rank-user', 'rk2', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')`),
+    db.prepare(`INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at) VALUES
+      ('rank-user', 'r-old', 'learning_now', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'),
+      ('rank-user', 'r-new-day1', 'learning_now', '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z')`),
+  ]);
+  await recordPracticeReviews(db, rankUser, [{ phraseId: "r-old", rating: "again" }], new Date("2026-11-01T10:00:00.000Z"));
+  await recordPracticeReviews(db, rankUser, [{ phraseId: "r-old", rating: "good" }], new Date("2026-11-02T10:00:00.000Z"));
+  await recordPracticeReviews(db, rankUser, [{ phraseId: "r-new-day1", rating: "easy" }], new Date("2026-12-22T10:00:00.000Z"));
+  const rankNow = new Date("2026-12-23T12:00:00.000Z");
+  const rankBoard = await getReviewBoard(db, rankUser, rankNow, "UTC");
+  expect(rankBoard.dueToday.map(i => i.phraseId)).toEqual(["r-new-day1", "r-old"]);
+  expect(rankBoard.dueToday[0].practice.retrievability).toBe(0.9);
+  expect(rankBoard.dueToday[0]).not.toHaveProperty("firstLearning");
+  expect(rankBoard.dueToday[1].practice.retrievability).toBeLessThan(0.9);
+  const rankCandidates = await getReviewCandidates(db, rankUser, { includeNew: false, now: rankNow, timeZone: "UTC" });
+  expect(rankCandidates.candidates.map(c => c.phraseId)).toEqual(["r-new-day1", "r-old"]);
+  expect(rankCandidates.candidates[0]).not.toHaveProperty("firstLearning");
 
   // MCP get_review_candidates validates timeZone strictly and accepts valid IANA zones.
   const validMcp = await callMcp("get_review_candidates", { timeZone: "Europe/Zagreb", includeNew: false });

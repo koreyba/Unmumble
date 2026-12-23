@@ -102,12 +102,16 @@ it("returns undo metadata on debounced POST, guards PATCH with expected (409), a
       debounced: boolean;
       previousEvent: { rating: string; errorContext: string };
       nextEvent: { rating: string; errorContext: string };
+      practice: { nextReviewAt: string; lastPracticedAt: string; retrievability: number };
     };
   }>();
   expect(secondJson.result.debounced).toBe(true);
   expect(secondJson.result.eventId).toBe(firstJson.result.eventId);
   expect(secondJson.result.previousEvent).toEqual({ rating: "again", errorContext: "mixed up" });
   expect(secondJson.result.nextEvent).toEqual({ rating: "good", errorContext: "" });
+  expect(secondJson.result.practice.retrievability).toBe(0.9);
+  expect(Date.parse(secondJson.result.practice.nextReviewAt) - Date.parse(secondJson.result.practice.lastPracticedAt))
+    .toBe(86_400_000);
 
   const conflict = await patchHistory(jsonReq("/api/practice-memory/history", "PATCH", {
     phraseId: "api-p1",

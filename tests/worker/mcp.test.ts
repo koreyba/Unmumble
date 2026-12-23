@@ -345,8 +345,19 @@ it("supports the official client over Streamable HTTP and advertises a single ac
     const phraseId = (added.structuredContent as { rows: { phraseId: string }[] }).rows[0].phraseId;
     const beforeLog = await client.callTool({ name: "get_review_candidates", arguments: { category: "learning" } });
     expect((beforeLog.structuredContent as { candidates: { phraseId: string }[] }).candidates.map(c => c.phraseId)).toContain(phraseId);
-    const logged = await client.callTool({ name: "log_practice", arguments: { entries: [{ phraseId, rating: "hard", errorContext: "slow recall" }] } });
-    expect(logged.structuredContent).toMatchObject({ recorded: 1, updated: 0, failed: 0 });
+    const logged = await client.callTool({ name: "log_practice", arguments: { entries: [{ phraseId, rating: "easy" }] } });
+    expect(logged.structuredContent).toMatchObject({
+      recorded: 1,
+      updated: 0,
+      failed: 0,
+      results: [{ ok: true, practice: { retrievability: 0.9, lastRating: "easy" } }],
+    });
+    const loggedPractice = (logged.structuredContent as { results: Array<{ practice: { lastPracticedAt: string; nextReviewAt: string; retrievability: number } }> }).results[0].practice;
+    expect(Date.parse(loggedPractice.nextReviewAt) - Date.parse(loggedPractice.lastPracticedAt)).toBe(86_400_000);
+    const phraseAfterLog = await client.callTool({ name: "get_phrase", arguments: { phraseId } });
+    expect(phraseAfterLog.structuredContent).toMatchObject({
+      practice: { nextReviewAt: loggedPractice.nextReviewAt, retrievability: 0.9, lastRating: "easy" },
+    });
     const afterLog = await client.callTool({ name: "get_review_candidates", arguments: { category: "learning" } });
     expect((afterLog.structuredContent as { candidates: { phraseId: string }[] }).candidates.map(c => c.phraseId)).not.toContain(phraseId);
     const history = await client.callTool({ name: "get_practice_history", arguments: { phraseId } });

@@ -122,7 +122,7 @@ export function registerVocabulary(server: McpServer, db: D1Database, user: Auth
   }
 
   server.registerTool("get_phrase", {
-    description: "Read one saved card's translation, context, catalog analysis, example count and compact FSRS practice summary (or null if never practiced). Returns activeVersion for update_phrase and meaningTarget for delete_meaning.",
+    description: "Read one saved card's translation, context, catalog analysis, example count and compact FSRS practice summary (or null if never practiced; retrievability is placeholder 0.9 until the second session starts FSRS-6). Returns activeVersion for update_phrase and meaningTarget for delete_meaning.",
     annotations: read,
     inputSchema: getPhraseInput,
   }, ({ phraseId }) => phraseResult(phraseId));

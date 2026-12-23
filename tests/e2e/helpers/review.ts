@@ -56,10 +56,10 @@ const defaultUpcomingItem: ReviewBoardFixtureItem = {
   context: "",
   problematic: false,
   practice: {
-    practiceCount: 1,
-    successCount: 1,
+    practiceCount: 2,
+    successCount: 2,
     failureCount: 0,
-    ratings: { again: 0, hard: 0, good: 0, easy: 1 },
+    ratings: { again: 0, hard: 0, good: 1, easy: 1 },
     lastRating: "easy",
     lastErrorContext: "",
     lastPracticedAt: "2026-12-22T09:00:00.000Z",

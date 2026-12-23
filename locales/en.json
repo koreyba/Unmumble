@@ -807,6 +807,7 @@
   "repeat.stats": "{total} total · {ok} ok · {fail} missed",
   "repeat.last": "Last: {when}",
   "repeat.next": "Next: {when}",
+  "repeat.tomorrow": "Tomorrow",
   "repeat.inDays": "In {count} d",
   "repeat.daysAgo": "{count} d ago",
   "repeat.ratingAgain": "Again",

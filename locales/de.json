@@ -807,6 +807,7 @@
   "repeat.stats": "{total} gesamt · {ok} richtig · {fail} falsch",
   "repeat.last": "Zuletzt: {when}",
   "repeat.next": "Nächste: {when}",
+  "repeat.tomorrow": "Morgen",
   "repeat.inDays": "In {count} T.",
   "repeat.daysAgo": "Vor {count} T.",
   "repeat.ratingAgain": "Nochmal",

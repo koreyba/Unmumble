@@ -352,7 +352,7 @@ test("Review tab re-sorts expanded Upcoming in place before POST finishes", asyn
 test.describe("Europe/Zagreb calendar-day labels", () => {
   test.use({ timezoneId: "Europe/Zagreb" });
 
-  test("renders Today in History for later-today card, In 1 d for late tomorrow, and calendar-day Last/toast labels", async ({ page }) => {
+  test("renders Today in History for later-today card, Tomorrow for late tomorrow, and calendar-day Last/toast labels", async ({ page }) => {
     const nowIso = "2026-12-22T10:00:00.000Z"; // 11:00 CET Dec 22
     const dueLater = {
       ...defaultDueItem,
@@ -441,11 +441,11 @@ test.describe("Europe/Zagreb calendar-day labels", () => {
     await page.keyboard.press("Escape");
 
     await page.locator("details.repeat-upcoming summary").click();
-    await expect(page.locator(".repeat-row[data-phrase-id='p-tomorrow'] .repeat-row__due")).toHaveText("In 1 d");
+    await expect(page.locator(".repeat-row[data-phrase-id='p-tomorrow'] .repeat-row__due")).toHaveText("Tomorrow");
 
     await dueCard.getByRole("button", { name: "Show translation" }).click();
     await dueCard.getByRole("button", { name: /Again/ }).click();
-    await expect(page.getByText("Saved — next review in 1 d")).toBeVisible();
+    await expect(page.getByText("Saved — next review tomorrow")).toBeVisible();
     expect(seenGetTz.every((tz) => tz === "Europe/Zagreb")).toBe(true);
     expect(seenPostTz).toEqual(["Europe/Zagreb"]);
   });

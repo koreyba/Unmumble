@@ -110,13 +110,23 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await expect(reviewTab).toContainText("1");
   await reviewTab.click();
 
-  await expect(page.getByRole("heading", { name: "Review today" })).toBeVisible();
+  const dueDetails = page.locator("details.repeat-due");
+  await expect(dueDetails.locator("summary")).toContainText("Review today");
+  await expect(dueDetails).toHaveAttribute("open", "");
   await expect(page.getByRole("heading", { name: "Struggling" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Open filters" })).toBeHidden();
   await expect(page.getByRole("button", { name: /Added/ })).toBeHidden();
   await expect(page.getByText("confused with run across")).toBeVisible();
   await expect(page.getByText("случайно встретить")).toBeHidden();
   await expect(page.locator(".repeat-row[data-phrase-id='p-due']").getByText("Struggling")).toBeVisible();
+
+  // Review today is open by default and collapses like the other groups.
+  await dueDetails.locator("summary").click();
+  await expect(dueDetails).not.toHaveAttribute("open", "");
+  await expect(page.getByText("confused with run across")).toBeHidden();
+  await dueDetails.locator("summary").click();
+  await expect(dueDetails).toHaveAttribute("open", "");
+  await expect(page.getByText("confused with run across")).toBeVisible();
 
   // Upcoming is collapsed by default; Struggling filter switches it to an open section and hides non-struggling items.
   const upcomingDetails = page.locator("details.repeat-upcoming");
@@ -246,7 +256,7 @@ test("Review tab adds a word to review with one button and Undo returns it", asy
   await expect(section.locator("summary")).toContainText("Not in review yet");
   await expect(section.locator("summary")).toContainText("12");
   // Nothing is scheduled yet, so an empty Review today would only be noise.
-  await expect(page.getByRole("heading", { name: "Review today" })).toBeHidden();
+  await expect(page.locator("details.repeat-due")).toHaveCount(0);
   await expect(section.locator(".repeat-row")).toHaveCount(10);
   await section.getByRole("button", { name: "Show 2 more" }).click();
   await expect(section.locator(".repeat-row")).toHaveCount(12);
@@ -261,7 +271,7 @@ test("Review tab adds a word to review with one button and Undo returns it", asy
   await expect(page.getByText("call it a day · Saved — next review tomorrow")).toBeVisible();
   await expect(section.locator("summary")).toContainText("11");
   await expect(card).toHaveCount(0);
-  await expect(page.locator("details.repeat-upcoming:not(.repeat-unpracticed)")).toContainText("1");
+  await expect(page.locator("details.repeat-upcoming")).toContainText("1");
 
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(card).toBeVisible();

@@ -85,6 +85,7 @@ export function RepeatPanel({
   const [revealedIds, setRevealedIds] = useState<Set<string>>(() => new Set());
   const [contextOpenIds, setContextOpenIds] = useState<Set<string>>(() => new Set());
   const [filter, setFilter] = useState<"all" | "struggling">("all");
+  const [dueOpen, setDueOpen] = useState(true);
   const [upcomingOpen, setUpcomingOpen] = useState(false);
   const [unpracticedOpen, setUnpracticedOpen] = useState(true);
   const [unpracticedLimit, setUnpracticedLimit] = useState(UNPRACTICED_PAGE_SIZE);
@@ -138,7 +139,7 @@ export function RepeatPanel({
 
   const motion = useRepeatMotion(
     listRef,
-    [allDueToday.length, allUpcoming.length, board, filter, pendingMove, unpracticedOpen, upcomingOpen],
+    [allDueToday.length, allUpcoming.length, board, dueOpen, filter, pendingMove, unpracticedOpen, upcomingOpen],
     onDepartGhost,
   );
 
@@ -498,11 +499,18 @@ export function RepeatPanel({
       )}
 
       {(filter === "all" ? hasScheduled : dueToday.length > 0) && (
-        <section aria-labelledby="repeat-due-heading" className="practice-time-group repeat-group">
-          <h2 className="practice-time-group__heading repeat-group__heading" id="repeat-due-heading">
+        <details
+          className="practice-time-group repeat-collapsible repeat-due"
+          onToggle={(event) => setDueOpen(event.currentTarget.open)}
+          open={dueOpen}
+        >
+          <summary className="practice-time-group__heading repeat-collapsible__summary">
+            <span aria-hidden="true" className="practice-time-group__chevron repeat-collapsible__chevron">
+              <ChevronRightIcon size={16} />
+            </span>
             <span className="practice-time-group__title">{t("repeat.today")}</span>
             <span className="practice-time-group__count">{dueToday.length}</span>
-          </h2>
+          </summary>
           <div className="practice-time-group__list">
             {dueToday.length === 0 ? (
               <p className="repeat-group__empty">{t("repeat.allCaughtUp")}</p>
@@ -510,17 +518,17 @@ export function RepeatPanel({
               dueToday.map((item) => renderRow(item, false))
             )}
           </div>
-        </section>
+        </details>
       )}
 
       {unpracticed.length > 0 && (
         <details
-          className="practice-time-group repeat-upcoming repeat-unpracticed"
+          className="practice-time-group repeat-collapsible repeat-unpracticed"
           onToggle={(event) => setUnpracticedOpen(event.currentTarget.open)}
           open={unpracticedOpen}
         >
-          <summary className="practice-time-group__heading repeat-upcoming__summary">
-            <span aria-hidden="true" className="practice-time-group__chevron repeat-upcoming__chevron">
+          <summary className="practice-time-group__heading repeat-collapsible__summary">
+            <span aria-hidden="true" className="practice-time-group__chevron repeat-collapsible__chevron">
               <ChevronRightIcon size={16} />
             </span>
             <span className="practice-time-group__title">{t("repeat.unpracticed")}</span>
@@ -555,12 +563,12 @@ export function RepeatPanel({
           </section>
         ) : (
           <details
-            className="practice-time-group repeat-upcoming"
+            className="practice-time-group repeat-collapsible repeat-upcoming"
             onToggle={(event) => setUpcomingOpen(event.currentTarget.open)}
             open={upcomingOpen}
           >
-            <summary className="practice-time-group__heading repeat-upcoming__summary">
-              <span aria-hidden="true" className="practice-time-group__chevron repeat-upcoming__chevron">
+            <summary className="practice-time-group__heading repeat-collapsible__summary">
+              <span aria-hidden="true" className="practice-time-group__chevron repeat-collapsible__chevron">
                 <ChevronRightIcon size={16} />
               </span>
               <span className="practice-time-group__title">{t("repeat.upcoming")}</span>

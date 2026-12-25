@@ -68,12 +68,12 @@
   font-size: 14.5px;
 }
 
-details.repeat-upcoming:not([open]) {
+details.repeat-collapsible:not([open]) {
   display: block;
   padding: 8px 0;
 }
 
-.repeat-upcoming__summary {
+.repeat-collapsible__summary {
   list-style: none;
   display: flex;
   align-items: center;
@@ -90,26 +90,26 @@ details.repeat-upcoming:not([open]) {
   transition: background-color var(--duration-fast) var(--ease-out);
 }
 
-.repeat-upcoming__summary::-webkit-details-marker {
+.repeat-collapsible__summary::-webkit-details-marker {
   display: none;
 }
 
 @media (hover: hover) {
-  .repeat-upcoming__summary:hover {
+  .repeat-collapsible__summary:hover {
     background: var(--wash, var(--color-interactive-soft));
   }
 }
 
-.repeat-upcoming__summary:focus-visible {
+.repeat-collapsible__summary:focus-visible {
   outline: 2px solid var(--play, var(--color-focus));
   outline-offset: 2px;
 }
 
-.repeat-upcoming[open] > .repeat-upcoming__summary > .repeat-upcoming__chevron {
+.repeat-collapsible[open] > .repeat-collapsible__summary > .repeat-collapsible__chevron {
   transform: rotate(90deg);
 }
 
-.repeat-upcoming::details-content {
+.repeat-collapsible::details-content {
   grid-column: 2;
   min-width: 0;
   interpolate-size: allow-keywords;
@@ -117,12 +117,12 @@ details.repeat-upcoming:not([open]) {
   contain: layout;
 }
 
-.repeat-upcoming[open]::details-content {
+.repeat-collapsible[open]::details-content {
   overflow: visible;
   contain: none;
 }
 
-.repeat-upcoming:not([open])::details-content {
+.repeat-collapsible:not([open])::details-content {
   block-size: 0;
 }
 
@@ -482,14 +482,14 @@ details.repeat-upcoming:not([open]) {
     margin-inline: 0;
   }
 
-  .repeat-upcoming__summary {
+  .repeat-collapsible__summary {
     width: 100%;
     font-size: 15px;
     padding-inline: 0;
     margin-inline: 0;
   }
 
-  .repeat-upcoming::details-content {
+  .repeat-collapsible::details-content {
     grid-column: 1 / -1;
   }
 
@@ -560,7 +560,7 @@ details.repeat-upcoming:not([open]) {
 
 @media (prefers-reduced-motion: reduce) {
   .repeat-row.is-just-landed,
-  .repeat-upcoming__summary,
+  .repeat-collapsible__summary,
   .repeat-rating-btn,
   .repeat-link-btn {
     animation: none;
@@ -569,7 +569,7 @@ details.repeat-upcoming:not([open]) {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .repeat-upcoming::details-content {
+  .repeat-collapsible::details-content {
     transition: block-size var(--duration-base) var(--ease-out),
       content-visibility var(--duration-base) var(--ease-out);
     transition-behavior: allow-discrete;

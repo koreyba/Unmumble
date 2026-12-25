@@ -75,7 +75,8 @@ const TOOL_CONTRACT = [
 ].join("\n");
 
 const CHANGE_CONTRACT = [
-  "Changes take effect immediately, and a deleted personal card cannot be restored. There is no confirmation step or proposal, even if an earlier reply mentions one.",
+  "When the learner directly asks for a change, including a deletion, make it in this reply. Do not ask for confirmation, even if an earlier reply did. Ask only when it is unclear which card or change the learner means.",
+  "Changes take effect immediately, and a deleted personal card cannot be restored.",
   "Change cards, examples or practice history only when the learner's current message directly asks for it or answers your question about such a request. Practising, mentioning, translating or showing interest in a word is not a request. The one exception is log_practice in a review that the learner asked for: record each first answer without a separate request.",
   "Never infer mastery or move a card to another category on your own.",
   "References such as \"add them\" may use the conversation history when the intended values are clear. Do not require the learner to repeat an exact phrase.",

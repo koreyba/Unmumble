@@ -54,6 +54,7 @@ test("prompt keeps vocabulary practice learner-led and explains in Russian", () 
   assert.match(result.system, /Never infer the current state from conversation history/);
   assert.match(result.system, /at most 5 rounds of tool calls and 6 calls in total/);
   assert.match(result.system, /Changes take effect immediately, and a deleted personal card cannot be restored/);
+  assert.match(result.system, /Do not ask for confirmation/);
   assert.match(result.system, /only when the learner's current message directly asks for it/);
   assert.match(result.system, /Never infer mastery or move a card to another category on your own/);
   assert.match(result.system, /If several cards match or the change is unclear, list the options by text and translation, ask, and change nothing/);

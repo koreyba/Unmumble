@@ -366,7 +366,7 @@
 .ai-chat-message-text pre { max-width: 100%; margin: .7em 0; padding: 12px 14px; overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-overlay-soft); white-space: pre; }
 .ai-chat-message-text pre code { padding: 0; border: 0; background: transparent; }
 .ai-chat-message-text blockquote { margin: .7em 0; padding-inline-start: 14px; border-inline-start: 3px solid var(--color-interactive-border); color: var(--color-text-secondary); }
-.ai-chat-message-text a { color: var(--color-interactive-link); font-weight: 700; text-underline-offset: .18em; }
+.ai-chat-message-text a { color: var(--color-interactive-link); font-weight: 700; text-decoration-line: underline; text-underline-offset: .18em; }
 .ai-chat-message-text table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
 .ai-chat-message-text th,
 .ai-chat-message-text td { padding: 7px 11px; border: 1px solid var(--color-border); text-align: start; }

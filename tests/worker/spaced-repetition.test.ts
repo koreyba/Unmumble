@@ -1019,6 +1019,25 @@ it("moves a card to Learned once its gap reaches the threshold, only when the us
   expect((await answerGood("m-to-learn", 5)).last.movedToLearned).toBeUndefined();
   expect((await progress("m-to-learn"))?.status).toBe("to_learn");
 
+  // A word that was already past the threshold moves on its next answer, and undoing that answer returns it.
+  const matureAt = new Date((await getPracticeSummary(db, userId, "m-off"))!.nextReviewAt);
+  const minutesLater = (minutes: number) => new Date(matureAt.getTime() + minutes * 60_000);
+  const moved = await log("m-off", "good", matureAt);
+  expect(moved.movedToLearned).toBe(true);
+  await deletePracticeEvent(db, userId, "m-off", moved.eventId!, minutesLater(1));
+  expect((await progress("m-off"))?.status).toBe("learning_now");
+
+  // The same holds when only the corrected grade made the move.
+  await setAutoMoveToLearned(db, userId, false);
+  expect((await log("m-off", "good", minutesLater(2))).movedToLearned).toBeUndefined();
+  await setAutoMoveToLearned(db, userId, true);
+  const corrected = await log("m-off", "easy", minutesLater(3));
+  expect(corrected).toMatchObject({ debounced: true, movedToLearned: true });
+  await restorePracticeEvent(
+    db, userId, "m-off", corrected.eventId!, "good", "", { rating: "easy", errorContext: "" }, minutesLater(4), true,
+  );
+  expect((await progress("m-off"))?.status).toBe("learning_now");
+
   // The first practice plus four Good answers, as the hint in Review says.
   const { last, when } = await answerGood("m-on", 5);
   expect(last.movedToLearned).toBe(true);

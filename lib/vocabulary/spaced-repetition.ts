@@ -1088,7 +1088,10 @@ export async function deletePracticeEvent(
           DELETE FROM phrase_practice_state
           WHERE user_id = ? AND phrase_id = ? AND changes() = 1
         `).bind(userId, phraseId),
-      ...undoAutoMoveUnlessLearned(db, userId, phraseId, recomputed, events.at(-1), nowIso),
+      // Without its latest practice the card loses the move that practice made, however long its earlier gap was.
+      ...undoAutoMoveUnlessLearned(
+        db, userId, phraseId, events.at(-1)?.id === eventId ? null : recomputed, events.at(-1), nowIso,
+      ),
     ]);
     if (deleted.meta.changes === 1) {
       return {
@@ -1111,6 +1114,8 @@ export async function restorePracticeEvent(
   rawErrorContext: string,
   expected: { rating: PracticeRating; errorContext: string },
   now: Date = new Date(),
+  /** The correction being undone also moved the card, so its earlier grade must not keep it in Learned. */
+  undoMove = false,
 ): Promise<
   | { ok: true; restored: true; phraseId: string; eventId: string; practice: PracticeSummary }
   | { ok: false; reason: "not_found" | "conflict" }
@@ -1142,7 +1147,7 @@ export async function restorePracticeEvent(
     const [updated] = await db.batch([
       updateEventStatement(db, userId, phraseId, eventId, rating, cleaned.value, eventSnapshot(events)),
       upsertStateStatement(db, userId, phraseId, recomputed, true),
-      ...undoAutoMoveUnlessLearned(db, userId, phraseId, recomputed, latest, nowIso),
+      ...undoAutoMoveUnlessLearned(db, userId, phraseId, undoMove ? null : recomputed, latest, nowIso),
     ]);
     if (updated.meta.changes === 1) {
       return {

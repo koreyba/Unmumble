@@ -121,6 +121,7 @@ export async function PATCH(request: Request) {
       nextNote.value ?? "",
       { rating: expectedRating, errorContext: expectedNote.value ?? "" },
       now,
+      payload?.undoMove === true,
     );
     if (!restored.ok) {
       return privateJson(

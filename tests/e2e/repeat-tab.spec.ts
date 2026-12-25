@@ -323,6 +323,56 @@ test("Add to learned takes a word out of Review and Undo brings it back", async 
   expect(statuses).toEqual(["learnt", "learning_now"]);
 });
 
+test("Add to learned keeps a board that loaded while it was saving", async ({ page }) => {
+  let boardLoads = 0;
+  let finishLoad = () => {};
+  let finishSave = () => {};
+  const loadGate = new Promise<void>((resolve) => { finishLoad = resolve; });
+  const saveGate = new Promise<void>((resolve) => { finishSave = resolve; });
+  await stubCatalog(page);
+  await page.route("**/api/session", (route) => route.fulfill({
+    json: { user: { id: "u1", email: "user@example.org", name: "User" } },
+  }));
+  await page.route("**/api/phrases", async (route) => {
+    if (route.request().method() === "PATCH") {
+      await saveGate;
+      await route.fulfill({ json: { ok: true, status: "learnt", updated_at: evaluatedAt } });
+      return;
+    }
+    await route.fulfill({ json: { user: { id: "u1", email: "user@example.org", name: "User" }, phrases: [] } });
+  });
+  let reopened = false;
+  await page.route(/^https?:\/\/[^/]+\/api\/practice-memory(?:\?.*)?$/, async (route) => {
+    boardLoads += 1;
+    if (!reopened) {
+      await route.fulfill({ json: makeBoard({ problematic: [], upcoming: [], unpracticed: [defaultNewItem] }) });
+      return;
+    }
+    await loadGate;
+    // Meanwhile the due word was reviewed elsewhere, for example in the AI chat.
+    await route.fulfill({ json: makeBoard({ dueToday: [], problematic: [], upcoming: [], unpracticed: [defaultNewItem] }) });
+  });
+
+  await page.goto("/practice");
+  await page.getByRole("tab", { name: /Review/ }).click();
+  const dueCard = page.locator(".repeat-row[data-phrase-id='p-due']");
+  const newCard = page.locator(".repeat-row[data-phrase-id='p-new']");
+  await expect(dueCard).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("tab", { name: /^Learned/ }).click();
+  reopened = true;
+  const loadsBefore = boardLoads;
+  await page.getByRole("tab", { name: /Review/ }).click();
+  await expect.poll(() => boardLoads).toBeGreaterThan(loadsBefore);
+  await newCard.getByRole("button", { name: "Add to learned: call it a day" }).click();
+  finishLoad();
+  await expect(dueCard).toHaveCount(0);
+  finishSave();
+  await expect(page.getByText("call it a day · Moved to Learned")).toBeVisible();
+  await expect(newCard).toHaveCount(0);
+  await expect(dueCard).toHaveCount(0);
+});
+
 test("the automatic move setting is saved, explained and applied to the next review", async ({ page }) => {
   const due = { ...defaultDueItem, problematic: false, nextDays: { again: 1, hard: 80, good: 196, easy: 400 } };
   let board = makeBoard({ dueToday: [due], problematic: [], upcoming: [] });

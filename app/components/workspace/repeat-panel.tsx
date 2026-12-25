@@ -64,12 +64,12 @@ type PendingMove = {
 };
 
 /** An updated session gets its earlier grade back; a new one is deleted. */
-function undoRequest({ phraseId, eventId, debounced, previousEvent, nextEvent }: RecentOutcome) {
+function undoRequest({ phraseId, eventId, debounced, previousEvent, nextEvent, movedToLearned }: RecentOutcome) {
   const timeZone = getBrowserTimeZone();
   const target = { phraseId, eventId, ...(timeZone ? { timeZone } : {}) };
   if (!debounced) return { method: "DELETE", body: target };
   if (!previousEvent || !nextEvent) return null;
-  return { method: "PATCH", body: { ...target, ...previousEvent, expected: nextEvent } };
+  return { method: "PATCH", body: { ...target, ...previousEvent, expected: nextEvent, undoMove: movedToLearned } };
 }
 
 function outcomeMessage(t: ReturnType<typeof useTranslate>, outcome: RecentOutcome) {
@@ -87,6 +87,7 @@ export function RepeatPanel({
   searchQuery = "",
   onRetry,
   onBoardChange,
+  onBoardPatch,
   onDepartGhost,
   onPhraseChange,
   onPrepareOpen,
@@ -101,6 +102,8 @@ export function RepeatPanel({
   searchQuery?: string;
   onRetry: () => void;
   onBoardChange: (next: ReviewBoard) => void;
+  /** For changes made without a new board from the server: applies to the newest board, not the one on screen at the click. */
+  onBoardPatch: (patch: (current: ReviewBoard) => ReviewBoard) => void;
   onDepartGhost?: DepartGhostHandler;
   onPhraseChange: (phraseId: string, changes: Partial<Pick<Phrase, "status" | "translation" | "updated_at">>) => void;
   onPrepareOpen?: () => void;
@@ -355,10 +358,10 @@ export function RepeatPanel({
     setPendingMove({ phraseId: item.phraseId, item: null, fromDue: false });
     try {
       await savePhraseStatus(item.phraseId, "learnt");
-      onBoardChange({
-        ...board,
-        unpracticed: board.unpracticed.filter((entry) => entry.phraseId !== item.phraseId),
-      });
+      onBoardPatch((current) => ({
+        ...current,
+        unpracticed: current.unpracticed.filter((entry) => entry.phraseId !== item.phraseId),
+      }));
       outcomeKeyRef.current += 1;
       setLastOutcome({
         key: outcomeKeyRef.current,
@@ -388,10 +391,10 @@ export function RepeatPanel({
     try {
       await savePhraseStatus(item.phraseId, "learning_now");
       motion.prepareRestore(item.phraseId);
-      onBoardChange({
-        ...board,
-        unpracticed: [item, ...board.unpracticed.filter((entry) => entry.phraseId !== item.phraseId)],
-      });
+      onBoardPatch((current) => ({
+        ...current,
+        unpracticed: [item, ...current.unpracticed.filter((entry) => entry.phraseId !== item.phraseId)],
+      }));
       setRestoredId(item.phraseId);
       setLastOutcome(null);
     } catch (reason) {
@@ -408,7 +411,8 @@ export function RepeatPanel({
     setSavingAutoMove(true);
     setLocalError("");
     setAutoMoveError(false);
-    onBoardChange({ ...board, autoMoveToLearned });
+    const showSetting = (value: boolean) => onBoardPatch((current) => ({ ...current, autoMoveToLearned: value }));
+    showSetting(autoMoveToLearned);
     try {
       await requestPracticeJson(
         "/api/practice-memory/settings",
@@ -419,8 +423,9 @@ export function RepeatPanel({
         },
         t("repeat.autoMoveError"),
       );
+      showSetting(autoMoveToLearned);
     } catch {
-      onBoardChange(board);
+      showSetting(!autoMoveToLearned);
       // The switch snaps back, so say why right next to it, even if the popover was closed meanwhile.
       setAutoMoveError(true);
       setOpenHelpId("settings");

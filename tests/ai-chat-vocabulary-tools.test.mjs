@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { z } from "zod";
 
 const toolsModule = await import("../lib/ai-chat/vocabulary-tools.ts").catch(() => ({}));
 const policyModule = await import("../lib/ai-chat/tools/vocabulary/policy.ts").catch(() => ({}));
@@ -25,25 +26,28 @@ function entry(overrides = {}) {
   };
 }
 
+function sharedTool(overrides = {}) {
+  return {
+    name: "list_phrases",
+    description: "List saved cards.",
+    annotations: { readOnlyHint: true },
+    inputSchema: z.strictObject({ limit: z.number().int().min(1).max(20).optional() }),
+    run: () => ({ ok: true, data: { items: [], nextCursor: null } }),
+    ...overrides,
+  };
+}
+
+function callOptions(toolCallId, abortSignal = new AbortController().signal) {
+  return { toolCallId, messages: [], abortSignal };
+}
+
 function createHarness(currentUserMessage, options = {}) {
   const calls = [];
   const savedEntry = entry();
   const repositoryResults = [savedEntry];
   const repository = {
-    async listPage(userId, options) {
-      calls.push({ method: "page", userId, options });
-      return {
-        entries: repositoryResults,
-        hasMore: false,
-        nextCursor: null,
-      };
-    },
     async listRecent(userId, limit) {
       calls.push({ method: "recent", userId, limit });
-      return repositoryResults;
-    },
-    async search(userId, query, limit) {
-      calls.push({ method: "search", userId, query, limit });
       return repositoryResults;
     },
     async getEntry(userId, phraseId) {
@@ -334,46 +338,6 @@ test("write handlers bind the requested operation and semantic value roles", asy
   }
 });
 
-test("read handlers bind identity on the server and return bounded vocabulary", async () => {
-  const { calls, handlers, savedEntry } = createHarness("Покажи последние десять слов.");
-
-  assert.deepEqual(await handlers.listVocabulary({ limit: 10 }), {
-    ok: true,
-    category: "all",
-    entries: [{
-      phraseId: savedEntry.phraseId,
-      text: savedEntry.text,
-      category: "learning",
-      meanings: savedEntry.meanings,
-      meaningCount: 1,
-      meaningsTruncated: false,
-      detailsTruncated: false,
-    }],
-    hasMore: false,
-    nextCursor: null,
-  });
-  assert.deepEqual(await handlers.findVocabulary({ query: "run", limit: 4 }), {
-    ok: true,
-    entries: [{
-      phraseId: savedEntry.phraseId,
-      text: savedEntry.text,
-      category: "learning",
-      meanings: savedEntry.meanings,
-      meaningCount: 1,
-      meaningsTruncated: false,
-      detailsTruncated: false,
-    }],
-  });
-  assert.deepEqual(calls, [
-    {
-      method: "page",
-      userId: "user-a",
-      options: { category: "all", limit: 10, cursor: null },
-    },
-    { method: "search", userId: "user-a", query: "run", limit: 4 },
-  ]);
-});
-
 test("natural references create one exact bulk proposal instead of requiring literal regex matches", async () => {
   const harness = createHarness("Да, добавь их.");
   const result = await harness.handlers.proposeVocabularyEntries({
@@ -410,162 +374,6 @@ test("natural references create one exact bulk proposal instead of requiring lit
     entries: Array.from({ length: 11 }, (_, index) => ({ text: `word-${index}` })),
   }, tooMany.scope), { ok: false, error: "invalid_input" });
   assert.deepEqual(tooMany.calls, []);
-});
-
-test("list handler paginates every category with an opaque validated cursor", async () => {
-  const harness = createHarness("Покажи все выученные слова.");
-  const firstEntries = [
-    entry({
-      phraseId: "phrase-modern-learned",
-      text: "modern learned",
-      status: "learned",
-      addedAt: "2026-08-29T12:00:00.000Z",
-    }),
-    entry({
-      phraseId: "phrase-legacy-learnt",
-      text: "legacy learnt",
-      status: "learnt",
-      addedAt: "2026-08-29 11:00:00",
-    }),
-  ];
-  const secondEntries = [entry({
-    phraseId: "phrase-last-learned",
-    text: "last learned",
-    status: "learned",
-    addedAt: "2026-08-29T10:00:00.000Z",
-  })];
-  harness.repository.listPage = async (userId, options) => {
-    harness.calls.push({ method: "page", userId, options });
-    return options.cursor
-      ? { entries: secondEntries, hasMore: false, nextCursor: null }
-      : {
-          entries: firstEntries,
-          hasMore: true,
-          nextCursor: {
-            addedAt: firstEntries.at(-1).addedAt,
-            phraseId: firstEntries.at(-1).phraseId,
-          },
-        };
-  };
-
-  const first = await harness.handlers.listVocabulary({
-    category: "learned",
-    limit: 2,
-  });
-  assert.equal(first.ok, true);
-  assert.equal(first.category, "learned");
-  assert.deepEqual(first.entries.map(({ category }) => category), ["learned", "learned"]);
-  assert.equal(first.hasMore, true);
-  assert.equal(typeof first.nextCursor, "string");
-  assert.match(first.nextCursor, /^[A-Za-z0-9_-]+$/u);
-
-  const second = await harness.handlers.listVocabulary({
-    category: "learned",
-    limit: 2,
-    cursor: first.nextCursor,
-  });
-  assert.equal(second.ok, true);
-  assert.deepEqual(second.entries.map(({ phraseId }) => phraseId), ["phrase-last-learned"]);
-  assert.equal(second.hasMore, false);
-  assert.equal(second.nextCursor, null);
-  assert.deepEqual(harness.calls, [
-    {
-      method: "page",
-      userId: "user-a",
-      options: { category: "learned", limit: 2, cursor: null },
-    },
-    {
-      method: "page",
-      userId: "user-a",
-      options: {
-        category: "learned",
-        limit: 2,
-        cursor: {
-          addedAt: "2026-08-29 11:00:00",
-          phraseId: "phrase-legacy-learnt",
-        },
-      },
-    },
-  ]);
-});
-
-test("list cursors preserve every supported historical D1 timestamp boundary", () => {
-  for (const addedAt of [
-    "2026-08-29 10:00:00",
-    "2026-08-29T10:00:00Z",
-    "2026-08-29T10:00:00.000Z",
-  ]) {
-    const encoded = toolsModule.encodeAiVocabularyListCursor({
-      category: "all",
-      addedAt,
-      phraseId: "phrase-run",
-    });
-    assert.deepEqual(toolsModule.readAiVocabularyListCursor(encoded, "all"), {
-      category: "all",
-      addedAt,
-      phraseId: "phrase-run",
-    });
-  }
-});
-
-test("list cursor codec remains byte-compatible for existing Unicode cursors", () => {
-  const cursor = "eyJ2IjoxLCJjYXRlZ29yeSI6ImxlYXJuZWQiLCJhZGRlZEF0IjoiMjAyNi0wOC0yOSAxMTowMDowMCIsInBocmFzZUlkIjoicGhyYXNlLdGR0LbQuNC6LfCfmIAifQ";
-  const value = {
-    category: "learned",
-    addedAt: "2026-08-29 11:00:00",
-    phraseId: "phrase-ёжик-😀",
-  };
-
-  assert.equal(toolsModule.encodeAiVocabularyListCursor(value), cursor);
-  assert.deepEqual(toolsModule.readAiVocabularyListCursor(cursor, "learned"), value);
-});
-
-test("list handler rejects malformed or category-mismatched cursors before D1", async () => {
-  const malformed = createHarness("Покажи дальше.");
-  assert.deepEqual(await malformed.handlers.listVocabulary({
-    category: "all",
-    cursor: "not+a+base64url+cursor",
-  }), { ok: false, error: "invalid_input" });
-  assert.deepEqual(malformed.calls, []);
-
-  const first = createHarness("Покажи learning слова.");
-  const page = await first.handlers.listVocabulary({ category: "learning" });
-  assert.equal(page.ok, true);
-  // The default harness has no next page, so create a canonical cursor directly
-  // through the exported codec to test category binding independently.
-  const cursor = toolsModule.encodeAiVocabularyListCursor({
-    category: "learning",
-    addedAt: "2026-08-29T10:00:00.000Z",
-    phraseId: "phrase-run",
-  });
-  const mismatch = createHarness("Покажи выученные слова дальше.");
-  assert.deepEqual(await mismatch.handlers.listVocabulary({
-    category: "learned",
-    cursor,
-  }), { ok: false, error: "invalid_input" });
-  assert.deepEqual(mismatch.calls, []);
-});
-
-test("tool reads scope legacy custom meanings while preset legacy stays immutable", async () => {
-  const harness = createHarness("Покажи последние слова.");
-  const custom = entry({
-    phraseId: "phrase-custom",
-    text: "break even",
-    sourceType: "custom",
-    meanings: [{
-      id: "legacy",
-      source: "legacy",
-      translation: "окупаться",
-      context: "the business breaks even",
-    }],
-  });
-  const preset = entry();
-  harness.repositoryResults.splice(0, harness.repositoryResults.length, custom, preset);
-
-  const result = await harness.handlers.listVocabulary({ limit: 5 });
-  assert.equal(result.ok, true);
-  assert.equal(result.entries[0].meanings[0].id, "legacy:phrase-custom");
-  assert.equal(result.entries[1].meanings[0].id, "legacy");
 });
 
 test("explicit update can target an owner-scoped legacy custom meaning", async () => {
@@ -610,17 +418,6 @@ test("explicit update can target an owner-scoped legacy custom meaning", async (
       translation: "выходить в ноль",
     },
   }]);
-});
-
-test("find handler accepts 240 Unicode code points and rejects 241 before reading the database", async () => {
-  for (const character of ["a", "я", "界", "🚀", "%"]) {
-    const { handlers, calls } = createHarness("Найди слова.");
-    const query = character.repeat(240);
-    assert.equal((await handlers.findVocabulary({ query, limit: 10 })).ok, true);
-    assert.deepEqual(await handlers.findVocabulary({ query: query + character, limit: 10 }),
-      { ok: false, error: "invalid_input" });
-    assert.deepEqual(calls, [{ method: "search", userId: "user-a", query, limit: 10 }]);
-  }
 });
 
 test("write handlers require an explicit command and literal values from that turn", async () => {
@@ -892,37 +689,6 @@ test("omitted context remains omitted and an explicit empty context is rejected"
   assert.deepEqual(empty.calls, []);
 });
 
-test("read tool output is bounded before it is returned to the provider", async () => {
-  const harness = createHarness("Покажи последние двадцать слов.");
-  const maximumEntry = entry({
-    phraseId: "p".repeat(120),
-    text: "w".repeat(500),
-    meanings: Array.from({ length: 20 }, (_, index) => ({
-      id: `${index}-${"m".repeat(140)}`,
-      source: "personal",
-      translation: "т".repeat(1_000),
-      context: "c".repeat(1_000),
-    })),
-    meaningCount: 20,
-  });
-  harness.repositoryResults.splice(
-    0,
-    harness.repositoryResults.length,
-    ...Array.from({ length: 10 }, () => maximumEntry),
-  );
-
-  const result = await harness.handlers.listVocabulary({ limit: 20 });
-  assert.equal(result.ok, true);
-  assert.ok(JSON.stringify(result).length <= 7_800);
-  assert.ok(result.entries[0].meanings.length <= 6);
-  assert.equal(result.entries[0].meaningCount, 20);
-  assert.equal(result.entries[0].meaningsTruncated, true);
-  assert.equal(result.entries[0].detailsTruncated, true);
-  assert.ok([...result.entries[0].text].length <= 240);
-  assert.ok([...result.entries[0].meanings[0].translation].length <= 100);
-  assert.ok([...result.entries[0].meanings[0].context].length <= 160);
-});
-
 test("opening message presents recent vocabulary with translations without a model call", () => {
   assert.equal(typeof toolsModule.buildVocabularyOpeningMessage, "function");
   const message = toolsModule.buildVocabularyOpeningMessage([
@@ -962,20 +728,23 @@ test("opening message presents recent vocabulary with translations without a mod
   assert.match(bounded, /ещё 5/u);
 });
 
-test("AI SDK tool set exposes reads and confirmation-gated proposal capabilities", () => {
+test("AI SDK tool set exposes shared reads, opted-in writes and the confirmation-gated proposal", () => {
   const { executor, handlers } = createHarness("Добавь слово serendipity.");
   assert.equal(typeof toolsModule.createAiVocabularyTools, "function");
-  const tools = toolsModule.createAiVocabularyTools(handlers, executor);
+  const write = { readOnlyHint: false, destructiveHint: false };
+  const tools = toolsModule.createAiVocabularyTools(handlers, executor, [
+    sharedTool(),
+    sharedTool({ name: "future_read" }),
+    sharedTool({ name: "log_practice", annotations: write, confirmInChat: false }),
+    sharedTool({ name: "future_write", annotations: write }),
+    sharedTool({ name: "unannotated", annotations: {} }),
+  ]);
   assert.deepEqual(Object.keys(tools).sort(), [
-    "find_vocabulary",
-    "list_vocabulary",
+    "future_read",
+    "list_phrases",
+    "log_practice",
     "propose_vocabulary_change_set",
   ]);
-  assert.deepEqual([...toolsModule.AI_VOCABULARY_TOOL_NAMES].sort(), Object.keys(tools).sort());
-  assert.equal(
-    tools.find_vocabulary.inputSchema.jsonSchema.properties.query.maxLength,
-    240,
-  );
 
   const schema = tools.propose_vocabulary_change_set.inputSchema.jsonSchema;
   assert.deepEqual(schema.required, ["changes"]);
@@ -1218,16 +987,13 @@ test("composite handler enforces the same closed union as the provider schema", 
   }
 });
 
-test("every vocabulary tool is constructed through one traced budget wrapper", async () => {
+test("every chat tool runs through one traced budget wrapper", async () => {
   const source = await readFile(
     new URL("../lib/ai-chat/tools/vocabulary/registry.ts", import.meta.url),
     "utf8",
   );
-  assert.match(source, /function defineTracedVocabularyTool/u);
-  assert.equal(
-    (source.match(/\btool(?:\s*<[\s\S]*?>)?\s*\(\s*\{/gu) || []).length,
-    1,
-  );
+  assert.equal((source.match(/\btool(?:\s*<[^(]*>)?\s*\(\s*\{/gu) || []).length, 2);
+  assert.equal((source.match(/executeWithinProviderBudget\(\{/gu) || []).length, 2);
 });
 
 test("AI SDK proposal adapters forward provider identity, name, and arguments to the trace executor", async () => {
@@ -1243,7 +1009,7 @@ test("AI SDK proposal adapters forward provider identity, name, and arguments to
         });
         return input.run(harness.scope);
       },
-    });
+    }, [sharedTool()]);
   };
   const readTools = freshTools();
   const mutationTools = freshTools();
@@ -1253,8 +1019,7 @@ test("AI SDK proposal adapters forward provider identity, name, and arguments to
     abortSignal: new AbortController().signal,
   });
 
-  await readTools.list_vocabulary.execute({ limit: 5 }, options("provider-read"));
-  await readTools.find_vocabulary.execute({ query: "run", limit: 3 }, options("provider-search"));
+  await readTools.list_phrases.execute({ limit: 5 }, options("provider-read"));
   await mutationTools.propose_vocabulary_change_set.execute({
     changes: [
       { action: "add_entry", text: "serendipity", translation: "счастливая случайность" },
@@ -1271,13 +1036,8 @@ test("AI SDK proposal adapters forward provider identity, name, and arguments to
   assert.deepEqual(invocations, [
     {
       providerToolCallId: "provider-read",
-      toolName: "list_vocabulary",
+      toolName: "list_phrases",
       args: { limit: 5 },
-    },
-    {
-      providerToolCallId: "provider-search",
-      toolName: "find_vocabulary",
-      args: { query: "run", limit: 3 },
     },
     {
       providerToolCallId: "provider-change-set",
@@ -1363,20 +1123,8 @@ test("state-change resolves the whole batch once and rejects any missing owner-v
   }]);
 });
 
-test("one model turn has a hard total tool-call budget", async () => {
-  assert.equal(toolsModule.AI_VOCABULARY_MAX_TOOL_CALLS_PER_TURN, 2);
-  const { handlers, calls } = createHarness("Покажи последние слова.");
-  for (let index = 0; index < 2; index += 1) {
-    assert.equal((await handlers.listVocabulary({ limit: 5 })).ok, true);
-  }
-  assert.deepEqual(await handlers.listVocabulary({ limit: 5 }), {
-    ok: false,
-    error: "tool_budget_exceeded",
-  });
-  assert.equal(calls.length, 2);
-});
-
-test("over-budget provider calls are rejected before consuming D1 trace queries", async () => {
+test("lookups over the turn budget tell the model to answer and never reach the trace", async () => {
+  assert.equal(toolsModule.AI_VOCABULARY_MAX_TOOL_CALLS_PER_TURN, 6);
   const harness = createHarness("Покажи последние слова.");
   let tracedCalls = 0;
   const tools = toolsModule.createAiVocabularyTools(harness.handlers, {
@@ -1384,24 +1132,103 @@ test("over-budget provider calls are rejected before consuming D1 trace queries"
       tracedCalls += 1;
       return input.run(harness.scope);
     },
-  });
-  const options = (toolCallId) => ({
-    toolCallId,
-    messages: [],
-    abortSignal: new AbortController().signal,
-  });
+  }, [sharedTool()]);
 
-  for (let index = 0; index < 2; index += 1) {
-    assert.equal((await tools.list_vocabulary.execute(
+  for (let index = 0; index < 6; index += 1) {
+    assert.equal((await tools.list_phrases.execute(
       { limit: 5 },
-      options(`within-budget-${index}`),
+      callOptions(`within-budget-${index}`),
     )).ok, true);
   }
-  assert.deepEqual(await tools.list_vocabulary.execute(
-    { limit: 5 },
-    options("over-budget"),
+  const rejected = await tools.list_phrases.execute({ limit: 5 }, callOptions("over-budget"));
+  assert.equal(rejected.error, "tool_rejected");
+  assert.match(rejected.message, /Answer with what you already have/u);
+  assert.deepEqual(await tools.propose_vocabulary_change_set.execute(
+    { changes: [{ action: "add_entry", text: "uncanny" }] },
+    callOptions("proposal-over-budget"),
   ), { ok: false, error: "tool_budget_exceeded" });
-  assert.equal(tracedCalls, 2);
+  assert.equal(tracedCalls, 6);
+});
+
+test("shared tools return their data once and pass refusals to the model", async () => {
+  const harness = createHarness("Покажи последние слова.");
+  const tools = toolsModule.createAiVocabularyTools(harness.handlers, harness.executor, [
+    sharedTool({ run: () => ({ ok: true, data: { items: ["run"] }, text: "Shown to MCP clients" }) }),
+    sharedTool({ name: "get_phrase", run: () => ({ ok: false, message: "Phrase not found." }) }),
+  ]);
+
+  assert.deepEqual(await tools.list_phrases.execute({}, callOptions("read")), { ok: true, items: ["run"] });
+  assert.deepEqual(await tools.get_phrase.execute({}, callOptions("missing")), {
+    ok: false,
+    error: "tool_rejected",
+    message: "Phrase not found.",
+  });
+});
+
+test("the learner's time zone fills only an omitted timeZone field", async () => {
+  const harness = createHarness("Что повторить сегодня?");
+  const inputs = [];
+  const run = (input) => {
+    inputs.push(input);
+    return { ok: true, data: {} };
+  };
+  const tools = toolsModule.createAiVocabularyTools(harness.handlers, harness.executor, [
+    sharedTool({ run }),
+    sharedTool({
+      name: "get_review_candidates",
+      inputSchema: z.strictObject({ timeZone: z.string().optional() }),
+      run,
+    }),
+  ], "Europe/Zagreb");
+
+  await tools.get_review_candidates.execute({}, callOptions("default-zone"));
+  await tools.get_review_candidates.execute({ timeZone: "Asia/Tokyo" }, callOptions("own-zone"));
+  await tools.list_phrases.execute({}, callOptions("no-zone"));
+  assert.deepEqual(inputs, [{ timeZone: "Europe/Zagreb" }, { timeZone: "Asia/Tokyo" }, {}]);
+});
+
+test("an oversized page is read again with a smaller limit, and a write never repeats", async () => {
+  const harness = createHarness("Покажи последние слова.");
+  const limits = [];
+  let writes = 0;
+  const tools = toolsModule.createAiVocabularyTools(harness.handlers, harness.executor, [
+    sharedTool({
+      run({ limit = 20 }) {
+        limits.push(limit);
+        return { ok: true, data: { items: Array(limit).fill("x".repeat(1_500)), nextCursor: limit } };
+      },
+    }),
+    sharedTool({ name: "get_phrase", inputSchema: z.strictObject({}), run: () => ({ ok: true, data: { text: "x".repeat(9_000) } }) }),
+    sharedTool({
+      name: "log_practice",
+      annotations: { readOnlyHint: false },
+      confirmInChat: false,
+      run() {
+        writes += 1;
+        return { ok: true, data: { text: "x".repeat(9_000) } };
+      },
+    }),
+  ]);
+
+  const page = await tools.list_phrases.execute({}, callOptions("large-page"));
+  assert.deepEqual(limits, [20, 10, 5]);
+  assert.equal(page.items.length, 5);
+  assert.equal(page.nextCursor, 5);
+  assert.equal((await tools.get_phrase.execute({}, callOptions("large-card"))).error, "tool_rejected");
+  assert.equal((await tools.log_practice.execute({}, callOptions("large-write"))).ok, true);
+  assert.equal(writes, 1);
+});
+
+test("oversized shared input is rejected before the trace", async () => {
+  const harness = createHarness("Запиши ответы.");
+  const tools = toolsModule.createAiVocabularyTools(harness.handlers, {
+    async execute() {
+      assert.fail("oversized input must not reach the trace");
+    },
+  }, [sharedTool({ inputSchema: z.strictObject({ note: z.string() }) })]);
+
+  const rejected = await tools.list_phrases.execute({ note: "я".repeat(5_000) }, callOptions("large-input"));
+  assert.equal(rejected.error, "tool_rejected");
 });
 
 test("AI SDK abort signal promptly stops an active traced tool execution", async () => {
@@ -1416,11 +1243,11 @@ test("AI SDK abort signal promptly stops an active traced tool execution", async
       markStarted();
       return neverFinishes;
     },
-  });
+  }, [sharedTool()]);
   const controller = new AbortController();
   const timeout = new DOMException("tool timed out", "TimeoutError");
 
-  const result = tools.list_vocabulary.execute({ limit: 5 }, {
+  const result = tools.list_phrases.execute({ limit: 5 }, {
     toolCallId: "provider-timeout",
     messages: [],
     abortSignal: controller.signal,
@@ -1444,12 +1271,12 @@ test("a pre-aborted tool never reaches the trace executor", async () => {
       tracedCalls += 1;
       return input.run(harness.scope);
     },
-  });
+  }, [sharedTool()]);
   const controller = new AbortController();
   const timeout = new DOMException("tool timed out", "TimeoutError");
   controller.abort(timeout);
 
-  const result = tools.list_vocabulary.execute({ limit: 5 }, {
+  const result = tools.list_phrases.execute({ limit: 5 }, {
     toolCallId: "provider-pre-aborted",
     messages: [],
     abortSignal: controller.signal,
@@ -1467,7 +1294,7 @@ test("a failed mutation opens a per-turn circuit before another provider tool ca
       tracedCalls += 1;
       return { ok: false, error: "operation_failed" };
     },
-  });
+  }, [sharedTool()]);
   const options = (toolCallId) => ({
     toolCallId,
     messages: [],
@@ -1478,7 +1305,7 @@ test("a failed mutation opens a per-turn circuit before another provider tool ca
     { changes: [{ action: "add_entry", text: "uncanny" }] },
     options("failed-mutation"),
   ), { ok: false, error: "operation_failed" });
-  assert.deepEqual(await tools.list_vocabulary.execute(
+  assert.deepEqual(await tools.list_phrases.execute(
     { limit: 5 },
     options("blocked-after-failure"),
   ), { ok: false, error: "tool_budget_exceeded" });

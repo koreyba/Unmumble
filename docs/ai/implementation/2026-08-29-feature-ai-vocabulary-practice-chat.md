@@ -110,17 +110,10 @@ description: Implemented chat-only tools, attempts, ledger, and mutation receipt
 
 ## Actual Tool Contracts
 
-- `list_vocabulary({ category?, limit?, cursor? })`: defaults to five, caps each
-  page at ten, filters `all|to_learn|learning|learned`, and orders by progress
-  `julianday(created_at) DESC`, phrase ID `DESC`. `hasMore/nextCursor` provide an
-  unlimited overall listing through validated category-bound pages. The boundary
-  retains the raw stored SQLite/ISO-seconds/ISO-milliseconds timestamp, while SQL
-  compares its chronology through `julianday`.
-- `find_vocabulary({ query, limit? })` returns up to ten matches, searching
-  phrase text, legacy translation and the current owner's personal translations.
-  It ranks exact matches first, then orders by recency. Both the schema and the
-  handler accept up to 240 Unicode code points. The repository uses `instr`
-  with bound parameters and ASCII case folding for literal substring matches.
+- `lib/agent-tools/index.ts` returns every tool shared with MCP. To add a capability to
+  both, define it there with `defineTool`. A read-only tool appears in the chat
+  automatically. A write needs `confirmInChat: false`, which is safe only when the learner
+  can easily undo it.
 - `propose_vocabulary_change_set({ changes })` accepts one closed mixed union of
   `add_entry`, `add_meaning`, `update_meaning`, `change_state`, and
   `change_recent_state`. One request may resolve at most 30 concrete changes;
@@ -180,12 +173,9 @@ is independently capped at 40 complete messages/32,000 characters. Public DTOs
 remove practice snapshots and provider/model/usage fields and never expose attempts,
 tool calls, or receipts.
 
-After each turn, `list_vocabulary` results already live in the tool ledger. For the
-next turn the service reads only the latest completed earlier list result, validates
-its category-bound version-1 cursor, and gives the prompt only `{ category, cursor
-}`. The learner can therefore say “continue” across turns without re-sending entry
-payloads or removing the two-call limit. A changed category must start without the
-old cursor.
+`readLatestListContinuation` finds the latest completed list call in the tool ledger. The
+next prompt gets only its tool name and the input for the next page, so the learner can
+say “continue” across turns.
 
 ## Attempt and Tool Persistence
 
@@ -215,10 +205,9 @@ post-commit response only when that readback matches its own failure payload.
 an ambiguous post-commit D1 error, exact-ID readback returns `created` or `retrying`
 and generation continues; unrelated IDs converge to the normal existing-turn path.
 
-Before execution, each of the first two provider tool calls is stored with
-canonical argument JSON and SHA-256. The provider adapter rejects call three onward
-as `tool_budget_exceeded` before the trace executor, so no D1 trace query or ledger
-row is consumed. A duplicate provider call ID in one attempt returns its prior
+Before execution, each of the first six provider tool calls is stored with
+canonical argument JSON and SHA-256. The provider adapter rejects call seven onward
+before the trace executor, so no D1 trace query or ledger row is consumed. A duplicate provider call ID in one attempt returns its prior
 terminal result or reports in-progress; a changed tool/hash is a conflict. Read
 successes and in-budget policy rejections receive terminal ledger rows like writes.
 
@@ -253,23 +242,21 @@ preserves deterministic non-empty translation/context and the latest `updated_at
 
 ## Bounds and Failure Handling
 
-The AI SDK lets the model choose among the three bounded tools. A successful mixed
-proposal stops generation immediately and the server completes the assistant with a
+The AI SDK lets the model choose among the shared tools and the proposal. A successful
+mixed proposal stops generation immediately and the server completes the assistant with a
 deterministic review message, so proposal turns do not spend a second provider
-round-trip. A successful read permits only one following provider step. Tool timeout,
-tool error, or `{ ok: false }` is terminal for the turn and is never automatically
-resubmitted. Handlers still allow at most two total invocations, and a failed
-mutation opens the per-turn circuit before any following tool. Instrumented cold
-generation envelopes are 35 statements for two maximum reads, 36 for a mixed
-proposal, 38 for its ambiguous completion/provider-failure envelope, 32 for
-rollback/circuit, and 34 for rollback plus ambiguous terminal recovery.
+round-trip. Lookups can be chained for five steps; the sixth step has no tools. The model
+can correct a `tool_rejected` result or invalid input. A tool timeout, an internal error,
+or a failed proposal is terminal for the turn and is never automatically resubmitted. A
+failed mutation opens the per-turn circuit before any following tool. Instrumented cold
+generation envelopes are 59 statements for six reads, 36 for a mixed proposal, 38 for its
+ambiguous completion/provider-failure envelope, 32 for rollback/circuit, and 34 for
+rollback plus ambiguous terminal recovery. D1 Free allows 1,000 queries per invocation and
+counts a batch as one, so these counts are an upper bound.
 Maximum 12-target chat creation with an ambiguous committed response remains the
-exact worst case at 49/50 statements. The Promise-all legacy-promotion regression
+largest creation path at 49 statements. The Promise-all legacy-promotion regression
 combines a full rollback, concurrent duplicate update, and ambiguous failed terminal
-at 37 statements; the queued duplicate is rejected without D1. Provider output includes
-at most six meanings. The complete successful tool result is compacted to at most
-7,800 JSON characters by dropping extra meanings and then contexts, with
-`meaningCount`, `meaningsTruncated`, and `detailsTruncated`. Tool trace args/results
+at 37 statements; the queued duplicate is rejected without D1. Tool trace args/results
 remain limited to 4,096/8,192 canonical JSON characters.
 
 `GET /api/ai/meanings` is independently bounded to 50 personal meanings plus an

@@ -1,7 +1,7 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { VOCABULARY_LIMITS } from "@/lib/vocabulary/contracts";
 import { cleanMetadata, cleanText, parseMetadata, validExampleId } from "@/lib/vocabulary/examples";
+import { defineTool, type ToolContext } from "./define";
 import { fail, result } from "./result";
 
 const id = z.string().trim().min(1).max(120);
@@ -92,29 +92,31 @@ async function saveExample(db: D1Database, user: string, input: z.infer<typeof s
   return result({ created: write.meta.changes === 1, example: present(read.results[0]) });
 }
 
-export function registerExamples(server: McpServer, db: D1Database, user: string) {
-  server.registerTool("list_examples", {
+export function exampleTools({ db, user: { subject } }: Pick<ToolContext, "db" | "user">) {
+  return [defineTool({
+    name: "list_examples",
     description: "List your saved audio/video examples newest first. Optionally filter by phraseId or provider. Use exampleId with phraseId in start_listening_practice for playback.",
     annotations: { readOnlyHint: true, openWorldHint: false }, inputSchema: listInput,
-  }, input => listExamples(db, user, input));
-
-  server.registerTool("save_example", {
+    run: input => listExamples(db, subject, input),
+  }), defineTool({
+    name: "save_example",
     description: "Save a known YouGlish video ID or Tatoeba audio ID on an already saved phrase. Include the original query and attribution when known. Repeat saves keep existing captions and metadata.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }, inputSchema: saveInput,
-  }, input => saveExample(db, user, input));
-
-  server.registerTool("delete_example", {
+    run: input => saveExample(db, subject, input),
+  }), defineTool({
+    name: "delete_example",
     description: "Remove one saved example by phraseId and exampleId from list_examples. The phrase and video bookmarks stay intact.",
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     inputSchema: z.strictObject({
       phraseId: id.describe("Saved phrase ID owning the example."),
       exampleId: id.describe("exampleId from list_examples to remove."),
     }),
-  }, async ({ phraseId, exampleId }) => {
-    const change = await db.prepare(`
-      DELETE FROM phrase_examples WHERE user_id = ? AND phrase_id = ? AND id = ?
-        AND EXISTS (SELECT 1 ${savedPhrase} AND p.id = phrase_examples.phrase_id)
-    `).bind(user, phraseId, exampleId, user).run();
-    return change.meta.changes === 1 ? result({ deleted: true, phraseId, exampleId }) : fail("Saved example not found.");
-  });
+    async run({ phraseId, exampleId }) {
+      const change = await db.prepare(`
+        DELETE FROM phrase_examples WHERE user_id = ? AND phrase_id = ? AND id = ?
+          AND EXISTS (SELECT 1 ${savedPhrase} AND p.id = phrase_examples.phrase_id)
+      `).bind(subject, phraseId, exampleId, subject).run();
+      return change.meta.changes === 1 ? result({ deleted: true, phraseId, exampleId }) : fail("Saved example not found.");
+    },
+  })];
 }

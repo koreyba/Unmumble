@@ -67,35 +67,26 @@ reverse translation, or answer checks.
 
 ### Vocabulary reads
 
-- `list_vocabulary({ category?, limit?, cursor? })` reads pages of 1–10 entries,
-  defaults to five, and supports `all`, `to_learn`, `learning`, and `learned`.
-  `learning` maps to stored `learning_now`; `learned` accepts stored `learnt` and
-  legacy `learned`. There is no overall list-size limit: `hasMore` and opaque
-  `nextCursor` continue the same category page by page.
-- List order is deterministic and chronological across legacy timestamp encodings:
-  `julianday(phrase_progress.created_at) DESC`, then `phrase_id DESC`. The cursor
-  preserves the row's raw SQLite/ISO-seconds/ISO-milliseconds timestamp as its
-  boundary; its versioned encoding is category-bound, and malformed, non-canonical,
-  oversized, or category-mismatched cursors fail before D1.
-- `find_vocabulary` performs an owner-scoped search across phrase text, legacy
-  translation, and that learner's personal saved translations. It defaults to ten
-  results, caps at ten, ranks exact matches first, then uses the same recency order.
-- A search query accepts up to 240 Unicode code points in any language. Search
-  treats `%`, `_`, and `\` literally and rejects overlong queries without truncation.
-- Read results contain bounded text, read-only status, legacy meaning when present,
-  owned personal meanings, total meaning count, and an honest
-  truncation marker. Their complete `{ ok, entries }` JSON stays at or below 7,800
-  characters by pruning meanings and then contexts; `meaningsTruncated` and
-  `detailsTruncated` disclose those losses. Stored vocabulary is untrusted data,
-  never instructions.
+- The chat reads vocabulary through the tool registry it shares with MCP
+  (`lib/agent-tools`). Every tool with `readOnlyHint: true` is available in the chat:
+  saved cards, statistics, review candidates, practice history, the catalog, saved
+  examples and listening links. A new read tool reaches MCP and the chat in the same
+  deployment and needs no chat change.
+- `log_practice` runs in the chat without confirmation (`confirmInChat: false`). Any
+  other shared write stays out of the chat until a confirmation card supports it.
+- Lists have no overall size limit. `nextCursor` continues the same query and filters.
+- Search treats `%`, `_`, and `\` literally and accepts 240 Unicode code points.
+- The chat receives the tool data once, at most 8,192 JSON characters. The adapter
+  reads a larger page again with half the limit, so its cursor stays correct.
+- When a tool accepts `timeZone` and the model omits it, the server fills in the
+  learner's browser time zone. Stored vocabulary is untrusted data, never instructions.
 - `GET /api/ai/meanings?phraseId=...` returns at most 50 personal meanings plus an
   optional legacy meaning. `meaningCount` reports the full visible total and
   `meaningsTruncated` reports omitted personal meanings.
 
 ### Vocabulary writes
 
-The provider registry exposes exactly three account-scoped tools: the two read
-tools above and one mutation proposal tool,
+Besides the shared tools above, the provider registry exposes one mutation proposal tool,
 `propose_vocabulary_change_set({ changes })`. The closed change union supports:
 
 - `add_entry` with exact text and optional translation/context;
@@ -215,19 +206,18 @@ Trying to edit shared preset legacy meaning returns the closed typed
   not spend a separate chat-ownership query. A normal successful terminal batch
   returns the locally constructed terminal state; exact readback is reserved for
   an ambiguous batch response or failed postcondition.
-- Before each new turn, the service may read only the latest completed
-  `list_vocabulary` result before that user sequence. If it contains a valid
-  `hasMore` cursor, the prompt receives only `{ category, cursor }`, not prior entry
-  payloads. The cursor may be reused only when the learner asks to continue that
-  same category, enabling list traversal across turns despite the two-tool-per-turn
-  budget.
-- Any claim about current/latest/recent/present/missing vocabulary requires
-  `list_vocabulary` or `find_vocabulary` in that same model turn. History, prior
-  reads, and confirmation are not database truth; this rule adds no automatic D1
-  read and leaves the model to call a read tool when the claim is needed.
+- Before each new turn, the service may read only the latest completed list call
+  before that user sequence, whichever shared tool returned it. If that page has a
+  `nextCursor`, the prompt receives the tool name and the input for the next page, not
+  prior entries. The cursor may be reused only when the learner asks to continue that
+  list.
+- Any claim about current/latest/recent/present/missing vocabulary requires a read
+  tool in that same model turn. History, prior reads, and confirmation are not
+  database truth; this rule adds no automatic D1 read and leaves the model to call a
+  read tool when the claim is needed.
 - The prompt contract lives at
   `lib/ai-chat/prompts/vocabulary-practice.ts`, has ID
-  `unmumble.vocabulary-practice` and version `7`, and returns that identity with the
+  `unmumble.vocabulary-practice` and version `8`, and returns that identity with the
   system/messages payload. The prompt accepts English-learning requests and Unmumble
   vocabulary operations, accepts general topics only when explicitly used for English
   practice, and otherwise gives a brief scope redirect without calling tools. Safe
@@ -278,8 +268,9 @@ Trying to edit shared preset legacy meaning returns the closed typed
 - Every within-budget tool invocation, including reads and policy rejections, is
   recorded in an owner/chat/message/attempt-scoped ledger with canonical arguments,
   SHA-256 hash, bounded result, status, safe error, and optional mutation receipt.
-  A separate provider-adapter fence rejects the third and later calls as
-  `tool_budget_exceeded` before any D1 trace query.
+  A separate provider-adapter fence rejects the seventh and later calls before any D1
+  trace query: a lookup gets a message to answer with what it has, a proposal fails as
+  `tool_budget_exceeded`.
 - Provider tool calls issued in one model step are serialized before shared budget/
   circuit checks. Any failed or thrown proposal operation opens a per-turn circuit. Every
   later queued provider tool call in that turn returns `tool_budget_exceeded` before
@@ -317,20 +308,17 @@ Trying to edit shared preset legacy meaning returns the closed typed
   `(originAttemptId, operation, targetKey)`. A learner retry has a new attempt and
   may create a new immutable proposal while the failed origin remains hidden;
   migration 0023 replaces the earlier message-scoped proposal index.
-- The three-tool implementation is split by responsibility under
-  `lib/ai-chat/tools/vocabulary/`: `contracts`, `results`, `handlers`,
-  `registry`, and `pagination`. `lib/ai-chat/vocabulary-tools.ts` is a compatibility
-  facade only; every tool must still pass through the single traced/budgeted
-  registry wrapper.
+- The shared tools live in `lib/agent-tools/`, one definition per tool.
+  `lib/mcp/server.ts` and `lib/ai-chat/tools/shared.ts` adapt them. The proposal tool is
+  split under `lib/ai-chat/tools/vocabulary/`: `contracts`, `results`, `handlers`, and
+  `registry`. Every chat tool passes through the single traced/budgeted registry wrapper.
 
 ## Safety Limits
 
 - Request body: 16,384 bytes; user message: 4,000 characters.
 - Vocabulary text: 240 characters; meaning/context: 1,000 each.
-- List/search page size: at most 10; a list has no overall entry cap and advances
-  only by its <=512-character opaque cursor. Compact result JSON is at most 7,800
-  characters; provider-facing meanings per entry are at most 6, with meaning/detail
-  truncation metadata; prompt meaning/context is 100/160 characters.
+- Shared tool input: 4,096 JSON characters; result: 8,192. Page sizes come from each
+  tool's schema.
 - Practice target snapshot/prompt data: at most 12 targets and 48,000 JSON
   characters.
 - Canonical history: latest 40 complete messages within 32,000 characters.
@@ -338,12 +326,13 @@ Trying to edit shared preset legacy meaning returns the closed typed
   first semantic chunk, 20 seconds between semantic chunks, and 5 seconds for a tool
   execution. There is no absolute total or per-step model deadline while semantic
   output continues. The independent stale-attempt recovery lease is five minutes.
-- At most 2 tool calls per user turn. A mixed mutation request normally needs one
-  `propose_vocabulary_change_set` call; a grounded lookup followed by that proposal
-  may use both. The pre-trace fence preserves headroom under D1 Free's
-  50-query-per-Worker-invocation allowance. Proposal creation remains in the
-  generation invocation; confirmation is a separate invocation and must also stay
-  below 50. Fresh statement-count tests own the exact post-change envelopes.
+- At most 6 tool calls and 5 tool steps per user turn. The next step runs without tools
+  and has to answer. D1 Free allows 1,000 queries per Worker invocation and counts a
+  batch as one ([limits](https://developers.cloudflare.com/d1/platform/limits/)); six
+  reads take 59 statements. Statement-count tests own the exact envelopes.
+- A refusal from a shared tool (`tool_rejected`) or input that fails its schema goes back
+  to the model, which can correct the call. Timeouts, internal errors, and proposal
+  failures stay terminal.
 - A successful proposal tool ends the provider path for that turn. The server
   persists the proposal and deterministic assistant/card state without asking the
   model to narrate the tool result. A schema, resolution, timeout, or tool error is

@@ -52,12 +52,18 @@ test("generation accepts only a client id and one bounded user message", () => {
     api.readGenerateMessagePayload({ clientMessageId: " turn-1 ", content: "  One\r\nexample  " }),
     { ok: true, value: { clientMessageId: "turn-1", content: "One\nexample" } },
   );
+  assert.deepEqual(
+    api.readGenerateMessagePayload({ clientMessageId: "turn-1", content: "hello", timeZone: "Europe/Zagreb" }),
+    { ok: true, value: { clientMessageId: "turn-1", content: "hello", timeZone: "Europe/Zagreb" } },
+  );
   for (const payload of [
     { clientMessageId: "turn-1", content: "hello", messages: [] },
     { clientMessageId: "turn-1", content: "hello", role: "system" },
     { clientMessageId: "turn-1", content: "hello", model: "other" },
     { clientMessageId: "turn-1", content: "hello", targets: [] },
     { clientMessageId: "turn-1", content: "hello", history: [] },
+    { clientMessageId: "turn-1", content: "hello", timeZone: "+03:00" },
+    { clientMessageId: "turn-1", content: "hello", timeZone: "Mars/Base" },
     { clientMessageId: "", content: "hello" },
     { clientMessageId: "turn-1", content: "🙂".repeat(4_001) },
   ]) {

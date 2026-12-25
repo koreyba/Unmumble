@@ -520,54 +520,53 @@ test("tool trace executor exposes durable attempt, invocation, and receipt opera
   );
 });
 
-test("latest completed tool result is owner-scoped and excludes failed assistant turns", async () => {
+test("list continuation is owner-scoped, excludes failed turns and follows the latest list", async () => {
   const fixture = createTraceRepositoryFixture();
   const executor = toolTraceModule.createAiChatToolExecutor(
     fixture.trace,
     fixture.context,
   );
-  const result = {
-    ok: true,
-    category: "learned",
-    entries: [],
-    hasMore: true,
-    nextCursor: "opaque-cursor",
-  };
-  assert.deepEqual(await executor.execute({
-    providerToolCallId: "list-page-1",
-    toolName: "list_vocabulary",
-    args: { category: "learned" },
-    run: async () => result,
-  }), result);
+  const cursor = { phraseId: "phrase-9" };
+  const call = (providerToolCallId, toolName, args, result) => executor.execute({
+    providerToolCallId, toolName, args, run: async () => ({ ok: true, ...result }),
+  });
+  await call("page-1", "list_phrases", { category: "learned" }, { items: [], nextCursor: cursor });
+  fixture.setNow("2026-08-29T10:00:31Z");
+  await call("no-pages", "get_vocabulary_stats", {}, { total: 1 });
 
-  assert.equal(await fixture.trace.readLatestCompletedToolResult(
-    "user-1",
-    "chat-1",
-    "list_vocabulary",
-  ), null);
-  fixture.sqlite.exec(`
+  const read = (userId = "user-1") => fixture.trace.readLatestListContinuation(userId, "chat-1");
+  assert.equal(await read(), null);
+  const complete = () => fixture.sqlite.exec(`
     UPDATE ai_chat_messages
     SET status = 'complete', content = 'Listed vocabulary.'
     WHERE id = 'assistant-message-1';
     UPDATE ai_chat_assistant_attempts
-    SET status = 'complete', completed_at = '2026-08-29T10:00:31Z'
+    SET status = 'complete', completed_at = '2026-08-29T10:00:40Z'
     WHERE id = 'attempt-1';
   `);
-  assert.deepEqual(await fixture.trace.readLatestCompletedToolResult(
-    "user-1",
-    "chat-1",
-    "list_vocabulary",
-  ), result);
-  assert.equal(await fixture.trace.readLatestCompletedToolResult(
-    "foreign-user",
-    "chat-1",
-    "list_vocabulary",
-  ), null);
-  assert.equal(await fixture.trace.readLatestCompletedToolResult(
-    "user-1",
-    "chat-1",
-    "find_vocabulary",
-  ), null);
+  complete();
+  assert.deepEqual(await read(), { tool: "list_phrases", input: { category: "learned", cursor } });
+  assert.equal(await read("foreign-user"), null);
+});
+
+test("a list that reached its last page has no continuation", async () => {
+  const fixture = createTraceRepositoryFixture();
+  const executor = toolTraceModule.createAiChatToolExecutor(fixture.trace, fixture.context);
+  for (const [index, nextCursor] of [{ phraseId: "phrase-9" }, null].entries()) {
+    fixture.setNow(`2026-08-29T10:00:3${index}Z`);
+    await executor.execute({
+      providerToolCallId: `page-${index}`,
+      toolName: "list_phrases",
+      args: {},
+      run: async () => ({ ok: true, items: [], nextCursor }),
+    });
+  }
+  fixture.sqlite.exec(`
+    UPDATE ai_chat_messages SET status = 'complete', content = 'Done.' WHERE id = 'assistant-message-1';
+    UPDATE ai_chat_assistant_attempts
+    SET status = 'complete', completed_at = '2026-08-29T10:00:40Z' WHERE id = 'attempt-1';
+  `);
+  assert.equal(await fixture.trace.readLatestListContinuation("user-1", "chat-1"), null);
 });
 
 test("an expired pending lease cannot begin a tool invocation", async () => {
@@ -580,7 +579,7 @@ test("an expired pending lease cannot begin a tool invocation", async () => {
 
   const result = await executor.execute({
     providerToolCallId: "expired-before-call",
-    toolName: "list_vocabulary",
+    toolName: "list_phrases",
     args: { limit: 5 },
     run: async () => ({ ok: true, entries: [] }),
   });
@@ -600,7 +599,7 @@ test("a tool result cannot finish after its attempt lease expires", async () => 
 
   const result = await executor.execute({
     providerToolCallId: "expired-before-finish",
-    toolName: "list_vocabulary",
+    toolName: "list_phrases",
     args: { limit: 5 },
     run: async () => {
       fixture.setNow("2026-08-29T10:01:00Z");

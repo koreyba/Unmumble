@@ -1,4 +1,4 @@
-const TRACE_LIMITS = {
+export const TRACE_LIMITS = {
   argsJsonCharacters: 4_096,
   resultJsonCharacters: 8_192,
   toolCallIdCharacters: 240,
@@ -31,6 +31,11 @@ export type AiChatToolMutationPlan<Result = unknown> = {
     sql: string;
     bindings: readonly unknown[];
   };
+};
+
+export type AiChatListContinuation = {
+  tool: string;
+  input: Record<string, unknown>;
 };
 
 export type AiChatToolCall = {
@@ -532,16 +537,15 @@ export function createAiChatToolTraceRepository(
     ).first<ProposalRow>();
   }
 
-  async function readLatestCompletedToolResult(
+  /** Input for the next page of the latest list the learner saw, whichever tool returned it. */
+  async function readLatestListContinuation(
     userId: string,
     chatId: string,
-    toolNameValue: string,
     options: { beforeSequence?: number } = {},
-  ) {
+  ): Promise<AiChatListContinuation | null> {
     const scopedUserId = cleanIdentifier(userId, 240);
     const scopedChatId = cleanIdentifier(chatId, 120);
-    const toolName = cleanIdentifier(toolNameValue, TRACE_LIMITS.toolNameCharacters);
-    if (!scopedUserId || !scopedChatId || !toolName) return null;
+    if (!scopedUserId || !scopedChatId) return null;
     const beforeSequence = Number.isSafeInteger(options.beforeSequence)
       && Number(options.beforeSequence) > 0
       ? Number(options.beforeSequence)
@@ -552,28 +556,31 @@ export function createAiChatToolTraceRepository(
     const bindings: unknown[] = [
       scopedUserId,
       scopedChatId,
-      toolName,
       scopedUserId,
     ];
     if (beforeSequence !== null) bindings.push(beforeSequence);
     const row = await db.prepare(`
-      SELECT calls.result_json
+      SELECT calls.tool_name, calls.args_json, calls.result_json
       FROM ai_chat_tool_calls AS calls
       JOIN ai_chat_assistant_attempts AS attempts
         ON attempts.id = calls.assistant_attempt_id
       JOIN ai_chat_messages AS assistant_messages
         ON assistant_messages.id = attempts.assistant_message_id
       JOIN ai_chats AS chats ON chats.id = calls.chat_id
-      WHERE calls.user_id = ? AND calls.chat_id = ? AND calls.tool_name = ?
-        AND calls.status = 'succeeded' AND calls.result_json IS NOT NULL
+      WHERE calls.user_id = ? AND calls.chat_id = ?
+        AND calls.status = 'succeeded'
+        AND json_type(calls.result_json, '$.nextCursor') IS NOT NULL
         AND attempts.status = 'complete'
         AND assistant_messages.status = 'complete'
         AND chats.user_id = ?
         ${sequencePredicate}
       ORDER BY calls.completed_at DESC, calls.id DESC
       LIMIT 1
-    `).bind(...bindings).first<{ result_json: string }>();
-    return row ? parseJson(row.result_json) : null;
+    `).bind(...bindings).first<{ tool_name: string; args_json: string; result_json: string }>();
+    if (!row) return null;
+    const input = parseJson(row.args_json) as Record<string, unknown> | null;
+    const { nextCursor } = parseJson(row.result_json) as { nextCursor: unknown };
+    return input && nextCursor ? { tool: row.tool_name, input: { ...input, cursor: nextCursor } } : null;
   }
 
   async function replayReceipt(
@@ -1018,7 +1025,7 @@ export function createAiChatToolTraceRepository(
     commitMutation,
     finishCall,
     readCall,
-    readLatestCompletedToolResult,
+    readLatestListContinuation,
     readReceipt,
     proposeMutation,
   };

@@ -4,6 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 
 import {
   APP_SESSION_COOKIE,
@@ -27,6 +28,9 @@ import { createVocabularyMutationPlanner } from "../lib/vocabulary/mutations.ts"
 import { createVocabularyRepository } from "../lib/vocabulary/repository.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+// https://developers.cloudflare.com/d1/platform/limits/ — a batch counts as one query,
+// so the statement counts below are an upper bound for the queries of one invocation.
+const D1_FREE_QUERIES_PER_INVOCATION = 1_000;
 const SESSION_TOKEN = "a".repeat(43);
 const USER = {
   subject: "user-a",
@@ -113,7 +117,6 @@ class CountingSQLiteD1Database {
     this.database.exec("BEGIN IMMEDIATE");
     let results;
     try {
-      // D1 Free counts every statement in a batch, not the batch call itself.
       results = statements.map((statement) => statement.execute());
       if (this.throwAfterNextBatchRollback && isMutationBatch) {
         this.throwAfterNextBatchRollback = false;
@@ -171,6 +174,17 @@ async function createFixture() {
     sqlite,
     toolTraceRepository: createAiChatToolTraceRepository(database, options),
     vocabularyRepository: createVocabularyRepository(database, options),
+  };
+}
+
+/** Stands in for the shared list tool, whose module needs the Worker alias. */
+function listPhrases(repository) {
+  return {
+    name: "list_phrases",
+    description: "List saved cards.",
+    annotations: { readOnlyHint: true },
+    inputSchema: z.strictObject({ limit: z.number().int().optional() }),
+    run: async ({ limit }) => ({ ok: true, data: await repository.listPage(USER.subject, { limit }) }),
   };
 }
 
@@ -298,6 +312,7 @@ async function runWorstCaseColdTurn({
       vocabularyTools = createAiVocabularyTools(
         createAiVocabularyToolHandlers(input),
         input.executor,
+        [listPhrases(fixture.vocabularyRepository)],
       );
       return vocabularyTools;
     },
@@ -390,7 +405,7 @@ async function runWorstCaseColdTurn({
       assert.equal(fixture.database.throwAfterNextBatchRollback, false);
     }
     if (secondProposal) {
-      const secondRead = await vocabularyTools.list_vocabulary.execute(
+      const secondRead = await vocabularyTools.list_phrases.execute(
         { limit: 1 },
         toolOptions("read-after-change-set"),
       );
@@ -398,29 +413,31 @@ async function runWorstCaseColdTurn({
         assert.deepEqual(secondRead, { ok: false, error: "tool_budget_exceeded" });
       } else assert.equal(secondRead.ok, true);
     } else {
-      const secondRead = await vocabularyTools.list_vocabulary.execute(
+      const secondRead = await vocabularyTools.list_phrases.execute(
         { limit: 1 },
         toolOptions("read-after-proposal"),
       );
       assert.equal(secondRead.ok, true);
     }
   } else {
-    for (const toolCallId of ["read-recent-1", "read-recent-2"]) {
-      const result = await vocabularyTools.list_vocabulary.execute(
+    for (let index = 0; index < AI_VOCABULARY_MAX_TOOL_CALLS_PER_TURN; index += 1) {
+      const result = await vocabularyTools.list_phrases.execute(
         { limit: 10 },
-        toolOptions(toolCallId),
+        toolOptions(`read-recent-${index}`),
       );
       assert.equal(result.ok, true);
       assert.equal(result.entries.length, 10);
     }
   }
 
-  const countBeforeRejectedCall = fixture.database.statementCount;
-  assert.deepEqual(await vocabularyTools.list_vocabulary.execute(
-    { limit: 10 },
-    toolOptions("third-provider-call"),
-  ), { ok: false, error: "tool_budget_exceeded" });
-  assert.equal(fixture.database.statementCount, countBeforeRejectedCall);
+  if (scenario === "reads") {
+    const countBeforeRejectedCall = fixture.database.statementCount;
+    assert.equal((await vocabularyTools.list_phrases.execute(
+      { limit: 10 },
+      toolOptions("over-budget-call"),
+    )).error, "tool_rejected");
+    assert.equal(fixture.database.statementCount, countBeforeRejectedCall);
+  }
 
   if (ambiguousTerminal) fixture.database.throwAfterNextBatchCommit = true;
   if (terminal === "failed") {
@@ -438,10 +455,9 @@ async function runWorstCaseColdTurn({
     });
   }
 
-  assert.equal(AI_VOCABULARY_MAX_TOOL_CALLS_PER_TURN, 2);
   assert.equal(fixture.sqlite.prepare(
     "SELECT COUNT(*) AS count FROM ai_chat_tool_calls",
-  ).get().count, ["legacyRollback", "legacyParallelRollback", "rollback"].includes(scenario) ? 1 : 2);
+  ).get().count, { writes: 2, reads: AI_VOCABULARY_MAX_TOOL_CALLS_PER_TURN }[scenario] ?? 1);
   if (scenario === "writes" || scenario === "rollback") {
     assert.deepEqual(fixture.sqlite.prepare(`
       SELECT text FROM phrases
@@ -528,6 +544,7 @@ async function runStateChangeProposalTurn(entryCount) {
       vocabularyTools = createAiVocabularyTools(
         createAiVocabularyToolHandlers(input),
         input.executor,
+        [listPhrases(fixture.vocabularyRepository)],
       );
       return vocabularyTools;
     },
@@ -565,38 +582,38 @@ async function runStateChangeProposalTurn(entryCount) {
   return { fixture, proposalId: proposed.proposalId };
 }
 
-test("a cold mixed change-set turn stays within D1 Free's statement limit", async () => {
+test("a cold mixed change-set turn stays within D1 Free's query limit", async () => {
   const fixture = await runWorstCaseColdTurn();
   assert.equal(fixture.database.statementCount, 36);
-  assert.ok(fixture.database.statementCount <= 50);
+  assert.ok(fixture.database.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
   fixture.sqlite.close();
 });
 
 test("one ambiguous proposal commit still leaves D1 Free headroom", async () => {
   const fixture = await runWorstCaseColdTurn({ ambiguousCommit: true });
   assert.equal(fixture.database.statementCount, 38);
-  assert.ok(fixture.database.statementCount <= 50);
+  assert.ok(fixture.database.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
   fixture.sqlite.close();
 });
 
-test("a rolled-back proposal stays within D1 Free's statement limit", async () => {
+test("a rolled-back proposal stays within D1 Free's query limit", async () => {
   const fixture = await runWorstCaseColdTurn({ scenario: "rollback" });
   assert.equal(fixture.database.statementCount, 32);
-  assert.ok(fixture.database.statementCount <= 50);
+  assert.ok(fixture.database.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
   fixture.sqlite.close();
 });
 
-test("two maximum recent-vocabulary reads leave room for terminal persistence", async () => {
+test("a full budget of recent-vocabulary reads leaves room for terminal persistence", async () => {
   const fixture = await runWorstCaseColdTurn({ scenario: "reads" });
-  assert.equal(fixture.database.statementCount, 35);
-  assert.ok(fixture.database.statementCount <= 50);
+  assert.equal(fixture.database.statementCount, 59);
+  assert.ok(fixture.database.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
   fixture.sqlite.close();
 });
 
 test("a rolled-back proposal opens the circuit before another D1 call", async () => {
   const fixture = await runWorstCaseColdTurn({ scenario: "rollback" });
   assert.equal(fixture.database.statementCount, 32);
-  assert.ok(fixture.database.statementCount <= 50);
+  assert.ok(fixture.database.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
   assert.deepEqual(fixture.sqlite.prepare(`
     SELECT provider_tool_call_id, status, error_code
     FROM ai_chat_tool_calls ORDER BY created_at, id
@@ -618,7 +635,7 @@ test("provider failure after an ambiguous proposal stays within D1 Free", async 
     terminal: "failed",
   });
   assert.equal(fixture.database.statementCount, 38);
-  assert.ok(fixture.database.statementCount <= 50);
+  assert.ok(fixture.database.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
   fixture.sqlite.close();
 });
 
@@ -629,7 +646,7 @@ test("ambiguous failure persistence after a rolled-back proposal stays within D1
     terminal: "failed",
   });
   assert.equal(fixture.database.statementCount, 34);
-  assert.ok(fixture.database.statementCount <= 50);
+  assert.ok(fixture.database.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
   fixture.sqlite.close();
 });
 
@@ -640,7 +657,7 @@ test("meaning-update proposal rollback plus ambiguous failure stays within D1 Fr
     terminal: "failed",
   });
   assert.equal(fixture.database.statementCount, 34);
-  assert.ok(fixture.database.statementCount <= 50);
+  assert.ok(fixture.database.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
   fixture.sqlite.close();
 });
 
@@ -651,7 +668,7 @@ test("parallel provider proposals are serialized before the D1 failure circuit",
     terminal: "failed",
   });
   assert.equal(fixture.database.statementCount, 34);
-  assert.ok(fixture.database.statementCount <= 50);
+  assert.ok(fixture.database.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
   fixture.sqlite.close();
 });
 
@@ -692,7 +709,7 @@ test("confirming one, ten, or thirty additions has the same bounded D1 statement
   }
 
   assert.deepEqual(observed, [15, 15, 15]);
-  assert.ok(observed.every((count) => count <= 50));
+  assert.ok(observed.every((count) => count <= D1_FREE_QUERIES_PER_INVOCATION));
 });
 
 test("proposing and confirming removal stay set-based through thirty entries", async () => {
@@ -723,7 +740,7 @@ test("proposing and confirming removal stay set-based through thirty entries", a
 
   assert.deepEqual(proposalCounts, [30, 30, 30]);
   assert.deepEqual(confirmCounts, [15, 15, 15]);
-  assert.ok([...proposalCounts, ...confirmCounts].every((count) => count <= 50));
+  assert.ok([...proposalCounts, ...confirmCounts].every((count) => count <= D1_FREE_QUERIES_PER_INVOCATION));
 });
 
 test("turn cancellation is a separate five-statement repository invocation", async () => {
@@ -745,11 +762,11 @@ test("turn cancellation is a separate five-statement repository invocation", asy
   assert.equal(cancelled.assistant.errorCode, "generation_cancelled");
   assert.equal(cancelled.attempt.errorCode, "generation_cancelled");
   assert.equal(fixture.database.statementCount, 5);
-  assert.ok(fixture.database.statementCount <= 50);
+  assert.ok(fixture.database.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
   fixture.sqlite.close();
 });
 
-test("ambiguous max-target chat creation recovers within D1 Free's statement limit", async () => {
+test("ambiguous max-target chat creation recovers within D1 Free's query limit", async () => {
   const fixture = await createFixture();
   const targets = [];
   for (let index = 0; index < 12; index += 1) {
@@ -800,7 +817,7 @@ test("ambiguous max-target chat creation recovers within D1 Free's statement lim
   assert.equal(chat.targets.length, 12);
   assert.equal(chat.messages.length, 1);
   assert.equal(fixture.database.statementCount, 49);
-  assert.ok(fixture.database.statementCount <= 50);
+  assert.ok(fixture.database.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
   assert.equal(fixture.sqlite.prepare(
     "SELECT COUNT(*) AS count FROM ai_chats WHERE user_id = 'user-a'",
   ).get().count, 2);

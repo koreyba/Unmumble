@@ -6,6 +6,7 @@ import {
 } from "ai";
 import { AI_CHAT_ERROR_CODES, type AiChatErrorCode } from "./contracts.ts";
 import type { AiChatPrompt } from "./prompts/vocabulary-practice.ts";
+import { TOOL_REJECTED } from "./tools/shared.ts";
 import { AI_VOCABULARY_MAX_TOOL_CALLS_PER_TURN } from "./tools/vocabulary/contracts.ts";
 import {
   normalizeAiChatAssistantText,
@@ -78,6 +79,8 @@ type AiChatGenerationToolPart = {
   toolName?: unknown;
   output?: unknown;
   error?: unknown;
+  /** Set by the AI SDK when the call never ran: unknown tool or input that fails its schema. */
+  dynamic?: unknown;
 };
 
 type AiChatGenerationStep = {
@@ -105,7 +108,8 @@ type AiChatToolLoopOutcome =
   | { kind: "tool_failed" };
 
 const AI_CHAT_MUTATION_TOOL = "propose_vocabulary_change_set";
-const AI_CHAT_READ_TOOLS = new Set(["list_vocabulary", "find_vocabulary"]);
+/** Model steps that may call tools. The step after them has to answer. */
+const AI_CHAT_MAX_TOOL_STEPS = 5;
 export const AI_CHAT_PROPOSAL_READY_TEXT = "Review the proposed changes below.";
 
 const PUBLIC_FINISH_REASONS = new Set([
@@ -160,10 +164,13 @@ function toolLoopOutcome(steps: readonly AiChatGenerationStep[]): AiChatToolLoop
   for (const step of steps) {
     for (const part of toolParts(step)) {
       if (part.type === "tool-error") {
+        // The model sees the error and can correct a lookup. A proposal stays strict.
+        if (part.dynamic === true && part.toolName !== AI_CHAT_MUTATION_TOOL) continue;
         return { kind: errorIsTimeout(part.error) ? "tool_timeout" : "tool_failed" };
       }
       if (part.type !== "tool-result" || !isRecord(part.output)) continue;
       if (part.output.ok === false) {
+        if (part.output.error === TOOL_REJECTED) continue;
         if (part.output.error === "tool_budget_exceeded") {
           return { kind: "tool_budget_exceeded" };
         }
@@ -195,20 +202,8 @@ function toolLoopOutcome(steps: readonly AiChatGenerationStep[]): AiChatToolLoop
   return { kind: "none" };
 }
 
-function stepHasSuccessfulRead(step: AiChatGenerationStep) {
-  return toolParts(step).some((part) => (
-    part.type === "tool-result"
-    && typeof part.toolName === "string"
-    && AI_CHAT_READ_TOOLS.has(part.toolName)
-    && isRecord(part.output)
-    && part.output.ok === true
-  ));
-}
-
 function stopAiChatToolLoop({ steps }: { steps: AiChatGenerationStep[] }) {
-  if (toolLoopOutcome(steps).kind !== "none") return true;
-  const firstReadStep = steps.findIndex(stepHasSuccessfulRead);
-  return firstReadStep >= 0 && steps.length >= firstReadStep + 2;
+  return toolLoopOutcome(steps).kind !== "none" || steps.length > AI_CHAT_MAX_TOOL_STEPS;
 }
 
 function publicTokenCount(value: unknown): number | undefined {
@@ -433,7 +428,7 @@ export function startAiChatGeneration(
     stopWhen: stopAiChatToolLoop,
     prepareStep: ({ stepNumber, steps }) => {
       if (
-        stepNumber >= 4
+        stepNumber >= AI_CHAT_MAX_TOOL_STEPS
         || providerToolCallCount(steps) >= AI_VOCABULARY_MAX_TOOL_CALLS_PER_TURN
       ) {
         return { activeTools: [], toolChoice: "none" };

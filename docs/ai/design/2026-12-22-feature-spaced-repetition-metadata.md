@@ -11,8 +11,8 @@ description: D1 schema, ts-fsrs FSRS-6 scheduler wrapper, MCP contracts, and car
 ```mermaid
 flowchart LR
   Agent["MCP Client / AI Agent"] -->|HTTPS /mcp OAuth vocabulary| Server["lib/mcp/server.ts"]
-  Server --> MemTools["lib/mcp/practice-memory.ts"]
-  Server --> CardTools["lib/mcp/vocabulary.ts (get_phrase)"]
+  Server --> MemTools["lib/agent-tools/practice-memory.ts"]
+  Server --> CardTools["lib/agent-tools/vocabulary.ts (get_phrase)"]
   MemTools --> Domain["lib/vocabulary/spaced-repetition.ts"]
   CardTools --> Domain
   Domain --> FSRS["ts-fsrs (FSRS-6, 90% retention)"]
@@ -21,8 +21,8 @@ flowchart LR
 ```
 
 - **`lib/vocabulary/spaced-repetition.ts`** owns FSRS scheduling, input normalization, session debouncing, deterministic event replay, candidate ranking, and D1 persistence.
-- **`lib/mcp/practice-memory.ts`** registers the four new MCP tools under the existing `vocabulary` scope.
-- **`lib/mcp/cards.ts`** attaches the compact `practice` summary to `get_phrase` responses; `list_phrases` and `search_phrases` stay unchanged to keep page payloads small.
+- **`lib/agent-tools/practice-memory.ts`** registers the four new MCP tools under the existing `vocabulary` scope.
+- **`lib/agent-tools/cards.ts`** attaches the compact `practice` summary to `get_phrase` responses; `list_phrases` and `search_phrases` stay unchanged to keep page payloads small.
 - **`lib/vocabulary/edit-practice-phrase.ts`** transfers `phrase_practice_state` and `phrase_practice_events` when a shared catalog phrase is forked into a personal copy.
 
 ## Data Models
@@ -115,9 +115,9 @@ All new tools are registered under the existing `vocabulary` OAuth scope.
 
 - `db/schema.ts` + generated Drizzle migration `drizzle/0029_*.sql`
 - `lib/vocabulary/spaced-repetition.ts` — FSRS-6 wrapper, normalization, replay, D1 queries/writes
-- `lib/mcp/practice-memory.ts` — MCP tool definitions and Zod validation
-- `lib/mcp/cards.ts` — attach `practice` to `readCard`
-- `lib/mcp/server.ts` — register `practice-memory`
+- `lib/agent-tools/practice-memory.ts` — MCP tool definitions and Zod validation
+- `lib/agent-tools/cards.ts` — attach `practice` to `readCard`
+- `lib/agent-tools/index.ts` — add `practiceMemoryTools`
 - `lib/vocabulary/edit-practice-phrase.ts` — transfer practice tables during catalog fork
 - `tests/worker/spaced-repetition.test.ts` — unit & D1/MCP integration tests
 

@@ -4,8 +4,9 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { env } from "cloudflare:workers";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { beforeAll, expect, it } from "vitest";
-import { registerPracticeMemory } from "../../lib/mcp/practice-memory";
-import { registerVocabulary } from "../../lib/mcp/vocabulary";
+import { practiceMemoryTools } from "../../lib/agent-tools/practice-memory";
+import { vocabularyTools } from "../../lib/agent-tools/vocabulary";
+import { registerTools } from "../../lib/mcp/server";
 import { editPracticePhrase, readPracticePhrase } from "../../lib/vocabulary/edit-practice-phrase";
 import { advancePracticeState, isFirstLearningState } from "../../lib/vocabulary/fsrs-engine";
 import { INVALID_TIME_ZONE_ERROR, startOfNextLocalDayIso } from "../../lib/vocabulary/page-filters";
@@ -67,8 +68,7 @@ beforeAll(async () => {
 async function callMcp(name: string, args: object, subject = "alice") {
   const server = new McpServer({ name: "test", version: "1" });
   const user = { subject, email: `${subject}@example.org`, name: subject };
-  registerVocabulary(server, db, user);
-  registerPracticeMemory(server, db, subject);
+  registerTools(server, [...vocabularyTools({ db, user }), ...practiceMemoryTools({ db, user })]);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined, enableJsonResponse: true,
   });

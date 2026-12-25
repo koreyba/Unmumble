@@ -47,7 +47,7 @@ function createHarness() {
       },
     },
     tools: {
-      list_vocabulary: { description: "read vocabulary" },
+      list_phrases: { description: "read vocabulary" },
     },
     abortSignal,
     repository: {
@@ -156,13 +156,13 @@ test("generation streams only canonical server prompt with a stable assistant id
   }), undefined);
   assert.deepEqual(harness.calls.streamText.prepareStep({
     stepNumber: 2,
-    steps: [{ toolCalls: [{}, {}] }],
+    steps: [{ toolCalls: Array(6).fill({}) }],
   }), {
     activeTools: [],
     toolChoice: "none",
   });
-  assert.deepEqual(harness.calls.streamText.prepareStep({ stepNumber: 3, steps: [] }), undefined);
-  assert.deepEqual(harness.calls.streamText.prepareStep({ stepNumber: 4 }), {
+  assert.deepEqual(harness.calls.streamText.prepareStep({ stepNumber: 4, steps: [] }), undefined);
+  assert.deepEqual(harness.calls.streamText.prepareStep({ stepNumber: 5 }), {
     activeTools: [],
     toolChoice: "none",
   });
@@ -268,35 +268,57 @@ test("a successful change-set proposal stops before another provider step and co
   );
 });
 
-test("read tools allow at most one following provider step", async () => {
+test("lookups can be chained up to a hard step limit", async () => {
   const harness = createHarness();
   generationModule.startAiChatGeneration(harness.input, harness.dependencies);
-  const readResult = {
-    type: "tool-result",
-    toolCallId: "read-call",
-    toolName: "find_vocabulary",
-    output: { ok: true, entries: [] },
+  const step = (output = { ok: true, items: [] }) => {
+    const result = { type: "tool-result", toolCallId: "read-call", toolName: "list_phrases", output };
+    return {
+      toolCalls: [{ toolCallId: "read-call", toolName: "list_phrases" }],
+      toolResults: [result],
+      content: [result],
+    };
   };
-  const firstStep = {
-    toolCalls: [{ toolCallId: "read-call", toolName: "find_vocabulary" }],
-    toolResults: [readResult],
-    content: [readResult],
-  };
-  const followingStep = {
-    toolCalls: [{ toolCallId: "second-read", toolName: "list_vocabulary" }],
-    toolResults: [{
-      type: "tool-result",
-      toolCallId: "second-read",
-      toolName: "list_vocabulary",
-      output: { ok: true, entries: [] },
-    }],
-  };
+  const { stopWhen } = harness.calls.streamText;
 
-  assert.equal(await harness.calls.streamText.stopWhen({ steps: [firstStep] }), false);
-  assert.equal(
-    await harness.calls.streamText.stopWhen({ steps: [firstStep, followingStep] }),
-    true,
-  );
+  assert.equal(await stopWhen({ steps: Array.from({ length: 5 }, () => step()) }), false);
+  assert.equal(await stopWhen({ steps: Array.from({ length: 6 }, () => step()) }), true);
+});
+
+test("the model can recover from a rejected lookup but not from an invalid proposal", async () => {
+  const rejected = {
+    type: "tool-result",
+    toolCallId: "rejected",
+    toolName: "get_phrase",
+    output: { ok: false, error: "tool_rejected", message: "Phrase not found." },
+  };
+  const invalid = (toolName) => ({
+    type: "tool-error",
+    toolCallId: "invalid",
+    toolName,
+    dynamic: true,
+    error: "Invalid input for tool",
+  });
+  for (const [part, stops] of [
+    [rejected, false],
+    [invalid("get_phrase"), false],
+    [invalid("propose_vocabulary_change_set"), true],
+  ]) {
+    const harness = createHarness();
+    generationModule.startAiChatGeneration(harness.input, harness.dependencies);
+    const steps = [{ toolCalls: [{}], toolResults: [], content: [part] }];
+    assert.equal(await harness.calls.streamText.stopWhen({ steps }), stops, part.toolName);
+    if (stops) continue;
+    await harness.calls.streamText.onEnd({
+      text: "That card is not in your list.",
+      finishReason: "stop",
+      usage: {},
+      steps: [...steps, { toolCalls: [], content: [] }],
+      finalStep: { response: { modelId: "configured/model" } },
+    });
+    assert.equal(harness.calls.failures, undefined);
+    assert.equal(harness.calls.completions.length, 1);
+  }
 });
 
 test("tool timeout and failure results stop terminally with exact stable codes", async () => {
@@ -305,7 +327,7 @@ test("tool timeout and failure results stop terminally with exact stable codes",
       {
         type: "tool-error",
         toolCallId: "timeout-call",
-        toolName: "find_vocabulary",
+        toolName: "list_phrases",
         error: new DOMException("Tool timeout of 5000ms exceeded", "TimeoutError"),
       },
       "tool_timeout",
@@ -368,7 +390,7 @@ test("tool-call budget exhaustion remains a precise retryable failure", async ()
   const result = {
     type: "tool-result",
     toolCallId: "budget-call",
-    toolName: "find_vocabulary",
+    toolName: "propose_vocabulary_change_set",
     output: { ok: false, error: "tool_budget_exceeded" },
   };
   const step = {
@@ -444,13 +466,13 @@ test("browser stream exposes only assistant text and stable public failures", as
     {
       type: "tool-call",
       toolCallId: "PRIVATE_TOOL_CALL_ID",
-      toolName: "find_vocabulary",
+      toolName: "list_phrases",
       input: { query: "PRIVATE_VOCABULARY_QUERY" },
     },
     {
       type: "tool-result",
       toolCallId: "PRIVATE_TOOL_CALL_ID",
-      toolName: "find_vocabulary",
+      toolName: "list_phrases",
       input: { query: "PRIVATE_VOCABULARY_QUERY" },
       output: { entries: [{ text: "PRIVATE_VOCABULARY_RESULT" }] },
     },

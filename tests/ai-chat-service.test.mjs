@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const serviceModule = await import("../lib/ai-chat/service.ts").catch(() => ({}));
-const paginationModule = await import("../lib/ai-chat/tools/vocabulary/pagination.ts").catch(() => ({}));
 
 function createHarness(overrides = {}) {
   const calls = {};
   const stream = new ReadableStream();
-  const vocabularyTools = { list_vocabulary: { description: "read" } };
+  const vocabularyTools = { list_phrases: { description: "read" } };
   const currentTargets = overrides.currentTargets || [{
     text: "run",
     meaningMode: "all_saved",
@@ -77,18 +76,16 @@ function createHarness(overrides = {}) {
     },
   };
   const vocabularyRepository = {
-    async listPage() { return { entries: [], hasMore: false, nextCursor: null }; },
     async listRecent() { return []; },
-    async search() { return []; },
     async addEntry() { throw new Error("not used by service harness"); },
     async addMeaning() { throw new Error("not used by service harness"); },
     async updateMeaning() { throw new Error("not used by service harness"); },
   };
   const vocabularyMutationPlanner = {};
   const toolTraceRepository = {
-    async readLatestCompletedToolResult(userId, chatId, toolName, options) {
-      calls.latestToolResult = { userId, chatId, toolName, options };
-      return overrides.latestToolResult ?? null;
+    async readLatestListContinuation(userId, chatId, options) {
+      calls.listContinuation = { userId, chatId, options };
+      return overrides.listContinuation ?? null;
     },
   };
   const runtime = {
@@ -178,12 +175,11 @@ test("turn preparation uses stored targets and canonical history only", async ()
     targets: harness.calls.begin.input.practiceContext,
     history: [{ role: "assistant", content: "Canonical earlier answer" }],
     currentUserMessage: "Give me one sentence.",
-    vocabularyContinuation: null,
+    listContinuation: null,
   });
-  assert.deepEqual(harness.calls.latestToolResult, {
+  assert.deepEqual(harness.calls.listContinuation, {
     userId: "user-a",
     chatId: "chat-a",
-    toolName: "list_vocabulary",
     options: { beforeSequence: 3 },
   });
   assert.deepEqual(harness.calls.runtimeConfig, request.serverConfig);
@@ -309,35 +305,38 @@ test("terminal failure telemetry reaches observability and durable persistence",
   });
 });
 
-test("turn preparation restores only a validated completed vocabulary-list continuation", async () => {
-  const cursor = paginationModule.encodeAiVocabularyListCursor({
-    category: "learned",
-    addedAt: "2026-08-29T10:00:00.000Z",
-    phraseId: "phrase-run",
-  });
-  const harness = createHarness({
-    latestToolResult: {
-      ok: true,
-      category: "learned",
-      entries: [{ private: "must not enter prompt" }],
-      hasMore: true,
-      nextCursor: cursor,
-    },
-  });
-  const result = await serviceModule.prepareAiChatGeneration({
+test("turn preparation continues a list only while its tool is available", async () => {
+  for (const [tool, available] of [["list_phrases", true], ["list_vocabulary", false]]) {
+    const listContinuation = { tool, input: { category: "learned", cursor: { phraseId: "phrase-run" } } };
+    const harness = createHarness({ listContinuation });
+    const result = await serviceModule.prepareAiChatGeneration({
+      ...request,
+      chatRepository: harness.repository,
+      vocabularyRepository: harness.vocabularyRepository,
+      vocabularyMutationPlanner: harness.vocabularyMutationPlanner,
+      toolTraceRepository: harness.toolTraceRepository,
+    }, harness.dependencies);
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(harness.calls.promptInput.listContinuation, available ? listContinuation : null);
+  }
+});
+
+test("turn preparation passes shared tools and the time zone to the tool set", async () => {
+  const harness = createHarness();
+  const sharedTools = [];
+  await serviceModule.prepareAiChatGeneration({
     ...request,
     chatRepository: harness.repository,
     vocabularyRepository: harness.vocabularyRepository,
     vocabularyMutationPlanner: harness.vocabularyMutationPlanner,
     toolTraceRepository: harness.toolTraceRepository,
+    sharedTools,
+    timeZone: "Europe/Zagreb",
   }, harness.dependencies);
 
-  assert.equal(result.ok, true);
-  assert.deepEqual(harness.calls.promptInput.vocabularyContinuation, {
-    category: "learned",
-    cursor,
-  });
-  assert.equal(JSON.stringify(harness.calls.promptInput).includes("must not enter"), false);
+  assert.equal(harness.calls.vocabularyToolsInput.sharedTools, sharedTools);
+  assert.equal(harness.calls.vocabularyToolsInput.timeZone, "Europe/Zagreb");
 });
 
 test("deterministic vocabulary openings are marked as untrusted before model use", async () => {

@@ -67,16 +67,16 @@ and sanitized routed-provider telemetry.
   terminal-state readback.
 - Tool calls by name and terminal status (`succeeded`, `committed`, `replayed`,
   `rejected`, `failed`), tool-budget exhaustion, stale-attempt rejection, and
-  tool-call identity conflict. Track calls-per-turn against the hard limit of two
-  and adapter-level pre-trace rejections from call three onward; these rejections have
+  tool-call identity conflict. Track calls-per-turn against the hard limit of six
+  and adapter-level pre-trace rejections from call seven onward; these rejections have
   no ledger row. Track serialized same-step queue/circuit rejection after a failed
   or thrown mutation separately; the rejected queued call also has no ledger row or
-  D1 work. Track D1 query usage/headroom against the Free-plan 50-query invocation
-  allowance and the measured generation envelopes: 35 maximum reads, 40 cold
-  proposals, 42 ambiguous proposal, 32 rollback/circuit, 34 rollback plus ambiguous
-  terminal failure, and 37 meaning-update rollback plus ambiguous terminal failure.
-  The concurrent duplicate-write regression also remains 37; maximum create-chat
-  ambiguous recovery remains exactly 49/50.
+  D1 work. Track D1 usage against the Free-plan allowance of 1,000 queries per
+  invocation, where a batch counts as one. Measured generation envelopes: 59 statements
+  for six reads, 36 cold proposals, 38 ambiguous proposal, 32 rollback/circuit, and 34
+  rollback plus ambiguous terminal failure. Maximum create-chat ambiguous recovery is 49.
+- A rising share of `rejected` read calls means that the model misreads a shared tool
+  description. Check it after every description change, because MCP clients share it.
 - Mutation receipt commit/replay/conflict counts by versioned operation, plus D1
   batch/postcondition failures and their receipt-recovered, stale-attempt,
   CAS-conflict, or `operation_failed` classification. There is no blind mutation-
@@ -135,7 +135,8 @@ preview smoke before re-enabling.
 
 Owned chat list/detail and category-list/search checks validate application/D1
 without a paid model call. A live direct OpenRouter smoke confirms that the concrete
-DeepSeek model selects `list_vocabulary`; authenticated provider-backed preview
+DeepSeek model selected the former `list_vocabulary`; repeat the smoke for the shared
+tools. Authenticated provider-backed preview
 smoke now also proves the application-owned read path: latest ten/all available and
 category `To Learn` each returned the account's two matching entries. A local
 authenticated real-model 25-turn run completed all expected proposal actions and

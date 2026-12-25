@@ -4,7 +4,8 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { env } from "cloudflare:workers";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { beforeAll, expect, it } from "vitest";
-import { registerCatalog } from "../../lib/mcp/catalog";
+import { catalogTools } from "../../lib/agent-tools/catalog";
+import { registerTools } from "../../lib/mcp/server";
 
 const db = env.DB;
 beforeAll(async () => {
@@ -21,7 +22,7 @@ beforeAll(async () => {
 
 async function call(name: string, args: object, subject = "alice") {
   const server = new McpServer({ name: "test", version: "1" });
-  registerCatalog(server, db, subject);
+  registerTools(server, catalogTools({ db, user: { subject, email: `${subject}@example.org`, name: subject } }));
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined, enableJsonResponse: true,
   });

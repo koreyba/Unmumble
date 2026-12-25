@@ -9,6 +9,7 @@ import {
   type AiChatTargetInput,
   type AiChatValidationResult,
 } from "./contracts.ts";
+import { parseTimeZone } from "../vocabulary/page-filters.ts";
 
 type ObjectValue = Record<string, unknown>;
 
@@ -67,14 +68,19 @@ export function readRenameChatPayload(
 
 export function readGenerateMessagePayload(
   payload: ObjectValue,
-): AiChatValidationResult<{ clientMessageId: string; content: string }> {
-  if (!hasExactKeys(payload, ["clientMessageId", "content"])) return invalidRequest();
+): AiChatValidationResult<{ clientMessageId: string; content: string; timeZone?: string }> {
+  if (!hasExactKeys(payload, ["clientMessageId", "content", "timeZone"])) return invalidRequest();
   const clientMessageId = readBoundedText(payload.clientMessageId, 120, { singleLine: true });
   const content = readBoundedText(payload.content, AI_CHAT_LIMITS.messageCharacters);
-  if (!clientMessageId.ok || !content.ok) return invalidRequest();
+  const timeZone = parseTimeZone(payload.timeZone);
+  if (!clientMessageId.ok || !content.ok || !timeZone.ok) return invalidRequest();
   return {
     ok: true,
-    value: { clientMessageId: clientMessageId.value, content: content.value },
+    value: {
+      clientMessageId: clientMessageId.value,
+      content: content.value,
+      ...(payload.timeZone === undefined ? {} : { timeZone: timeZone.value }),
+    },
   };
 }
 

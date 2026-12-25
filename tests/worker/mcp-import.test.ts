@@ -3,7 +3,7 @@ import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { importPhrases, importSchema } from "../../lib/mcp/import";
+import { importPhrases, importSchema } from "../../lib/agent-tools/import";
 import { getImportTargets } from "../../lib/vocabulary/import-targets";
 import { createVocabularyMutationPlanner } from "../../lib/vocabulary/mutations";
 

@@ -1,0 +1,169 @@
+/// <reference types="@cloudflare/vitest-plugin/types" />
+import { MockLanguageModelV4 } from "ai/test";
+import { simulateReadableStream } from "ai";
+import { env } from "cloudflare:workers";
+import { applyD1Migrations, type D1Migration } from "cloudflare:test";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { POST } from "../../app/api/ai/chats/[chatId]/messages/route";
+import { agentTools } from "../../lib/agent-tools";
+import { createAiChatRepository } from "../../lib/ai-chat/repository";
+import { ensureUser } from "../../lib/auth";
+import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "../../lib/user-context";
+
+type Call = { toolName: string; input: unknown };
+type Reply = string | Call[];
+
+const provider = vi.hoisted(() => ({ model: undefined as unknown }));
+vi.mock("@openrouter/ai-sdk-provider", () => ({
+  createOpenRouter: () => () => provider.model,
+}));
+vi.mock("../../lib/ai-chat/server-config", () => ({
+  getAiChatServerConfig: () => ({ apiKey: "test", model: "deepseek/deepseek-v4-flash-0731" }),
+  getAiChatRateLimitBindings: () => {
+    const limiter = { limit: async () => ({ success: true }) };
+    return { userLimiter: limiter, edgeAggregateLimiter: limiter };
+  },
+}));
+
+const origin = "https://unmumble.online";
+const db = env.DB;
+const user = { subject: "chat-learner", name: "Learner", email: "learner@example.org" };
+let chatId = "";
+
+beforeAll(async () => {
+  await applyD1Migrations(db, (env as Env & { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS);
+  await ensureUser(user);
+  const at = "2026-12-01T00:00:00.000Z";
+  await db.batch(["run into", "figure out", "show up"].flatMap((text, index) => [
+    db.prepare(`
+      INSERT INTO phrases (id, text, pattern, translation, source_type, owner_id, card_key, created_at, updated_at)
+      VALUES (?, ?, ?, 'перевод', 'custom', ?, ?, ?, ?)
+    `).bind(`card-${index}`, text, text, user.subject, `key-${index}`, at, at),
+    db.prepare(`
+      INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
+      VALUES (?, ?, 'learning_now', ?, ?)
+    `).bind(user.subject, `card-${index}`, at, at),
+  ]));
+});
+
+beforeEach(async () => {
+  chatId = (await createAiChatRepository(db).createChat(user.subject)).id;
+});
+
+function script(replies: Reply[]) {
+  let step = 0;
+  const model = new MockLanguageModelV4({
+    doStream: async () => {
+      const reply = replies[Math.min(step, replies.length - 1)];
+      step += 1;
+      const text = typeof reply === "string";
+      return {
+        stream: simulateReadableStream({
+          chunks: [
+            { type: "stream-start" as const, warnings: [] },
+            ...(text
+              ? [
+                  { type: "text-start" as const, id: "text" },
+                  { type: "text-delta" as const, id: "text", delta: reply },
+                  { type: "text-end" as const, id: "text" },
+                ]
+              : reply.map(({ toolName, input }, index) => ({
+                  type: "tool-call" as const,
+                  toolCallId: `call-${step}-${index}`,
+                  toolName,
+                  input: JSON.stringify(input),
+                }))),
+            {
+              type: "finish" as const,
+              finishReason: { unified: text ? "stop" as const : "tool-calls" as const, raw: undefined },
+              usage: {
+                inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
+                outputTokens: { total: 1, text: 1, reasoning: 0 },
+              },
+            },
+          ],
+        }),
+      };
+    },
+  });
+  provider.model = model;
+  return model;
+}
+
+async function send(clientMessageId: string, extra: Record<string, unknown> = {}) {
+  const response = await POST(new Request(`${origin}/api/ai/chats/${chatId}/messages`, {
+    method: "POST",
+    headers: { [AUTHENTICATED_USER_HEADER]: encodeUserContext(user), origin, "content-type": "application/json" },
+    body: JSON.stringify({ clientMessageId, content: "Проверь меня.", ...extra }),
+  }), { params: Promise.resolve({ chatId }) });
+  const body = await response.text();
+  expect(response.status, body).toBe(200);
+  const answer = await db.prepare(`
+    SELECT status, content, error_code FROM ai_chat_messages
+    WHERE chat_id = ? AND client_message_id = ? AND role = 'assistant'
+  `).bind(chatId, clientMessageId).first<{ status: string; content: string; error_code: string | null }>();
+  const calls = await db.prepare(`
+    SELECT tool_name, status, args_json, result_json FROM ai_chat_tool_calls WHERE chat_id = ? ORDER BY rowid
+  `).bind(chatId).all<{ tool_name: string; status: string; args_json: string; result_json: string }>();
+  return { answer, calls: calls.results };
+}
+
+it("offers every read-only MCP tool, log_practice and the proposal, and no other write", async () => {
+  const model = script(["Привет."]);
+  const { answer } = await send("tools");
+  expect(answer).toMatchObject({ status: "complete", content: "Привет." });
+
+  const shared = agentTools({ db, user, origin, canUseExamples: true });
+  const readOnly = shared.filter(({ annotations }) => annotations.readOnlyHint).map(({ name }) => name);
+  const offered = model.doStreamCalls[0].tools!.map(({ name }) => name);
+  expect(readOnly).toContain("get_review_candidates");
+  expect(offered.sort()).toEqual([...readOnly, "log_practice", "propose_vocabulary_change_set"].sort());
+});
+
+it("runs a review: finds due cards, recovers from bad calls and records the answer", async () => {
+  script([
+    [{ toolName: "get_review_candidates", input: { limit: 500 } }],
+    [{ toolName: "get_phrase", input: { phraseId: "someone-elses-card" } }],
+    [{ toolName: "get_review_candidates", input: { limit: 2 } }],
+    [{ toolName: "log_practice", input: { entries: [{ phraseId: "card-0", rating: "good" }] } }],
+    "Верно, записал.",
+  ]);
+  const { answer, calls } = await send("review", { timeZone: "Europe/Zagreb" });
+
+  expect(answer).toMatchObject({ status: "complete", content: "Верно, записал.", error_code: null });
+  expect(calls.map(({ tool_name, status }) => [tool_name, status])).toEqual([
+    ["get_phrase", "rejected"],
+    ["get_review_candidates", "succeeded"],
+    ["log_practice", "succeeded"],
+  ]);
+  expect(JSON.parse(calls[1].args_json)).toEqual({ limit: 2, timeZone: "Europe/Zagreb" });
+  expect(await db.prepare(`
+    SELECT rating FROM phrase_practice_events WHERE user_id = ? AND phrase_id = 'card-0'
+  `).bind(user.subject).all()).toMatchObject({ results: [{ rating: "good" }] });
+});
+
+it("offers the next page of any list in the following turn", async () => {
+  script([[{ toolName: "list_phrases", input: { limit: 1 } }], "Первая страница."]);
+  const { calls } = await send("page-1");
+  const { nextCursor } = JSON.parse(calls[0].result_json);
+  expect(nextCursor).toBeTruthy();
+
+  const model = script([[{ toolName: "list_phrases", input: { limit: 1, cursor: nextCursor } }], "Вторая страница."]);
+  const { answer, calls: all } = await send("page-2");
+  expect(JSON.stringify(model.doStreamCalls[0].prompt)).toContain(nextCursor.phraseId);
+  expect(answer?.status).toBe("complete");
+  const [first, second] = all.map(({ result_json }) => JSON.parse(result_json));
+  expect(second.entries[0].phraseId).not.toBe(first.entries[0].phraseId);
+});
+
+it("makes a model that keeps calling tools answer", async () => {
+  const model = script([
+    ...Array.from({ length: 5 }, () => [{ toolName: "get_vocabulary_stats", input: {} }]),
+    "Вот статистика.",
+  ]);
+  const { answer, calls } = await send("loop");
+  expect(answer).toMatchObject({ status: "complete", content: "Вот статистика." });
+  expect(calls).toHaveLength(5);
+  expect(model.doStreamCalls).toHaveLength(6);
+  expect(model.doStreamCalls[5].toolChoice).toEqual({ type: "none" });
+});

@@ -1,10 +1,8 @@
 import { AI_CHAT_LIMITS } from "../../contracts.ts";
 import {
-  isVocabularyCategoryFilter,
   isVocabularyStateDestination,
   normalizeVocabularyMeaning,
   normalizeVocabularyTarget,
-  type VocabularyCategoryFilter,
 } from "../../../vocabulary/contracts.ts";
 import type {
   AddVocabularyEntriesMutationResult,
@@ -18,18 +16,13 @@ import {
   VOCABULARY_BULK_ENTRY_LIMIT,
   VocabularyMutationPlanError,
 } from "../../../vocabulary/mutations.ts";
-import { cleanVocabularySearchQuery } from "../../../vocabulary/repository.ts";
 import type { AiChatToolExecutionScope } from "../../tool-trace.ts";
 
 import {
   AI_VOCABULARY_MAX_TOOL_CALLS_PER_TURN,
-  AI_VOCABULARY_MAX_TOOL_RESULTS,
   AI_VOCABULARY_CHANGE_SET_LIMIT,
   type AddVocabularyEntryInput,
   type AddVocabularyMeaningInput,
-  type AiVocabularyToolEntry,
-  type FindVocabularyInput,
-  type ListVocabularyInput,
   type ProposeVocabularyEntriesInput,
   type ProposeVocabularyChange,
   type ProposeVocabularyChangeSetInput,
@@ -42,10 +35,6 @@ import {
   type VocabularyToolRepository,
 } from "./contracts.ts";
 import {
-  pageCursorFromListCursor,
-  readAiVocabularyListCursor,
-} from "./pagination.ts";
-import {
   exactCommandValue,
   isExplicitVocabularyWriteOperation,
   optionalCommandValueMatches,
@@ -55,7 +44,6 @@ import {
   parseUpdateMeaningCommand,
   type VocabularyWriteOperation,
 } from "./policy.ts";
-import { boundedToolEntries, boundedVocabularyPage } from "./results.ts";
 
 function cleanSingleLine(value: unknown, maximum: number) {
   if (typeof value !== "string") return null;
@@ -70,12 +58,6 @@ function cleanOptionalContext(value: unknown) {
   return cleaned && [...cleaned].length <= AI_CHAT_LIMITS.contextCharacters
     ? cleaned
     : null;
-}
-
-function boundedLimit(value: unknown, fallback: number) {
-  return Number.isSafeInteger(value) && Number(value) > 0
-    ? Math.min(Number(value), AI_VOCABULARY_MAX_TOOL_RESULTS)
-    : fallback;
 }
 
 export function createAiVocabularyToolHandlers(input: {
@@ -108,50 +90,6 @@ export function createAiVocabularyToolHandlers(input: {
   }
 
   return {
-    async listVocabulary(input: ListVocabularyInput): Promise<ToolResult<{
-      category: VocabularyCategoryFilter;
-      entries: AiVocabularyToolEntry[];
-      hasMore: boolean;
-      nextCursor: string | null;
-    }>> {
-      const budgetError = reserveToolCall();
-      if (budgetError) return budgetError;
-      const suppliedCategory = input.category;
-      if (suppliedCategory !== undefined && !isVocabularyCategoryFilter(suppliedCategory)) {
-        return { ok: false, error: "invalid_input" };
-      }
-      const decodedCursor = input.cursor === undefined
-        ? null
-        : readAiVocabularyListCursor(input.cursor, suppliedCategory);
-      if (input.cursor !== undefined && !decodedCursor) {
-        return { ok: false, error: "invalid_input" };
-      }
-      const category = suppliedCategory || decodedCursor?.category || "all";
-      const page = await repository.listPage(userId, {
-        category,
-        limit: boundedLimit(input.limit, 5),
-        cursor: decodedCursor ? pageCursorFromListCursor(decodedCursor) : null,
-      });
-      return boundedVocabularyPage(page, category);
-    },
-
-    async findVocabulary({ query, limit }: FindVocabularyInput): Promise<ToolResult<{
-      entries: AiVocabularyToolEntry[];
-    }>> {
-      const budgetError = reserveToolCall();
-      if (budgetError) return budgetError;
-      const searchQuery = cleanVocabularySearchQuery(query);
-      if (!searchQuery) return { ok: false, error: "invalid_input" };
-      return {
-        ok: true,
-        entries: boundedToolEntries(await repository.search(
-          userId,
-          searchQuery,
-          boundedLimit(limit, 10),
-        )),
-      };
-    },
-
     async proposeVocabularyChangeSet(
       input: ProposeVocabularyChangeSetInput,
       scope: AiChatToolExecutionScope,

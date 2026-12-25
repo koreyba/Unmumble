@@ -69,18 +69,13 @@ Local DeepL was not configured, so provider translation itself was not claimed.
 - [x] New chat reads the owner-bound latest five and persists a deterministic
   complete assistant opening without a synthetic user message or model call; when
   reused in model history it is escaped inside `UNTRUSTED_VOCABULARY_OPENING`.
-- [x] `list_vocabulary` pages `all`, `to_learn`, `learning`, and `learned` newest-
-  first with no overall entry cap. Versioned opaque cursors are canonical,
-  category-bound, and rejected before D1 when malformed/mismatched; `learnt` and
-  legacy `learned` map to the public `learned` category. Mixed legacy SQLite, ISO-
-  seconds, and ISO-milliseconds timestamps traverse chronologically through
-  `julianday` without duplicates while cursors retain the raw stored boundary.
-- [x] Page/search limits default/cap correctly; provider output exposes at most six
-  meanings per entry and 7,800 JSON characters with honest truncation. Two calls per
-  turn preserve D1 headroom, while the latest completed list exposes only a validated
-  `{ category, cursor }` to a later turn for continuation.
-- [x] Search accepts 240 Unicode code points and rejects 241. Tests cover
-  Cyrillic, Latin, Chinese, emoji, literal wildcard characters and backslashes.
+- [x] `tests/worker/ai-chat-tools.test.ts` posts to the message route with a scripted
+  model and real D1. It checks that the chat offers exactly the read-only MCP tools,
+  `log_practice`, and the proposal; that a review recovers from invalid and rejected calls
+  and records the answer; that the next turn can continue a list; and that a model which
+  keeps calling tools has to answer.
+- [x] Adapter tests cover the six-call budget, refusals, the default time zone, oversized
+  input, smaller pages for oversized results, and writes that never repeat.
 - [x] Legacy, unregistered direct-write compatibility handlers still reject
   practice sentences, examples, negation, implied/history-only intent, and values
   absent from the current message; active provider tools use reviewable proposals
@@ -125,11 +120,11 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   ambiguous post-commit response resolves from the receipt, and changed arguments
   at the same `(userMessage, operation, target)` conflict.
 - [x] Instrumented cold full-turn tests count each D1 statement inside a batch:
-  maximum reads use 35, one cold mixed proposal 36, its ambiguous completion or
+  six reads use 59, one cold mixed proposal 36, its ambiguous completion or
   provider-failure envelope 38, proposal rollback/circuit 32, and rollback plus
   ambiguous terminal recovery 34. Maximum 12-target create-
-  chat ambiguous recovery remains the exact 49/50 worst case. Call three is
-  rejected before trace work. A Promise-all regression combines legacy full
+  chat ambiguous recovery uses 49. D1 Free allows 1,000 queries per invocation. Call
+  seven is rejected before trace work. A Promise-all regression combines legacy full
   rollback, a concurrent duplicate update, and ambiguous failed terminal at 37;
   the duplicate is rejected without D1.
 - [x] One, ten, and thirty concrete changes resolve with set-based queries and
@@ -173,10 +168,10 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   `(origin_attempt_id, operation, target_key)`, so that retry creates a distinct
   immutable proposal and only the successful retry origin becomes visible.
 - [x] Prompt, structured generation timeouts, 2,400-token output, abort/cancel/error
-  mapping, two-tool bound, compact HTTP transport, owner-scoped routes, and the
+  mapping, six-call bound, compact HTTP transport, owner-scoped routes, and the
   chat-only UI source contract are covered. A successful proposal terminates with
-  deterministic review text and no second provider step; a read permits one answer
-  step. Tool timeout/failure is terminal without provider resubmission. Any other
+  deterministic review text and no second provider step; lookups
+  can be chained for five steps before the answer. Tool timeout/failure is terminal without provider resubmission. Any other
   non-`stop` finish is retryable `response_incomplete`; explicit cancellation wins
   the abort race as `generation_cancelled`.
   The public stream allowlist drops tool/reasoning/source/file/step/raw/provider
@@ -198,7 +193,7 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   recovery continues past the fast probes with bounded exponential polling through
   the server lease, uses detail-only refreshes, survives temporary detail-read
   failures, and aborts with the conversation lifecycle.
-- [x] The registry exposes exactly two read tools plus one mixed proposal tool. The
+- [x] The registry exposes the shared chat tools plus one mixed proposal tool. The
   model uses automatic tool choice; there is no regex intent router, required-tool
   middleware, provider resubmission, or application-generated fallback call.
   Natural unambiguous references use bounded canonical history, while server-side
@@ -241,7 +236,7 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   is covered on login/session bootstrap and excluded from AI routes.
 - [x] AI chat delegates saved-target resolution and the cross-table practice
   projection to a read-only vocabulary module; owner/legacy/selected semantics and
-  the exact 49/50 D1 worst-case boundary remain intact.
+  the 49-statement creation path remain intact.
 - [x] Runtime tests reject presets/unlisted models and drive the real OpenRouter
   provider serializer through fake fetch: the outbound request names the concrete
   code-owned DeepSeek model, has no preset/fallback fields, disables plugins,

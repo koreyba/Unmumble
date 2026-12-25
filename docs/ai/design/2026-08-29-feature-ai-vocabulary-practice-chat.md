@@ -144,10 +144,10 @@ The AI-tool package follows the same boundary internally:
 - `tools/vocabulary/contracts.ts` owns names and types;
 - `policy.ts` is legacy compatibility code only and is not registered as an active
   provider tool authorization boundary;
-- `results.ts` owns bounded provider output;
-- `handlers.ts` orchestrates domain reads/plans;
-- `registry.ts` owns the six AI SDK schemas and one traced budget wrapper;
-- `pagination.ts` owns opaque cursor encoding/validation and continuation parsing.
+- `results.ts` formats the deterministic chat opening;
+- `handlers.ts` orchestrates proposal plans;
+- `registry.ts` owns the proposal schema and one traced budget wrapper;
+- `../shared.ts` adapts the tools shared with MCP.
 
 `lib/ai-chat/vocabulary-tools.ts` only re-exports this API as a thin compatibility
 facade. This keeps parsing, transport, persistence, and provider registration from
@@ -167,41 +167,37 @@ later enters model history, the service escapes delimiter-like characters and wr
 it in `BEGIN/END_UNTRUSTED_VOCABULARY_OPENING` markers; the persisted UI copy
 remains readable.
 
-The model later receives two read tools:
+### Shared tool registry
 
-- `list_vocabulary({ category?, limit?, cursor? })`: page size 1–10 (default 5),
-  categories `all`, `to_learn`, `learning`, and `learned`, newest first. It has no
-  overall entry limit: a versioned opaque cursor advances only the same category;
-- `find_vocabulary({ query, limit? })`: default/maximum 10; owner-scoped substring
-  search over phrase text, legacy translation, and the current learner's personal
-  translations, with exact matches first, then recency and phrase-ID tie-breaker.
-  Chat and MCP share a limit of 240 Unicode code points. Literal substring
-  matching uses SQLite `instr` with ASCII case folding to avoid D1's 50-byte
-  limit on `LIKE` patterns.
+Each capability is defined once in `lib/agent-tools`: name, description, zod input,
+MCP annotations, and `run`. Two adapters publish it.
 
-Both read only account-visible vocabulary. The public category mapping is
-`to_learn -> to_learn`, `learning_now -> learning`, and `learnt|learned -> learned`.
-Each provider-facing entry is
-bounded to 240 text characters and six meanings of 100/160 translation/context
-characters. The whole success result is at most 7,800 JSON characters: excess
-meanings are removed first, then meaning contexts are blanked if needed, with
-`meaningsTruncated` and `detailsTruncated` preserving honest metadata.
+- `lib/mcp/server.ts` registers every tool. Saved examples still need the `examples` grant.
+- `lib/ai-chat/tools/shared.ts` offers a tool to the chat when it is read-only or sets
+  `confirmInChat: false`. Only `log_practice` does: the learner can replace or delete a
+  wrong entry, and a repeat within 20 minutes updates the same event. Any other write is
+  absent from the chat by default, so a new MCP write cannot run there unconfirmed.
+
+The route builds the registry for the signed-in learner and injects it, because the Node
+tests load `lib/ai-chat` without the `@/` alias. The chat gets the tool data once instead
+of the text and structured copies that MCP returns. Results over 8,192 JSON characters are
+read again with half the limit. A write never repeats.
 
 The authenticated meaning-list endpoint separately returns at most 50 personal
 meanings plus an optional legacy meaning. Its `meaningCount` is the full visible
 total and `meaningsTruncated` discloses any omitted personal meanings.
 
-After a completed `list_vocabulary` call, its ledger result is the continuation
-source. Before the next user sequence, the service reads the latest earlier result
-and accepts only `ok + hasMore + category + valid nextCursor`. Only `{ category,
-cursor }` enters the next prompt; prior entries do not. The prompt tells the model
-to reuse it only when the learner asks to continue that same listing. This makes
-full traversal possible across turns while preserving the two-call per-turn budget.
+The ledger of a completed list call is the continuation source. Before the next user
+sequence, the service reads the latest earlier call whose result has a `nextCursor` key.
+The prompt gets the tool name and the input for the next page inside an untrusted-data
+boundary; prior entries stay out. A finished list or a tool that no longer exists leaves
+no continuation.
 
 ## Versioned Prompt Contract
 
 The prompt is isolated at `lib/ai-chat/prompts/vocabulary-practice.ts` with stable
-ID `unmumble.vocabulary-practice` and version `7`. Its contract is learner-led,
+ID `unmumble.vocabulary-practice` and version `8`. It names no read tool, so the shared
+tool descriptions stay the only place that explains them. Its contract is learner-led,
 uses CommonMark without raw HTML, treats openings/targets/tool results as untrusted
 data, forbids inferred writes or autonomous category changes, and carries only a
 validated list cursor for continuation. A scope gate allows English learning and
@@ -215,8 +211,7 @@ is never logged.
 
 ## Mixed Proposal Tool and Confirmation Authorization
 
-The model has exactly three tools: the two owner-scoped reads `list_vocabulary` and
-`find_vocabulary`, plus one mutation proposal tool,
+Besides the shared tools, the model has one mutation proposal tool,
 `propose_vocabulary_change_set`. The proposal schema is a closed union of
 `add_entry`, `add_meaning`, `update_meaning`, `change_state`, and
 `change_recent_state`; identity, raw stored status, and arbitrary operations are
@@ -348,13 +343,13 @@ proposal pending and returns a retryable safe error.
    attempt 1, and chat timestamp.
 2. The service rebuilds bounded canonical history only before this user sequence,
    restores at most one validated continuation from the latest earlier completed
-   `list_vocabulary` ledger result, builds prompt ID/version
-   `unmumble.vocabulary-practice`/`7`, creates the tool executor with
+   list call, builds prompt ID/version
+   `unmumble.vocabulary-practice`/`8`, creates the tool executor with
    user/chat/message/attempt IDs, and starts one bounded provider generation with
-   exactly two read tools plus the mixed proposal tool.
+   the shared chat tools plus the mixed proposal tool.
 3. Each tool call is registered and fenced before execution. The hard per-turn
-   budget remains two calls so a grounded read may precede one mixed proposal. A
-   pre-trace adapter fence rejects call three onward without D1 trace work;
+   budget is six calls in at most five steps, enough to find a card, read it, and act. A
+   pre-trace adapter fence rejects call seven onward without D1 trace work;
    same-step calls serialize, and a failed/thrown proposal opens the circuit before
    any later queued provider call. A successful proposal ends the provider path:
    the server persists a deterministic assistant/proposal result without another
@@ -400,7 +395,7 @@ starting another paid request; reuse with different user content is rejected. A
 fresh pending attempt for any other turn in the same chat is also rejected.
 
 The application does not use a rigid current-message grammar to authorize writes.
-The model sees the same closed three-tool registry and may produce the mixed
+The model sees the same closed registry and may produce the mixed
 proposal only when it can resolve unambiguous values. Provider prose is never
 reinterpreted as a tool call. A schema, entity-resolution, ambiguity, timeout, or
 tool failure ends that attempt with one stable user-facing error; the server does

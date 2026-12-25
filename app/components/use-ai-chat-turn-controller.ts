@@ -21,6 +21,7 @@ import {
 } from "@/lib/ai-chat/client";
 import { observeCanonicalMessages } from "@/lib/ai-chat/canonical-sync";
 import { requestAiChatJson } from "@/lib/ai-chat/client-http";
+import { getBrowserTimeZone } from "@/app/components/workspace/practice-memory-client";
 
 export type AiChatRefreshOptions = { quiet?: boolean; detailOnly?: boolean };
 
@@ -86,7 +87,7 @@ export function useAiChatTurnController({
 
   const transport = useMemo(() => new DefaultChatTransport<AiChatUiMessage>({
     api: `/api/ai/chats/${chat.id}/messages`,
-    prepareSendMessagesRequest: prepareAiChatMessageRequest,
+    prepareSendMessagesRequest: (options) => prepareAiChatMessageRequest(options, getBrowserTimeZone()),
   }), [chat.id]);
 
   const updateDraft = useCallback((value: string) => {

@@ -1,5 +1,6 @@
 import { createUIMessageStreamResponse } from "ai";
 import { getD1 } from "@/db";
+import { agentTools } from "@/lib/agent-tools";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
 import {
   aiChatErrorResponse,
@@ -56,6 +57,8 @@ export async function POST(request: Request, context: ChatRouteContext) {
       vocabularyRepository,
       vocabularyMutationPlanner: createAiCardPlanner(db),
       toolTraceRepository: createAiChatToolTraceRepository(db),
+      sharedTools: agentTools({ db, user, origin: new URL(request.url).origin, canUseExamples: true }),
+      timeZone: payload.value.timeZone,
       abortSignal: request.signal,
     });
     if (!generation.ok) return aiChatErrorResponse(generation.error);

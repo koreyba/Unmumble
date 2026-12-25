@@ -1,7 +1,5 @@
 import type {
   VocabularyCategory,
-  VocabularyCategoryFilter,
-  VocabularyPageCursor,
   VocabularyStateDestination,
 } from "../../../vocabulary/contracts.ts";
 import type { createVocabularyMutationPlanner } from "../../../vocabulary/mutations.ts";
@@ -9,36 +7,22 @@ import type {
   VocabularyCategoryTarget,
   VocabularyEntry,
   VocabularyEntryForMeaning,
-  VocabularyMeaning,
-  VocabularyPage,
   VocabularyStateTarget,
 } from "../../../vocabulary/repository.ts";
 import type { createAiChatToolExecutor } from "../../tool-trace.ts";
 import type { AiChatToolMutationPlan } from "../../tool-trace.ts";
 
-export const AI_VOCABULARY_MAX_TOOL_RESULTS = 10;
-export const AI_VOCABULARY_MAX_TOOL_CALLS_PER_TURN = 2;
-export const AI_VOCABULARY_MAX_TOOL_RESULT_JSON_CHARACTERS = 7_800;
+/** All tools together, including the shared ones. */
+export const AI_VOCABULARY_MAX_TOOL_CALLS_PER_TURN = 6;
 export const AI_VOCABULARY_CHANGE_SET_LIMIT = 30;
 
 export const AI_VOCABULARY_TOOL_NAMES = Object.freeze([
-  "list_vocabulary",
-  "find_vocabulary",
   "propose_vocabulary_change_set",
 ] as const);
 
 export type VocabularyToolName = (typeof AI_VOCABULARY_TOOL_NAMES)[number];
 
 export type VocabularyToolRepository = {
-  listPage(
-    userId: string,
-    input: {
-      category?: VocabularyCategoryFilter;
-      limit?: number;
-      cursor?: VocabularyPageCursor | null;
-    },
-  ): Promise<VocabularyPage>;
-  search(userId: string, query: string, limit: number): Promise<VocabularyEntry[]>;
   getEntry(userId: string, phraseId: string): Promise<VocabularyEntry | null>;
   getCategoryTarget(
     userId: string,
@@ -86,14 +70,6 @@ export type ToolPolicyError = {
 };
 
 export type ToolResult<Value extends object> = ({ ok: true } & Value) | ToolPolicyError;
-
-export type ListVocabularyInput = {
-  category?: VocabularyCategoryFilter;
-  limit?: number;
-  cursor?: string;
-};
-
-export type FindVocabularyInput = { query: string; limit?: number };
 
 export type AddVocabularyEntryInput = {
   text: string;
@@ -171,15 +147,4 @@ export type ProposeVocabularyChangeSetPublicItem = {
   context?: string;
   count?: number;
   destination?: VocabularyStateDestination;
-};
-
-export type AiVocabularyToolEntry = Pick<
-  VocabularyEntry,
-  "phraseId" | "text"
-> & {
-  category: Exclude<VocabularyCategoryFilter, "all">;
-  meanings: VocabularyMeaning[];
-  meaningCount: number;
-  meaningsTruncated: boolean;
-  detailsTruncated: boolean;
 };

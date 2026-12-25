@@ -8,6 +8,7 @@ import { cx } from "./cx";
 /**
  * "?" button that reveals a short explanation. Controlled so that a parent can
  * keep at most one popover open. Closes on outside press and on Escape.
+ * With `icon` and `control` it holds a rarely used setting next to its explanation.
  */
 export function InfoPopover({
   open,
@@ -16,15 +17,21 @@ export function InfoPopover({
   title,
   example,
   align = "start",
+  icon,
+  control,
   children,
 }: Readonly<{
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** What the trigger explains; forms the accessible name "Explain {label}". */
+  /** What the trigger explains; forms the accessible name "Explain {label}", or is the whole name with `icon`. */
   label: string;
   title: ReactNode;
   example?: ReactNode;
   align?: "start" | "end";
+  /** Replaces the "?" glyph. */
+  icon?: ReactNode;
+  /** Shown above the explanation. */
+  control?: ReactNode;
   children: ReactNode;
 }>) {
   const t = useTranslate();
@@ -57,15 +64,15 @@ export function InfoPopover({
     <div className="ui-help" ref={rootRef}>
       <button
         aria-expanded={open}
-        aria-label={t("common.explain", { label })}
-        className="ui-help__trigger"
+        aria-label={icon ? label : t("common.explain", { label })}
+        className={cx("ui-help__trigger", Boolean(icon) && "ui-help__trigger--icon")}
         onClick={(event) => {
           event.stopPropagation();
           onOpenChange(!open);
         }}
         type="button"
       >
-        ?
+        {icon ?? "?"}
       </button>
       {open && (
         <div
@@ -76,7 +83,7 @@ export function InfoPopover({
           <div className="ui-help__header">
             <strong className="ui-help__title">{title}</strong>
             <button
-              aria-label={t("common.closeExplanation")}
+              aria-label={t(icon ? "common.close" : "common.closeExplanation")}
               className="ui-button ui-button--ghost ui-button--icon ui-button--sm"
               onClick={() => {
                 onOpenChange(false);
@@ -87,6 +94,7 @@ export function InfoPopover({
               ✕
             </button>
           </div>
+          {control}
           <p className="ui-help__text">{children}</p>
           {example && <span className="ui-help__example">{example}</span>}
         </div>

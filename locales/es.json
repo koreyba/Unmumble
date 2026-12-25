@@ -778,6 +778,7 @@
   "repeat.addToReview": "Añadir al repaso",
   "repeat.addToLearned": "Añadir a aprendidas",
   "repeat.movedToLearned": "Movida a «Aprendidas»",
+  "repeat.settings": "Ajustes de Review",
   "repeat.autoMove": "Mover a «Aprendidas» automáticamente",
   "repeat.autoMoveHint": "Con cada respuesta correcta, el intervalo hasta el próximo repaso se alarga. Cuando llega a {days} días (unas cuatro respuestas «Bien» seguidas), la palabra pasa a «Aprendidas» y sale del repaso. Si está desactivado, mueves tú las palabras a «Aprendidas».",
   "repeat.autoMoveError": "No se pudo guardar el ajuste.",

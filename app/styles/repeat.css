@@ -15,6 +15,7 @@
 
 .repeat-hint-wrap {
   display: inline-flex;
+  flex: 1 1 320px;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -25,6 +26,18 @@
   color: var(--quiet, var(--color-text-secondary));
   font-size: 14px;
   line-height: 1.4;
+}
+
+.repeat-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+/* Lines the gear itself, not its larger button, up with the page edge. */
+.repeat-controls > .ui-help {
+  margin-right: -7px;
 }
 
 .repeat-filters {
@@ -50,26 +63,23 @@
   opacity: .75;
 }
 
-.repeat-auto-move {
-  display: flex;
-  flex: 1 0 100%;
-  align-items: center;
-  gap: 8px;
-}
-
-.repeat-auto-move .ui-switch {
+/* The setting lives in a popover: it is set once, so it takes no row of its own. */
+.repeat-toolbar .ui-switch {
+  width: 100%;
+  flex-direction: row-reverse;
+  justify-content: space-between;
   color: var(--ink, var(--color-text-primary));
 }
 
-.repeat-auto-move .ui-switch__track {
+.repeat-toolbar .ui-switch__track {
   background: var(--quiet, var(--color-border-strong));
 }
 
-.repeat-auto-move .ui-switch__track::after {
+.repeat-toolbar .ui-switch__track::after {
   background: var(--paper, var(--color-surface));
 }
 
-.repeat-auto-move .ui-switch[aria-checked="true"] .ui-switch__track {
+.repeat-toolbar .ui-switch[aria-checked="true"] .ui-switch__track {
   background: var(--play, var(--color-interactive));
 }
 
@@ -553,6 +563,11 @@ details.repeat-collapsible:not([open]) {
   }
 
   .repeat-hint-wrap {
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+
+  .repeat-controls {
     width: 100%;
     justify-content: space-between;
   }

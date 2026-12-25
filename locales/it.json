@@ -778,6 +778,7 @@
   "repeat.addToReview": "Aggiungi al ripasso",
   "repeat.addToLearned": "Aggiungi a imparate",
   "repeat.movedToLearned": "Spostata in “Imparate”",
+  "repeat.settings": "Impostazioni di Review",
   "repeat.autoMove": "Sposta in “Imparate” automaticamente",
   "repeat.autoMoveHint": "A ogni risposta corretta l’intervallo prima del prossimo ripasso si allunga. Quando arriva a {days} giorni (circa quattro risposte “Bene” di fila), la parola passa in “Imparate” ed esce dal ripasso. Se l’opzione è disattivata, sposti tu le parole in “Imparate”.",
   "repeat.autoMoveError": "Impossibile salvare l’impostazione.",

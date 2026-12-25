@@ -667,6 +667,9 @@ button.ui-chip:active { transform: scale(.96); }
 /* A larger invisible hit area keeps the 22px glyph touch-friendly. */
 .ui-help__trigger::after { position: absolute; inset: -11px; content: ""; }
 
+.ui-help__trigger--icon { width: 32px; height: 32px; flex-basis: 32px; border-color: transparent; }
+.ui-help__trigger--icon::after { inset: -6px; }
+
 .ui-help__panel {
   position: absolute;
   z-index: 100;
@@ -701,6 +704,7 @@ button.ui-chip:active { transform: scale(.96); }
 }
 
 .ui-help__panel--end::before { right: 14px; left: auto; }
+.ui-help__trigger--icon + .ui-help__panel--end { right: -3px; }
 .ui-help__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ui-help__title { color: var(--color-text-primary); font-size: 13px; font-weight: 750; }
 .ui-help__text { margin: 0; color: var(--color-text-secondary); font-size: 12.5px; line-height: 1.5; }

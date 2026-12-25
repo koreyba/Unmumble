@@ -9,6 +9,7 @@ import {
   InfoPopover,
   ListSkeleton,
   Notice,
+  SettingsIcon,
   Switch,
 } from "@/app/components/ui";
 import { LEARNED_INTERVAL_DAYS } from "@/lib/vocabulary/contracts";
@@ -62,6 +63,21 @@ type PendingMove = {
   fromDue: boolean;
 };
 
+/** An updated session gets its earlier grade back; a new one is deleted. */
+function undoRequest({ phraseId, eventId, debounced, previousEvent, nextEvent }: RecentOutcome) {
+  const timeZone = getBrowserTimeZone();
+  const target = { phraseId, eventId, ...(timeZone ? { timeZone } : {}) };
+  if (!debounced) return { method: "DELETE", body: target };
+  if (!previousEvent || !nextEvent) return null;
+  return { method: "PATCH", body: { ...target, ...previousEvent, expected: nextEvent } };
+}
+
+function outcomeMessage(t: ReturnType<typeof useTranslate>, outcome: RecentOutcome) {
+  if (outcome.movedToLearned) return t("repeat.movedToLearned");
+  if (outcome.debounced) return `${t("repeat.updatedSession")} (${outcome.whenLabel})`;
+  return t("repeat.saved", { when: outcome.whenLabel });
+}
+
 export function RepeatPanel({
   mode,
   returnTo,
@@ -100,6 +116,7 @@ export function RepeatPanel({
   const [unpracticedOpen, setUnpracticedOpen] = useState(true);
   const [unpracticedLimit, setUnpracticedLimit] = useState(UNPRACTICED_PAGE_SIZE);
   const [openHelpId, setOpenHelpId] = useState<string | null>(null);
+  const [autoMoveError, setAutoMoveError] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
   const [restoredId, setRestoredId] = useState<string | null>(null);
@@ -390,6 +407,7 @@ export function RepeatPanel({
     mutatingRef.current = true;
     setSavingAutoMove(true);
     setLocalError("");
+    setAutoMoveError(false);
     onBoardChange({ ...board, autoMoveToLearned });
     try {
       await requestPracticeJson(
@@ -403,7 +421,9 @@ export function RepeatPanel({
       );
     } catch {
       onBoardChange(board);
-      setLocalError(t("repeat.autoMoveError"));
+      // The switch snaps back, so say why right next to it, even if the popover was closed meanwhile.
+      setAutoMoveError(true);
+      setOpenHelpId("settings");
     } finally {
       mutatingRef.current = false;
       setSavingAutoMove(false);
@@ -413,28 +433,19 @@ export function RepeatPanel({
   async function undoLastOutcome() {
     if (lastOutcome?.addedItem) return undoAddToLearned(lastOutcome.addedItem);
     if (!lastOutcome?.eventId || mutatingRef.current) return;
-    const { phraseId, eventId, debounced, previousEvent, nextEvent, movedToLearned } = lastOutcome;
-    if (debounced && (!previousEvent || !nextEvent)) return;
+    const { phraseId, movedToLearned } = lastOutcome;
+    const request = undoRequest(lastOutcome);
+    if (!request) return;
     mutatingRef.current = true;
     setUndoingId(phraseId);
     setLocalError("");
     try {
-      const timeZone = getBrowserTimeZone();
       const data = await requestPracticeJson<{ board?: ReviewBoard }>(
         "/api/practice-memory/history",
         {
-          method: debounced ? "PATCH" : "DELETE",
+          method: request.method,
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(debounced && previousEvent && nextEvent
-            ? {
-                phraseId,
-                eventId,
-                rating: previousEvent.rating,
-                errorContext: previousEvent.errorContext,
-                expected: nextEvent,
-                ...(timeZone ? { timeZone } : {}),
-              }
-            : { phraseId, eventId, ...(timeZone ? { timeZone } : {}) }),
+          body: JSON.stringify(request.body),
         },
         t("repeat.historyError"),
       );
@@ -556,11 +567,7 @@ export function RepeatPanel({
     >
       {lastOutcome.text}
       {" · "}
-      {lastOutcome.movedToLearned
-        ? t("repeat.movedToLearned")
-        : lastOutcome.debounced
-          ? `${t("repeat.updatedSession")} (${lastOutcome.whenLabel})`
-          : t("repeat.saved", { when: lastOutcome.whenLabel })}
+      {outcomeMessage(t, lastOutcome)}
       <span aria-hidden="true" key={lastOutcome.key} style={{ animationDuration: `${UNDO_MS}ms` }} />
     </Notice>
   );
@@ -594,41 +601,51 @@ export function RepeatPanel({
             {t("repeat.howItWorksBody")}
           </InfoPopover>
         </div>
-        <div className="repeat-filters" role="group" aria-label={t("practice.review")}>
-          <ChipButton active={filter === "all"} onClick={() => setFilter("all")}>
-            {t("trainer.all")}
-          </ChipButton>
-          <ChipButton
-            active={filter === "struggling"}
-            count={strugglingCount}
-            onClick={() => setFilter("struggling")}
-            title={t("repeat.strugglingHint")}
-          >
-            {t("repeat.problematic")}
-          </ChipButton>
+        <div className="repeat-controls">
+          <div className="repeat-filters" role="group" aria-label={t("practice.review")}>
+            <ChipButton active={filter === "all"} onClick={() => setFilter("all")}>
+              {t("trainer.all")}
+            </ChipButton>
+            <ChipButton
+              active={filter === "struggling"}
+              count={strugglingCount}
+              onClick={() => setFilter("struggling")}
+              title={t("repeat.strugglingHint")}
+            >
+              {t("repeat.problematic")}
+            </ChipButton>
+            <InfoPopover
+              align="end"
+              label={t("repeat.problematic")}
+              onOpenChange={(open) => setOpenHelpId(open ? "struggling" : null)}
+              open={openHelpId === "struggling"}
+              title={t("repeat.problematic")}
+            >
+              {t("repeat.strugglingHint")}
+            </InfoPopover>
+          </div>
           <InfoPopover
             align="end"
-            label={t("repeat.problematic")}
-            onOpenChange={(open) => setOpenHelpId(open ? "struggling" : null)}
-            open={openHelpId === "struggling"}
-            title={t("repeat.problematic")}
-          >
-            {t("repeat.strugglingHint")}
-          </InfoPopover>
-        </div>
-        <div className="repeat-auto-move">
-          <Switch
-            checked={Boolean(board?.autoMoveToLearned)}
-            disabled={controlsDisabled}
-            onCheckedChange={(checked) => void changeAutoMove(checked)}
-          >
-            {t("repeat.autoMove")}
-          </Switch>
-          <InfoPopover
-            label={t("repeat.autoMove")}
-            onOpenChange={(open) => setOpenHelpId(open ? "auto-move" : null)}
-            open={openHelpId === "auto-move"}
-            title={t("repeat.autoMove")}
+            control={(
+              <>
+                <Switch
+                  checked={Boolean(board?.autoMoveToLearned)}
+                  disabled={controlsDisabled}
+                  onCheckedChange={(checked) => void changeAutoMove(checked)}
+                >
+                  {t("repeat.autoMove")}
+                </Switch>
+                {autoMoveError && <Notice tone="danger">{t("repeat.autoMoveError")}</Notice>}
+              </>
+            )}
+            icon={<SettingsIcon />}
+            label={t("repeat.settings")}
+            onOpenChange={(open) => {
+              setOpenHelpId(open ? "settings" : null);
+              setAutoMoveError(false);
+            }}
+            open={openHelpId === "settings"}
+            title={t("repeat.settings")}
           >
             {t("repeat.autoMoveHint", { days: LEARNED_INTERVAL_DAYS })}
           </InfoPopover>

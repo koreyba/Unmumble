@@ -778,6 +778,7 @@
   "repeat.addToReview": "Tekrara ekle",
   "repeat.addToLearned": "Öğrenilenlere ekle",
   "repeat.movedToLearned": "“Öğrenildi” bölümüne taşındı",
+  "repeat.settings": "Review ayarları",
   "repeat.autoMove": "“Öğrenildi” bölümüne otomatik taşı",
   "repeat.autoMoveHint": "Her doğru yanıtta bir sonraki tekrara kadar geçen süre uzar. Süre {days} güne ulaşınca (art arda yaklaşık dört “İyi” yanıtı) kelime “Öğrenildi” bölümüne geçer ve tekrardan çıkar. Bu kapalıyken kelimeleri “Öğrenildi” bölümüne kendin taşırsın.",
   "repeat.autoMoveError": "Ayar kaydedilemedi.",

@@ -28,6 +28,7 @@ export {
   PlayIcon,
   PlusIcon,
   SearchIcon,
+  SettingsIcon,
   SpeakerIcon,
   StopIcon,
 } from "./icons";

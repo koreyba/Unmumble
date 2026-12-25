@@ -778,6 +778,7 @@
   "repeat.addToReview": "Dodaj do powtórek",
   "repeat.addToLearned": "Dodaj do opanowanych",
   "repeat.movedToLearned": "Przeniesiono do „Opanowane”",
+  "repeat.settings": "Ustawienia Review",
   "repeat.autoMove": "Automatycznie przenoś do „Opanowane”",
   "repeat.autoMoveHint": "Z każdą poprawną odpowiedzią przerwa do następnej powtórki się wydłuża. Gdy osiągnie {days} dni (około czterech odpowiedzi „Dobrze” z rzędu), słowo trafia do „Opanowane” i znika z powtórek. Gdy opcja jest wyłączona, przenosisz słowa samodzielnie.",
   "repeat.autoMoveError": "Nie udało się zapisać ustawienia.",

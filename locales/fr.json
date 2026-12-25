@@ -778,6 +778,7 @@
   "repeat.addToReview": "Ajouter à la révision",
   "repeat.addToLearned": "Ajouter aux acquis",
   "repeat.movedToLearned": "Déplacé vers « Acquis »",
+  "repeat.settings": "Réglages de Review",
   "repeat.autoMove": "Déplacer vers « Acquis » automatiquement",
   "repeat.autoMoveHint": "À chaque bonne réponse, l’intervalle avant la prochaine révision s’allonge. Quand il atteint {days} jours (environ quatre réponses « Bien » d’affilée), le mot passe dans « Acquis » et quitte la révision. Si l’option est désactivée, tu déplaces toi-même les mots vers « Acquis ».",
   "repeat.autoMoveError": "Impossible d’enregistrer le réglage.",

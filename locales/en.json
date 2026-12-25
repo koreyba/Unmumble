@@ -778,6 +778,7 @@
   "repeat.addToReview": "Add to review",
   "repeat.addToLearned": "Add to learned",
   "repeat.movedToLearned": "Moved to Learned",
+  "repeat.settings": "Review settings",
   "repeat.autoMove": "Move to Learned automatically",
   "repeat.autoMoveHint": "Each correct answer makes the gap before the next review longer. When the gap reaches {days} days (about four Good answers in a row), the word moves to Learned and leaves Review. When this is off, you move words to Learned yourself.",
   "repeat.autoMoveError": "Could not save the setting.",

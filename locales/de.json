@@ -778,6 +778,7 @@
   "repeat.addToReview": "Zur Wiederholung hinzufügen",
   "repeat.addToLearned": "Zu „Gelernt“ hinzufügen",
   "repeat.movedToLearned": "Nach „Gelernt“ verschoben",
+  "repeat.settings": "Review-Einstellungen",
   "repeat.autoMove": "Automatisch nach „Gelernt“ verschieben",
   "repeat.autoMoveHint": "Mit jeder richtigen Antwort wird die Pause bis zur nächsten Wiederholung länger. Sobald sie {days} Tage erreicht (etwa viermal „Gut“ in Folge), kommt das Wort nach „Gelernt“ und wird nicht mehr wiederholt. Ist die Option aus, verschiebst du Wörter selbst nach „Gelernt“.",
   "repeat.autoMoveError": "Die Einstellung konnte nicht gespeichert werden.",

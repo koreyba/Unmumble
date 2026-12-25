@@ -145,7 +145,7 @@
     line-height: 1.4;
   }
   .catalog-group__count, .catalog-group__help:empty, .phrase-row__rank, .phrase-row__added-label { display: none; }
-  .ui-help__trigger {
+  .ui-help__trigger:not(.ui-help__trigger--icon) {
     width: 18px;
     height: 18px;
     flex-basis: 18px;

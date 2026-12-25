@@ -371,23 +371,28 @@ test("the automatic move setting is saved, explained and applied to the next rev
   await page.goto("/practice");
   await page.getByRole("tab", { name: /Review/ }).click();
   const toggle = page.getByRole("switch", { name: "Move to Learned automatically" });
+  const settingsButton = page.getByRole("button", { name: "Review settings" });
+  const settings = page.getByRole("dialog", { name: "Review settings" });
+  await expect(settingsButton).toBeVisible();
+  await expect(toggle).toHaveCount(0);
+  await settingsButton.click();
   await expect(toggle).not.toBeChecked();
-  await page.getByRole("button", { name: "Explain Move to Learned automatically" }).click();
-  const help = page.getByRole("dialog", { name: "Move to Learned automatically" });
-  await expect(help).toContainText("90 days");
-  expect(await help.evaluate((el) => {
+  await expect(settings).toContainText("90 days");
+  expect(await settings.evaluate((el) => {
     const rect = el.getBoundingClientRect();
     return rect.left >= 0 && rect.right <= window.innerWidth + 1;
   })).toBe(true);
-  await page.keyboard.press("Escape");
 
   // A failed save must not leave the switch showing a value the server does not have.
   await toggle.click();
-  await expect(page.getByText("Could not save the setting.")).toBeVisible();
+  await expect(settings.getByText("Could not save the setting.")).toBeVisible();
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(toggle).toBeChecked();
   await expect(page.getByText("Could not save the setting.")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(settings).toBeHidden();
+  await expect(settingsButton).toBeFocused();
 
   const dueCard = page.locator(".repeat-row[data-phrase-id='p-due']");
   await dueCard.getByRole("button", { name: "Show translation" }).click();

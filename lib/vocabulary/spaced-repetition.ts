@@ -310,6 +310,18 @@ function undoAutoMoveStatement(
   `).bind(nowIso, userId, phraseId, practicedAt);
 }
 
+function undoAutoMoveUnlessLearned(
+  db: D1Database,
+  userId: string,
+  phraseId: string,
+  state: Parameters<typeof hasReachedLearned>[0] | null,
+  latest: PracticeEventRow | undefined,
+  nowIso: string,
+) {
+  if (!latest || (state && hasReachedLearned(state))) return [];
+  return [undoAutoMoveStatement(db, userId, phraseId, latest.practiced_at, nowIso)];
+}
+
 export async function setAutoMoveToLearned(
   db: D1Database,
   userId: string,
@@ -1076,9 +1088,7 @@ export async function deletePracticeEvent(
           DELETE FROM phrase_practice_state
           WHERE user_id = ? AND phrase_id = ? AND changes() = 1
         `).bind(userId, phraseId),
-      ...(recomputed && hasReachedLearned(recomputed)
-        ? []
-        : [undoAutoMoveStatement(db, userId, phraseId, events[events.length - 1].practiced_at, nowIso)]),
+      ...undoAutoMoveUnlessLearned(db, userId, phraseId, recomputed, events.at(-1), nowIso),
     ]);
     if (deleted.meta.changes === 1) {
       return {
@@ -1132,9 +1142,7 @@ export async function restorePracticeEvent(
     const [updated] = await db.batch([
       updateEventStatement(db, userId, phraseId, eventId, rating, cleaned.value, eventSnapshot(events)),
       upsertStateStatement(db, userId, phraseId, recomputed, true),
-      ...(hasReachedLearned(recomputed)
-        ? []
-        : [undoAutoMoveStatement(db, userId, phraseId, latest.practiced_at, nowIso)]),
+      ...undoAutoMoveUnlessLearned(db, userId, phraseId, recomputed, latest, nowIso),
     ]);
     if (updated.meta.changes === 1) {
       return {

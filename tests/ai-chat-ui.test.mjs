@@ -22,7 +22,7 @@ test("signed-in chat uses AI SDK useChat with the compact canonical transport", 
   const source = await readChatSource();
   assert.match(source, /useChat<AiChatUiMessage>/);
   assert.match(source, /new DefaultChatTransport/);
-  assert.match(source, /prepareSendMessagesRequest: prepareAiChatMessageRequest/);
+  assert.match(source, /prepareSendMessagesRequest: \(options\) => prepareAiChatMessageRequest\(options, getBrowserTimeZone\(\)\)/);
   assert.match(source, /\/api\/ai\/chats\/\$\{chat\.id\}\/messages/);
   assert.match(source, /sendMessage\(/);
   assert.match(source, /Retry/);
@@ -40,27 +40,27 @@ test("retryable terminal failures explain exact safe causes and stopped response
   );
   assert.match(
     source,
-    /case "generation_cancelled":\s*return "You stopped this response\. Retry it if needed\.";/,
+    /case "generation_cancelled":\s*return "You stopped this response\. Some changes may already be saved\. Press Retry\.";/,
   );
   assert.match(
     source,
-    /case "generation_interrupted":\s*return "The live connection was interrupted before the response was saved\. You can retry safely\.";/,
+    /case "generation_interrupted":\s*return "The live connection was interrupted before the response was saved\. Some changes may already be saved\. Press Retry\.";/,
   );
   assert.match(
     source,
-    /case "tool_timeout":\s*return "The chat action timed out\. Nothing was changed\. You can continue or retry\.";/,
+    /case "tool_timeout":\s*return "The chat action timed out\. Some changes may already be saved\. Press Retry\.";/,
   );
   assert.match(
     source,
-    /case "tool_failed":\s*return "The chat action failed\. Nothing was changed\. You can continue or retry\.";/,
+    /case "tool_failed":\s*return "The chat action failed\. Some changes may already be saved\. Press Retry\.";/,
   );
   assert.match(
     source,
     /case "tool_budget_exceeded":\s*return "This request needed more vocabulary lookups than one response can safely run\. Nothing was changed\. Split it into smaller requests\.";/,
   );
-  assert.match(source, /case "length":\s*return "The model reached its response limit before finishing\. Retry with a shorter request\.";/);
-  assert.match(source, /case "content-filter":\s*return "The provider stopped this response because of its safety filter\. Try rephrasing the request\.";/);
-  assert.match(source, /case "tool-calls":\s*return "The model stopped before it finished the requested vocabulary action\. Nothing was changed\.";/);
+  assert.match(source, /case "length":\s*return "The model reached its response limit before finishing\. Some changes may already be saved\. Press Retry, or check your cards before you send a shorter request\.";/);
+  assert.match(source, /case "content-filter":\s*return "The provider stopped this response because of its safety filter\. Some changes may already be saved\. Check your cards before you rephrase the request\.";/);
+  assert.match(source, /case "tool-calls":\s*return "The model stopped before it finished the requested vocabulary action\. Some changes may already be saved\. Press Retry\.";/);
 });
 
 test("only explicit Stop cancels the server turn while transport errors reconcile quietly", async () => {
@@ -153,23 +153,6 @@ test("chat UI exposes separate list/dialog panes and contextual selection action
   assert.doesNotMatch(source, /ai-chat-target-adders/);
   assert.doesNotMatch(source, /ai-chat-suggestions/);
   assert.doesNotMatch(source, /Add saved target|Add word or phrase|Meaning scope|Request ideas/);
-});
-
-test("agent writes render as inline proposal cards and confirm without another chat turn", async () => {
-  const [source, styles] = await Promise.all([
-    readChatSource(),
-    readGlobalStyles(),
-  ]);
-  assert.match(source, /AiChatWriteProposal/);
-  assert.match(source, /\(chat\.writeProposals \|\| \[\]\)\.filter\(/);
-  assert.match(source, /write-proposals\/\$\{proposalId\}/);
-  assert.match(source, /method:\s*"PATCH"/);
-  assert.match(source, /decision:\s*"confirm"/);
-  assert.match(source, /decision:\s*"cancel"/);
-  assert.match(source, /await refresh\(\)/);
-  assert.doesNotMatch(source, /sendMessage\([^)]*proposal/u);
-  assert.match(styles, /\.ai-chat-write-proposal \{/);
-  assert.match(styles, /\.ai-chat-write-proposal-actions/);
 });
 
 test("chat selection actions reuse DeepL and vocabulary APIs without a new provider path", async () => {
@@ -322,12 +305,11 @@ test("chat entry points do not preselect hidden practice targets", async () => {
 });
 
 test("chat controls come from the shared UI kit; only the drawer scrim and list rows stay native", async () => {
-  const [chatSource, selectionSource, proposalSource] = await Promise.all([
+  const [chatSource, selectionSource] = await Promise.all([
     readChatSource(),
     readFile(selectionActionsUrl, "utf8"),
-    readFile(new URL("../app/components/ai-chat-write-proposal.tsx", import.meta.url), "utf8"),
   ]);
-  const uiSource = [chatSource, selectionSource, proposalSource].join("\n");
+  const uiSource = [chatSource, selectionSource].join("\n");
 
   assert.match(uiSource, /from "@\/app\/components\/ui"/);
   assert.doesNotMatch(uiSource, /landing-button/);
@@ -335,7 +317,6 @@ test("chat controls come from the shared UI kit; only the drawer scrim and list 
   assert.match(chatSource, /<EmptyState/);
   assert.match(chatSource, /<ListSkeleton/);
   assert.match(chatSource, /<Skeleton/);
-  assert.match(proposalSource, /<Notice/);
   // ai-chat-workspace.tsx: the scrim behind the drawer and one row per chat.
   assert.equal((uiSource.match(/<button\b/g) || []).length, 2);
 });
@@ -428,7 +409,6 @@ test("the chat preview script stubs the signed-in API in a real browser without 
     String.raw`\/api\/translate`,
     String.raw`\/api\/phrases`,
     String.raw`\/api\/ai\/chats`,
-    "write-proposals",
     String.raw`\/cancel`,
   ]) {
     assert.ok(script.includes(endpoint), endpoint);

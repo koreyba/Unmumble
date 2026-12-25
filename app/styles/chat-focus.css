@@ -150,10 +150,9 @@ body:has(.site-navigation[data-focus]):has(.ai-chat-shell[data-chat-state="signe
   .ai-chat-composer textarea { font-size: 16px; font-weight: 420; }
   .ai-chat-composer-dialog { background: var(--paper); }
   .ai-chat-composer-dialog > header h2 { font-weight: 650; }
-  .ai-chat-write-proposal { background: var(--wash); border: none; box-shadow: none; }
   .ai-chat-selection-actions { border-radius: 18px; background: var(--paper); box-shadow: 0 5px 30px #18161320; }
   .ai-chat-selection-buttons .ui-button { border-radius: 12px; }
-  .ai-chat-write-proposal .ui-button, .ai-chat-selection-buttons .ui-button { white-space: normal; }
+  .ai-chat-selection-buttons .ui-button { white-space: normal; }
   .feedback-trigger {
     display: flex;
     position: fixed;

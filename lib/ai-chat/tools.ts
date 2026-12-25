@@ -1,0 +1,111 @@
+import { tool, type ToolSet } from "ai";
+import type { AgentTool } from "../agent-tools/define.ts";
+import { canonicalTraceJson, TRACE_LIMITS, type createAiChatToolExecutor } from "./tool-trace.ts";
+
+export const AI_CHAT_MAX_TOOL_CALLS_PER_TURN = 6;
+/** Model steps that may call tools. The step after them has to answer. */
+export const AI_CHAT_MAX_TOOL_STEPS = 5;
+/** A refusal the model can act on. The turn continues, unlike other tool errors. */
+export const TOOL_REJECTED = "tool_rejected";
+
+type Input = Record<string, unknown>;
+type Rejection = { ok: false; error: typeof TOOL_REJECTED; message: string };
+type Result = ({ ok: true } & Record<string, unknown>) | Rejection;
+
+function reject(message: string): Rejection {
+  return { ok: false, error: TOOL_REJECTED, message };
+}
+
+/** The browser knows the learner's time zone. The model can only guess it. */
+function withTimeZone(shared: AgentTool, input: Input, timeZone: string | undefined) {
+  return timeZone && "timeZone" in shared.inputSchema.shape ? { ...input, timeZone } : input;
+}
+
+function fits(value: unknown, limit: number) {
+  return canonicalTraceJson(value).length <= limit;
+}
+
+/** The write is done, so it must not run again. Keep the totals and the rows that failed. */
+function shortWriteResult(value: Input): Result {
+  const kept: [string, unknown][] = [];
+  for (const [name, field] of Object.entries(value)) {
+    if (typeof field === "number") kept.push([name, field]);
+    if (Array.isArray(field)) {
+      const failed = field.filter((row) => row?.ok === false || row?.status === "error");
+      kept.push([name, failed.slice(0, 20)]);
+    }
+  }
+  return {
+    ...Object.fromEntries(kept),
+    ok: true,
+    note: "The full result is too long to show here. The lists contain only items that failed, 20 at most.",
+  };
+}
+
+async function runTool(shared: AgentTool, input: Input): Promise<Result> {
+  let attempt = input;
+  for (;;) {
+    const outcome = await shared.run(attempt);
+    if (!outcome.ok) return reject(outcome.message);
+    const value = { ...outcome.data, ok: true as const };
+    if (fits(value, TRACE_LIMITS.resultJsonCharacters)) return value;
+    if (!shared.annotations.readOnlyHint) return shortWriteResult(value);
+    // Read a shorter page here so that its cursor stays correct.
+    const limit = typeof attempt.limit === "number" ? attempt.limit : 20;
+    if (!("limit" in shared.inputSchema.shape) || limit <= 1) {
+      return reject("The result is too large to show here. Ask for fewer items.");
+    }
+    attempt = { ...attempt, limit: Math.floor(limit / 2) };
+  }
+}
+
+function rejectWhenAborted<Value>(operation: Promise<Value>, abortSignal: AbortSignal | undefined) {
+  if (!abortSignal) return operation;
+  if (abortSignal.aborted) return Promise.reject(abortSignal.reason);
+  return new Promise<Value>((resolve, fail) => {
+    const onAbort = () => fail(abortSignal.reason);
+    abortSignal.addEventListener("abort", onAbort, { once: true });
+    operation.then(resolve, fail).finally(() => abortSignal.removeEventListener("abort", onAbort));
+  });
+}
+
+/** Gives the chat the same tools that MCP clients use, with a call limit and a trace of each call. */
+export function createAiChatTools(
+  sharedTools: readonly AgentTool[],
+  executor: ReturnType<typeof createAiChatToolExecutor>,
+  timeZone?: string,
+): ToolSet {
+  let calls = 0;
+  let queue: Promise<unknown> = Promise.resolve();
+
+  function adapt(shared: AgentTool) {
+    return tool<Input, unknown, Record<string, unknown>>({
+      description: shared.description,
+      inputSchema: shared.inputSchema,
+      execute: (modelInput, { toolCallId, abortSignal }) => {
+        // The AI SDK runs the calls of one step together. Keep their order and count them one by one.
+        const queued = queue.then(async () => {
+          abortSignal?.throwIfAborted();
+          const input = withTimeZone(shared, modelInput, timeZone);
+          if (!fits(input, TRACE_LIMITS.argsJsonCharacters)) {
+            return reject("The input is too long. Send fewer items or shorter text.");
+          }
+          calls += 1;
+          if (calls > AI_CHAT_MAX_TOOL_CALLS_PER_TURN) {
+            return reject("No tool calls are left for this reply, so this call did not run. Tell the learner what is done and what is not.");
+          }
+          return executor.execute({
+            providerToolCallId: toolCallId,
+            toolName: shared.name,
+            args: input,
+            run: () => runTool(shared, input),
+          });
+        });
+        queue = queued.catch(() => undefined);
+        return rejectWhenAborted(queued, abortSignal);
+      },
+    });
+  }
+
+  return Object.fromEntries(sharedTools.map((shared) => [shared.name, adapt(shared)]));
+}

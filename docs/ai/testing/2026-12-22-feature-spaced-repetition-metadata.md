@@ -8,7 +8,7 @@ description: Test strategy and checklist for FSRS-6 scheduling, D1 persistence, 
 
 ## Test Coverage Goals
 
-- Unit + D1/Worker runtime tests covering every branch of `lib/vocabulary/spaced-repetition.ts` and `lib/mcp/practice-memory.ts`.
+- Unit + D1/Worker runtime tests covering every branch of `lib/vocabulary/spaced-repetition.ts` and `lib/agent-tools/practice-memory.ts`.
 - End-to-end MCP tool invocation via `WebStandardStreamableHTTPServerTransport` against real Miniflare D1 with all Drizzle migrations applied.
 - Regression checks across the existing test suite (`npm run typecheck`, `npm run lint`, `npm run build`, `node --test tests/*.test.mjs`, `npm run test:worker`).
 

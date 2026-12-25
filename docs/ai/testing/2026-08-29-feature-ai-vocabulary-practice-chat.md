@@ -61,50 +61,27 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   component. Behavioral tests retain send/retry/stop, canonical recovery,
   full-screen composition, caret restoration, safe errors, Markdown, and responsive
   interaction contracts.
-- [x] The stable vocabulary mutation facade delegates mixed changes through an
-  explicit staged planner and atomic plan builder. Existing 1/10/30-change,
-  rollback, ambiguity, cancellation, exact statement-count, and postcondition tests
-  exercise that delegated production path.
-
 - [x] New chat reads the owner-bound latest five and persists a deterministic
   complete assistant opening without a synthetic user message or model call; when
   reused in model history it is escaped inside `UNTRUSTED_VOCABULARY_OPENING`.
-- [x] `list_vocabulary` pages `all`, `to_learn`, `learning`, and `learned` newest-
-  first with no overall entry cap. Versioned opaque cursors are canonical,
-  category-bound, and rejected before D1 when malformed/mismatched; `learnt` and
-  legacy `learned` map to the public `learned` category. Mixed legacy SQLite, ISO-
-  seconds, and ISO-milliseconds timestamps traverse chronologically through
-  `julianday` without duplicates while cursors retain the raw stored boundary.
-- [x] Page/search limits default/cap correctly; provider output exposes at most six
-  meanings per entry and 7,800 JSON characters with honest truncation. Two calls per
-  turn preserve D1 headroom, while the latest completed list exposes only a validated
-  `{ category, cursor }` to a later turn for continuation.
-- [x] Search accepts 240 Unicode code points and rejects 241. Tests cover
-  Cyrillic, Latin, Chinese, emoji, literal wildcard characters and backslashes.
-- [x] Legacy, unregistered direct-write compatibility handlers still reject
-  practice sentences, examples, negation, implied/history-only intent, and values
-  absent from the current message; active provider tools use reviewable proposals
-  and do not use this regex gate.
-- [x] Legacy literal binding preserves case and compatibility characters (`Polish` is not
-  `polish`), while command parsing still recognizes its grammar; revocation text
-  inside the literal phrase (for example `never mind`) is not treated as cancellation.
-  Quoted terminal punctuation is preserved (`"wow!"` cannot authorize `wow`). Write
-  persistence/canonical args retain NFC literals, and entry receipt keys match
-  SQLite `NOCASE` with NFC plus ASCII fold, never NFKC compatibility folding.
+- [x] `tests/worker/ai-chat-tools.test.ts` posts to the message route with a scripted
+  model and real D1. It checks that the chat offers exactly the MCP tools; that the prompt
+  names only existing tools; that cards are added and deleted directly; that a retry after a
+  failed reply cannot repeat a change; that a review recovers from invalid and rejected
+  calls and records the answer; that the next turn can continue a list; and that a model
+  which keeps calling tools has to answer.
+- [x] Adapter tests cover the six-call budget, refusals, call order, the browser's time zone,
+  oversized input, smaller pages for oversized reads, timeouts, and oversized change
+  results that keep the failed rows.
 - [x] Entry/meaning writes bind server identity, reject foreign/inactive targets,
   normalize duplicates, preserve omitted context, keep preset legacy fields
   immutable, and store every new user translation as a personal meaning.
-- [x] Update-meaning requires current translation plus entry text in the same turn;
-  owner/phrase/meaning/old translation/context CAS rejects stale/wrong state as a
-  traced `mutation_conflict`. Historical owner-custom legacy meanings promote to a
+- [x] Update-meaning compares owner, phrase, meaning, old translation, and old context, and
+  rejects a stale or wrong state. Historical owner-custom legacy meanings promote to a
   personal meaning and clear legacy fields atomically.
 - [x] New/`pick` add becomes `to_learn`; all already active statuses remain
   unchanged across entry duplicates and meaning writes. Reactivating `pick`
   refreshes progress `created_at`, while active duplicates preserve recency.
-  Historical `set_vocabulary_category`
-  changes only one owner-visible entry after a literal current-turn entry/category
-  command and CAS; practice, description, wrong destination, negation, revocation,
-  and autonomous mastery inference are denied.
 - [x] Manual preset phrase `PATCH` stores a generated fallback as a personal meaning,
   leaves shared preset fields unchanged, and commits meaning plus status atomically.
 - [x] Migration 0017 merges historical ASCII-`NOCASE` custom duplicates while
@@ -113,51 +90,19 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   Migration 0018 covers attempts/ledger/receipts, and 0019 repairs duplicate
   pending attempts before enforcing one pending attempt per chat. Migration 0020
   backfills configured attempt provenance without inventing an actual routed model.
-- [x] Every within-budget read/rejection/write has a bounded ledger row; call three
-  onward returns `tool_budget_exceeded` before trace persistence, changed call
-  identity is rejected, and stale/foreign attempts cannot register or mutate.
-- [x] Same-step provider calls are serialized before the shared limit/circuit. Any
-  failed or thrown mutation opens the per-turn circuit; the next queued provider
-  tool returns `tool_budget_exceeded` before the traced executor and performs no
-  second tool-side D1 call.
-- [x] Domain mutation, postcondition receipt, and terminal tool-call result commit
-  atomically; false postcondition rolls back, equivalent concurrency converges,
-  ambiguous post-commit response resolves from the receipt, and changed arguments
-  at the same `(userMessage, operation, target)` conflict.
-- [x] Instrumented cold full-turn tests count each D1 statement inside a batch:
-  maximum reads use 35, one cold mixed proposal 36, its ambiguous completion or
-  provider-failure envelope 38, proposal rollback/circuit 32, and rollback plus
-  ambiguous terminal recovery 34. Maximum 12-target create-
-  chat ambiguous recovery remains the exact 49/50 worst case. Call three is
-  rejected before trace work. A Promise-all regression combines legacy full
-  rollback, a concurrent duplicate update, and ambiguous failed terminal at 37;
-  the duplicate is rejected without D1.
-- [x] One, ten, and thirty concrete changes resolve with set-based queries and
-  writes. Removal proposal generation costs 30 D1 statements for every tested size;
-  confirmation costs 15 for one, ten, or thirty additions/removals. Mixed
-  preset/custom confirmation is atomic and owner-safe,
-  stale snapshots fully roll back, cancel performs no domain write, shared Library
-  rows remain, and owned custom children cascade.
-- [x] The production ID generator uses 16 random bytes encoded as 22 URL-safe
-  Base64 characters plus a kind prefix. Thirty translated additions fit the
-  3,600-byte canonical planner limit and execute atomically with those real IDs.
-- [x] Two meaning actions for the same phrase cannot converge on one normalized
-  translation. The planner reports `conflicting_changes` before proposal storage.
-- [x] Editing a shared preset legacy meaning reports the typed
-  `unsupported_change` reason. The handler exposes no private planner detail and
-  generation completes deterministically with the supported alternative.
-- [x] Reactivating `pick` refreshes `created_at`, making that entry the deterministic
-  latest target; an already-active duplicate preserves its prior recency.
-- [x] A mutation-batch failure is never retried blindly. Tests distinguish receipt
-  recovery, stale-attempt rejection, proven CAS `mutation_conflict`, and otherwise
-  `operation_failed`, without a partial mutation.
+- [x] Every within-budget call has a bounded ledger row. Calls over the limit never reach the
+  trace, changed call identity is rejected, and stale or foreign attempts cannot run a tool.
+- [x] The ledger returns every change of the failed replies since the last complete one,
+  including a change with an unknown result, and only for its owner and chat.
+- [x] A full budget of six reads plus an ambiguous failed terminal stays below 100 D1
+  statements. Maximum 12-target create-chat ambiguous recovery uses 49. D1 Free allows
+  1,000 queries per invocation.
 - [x] Failed/stale assistant retries create a new attempt, preserve the logical
   messages and their immutable <=48,000-character practice snapshot, ignore stale
-  callbacks, replay receipts, and build older-turn context without later messages.
+  callbacks, and build older-turn context without later messages.
   Canonical history excludes both the failed/pending assistant and its paired user
   message until that logical turn completes successfully.
-- [x] Assistant and tool completion plus receipt insert/commit/replay require a
-  pending unexpired lease; exact fresh IDs recover ambiguous committed begin/retry
+- [x] Assistant and tool completion require a pending unexpired lease; exact fresh IDs recover ambiguous committed begin/retry
   batches and continue generation. Finish/fail use owner-scoped `findTurn` without a
   redundant ownership query and return normal successful terminal state without an
   unconditional readback; ambiguous/failed-postcondition paths use exact readback.
@@ -165,18 +110,9 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   failure callbacks persist sanitized aggregate telemetry in the existing
   finish/fail batch, while lease expiry records `generation_interrupted` with
   `lease_expired` telemetry and adds no D1 statement.
-- [x] Proposal listing and confirmation require both a complete assistant message
-  and the exact immutable origin attempt to be complete. A proposal from a failed
-  origin attempt remains pending internally but is hidden and unconfirmable even if
-  a later retry completes the shared assistant message.
-  Migration 0023 makes the proposal uniqueness key
-  `(origin_attempt_id, operation, target_key)`, so that retry creates a distinct
-  immutable proposal and only the successful retry origin becomes visible.
 - [x] Prompt, structured generation timeouts, 2,400-token output, abort/cancel/error
-  mapping, two-tool bound, compact HTTP transport, owner-scoped routes, and the
-  chat-only UI source contract are covered. A successful proposal terminates with
-  deterministic review text and no second provider step; a read permits one answer
-  step. Tool timeout/failure is terminal without provider resubmission. Any other
+  mapping, six-call bound, compact HTTP transport, owner-scoped routes, and the
+  chat-only UI source contract are covered. Calls can be chained for five steps before the answer. Tool timeout/failure is terminal without provider resubmission. Any other
   non-`stop` finish is retryable `response_incomplete`; explicit cancellation wins
   the abort race as `generation_cancelled`.
   The public stream allowlist drops tool/reasoning/source/file/step/raw/provider
@@ -198,11 +134,8 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   recovery continues past the fast probes with bounded exponential polling through
   the server lease, uses detail-only refreshes, survives temporary detail-read
   failures, and aborts with the conversation lifecycle.
-- [x] The registry exposes exactly two read tools plus one mixed proposal tool. The
-  model uses automatic tool choice; there is no regex intent router, required-tool
+- [x] The model uses automatic tool choice; there is no regex intent router, required-tool
   middleware, provider resubmission, or application-generated fallback call.
-  Natural unambiguous references use bounded canonical history, while server-side
-  validation rejects the specific ambiguous/conflicting target.
 - [x] Each English token is rendered without changing message text, exposes a subtle
   clickable treatment, and participates in one roving tab stop per message. Keyboard
   arrows/Home/End and Enter/Space work, while a >=450ms mobile long press or completed
@@ -221,7 +154,7 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   cover auto-grow, full-screen dialog, focus trap/restoration, Escape, shared draft,
   and desktop/mobile layouts.
 - [x] Prompt tests import `lib/ai-chat/prompts/vocabulary-practice.ts`, assert ID
-  `unmumble.vocabulary-practice`/version `7`, learner-led/category/removal rules,
+  `unmumble.vocabulary-practice`/version `8`, learner-led/change/review rules,
   English-learning scope with vocabulary-operation exceptions, same-turn fresh reads
   for current/latest claims, bounded continuation, and prompt ID/version on allowlisted
   lifecycle events.
@@ -241,7 +174,7 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   is covered on login/session bootstrap and excluded from AI routes.
 - [x] AI chat delegates saved-target resolution and the cross-table practice
   projection to a read-only vocabulary module; owner/legacy/selected semantics and
-  the exact 49/50 D1 worst-case boundary remain intact.
+  the 49-statement creation path remain intact.
 - [x] Runtime tests reject presets/unlisted models and drive the real OpenRouter
   provider serializer through fake fetch: the outbound request names the concrete
   code-owned DeepSeek model, has no preset/fallback fields, disables plugins,
@@ -255,10 +188,8 @@ Local DeepL was not configured, so provider translation itself was not claimed.
 - [x] Operational events expose only the exact safe metadata allowlist, including
   bounded terminal elapsed/finish/step/tool/output-size fields; unknown events or
   logger failures cannot affect persistence or leak private payloads.
-- [x] Server/browser use shared explicit public DTOs and every vocabulary tool is
-  constructed through one traced budget wrapper/registry. Source-boundary tests
-  keep contracts/policy/results/handlers/registry/pagination separate and the old
-  `vocabulary-tools.ts` module as a thin facade.
+- [x] Server/browser use shared explicit public DTOs, and every chat tool passes through one
+  traced budget wrapper.
 - [x] `npm audit --omit=dev` reports zero vulnerabilities with exact Next.js 16.3.3.
 
 ## Repository Verification

@@ -1,7 +1,7 @@
 ---
 phase: implementation
 title: AI Vocabulary Practice Chat Implementation
-description: Implemented chat-only tools, attempts, ledger, and mutation receipts
+description: Implemented chat tools, attempts, and ledger
 ---
 
 # AI Vocabulary Practice Chat Implementation
@@ -12,7 +12,7 @@ description: Implemented chat-only tools, attempts, ledger, and mutation receipt
   `ai-chat-conversation.tsx`: the account shell, chat-list/navigation state, and
   active conversation are separate boundaries. The workspace owns URL-backed
   selection, per-chat drafts, last-request-wins switching, and single-flight chat
-  creation; the conversation owns transcript follow/jump and selection/proposal UI.
+  creation; the conversation owns transcript follow/jump and the selection UI.
 - `app/components/use-ai-chat-turn-controller.ts` and `lib/ai-chat/client-http.ts`:
   one client turn controller owns transport, optimistic `clientMessageId`
   reconciliation, send/retry/stop, cancellation, interrupted-stream recovery, and
@@ -47,24 +47,18 @@ description: Implemented chat-only tools, attempts, ledger, and mutation receipt
   escaped `UNTRUSTED_VOCABULARY_OPENING`, learner-led system contract, list
   continuation, fresh-read rules, English-learning scope gate with an explicit
   vocabulary-operation exception, and prompt ID `unmumble.vocabulary-practice`
-  version `7`.
+  version `8`.
 - `lib/vocabulary/contracts.ts`, `repository.ts`, `mutations.ts`,
   `practice-reader.ts`: reusable bounded vocabulary reads, a read-only saved-target/
   practice projection boundary, and composable mutation plans. `mutations.ts`
-  remains the stable domain facade while mixed change sets delegate to
-  `change-set-planner.ts`.
-- `lib/vocabulary/change-set-planner.ts` and `change-set-plan-builder.ts`: mixed
-  changes follow explicit read/parse/load/resolve/conflict-validation/build stages;
-  the separate builder owns the cohesive atomic SQL envelope, snapshot guards, and
-  postconditions. Existing statement ordering, bindings, error reasons, and D1
-  budgets remain part of the facade contract. The chat repository owns no SQL for
+  builds the statements that the shared tools run. The chat repository owns no SQL for
   `phrases` or `phrase_meanings`.
-- `lib/ai-chat/tools/vocabulary/{contracts,policy,results,handlers,registry,pagination}.ts`:
-  exactly three active contracts (two reads plus one mixed proposal), result compaction, domain
-  orchestration, one traced AI SDK registry wrapper, and opaque cross-turn cursors.
-  `lib/ai-chat/vocabulary-tools.ts` is a thin re-export facade.
+- `lib/agent-tools/`: the tools shared by MCP and the chat, one definition per tool.
+- `lib/ai-chat/tools.ts`: turns every shared tool into an AI SDK tool with a call limit, a
+  trace, the learner's time zone, and size limits. `vocabulary-opening.ts` formats the
+  opening message.
 - `lib/ai-chat/tool-trace.ts`: durable invocation registration, execution ledger,
-  atomic mutation receipt commit, hash conflict, and replay.
+  list continuation, and the changes that earlier attempts of a message started.
 - `lib/ai-chat/service.ts`, `generation.ts`, `repository.ts`,
   `runtime.ts`: tool-aware bounded generation, provider adapter, canonical history,
   distinct attempts, per-chat single-flight, public stream allowlisting, fencing,
@@ -96,8 +90,8 @@ description: Implemented chat-only tools, attempts, ledger, and mutation receipt
   and one-pending-attempt-per-chat uniqueness.
 - `drizzle/0020_easy_mentallo.sql`: configured provider/model provenance on every
   attempt, including failure and timeout paths.
-- `drizzle/0021_cold_stone_men.sql`: immutable confirmation-gated vocabulary write
-  proposals.
+- `drizzle/0021_cold_stone_men.sql`: write proposals of the removed confirmation
+  flow. The table is no longer used.
 - `drizzle/0022_terminal_attempt_telemetry.sql`: bounded aggregate terminal
   telemetry on assistant attempts.
 - `drizzle/0023_proposal_attempt_scope.sql`: proposal idempotency scoped to
@@ -110,43 +104,14 @@ description: Implemented chat-only tools, attempts, ledger, and mutation receipt
 
 ## Actual Tool Contracts
 
-- `list_vocabulary({ category?, limit?, cursor? })`: defaults to five, caps each
-  page at ten, filters `all|to_learn|learning|learned`, and orders by progress
-  `julianday(created_at) DESC`, phrase ID `DESC`. `hasMore/nextCursor` provide an
-  unlimited overall listing through validated category-bound pages. The boundary
-  retains the raw stored SQLite/ISO-seconds/ISO-milliseconds timestamp, while SQL
-  compares its chronology through `julianday`.
-- `find_vocabulary({ query, limit? })` returns up to ten matches, searching
-  phrase text, legacy translation and the current owner's personal translations.
-  It ranks exact matches first, then orders by recency. Both the schema and the
-  handler accept up to 240 Unicode code points. The repository uses `instr`
-  with bound parameters and ASCII case folding for literal substring matches.
-- `propose_vocabulary_change_set({ changes })` accepts one closed mixed union of
-  `add_entry`, `add_meaning`, `update_meaning`, `change_state`, and
-  `change_recent_state`. One request may resolve at most 30 concrete changes;
-  `change_recent_state.count = N` consumes N of that budget. It performs bounded
-  owner-scoped resolution, rejects ambiguous/conflicting targets, and stores one
-  immutable atomic review proposal without changing vocabulary.
-
-The IDs used by meaning and state proposals come from owner-scoped reads, not the
-browser or model. Natural references may be resolved from canonical conversation
-context; the exact values are then displayed in the inline card. No active tool
-uses the legacy regex/literal-current-turn gate. Extra fields are rejected, and
-identity, raw D1 status, and mutation SQL never enter public tool arguments.
-Meaning and state planners compare owner plus the complete immutable snapshot in
-their SQL/postconditions. Missing or concurrently changed state is recorded as
-`mutation_conflict`, not applied as a stale overwrite. Confirmed removal changes a
-shared preset only to this learner's `pick` progress; an owned custom phrase and
-its foreign-key children are deleted only for that owner. Historical pending
-`vocabulary.set-category/v1` proposals remain confirmable for compatibility.
-
-Planner validation returns only the closed reasons `invalid_input`,
-`missing_target`, `ambiguous_meaning`, `conflicting_changes`,
-`change_limit_exceeded`, and `unsupported_change`. A shared preset legacy-meaning
-edit uses `unsupported_change`; generation turns it into a deterministic safe
-assistant response without copying the planner message. Meaning additions and
-updates are validated as one final normalized output set per phrase, so cross-action
-collisions reject the complete proposal before persistence.
+- `lib/agent-tools/index.ts` returns every tool shared with MCP. To add a capability to
+  both, define it there with `defineTool`. It appears in the chat automatically,
+  including a write. Changes run without confirmation, so describe in the
+  tool description what cannot be undone.
+- `annotations.readOnlyHint` must be correct. A retry after an earlier change offers only
+  tools with this hint.
+- Return a refusal that the model can act on with `fail(message)`. Throw only for internal
+  errors: they end the reply.
 
 The compatibility target contract accepts at most 12 saved or ad-hoc entries with
 `all_saved`, saved-only `selected`, or `explore` meaning mode. It is mutated only by
@@ -159,11 +124,6 @@ meaning, including the first translation of a new custom entry. Preset legacy
 fields cannot be changed. Historical owner-custom legacy fields are exposed with a
 phrase-scoped ID; an authorized CAS update creates/updates a personal meaning and
 clears those legacy fields atomically.
-
-New change-set phrase and meaning IDs are generated from 16 random bytes and encoded
-as compact URL-safe Base64 tokens. The production generator is covered with 30
-translated additions whose canonical arguments stay at or below the planner's
-3,600-byte ceiling before the durable 4,096-byte proposal check.
 
 ## Deterministic New Chat
 
@@ -180,12 +140,9 @@ is independently capped at 40 complete messages/32,000 characters. Public DTOs
 remove practice snapshots and provider/model/usage fields and never expose attempts,
 tool calls, or receipts.
 
-After each turn, `list_vocabulary` results already live in the tool ledger. For the
-next turn the service reads only the latest completed earlier list result, validates
-its category-bound version-1 cursor, and gives the prompt only `{ category, cursor
-}`. The learner can therefore say “continue” across turns without re-sending entry
-payloads or removing the two-call limit. A changed category must start without the
-old cursor.
+`readLatestListContinuation` finds the latest completed list call in the tool ledger. The
+next prompt gets only its tool name and the input for the next page, so the learner can
+say “continue” across turns.
 
 ## Attempt and Tool Persistence
 
@@ -199,8 +156,7 @@ their assistant rows, and installs a partial unique index enforcing one pending
 attempt per chat. A new turn first repairs an expired lease; a fresh competing turn
 returns `turn_in_progress`. Finish, failure, and tool registration all require the
 exact current pending attempt with a live `lease_expires_at`, which fences late
-callbacks. Tool terminal updates and receipt insert/commit/replay use the same
-pending-plus-live-lease predicate.
+callbacks. Tool terminal updates use the same pending-plus-live-lease predicate.
 
 Each attempt stores sanitized configured provider/model before inference. Completed
 messages separately store the actual routed model and aggregate usage. Failure and
@@ -215,35 +171,17 @@ post-commit response only when that readback matches its own failure payload.
 an ambiguous post-commit D1 error, exact-ID readback returns `created` or `retrying`
 and generation continues; unrelated IDs converge to the normal existing-turn path.
 
-Before execution, each of the first two provider tool calls is stored with
-canonical argument JSON and SHA-256. The provider adapter rejects call three onward
-as `tool_budget_exceeded` before the trace executor, so no D1 trace query or ledger
-row is consumed. A duplicate provider call ID in one attempt returns its prior
+Before execution, each of the first six provider tool calls is stored with
+canonical argument JSON and SHA-256. The provider adapter rejects call seven onward
+before the trace executor, so no D1 trace query or ledger row is consumed. A duplicate provider call ID in one attempt returns its prior
 terminal result or reports in-progress; a changed tool/hash is a conflict. Read
 successes and in-budget policy rejections receive terminal ledger rows like writes.
 
-The registry serializes same-step provider tool calls through one execution queue
-before checking the shared call limit/circuit. It opens the per-turn circuit when a
-mutation returns `{ ok: false }` or throws. Every later queued provider tool in that
-turn is rejected as `tool_budget_exceeded` before the executor, so even concurrent
-provider calls cannot follow a failed mutation recovery with another tool-side D1
-call.
-
-For a mutation, the planner returns versioned `operation`, stable `targetKey`,
-canonical args/result, domain statements, and an owner/status/entity postcondition.
-The executor batches domain statements, guarded durable receipt, and the call's
-`committed` update. The unique receipt key is
-`(user_message_id, operation, target_key)`. Same hash replays; different hash
-rejects; equivalent concurrent or ambiguous-post-commit retries converge on the
-single receipt. Any batch error triggers read-only classification: matching receipt
-recovery/replay, stale-attempt rejection, then an owner/entity/old-value CAS check.
-The mutation batch is not submitted a second time; an unclassified failure records
-`operation_failed`.
-
-Write authorization, persistence, and canonical arguments preserve the NFC literal.
-Entry receipt target keys use NFC/whitespace cleanup plus ASCII-only `A-Z` folding
-to match SQLite `NOCASE`; they do not apply NFKC compatibility folding. Full-width
-forms and non-ASCII case variants intentionally keep distinct keys.
+Tool calls of one model step run through one queue. The shared tools own their domain writes,
+so a change and its ledger row are not one transaction. A row without a result therefore
+means that the change may have happened. `readEarlierWrites` returns the changes of every failed
+reply since the last complete one. A retry reports them instead of repeating the change. A new
+message keeps all tools, but the prompt tells the model to treat a repeated request as done.
 
 Migration 0017 selects the earliest owner-custom ASCII-`NOCASE` entry as canonical,
 merges legacy fields/progress, moves or deduplicates meanings/examples, rewrites
@@ -253,24 +191,13 @@ preserves deterministic non-empty translation/context and the latest `updated_at
 
 ## Bounds and Failure Handling
 
-The AI SDK lets the model choose among the three bounded tools. A successful mixed
-proposal stops generation immediately and the server completes the assistant with a
-deterministic review message, so proposal turns do not spend a second provider
-round-trip. A successful read permits only one following provider step. Tool timeout,
-tool error, or `{ ok: false }` is terminal for the turn and is never automatically
-resubmitted. Handlers still allow at most two total invocations, and a failed
-mutation opens the per-turn circuit before any following tool. Instrumented cold
-generation envelopes are 35 statements for two maximum reads, 36 for a mixed
-proposal, 38 for its ambiguous completion/provider-failure envelope, 32 for
-rollback/circuit, and 34 for rollback plus ambiguous terminal recovery.
-Maximum 12-target chat creation with an ambiguous committed response remains the
-exact worst case at 49/50 statements. The Promise-all legacy-promotion regression
-combines a full rollback, concurrent duplicate update, and ambiguous failed terminal
-at 37 statements; the queued duplicate is rejected without D1. Provider output includes
-at most six meanings. The complete successful tool result is compacted to at most
-7,800 JSON characters by dropping extra meanings and then contexts, with
-`meaningCount`, `meaningsTruncated`, and `detailsTruncated`. Tool trace args/results
-remain limited to 4,096/8,192 canonical JSON characters.
+The AI SDK lets the model choose among the shared tools. Calls can be chained for five
+steps; the sixth step has no tools. The model can correct a `tool_rejected` result or invalid
+input. A tool timeout or an internal error is terminal for the turn and is never
+automatically resubmitted. Six reads and an ambiguous failed terminal stay below 100
+statements, while D1 Free allows 1,000 queries per invocation and counts a batch as one.
+Maximum 12-target chat creation with an ambiguous committed response takes 49 statements.
+Tool trace args/results remain limited to 4,096/8,192 canonical JSON characters.
 
 `GET /api/ai/meanings` is independently bounded to 50 personal meanings plus an
 optional legacy meaning; `meaningCount` preserves the full visible count and
@@ -279,7 +206,7 @@ optional legacy meaning; `meaningCount` preserves the full visible count and
 Existing chat limits remain 16,384 request bytes, 4,000 message characters, and
 40/32,000 canonical history messages/characters. Output is capped at 2,400 tokens;
 generation inactivity deadlines are 20 seconds to the first semantic chunk,
-20 seconds between semantic chunks, and 5 seconds for tool execution. Active
+20 seconds between semantic chunks, and 15 seconds for tool execution. Active
 semantic output has no absolute total or per-step deadline. The generation adapter's
 first-activity watchdog begins before provider connection and is cleared by the first
 semantic `onChunk`; the SDK then resets its inter-chunk deadline on later activity.
@@ -294,7 +221,7 @@ and provider payloads are excluded. Lease recovery records
 misclassifying an interrupted Worker as a proven provider timeout. A user message
 enters canonical model history only when its paired assistant response is complete,
 so failed and still-pending turns do not contaminate later prompts. A retry of an
-older turn loads only messages before that turn and can replay committed receipts.
+older turn loads only messages before that turn and never repeats a change.
 Explicit browser Stop calls the dedicated cancellation route with only the stable
 client message ID. It atomically changes the exact pending
 assistant/attempt to `generation_cancelled`, even just after lease expiry; repeated
@@ -307,18 +234,7 @@ outbound identity and draft remain safely retryable instead of freezing the
 composer.
 
 There is no application regex router, forced tool choice, generated fallback call,
-or provider retry middleware. The versioned prompt asks the model to resolve natural
-unambiguous references from bounded canonical history and to submit the whole
-requested mutation through one change-set; server validation returns the specific
-ambiguity, conflict, or unsupported-target failure. Every successful path still
-produces a pending proposal that requires the separate confirmation endpoint. A
-proposal is listed or confirmable only while its immutable
-origin attempt is complete; proposals produced by an interrupted/failed attempt stay
-hidden and cannot be executed after a later retry completes the shared assistant row.
-Within one attempt, proposal lookup/idempotency uses
-`(origin_attempt_id, operation, target_key)`. A later retry attempt creates a new
-immutable proposal; migration 0023 replaces the earlier message-scoped unique index,
-and only the retry origin can make that new proposal visible.
+or provider retry middleware. The versioned prompt says when the model may change data.
 
 The browser stream receives only allowlisted start/text/finish/error/abort chunks;
 text IDs are remapped and raw finish/provider data is removed. Tool, reasoning,

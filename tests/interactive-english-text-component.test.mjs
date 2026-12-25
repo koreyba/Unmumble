@@ -7,7 +7,10 @@ import { JSDOM } from "jsdom";
 const componentModule = await import("../app/components/interactive-english-text.ts").catch(() => ({}));
 
 async function renderInteractiveText(props, inspect) {
-  const dom = new JSDOM("<div id='root'></div>", { pretendToBeVisual: true });
+  const dom = new JSDOM("<div id='root'></div>", {
+    pretendToBeVisual: true,
+    url: "https://unmumble.example/chat",
+  });
   const previousWindow = globalThis.window;
   const previousDocument = globalThis.document;
   const previousNode = globalThis.Node;
@@ -71,6 +74,24 @@ test("assistant Markdown renders CommonMark and GFM without exposing raw HTML", 
     assert.equal(surface.querySelectorAll("li").length, 2);
     assert.equal(surface.querySelector("script"), null);
     assert.doesNotMatch(surface.textContent, /\*\*|alert\('unsafe'\)/u);
+  });
+});
+
+test("assistant Markdown links only to this site", async () => {
+  const text = [
+    "[Practice](/trainer?phraseId=run)",
+    "[Sign in](https://other.example/login)",
+    "[Write](mailto:someone@other.example)",
+    "[Bad](http://[)",
+    "https://other.example/bare",
+  ].join("\n\n");
+
+  await renderInteractiveText({ text, markdown: true }, async ({ host }) => {
+    assert.deepEqual(
+      [...host.querySelectorAll("a")].map((link) => link.getAttribute("href")),
+      ["/trainer?phraseId=run"],
+    );
+    assert.match(host.textContent, /Sign in[\s\S]*Write[\s\S]*other\.example\/bare/u);
   });
 });
 

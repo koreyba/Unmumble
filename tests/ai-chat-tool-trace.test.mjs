@@ -520,54 +520,53 @@ test("tool trace executor exposes durable attempt, invocation, and receipt opera
   );
 });
 
-test("latest completed tool result is owner-scoped and excludes failed assistant turns", async () => {
+test("list continuation is owner-scoped, excludes failed turns and follows the latest list", async () => {
   const fixture = createTraceRepositoryFixture();
   const executor = toolTraceModule.createAiChatToolExecutor(
     fixture.trace,
     fixture.context,
   );
-  const result = {
-    ok: true,
-    category: "learned",
-    entries: [],
-    hasMore: true,
-    nextCursor: "opaque-cursor",
-  };
-  assert.deepEqual(await executor.execute({
-    providerToolCallId: "list-page-1",
-    toolName: "list_vocabulary",
-    args: { category: "learned" },
-    run: async () => result,
-  }), result);
+  const cursor = { phraseId: "phrase-9" };
+  const call = (providerToolCallId, toolName, args, result) => executor.execute({
+    providerToolCallId, toolName, args, run: async () => ({ ok: true, ...result }),
+  });
+  await call("page-1", "list_phrases", { category: "learned" }, { items: [], nextCursor: cursor });
+  fixture.setNow("2026-08-29T10:00:31Z");
+  await call("no-pages", "get_vocabulary_stats", {}, { total: 1 });
 
-  assert.equal(await fixture.trace.readLatestCompletedToolResult(
-    "user-1",
-    "chat-1",
-    "list_vocabulary",
-  ), null);
-  fixture.sqlite.exec(`
+  const read = (userId = "user-1") => fixture.trace.readLatestListContinuation(userId, "chat-1");
+  assert.equal(await read(), null);
+  const complete = () => fixture.sqlite.exec(`
     UPDATE ai_chat_messages
     SET status = 'complete', content = 'Listed vocabulary.'
     WHERE id = 'assistant-message-1';
     UPDATE ai_chat_assistant_attempts
-    SET status = 'complete', completed_at = '2026-08-29T10:00:31Z'
+    SET status = 'complete', completed_at = '2026-08-29T10:00:40Z'
     WHERE id = 'attempt-1';
   `);
-  assert.deepEqual(await fixture.trace.readLatestCompletedToolResult(
-    "user-1",
-    "chat-1",
-    "list_vocabulary",
-  ), result);
-  assert.equal(await fixture.trace.readLatestCompletedToolResult(
-    "foreign-user",
-    "chat-1",
-    "list_vocabulary",
-  ), null);
-  assert.equal(await fixture.trace.readLatestCompletedToolResult(
-    "user-1",
-    "chat-1",
-    "find_vocabulary",
-  ), null);
+  complete();
+  assert.deepEqual(await read(), { tool: "list_phrases", input: { category: "learned", cursor } });
+  assert.equal(await read("foreign-user"), null);
+});
+
+test("a list that reached its last page has no continuation", async () => {
+  const fixture = createTraceRepositoryFixture();
+  const executor = toolTraceModule.createAiChatToolExecutor(fixture.trace, fixture.context);
+  for (const [index, nextCursor] of [{ phraseId: "phrase-9" }, null].entries()) {
+    fixture.setNow(`2026-08-29T10:00:3${index}Z`);
+    await executor.execute({
+      providerToolCallId: `page-${index}`,
+      toolName: "list_phrases",
+      args: {},
+      run: async () => ({ ok: true, items: [], nextCursor }),
+    });
+  }
+  fixture.sqlite.exec(`
+    UPDATE ai_chat_messages SET status = 'complete', content = 'Done.' WHERE id = 'assistant-message-1';
+    UPDATE ai_chat_assistant_attempts
+    SET status = 'complete', completed_at = '2026-08-29T10:00:40Z' WHERE id = 'attempt-1';
+  `);
+  assert.equal(await fixture.trace.readLatestListContinuation("user-1", "chat-1"), null);
 });
 
 test("an expired pending lease cannot begin a tool invocation", async () => {
@@ -580,7 +579,7 @@ test("an expired pending lease cannot begin a tool invocation", async () => {
 
   const result = await executor.execute({
     providerToolCallId: "expired-before-call",
-    toolName: "list_vocabulary",
+    toolName: "list_phrases",
     args: { limit: 5 },
     run: async () => ({ ok: true, entries: [] }),
   });
@@ -600,7 +599,7 @@ test("a tool result cannot finish after its attempt lease expires", async () => 
 
   const result = await executor.execute({
     providerToolCallId: "expired-before-finish",
-    toolName: "list_vocabulary",
+    toolName: "list_phrases",
     args: { limit: 5 },
     run: async () => {
       fixture.setNow("2026-08-29T10:01:00Z");
@@ -615,94 +614,3 @@ test("a tool result cannot finish after its attempt lease expires", async () => 
   `).get() }, { status: "rejected", error_code: "stale_attempt" });
 });
 
-test("an expired attempt cannot commit a tool mutation receipt", async () => {
-  const fixture = createTraceRepositoryFixture();
-  const begun = await fixture.trace.beginCall(fixture.context, {
-    providerToolCallId: "expired-before-commit",
-    toolName: "test_mutation",
-    args: { title: "must-not-commit" },
-  });
-  fixture.setNow("2026-08-29T10:01:00Z");
-
-  const result = await fixture.trace.commitMutation(fixture.context, begun.call, {
-    operation: "test.chat.rename.v1",
-    targetKey: "chat-1",
-    canonicalArgs: { title: "must-not-commit" },
-    canonicalResult: { ok: true },
-    entityType: "chat",
-    entityId: "chat-1",
-    statements: [fixture.database.prepare(`
-      UPDATE ai_chats SET title = 'must-not-commit' WHERE id = 'chat-1'
-    `)],
-    receiptGuard: {
-      sql: "EXISTS (SELECT 1 FROM ai_chats WHERE id = ? AND title = ?)",
-      bindings: ["chat-1", "must-not-commit"],
-    },
-  });
-
-  assert.deepEqual(result, { ok: false, error: "stale_attempt" });
-  assert.equal(fixture.sqlite.prepare(
-    "SELECT title FROM ai_chats WHERE id = 'chat-1'",
-  ).get().title, "");
-  assert.equal(fixture.sqlite.prepare(
-    "SELECT count(*) AS count FROM ai_chat_tool_mutation_receipts",
-  ).get().count, 0);
-});
-
-test("receipt replay is fenced when the retry attempt lease has expired", async () => {
-  const fixture = createTraceRepositoryFixture();
-  const plan = {
-    operation: "test.chat.rename.v1",
-    targetKey: "chat-1",
-    canonicalArgs: { title: "committed-once" },
-    canonicalResult: { ok: true },
-    entityType: "chat",
-    entityId: "chat-1",
-    statements: [fixture.database.prepare(`
-      UPDATE ai_chats SET title = 'committed-once' WHERE id = 'chat-1'
-    `)],
-    receiptGuard: {
-      sql: "EXISTS (SELECT 1 FROM ai_chats WHERE id = ? AND title = ?)",
-      bindings: ["chat-1", "committed-once"],
-    },
-  };
-  const first = await fixture.trace.beginCall(fixture.context, {
-    providerToolCallId: "receipt-first",
-    toolName: "test_mutation",
-    args: plan.canonicalArgs,
-  });
-  assert.deepEqual(
-    await fixture.trace.commitMutation(fixture.context, first.call, plan),
-    { ok: true },
-  );
-  fixture.sqlite.exec(`
-    UPDATE ai_chat_assistant_attempts
-    SET status = 'expired', completed_at = '2026-08-29T10:01:00Z'
-    WHERE id = 'attempt-1';
-  `);
-  insertAttempt(fixture.sqlite, { id: "attempt-2", attemptNumber: 2 });
-  fixture.sqlite.prepare(`
-    UPDATE ai_chat_assistant_attempts
-    SET lease_expires_at = '2026-08-29T10:02:00Z'
-    WHERE id = 'attempt-2'
-  `).run();
-  const retryContext = { ...fixture.context, attemptId: "attempt-2" };
-  fixture.setNow("2026-08-29T10:01:30Z");
-  const retry = await fixture.trace.beginCall(retryContext, {
-    providerToolCallId: "receipt-retry",
-    toolName: "test_mutation",
-    args: plan.canonicalArgs,
-  });
-  fixture.setNow("2026-08-29T10:02:00Z");
-
-  const replay = await fixture.trace.commitMutation(retryContext, retry.call, plan);
-
-  assert.deepEqual(replay, { ok: false, error: "stale_attempt" });
-  assert.deepEqual({ ...fixture.sqlite.prepare(`
-    SELECT status, error_code FROM ai_chat_tool_calls
-    WHERE provider_tool_call_id = 'receipt-retry'
-  `).get() }, { status: "rejected", error_code: "stale_attempt" });
-  assert.equal(fixture.sqlite.prepare(
-    "SELECT count(*) AS count FROM ai_chat_tool_mutation_receipts",
-  ).get().count, 1);
-});

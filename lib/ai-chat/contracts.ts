@@ -1,7 +1,8 @@
 export const AI_CHAT_GENERATION_TIMEOUT = Object.freeze({
   firstChunkMs: 20_000,
   chunkMs: 20_000,
-  toolMs: 5_000,
+  // add_phrases may wait 8 seconds for DeepL before it saves.
+  toolMs: 15_000,
 });
 
 export const AI_CHAT_LIMITS = Object.freeze({

@@ -35,7 +35,7 @@ preview only; current-revision preview checks and authenticated smoke remain a g
   caching is no longer configured; DeepSeek prompt caching remains automatic and
   requires no application setting.
 - Prompt contract: `lib/ai-chat/prompts/vocabulary-practice.ts`, ID
-  `unmumble.vocabulary-practice`, version `7`; ID/version are allowlisted operational
+  `unmumble.vocabulary-practice`, version `8`; ID/version are allowlisted operational
   metadata, while prompt text remains private.
 - `AI_CHAT_USER_RATE_LIMITER`: 10 authenticated generation requests/minute per
   SHA-256 account key; `AI_CHAT_EDGE_AGGREGATE_RATE_LIMITER`: approximate aggregate
@@ -93,7 +93,7 @@ keys, the per-chat pending-attempt index, and configured-provenance columns/back
   in deployment configuration.
 - [x] Instrumented generation envelopes are 35/40/42/32/34/37 statements for the
   documented read/write/ambiguity/rollback cases; serialized concurrent legacy
-  rollback remains 37, and maximum-size create recovery is the exact 49/50 maximum.
+  rollback remains 37, and maximum-size create recovery takes 49. D1 Free now allows 1,000.
 - [x] Direct live OpenRouter smoke confirms DeepSeek can select the locally declared
   `list_vocabulary` schema; this is not application smoke.
 - [ ] Spend cap ownership, alerts, retention, and rotation owner are approved.

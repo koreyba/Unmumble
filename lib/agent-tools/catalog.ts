@@ -1,5 +1,5 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { defineTool, type ToolContext } from "./define";
 import { fail, result } from "./result";
 import { activationGuard } from "@/lib/vocabulary/activation-guard";
 import { mapCatalogRows, type CatalogProjectionRow } from "@/lib/catalog/catalog-api";
@@ -111,40 +111,42 @@ async function listCatalog(db: D1Database, subject: string, input: ListInput) {
   return result({ entries, hasMore: nextCursor !== null, nextCursor });
 }
 
-export function registerCatalog(server: McpServer, db: D1Database, subject: string) {
-  server.registerTool("list_catalog", {
+export function catalogTools({ db, user: { subject } }: Pick<ToolContext, "db" | "user">) {
+  return [defineTool({
+    name: "list_catalog",
     description: "Browse the active Connected Speech catalog with pronunciation details and your saved status. Pass query to search by words, pattern or IPA. Use phraseId with add_catalog_phrase to save a card.",
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: listing,
-  }, input => listCatalog(db, subject, input));
-
-  server.registerTool("add_catalog_phrase", {
+    run: input => listCatalog(db, subject, input),
+  }), defineTool({
+    name: "add_catalog_phrase",
     description: "Save an active catalog card using its exact phraseId from list_catalog (default category: to_learn). Existing cards keep their category, queue position and translation. Rejected if another saved card already covers the same translation; use list_phrases with query to find it.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     inputSchema: z.strictObject({
       phraseId: phraseId.describe("Exact catalog phraseId from list_catalog."),
       category: z.enum(VOCABULARY_CATEGORIES).optional().describe("Destination learning stage for a newly saved card (default to_learn)."),
     }),
-  }, async ({ phraseId, category = "to_learn" }) => {
-    const row = await db.prepare(`
-      SELECT p.text, (SELECT status FROM phrase_progress WHERE user_id = ? AND phrase_id = p.id) AS status
-      ${activeCatalog} AND p.id = ?
-    `).bind(subject, phraseId).first<{ text: string; status: VocabularyStatus | "pick" | null }>();
-    if (!row) return fail("Active catalog phrase not found. Refresh list_catalog.");
-    if (row.status && row.status !== "pick") {
-      return result({ phraseId, text: row.text, added: false, category: vocabularyCategoryFromStatus(row.status) });
-    }
-    const guard = await activationGuard(db, subject, phraseId, row.text);
-    if (!guard) return fail("Card already saved or changed. Check list_phrases before retrying.");
-    const now = new Date().toISOString();
-    const change = await db.prepare(`
-      INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
-      SELECT ?, p.id, ?, ?, ? ${activeCatalog} AND p.id = ? AND ${guard.sql}
-      ON CONFLICT(user_id, phrase_id) DO UPDATE SET
-        status = excluded.status, created_at = excluded.created_at, updated_at = excluded.updated_at
-      WHERE phrase_progress.status = 'pick'
-    `).bind(subject, vocabularyStatusForCategory(category), now, now, phraseId, ...guard.bindings).run();
-    if (!change.meta.changes) return fail("Card changed. Refresh list_catalog.");
-    return result({ phraseId, text: row.text, added: true, category });
-  });
+    async run({ phraseId, category = "to_learn" }) {
+      const row = await db.prepare(`
+        SELECT p.text, (SELECT status FROM phrase_progress WHERE user_id = ? AND phrase_id = p.id) AS status
+        ${activeCatalog} AND p.id = ?
+      `).bind(subject, phraseId).first<{ text: string; status: VocabularyStatus | "pick" | null }>();
+      if (!row) return fail("Active catalog phrase not found. Refresh list_catalog.");
+      if (row.status && row.status !== "pick") {
+        return result({ phraseId, text: row.text, added: false, category: vocabularyCategoryFromStatus(row.status) });
+      }
+      const guard = await activationGuard(db, subject, phraseId, row.text);
+      if (!guard) return fail("Card already saved or changed. Check list_phrases before retrying.");
+      const now = new Date().toISOString();
+      const change = await db.prepare(`
+        INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
+        SELECT ?, p.id, ?, ?, ? ${activeCatalog} AND p.id = ? AND ${guard.sql}
+        ON CONFLICT(user_id, phrase_id) DO UPDATE SET
+          status = excluded.status, created_at = excluded.created_at, updated_at = excluded.updated_at
+        WHERE phrase_progress.status = 'pick'
+      `).bind(subject, vocabularyStatusForCategory(category), now, now, phraseId, ...guard.bindings).run();
+      if (!change.meta.changes) return fail("Card changed. Refresh list_catalog.");
+      return result({ phraseId, text: row.text, added: true, category });
+    },
+  })];
 }

@@ -113,17 +113,6 @@ export type VocabularyPage = {
   nextCursor: VocabularyPageCursor | null;
 };
 
-export type VocabularyCategoryTarget = {
-  phraseId: string;
-  text: string;
-  storedStatus: VocabularyStatus;
-  category: VocabularyCategory;
-};
-
-export type VocabularyStateTarget = VocabularyCategoryTarget & {
-  sourceType: "preset" | "custom";
-};
-
 export function normalizeVocabularyMeaning(value: unknown): string {
   return typeof value === "string"
     ? value.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase()

@@ -12,7 +12,6 @@ import {
 import { ArrowDownIcon, MenuIcon, RetryIcon, SparkleIcon } from "@/app/components/ai-chat-icons";
 import { ChatSelectionActions } from "@/app/components/ai-chat-selection-actions";
 import { AiChatComposer } from "@/app/components/ai-chat-composer";
-import { AiChatWriteProposal } from "@/app/components/ai-chat-write-proposal";
 import { InteractiveEnglishText } from "@/app/components/interactive-english-text";
 import { Badge, Button, EmptyState, Notice } from "@/app/components/ui";
 import {
@@ -24,7 +23,7 @@ import {
   type AiChatClientDetail,
   type AiChatUiMetadata,
 } from "@/lib/ai-chat/client";
-import { aiChatApiError, requestAiChatJson } from "@/lib/ai-chat/client-http";
+import { aiChatApiError } from "@/lib/ai-chat/client-http";
 import { isSameChatSelection, type ChatTextSelection } from "@/lib/ai-chat/selection";
 
 function generationStatusLabel(cancelling: boolean, status: string, waiting: boolean) {
@@ -72,11 +71,6 @@ export function ChatConversation({
   const t = useTranslate();
   const [selection, setSelection] = useState<ChatTextSelection | null>(null);
   const [following, setFollowing] = useState(true);
-  const [proposalDecision, setProposalDecision] = useState<{
-    proposalId: string;
-    decision: "confirm" | "cancel";
-  } | null>(null);
-  const [proposalErrors, setProposalErrors] = useState<Record<string, string>>({});
   const messageEnd = useRef<HTMLDivElement | null>(null);
   const followLatest = useCallback(() => setFollowing(true), []);
   const {
@@ -114,32 +108,6 @@ export function ChatConversation({
     window.addEventListener("resize", dismiss);
     return () => window.removeEventListener("resize", dismiss);
   }, []);
-
-  async function decideWriteProposal(
-    proposalId: string,
-    command: { decision: "confirm" | "cancel" },
-  ) {
-    const { decision } = command;
-    if (proposalDecision) return;
-    setProposalDecision({ proposalId, decision });
-    setProposalErrors((current) => ({ ...current, [proposalId]: "" }));
-    try {
-      await requestAiChatJson(`/api/ai/chats/${chat.id}/write-proposals/${proposalId}`, {
-        method: "PATCH",
-        body: JSON.stringify({ decision }),
-      });
-      await refresh();
-    } catch (decisionError) {
-      setProposalErrors((current) => ({
-        ...current,
-        [proposalId]: decisionError instanceof Error
-          ? decisionError.message
-          : "The proposal could not be updated. Try again.",
-      }));
-    } finally {
-      setProposalDecision(null);
-    }
-  }
 
   function handleMessageScroll(event: ReactUIEvent<HTMLDivElement>) {
     const element = event.currentTarget;
@@ -202,9 +170,6 @@ export function ChatConversation({
           ) : messages.map((message) => {
             const text = aiChatUiMessageText(message);
             const failed = message.metadata?.status === "failed";
-            const writeProposals = (chat.writeProposals || []).filter(
-              (proposal) => proposal.assistantMessageId === message.id,
-            );
             let body: ReactNode = null;
             if (text) {
               body = (
@@ -253,30 +218,6 @@ export function ChatConversation({
                     {t(generationFailureMessage(message.metadata))}
                   </Notice>
                 )}
-                {writeProposals.map((proposal) => {
-                  const deciding = proposalDecision?.proposalId === proposal.id;
-                  const errorMessage = proposalErrors[proposal.id]
-                    || (proposal.errorCode === "mutation_conflict"
-                      ? "Your vocabulary changed after this proposal was prepared. Nothing was overwritten."
-                      : undefined);
-                  return (
-                    <AiChatWriteProposal
-                      errorMessage={errorMessage}
-                      items={proposal.items}
-                      key={proposal.id}
-                      onCancel={(proposalId) => void decideWriteProposal(proposalId, {
-                        decision: "cancel",
-                      })}
-                      onConfirm={(proposalId) => void decideWriteProposal(proposalId, {
-                        decision: "confirm",
-                      })}
-                      operation={proposal.operation}
-                      proposalId={proposal.id}
-                      result={proposal.result}
-                      status={deciding ? "busy" : proposal.status}
-                    />
-                  );
-                })}
               </article>
             );
           })}

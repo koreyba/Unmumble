@@ -259,3 +259,39 @@ test("dragging a collapsed or expanded example reorders its phrase without toggl
   await example.click();
   await expect(example).toHaveAttribute("aria-expanded", "false");
 });
+
+test("the frame around a tab leaves the same room on both sides while a phrase is dragged", async ({ page, isMobile }) => {
+  await stubCatalog(page);
+  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.goto("/practice");
+  await page.getByRole("link", { name: "Browse Library" }).waitFor();
+  const search = page.getByRole("searchbox");
+  await search.fill("tell him");
+  await search.press("Enter");
+  const row = page.locator(".phrase-row--practice").filter({ hasText: "tell him" });
+  const start = await center(row.locator(isMobile ? ".phrase-row__grip" : ".phrase-row__text"));
+  const end = await center(page.getByRole("tab", { name: /Learned/ }));
+  if (isMobile) {
+    const session = await page.context().newCDPSession(page);
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
+    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
+  } else {
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    await page.mouse.move(end.x, end.y, { steps: 6 });
+  }
+  await expect(page.locator(".practice-drag-preview")).toHaveText("tell him");
+
+  const frames = await page.locator("[data-practice-tab]").evaluateAll(tabs => tabs.map((tab) => {
+    const { left, right, borderStyle } = getComputedStyle(tab, "::before");
+    const box = tab.getBoundingClientRect();
+    return { left, right, drawn: borderStyle !== "none", from: box.left + parseFloat(left), to: box.right - parseFloat(right) };
+  }));
+  expect(frames).toHaveLength(3);
+  expect(frames.filter(frame => frame.drawn).length).toBeGreaterThanOrEqual(2);
+  for (const [index, frame] of frames.entries()) {
+    expect(frame).toMatchObject({ left: "-8px", right: "-8px" });
+    // Neighboring frames and the edge of the screen never cut into a frame.
+    expect(frame.from).toBeGreaterThanOrEqual(index ? frames[index - 1].to : 0);
+  }
+});

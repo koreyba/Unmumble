@@ -3,7 +3,6 @@ import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { useTranslate } from "@/app/components/interface-language";
 import {
   Button,
-  ChevronRightIcon,
   ChipButton,
   EmptyState,
   InfoPopover,
@@ -21,7 +20,8 @@ import type {
   ReviewNewItem,
 } from "@/lib/vocabulary/spaced-repetition";
 import type { Phrase } from "./model";
-import { getBrowserTimeZone, requestPracticeJson } from "./practice-memory-client";
+import { PracticeTimeGroup } from "./practice-time-group";
+import { getBrowserTimeZone, type PracticeRequest, requestPracticeJson } from "./practice-memory-client";
 import {
   findBoardItem,
   formatDue,
@@ -79,7 +79,6 @@ function outcomeMessage(t: ReturnType<typeof useTranslate>, outcome: RecentOutco
 }
 
 export function RepeatPanel({
-  mode,
   returnTo,
   board,
   loading,
@@ -92,9 +91,9 @@ export function RepeatPanel({
   onPhraseChange,
   onPrepareOpen,
   onSpeak,
+  request = requestPracticeJson,
   speakingId = null,
 }: Readonly<{
-  mode: "guest" | "account";
   returnTo: string;
   board: ReviewBoard | null;
   loading: boolean;
@@ -108,6 +107,8 @@ export function RepeatPanel({
   onPhraseChange: (phraseId: string, changes: Partial<Pick<Phrase, "status" | "translation" | "updated_at">>) => void;
   onPrepareOpen?: () => void;
   onSpeak?: (phrase: SpeakablePhrase) => void;
+  /** Guests have no account to save to, so their Review answers these requests in the browser. */
+  request?: PracticeRequest;
   speakingId?: string | null;
 }>) {
   const t = useTranslate();
@@ -115,7 +116,8 @@ export function RepeatPanel({
   const [contextOpenIds, setContextOpenIds] = useState<Set<string>>(() => new Set());
   const [filter, setFilter] = useState<"all" | "struggling">("all");
   const [dueOpen, setDueOpen] = useState(true);
-  const [upcomingOpen, setUpcomingOpen] = useState(false);
+  // Struggling words are what that filter is for, so its Upcoming starts open.
+  const [upcomingOpen, setUpcomingOpen] = useState({ all: false, struggling: true });
   const [unpracticedOpen, setUnpracticedOpen] = useState(true);
   const [unpracticedLimit, setUnpracticedLimit] = useState(UNPRACTICED_PAGE_SIZE);
   const [openHelpId, setOpenHelpId] = useState<string | null>(null);
@@ -186,16 +188,6 @@ export function RepeatPanel({
   }, [restoredId]);
 
   useEffect(() => () => historyAbortRef.current?.abort(), []);
-
-  if (mode === "guest") {
-    return (
-      <EmptyState
-        action={<GuestSignInLink abbreviate={false} returnTo={returnTo} />}
-        description={t("repeat.guestDescription")}
-        title={t("repeat.guestTitle")}
-      />
-    );
-  }
 
   if (loading && !board) {
     return <ListSkeleton label={t("library.loadingPhrases")} rows={4} />;
@@ -272,7 +264,7 @@ export function RepeatPanel({
 
     try {
       const timeZone = getBrowserTimeZone();
-      const data = await requestPracticeJson<{
+      const data = await request<{
         result?: {
           debounced?: boolean;
           eventId?: string;
@@ -332,7 +324,7 @@ export function RepeatPanel({
   }
 
   async function savePhraseStatus(phraseId: string, status: "learning_now" | "learnt") {
-    const data = await requestPracticeJson<{ translation?: string; updated_at?: string }>(
+    const data = await request<{ translation?: string; updated_at?: string }>(
       "/api/phrases",
       {
         method: "PATCH",
@@ -414,7 +406,7 @@ export function RepeatPanel({
     const showSetting = (value: boolean) => onBoardPatch((current) => ({ ...current, autoMoveToLearned: value }));
     showSetting(autoMoveToLearned);
     try {
-      await requestPracticeJson(
+      await request(
         "/api/practice-memory/settings",
         {
           method: "PUT",
@@ -439,18 +431,18 @@ export function RepeatPanel({
     if (lastOutcome?.addedItem) return undoAddToLearned(lastOutcome.addedItem);
     if (!lastOutcome?.eventId || mutatingRef.current) return;
     const { phraseId, movedToLearned } = lastOutcome;
-    const request = undoRequest(lastOutcome);
-    if (!request) return;
+    const undo = undoRequest(lastOutcome);
+    if (!undo) return;
     mutatingRef.current = true;
     setUndoingId(phraseId);
     setLocalError("");
     try {
-      const data = await requestPracticeJson<{ board?: ReviewBoard }>(
+      const data = await request<{ board?: ReviewBoard }>(
         "/api/practice-memory/history",
         {
-          method: request.method,
+          method: undo.method,
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(request.body),
+          body: JSON.stringify(undo.body),
         },
         t("repeat.historyError"),
       );
@@ -481,7 +473,7 @@ export function RepeatPanel({
     setHistoryError("");
     setHistoryLoading(true);
     try {
-      const data = await requestPracticeJson<{ entries?: PracticeHistoryEntry[] }>(
+      const data = await request<{ entries?: PracticeHistoryEntry[] }>(
         `/api/practice-memory/history?phraseId=${encodeURIComponent(item.phraseId)}&limit=20`,
         { signal: controller.signal },
         t("repeat.historyError"),
@@ -507,7 +499,7 @@ export function RepeatPanel({
     setHistoryError("");
     try {
       const timeZone = getBrowserTimeZone();
-      const data = await requestPracticeJson<{ board?: ReviewBoard }>(
+      const data = await request<{ board?: ReviewBoard }>(
         "/api/practice-memory/history",
         {
           method: "DELETE",
@@ -594,6 +586,14 @@ export function RepeatPanel({
 
   return (
     <div className="practice-time-groups repeat-board" ref={listRef}>
+      {board?.exampleIds && (
+        <Notice
+          action={<GuestSignInLink abbreviate={false} returnTo={returnTo} />}
+          className="repeat-examples"
+        >
+          {t("repeat.examplesNotice")}
+        </Notice>
+      )}
       <div className="repeat-toolbar">
         <div className="repeat-hint-wrap">
           <p className="repeat-hint">{t("repeat.hint")}</p>
@@ -670,86 +670,53 @@ export function RepeatPanel({
       )}
 
       {(filter === "all" ? hasScheduled : dueToday.length > 0) && (
-        <details
-          className="practice-time-group repeat-collapsible repeat-due"
-          onToggle={(event) => setDueOpen(event.currentTarget.open)}
-          open={dueOpen}
+        <PracticeTimeGroup
+          className="repeat-due"
+          collapsed={!dueOpen}
+          count={dueToday.length}
+          label={t("repeat.today")}
+          onToggle={() => setDueOpen((open) => !open)}
         >
-          <summary className="practice-time-group__heading repeat-collapsible__summary">
-            <span aria-hidden="true" className="practice-time-group__chevron repeat-collapsible__chevron">
-              <ChevronRightIcon size={16} />
-            </span>
-            <span className="practice-time-group__title">{t("repeat.today")}</span>
-            <span className="practice-time-group__count">{dueToday.length}</span>
-          </summary>
-          <div className="practice-time-group__list">
-            {dueToday.length === 0 ? (
-              <p className="repeat-group__empty">{t("repeat.allCaughtUp")}</p>
-            ) : (
-              dueToday.map((item) => renderRow(item, false))
-            )}
-          </div>
-        </details>
+          {dueToday.length === 0 ? (
+            <p className="repeat-group__empty">{t("repeat.allCaughtUp")}</p>
+          ) : (
+            dueToday.map((item) => renderRow(item, false))
+          )}
+        </PracticeTimeGroup>
       )}
 
       {unpracticed.length > 0 && (
-        <details
-          className="practice-time-group repeat-collapsible repeat-unpracticed"
-          onToggle={(event) => setUnpracticedOpen(event.currentTarget.open)}
-          open={unpracticedOpen}
+        <PracticeTimeGroup
+          className="repeat-unpracticed"
+          collapsed={!unpracticedOpen}
+          count={allUnpracticed.length}
+          label={t("repeat.unpracticed")}
+          onToggle={() => setUnpracticedOpen((open) => !open)}
         >
-          <summary className="practice-time-group__heading repeat-collapsible__summary">
-            <span aria-hidden="true" className="practice-time-group__chevron repeat-collapsible__chevron">
-              <ChevronRightIcon size={16} />
-            </span>
-            <span className="practice-time-group__title">{t("repeat.unpracticed")}</span>
-            <span className="practice-time-group__count">{allUnpracticed.length}</span>
-          </summary>
-          <div className="practice-time-group__list">
-            {unpracticed.map((item) => renderRow(item, false))}
-            {unpracticedLeft > 0 && (
-              <Button
-                className="repeat-unpracticed__more"
-                onClick={() => setUnpracticedLimit((current) => current + UNPRACTICED_PAGE_SIZE)}
-                size="sm"
-                variant="ghost"
-              >
-                {t("chat.more", { count: unpracticedLeft })}
-              </Button>
-            )}
-          </div>
-        </details>
+          {unpracticed.map((item) => renderRow(item, false))}
+          {unpracticedLeft > 0 && (
+            <Button
+              className="repeat-unpracticed__more"
+              onClick={() => setUnpracticedLimit((current) => current + UNPRACTICED_PAGE_SIZE)}
+              size="sm"
+              variant="ghost"
+            >
+              {t("chat.more", { count: unpracticedLeft })}
+            </Button>
+          )}
+        </PracticeTimeGroup>
       )}
 
       {upcoming.length > 0 && (
-        filter === "struggling" ? (
-          <section aria-labelledby="repeat-upcoming-heading" className="practice-time-group repeat-group repeat-upcoming">
-            <h2 className="practice-time-group__heading repeat-group__heading" id="repeat-upcoming-heading">
-              <span className="practice-time-group__title">{t("repeat.upcoming")}</span>
-              <span className="practice-time-group__count">{upcoming.length}</span>
-            </h2>
-            <div className="practice-time-group__list">
-              {upcoming.map((item) => renderRow(item, true))}
-            </div>
-          </section>
-        ) : (
-          <details
-            className="practice-time-group repeat-collapsible repeat-upcoming"
-            onToggle={(event) => setUpcomingOpen(event.currentTarget.open)}
-            open={upcomingOpen}
-          >
-            <summary className="practice-time-group__heading repeat-collapsible__summary">
-              <span aria-hidden="true" className="practice-time-group__chevron repeat-collapsible__chevron">
-                <ChevronRightIcon size={16} />
-              </span>
-              <span className="practice-time-group__title">{t("repeat.upcoming")}</span>
-              <span className="practice-time-group__count">{upcoming.length}</span>
-            </summary>
-            <div className="practice-time-group__list">
-              {upcoming.map((item) => renderRow(item, true))}
-            </div>
-          </details>
-        )
+        <PracticeTimeGroup
+          className="repeat-upcoming"
+          collapsed={!upcomingOpen[filter]}
+          count={upcoming.length}
+          label={t("repeat.upcoming")}
+          onToggle={() => setUpcomingOpen((open) => ({ ...open, [filter]: !open[filter] }))}
+        >
+          {upcoming.map((item) => renderRow(item, true))}
+        </PracticeTimeGroup>
       )}
 
       <RepeatHistorySheet

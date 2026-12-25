@@ -639,13 +639,15 @@ button.ui-chip:active { transform: scale(.96); }
 
 /* ───────────────────────── Help popover ───────────────────────── */
 
-.ui-help { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+/* The arrow of the panel points at the middle of the trigger, so both follow one size. */
+.ui-help { --ui-help-size: 22px; position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.ui-help--icon { --ui-help-size: 32px; }
 
 .ui-help__trigger {
   display: grid;
-  width: 22px;
-  height: 22px;
-  flex: 0 0 22px;
+  width: var(--ui-help-size);
+  height: var(--ui-help-size);
+  flex: 0 0 var(--ui-help-size);
   padding: 0;
   place-items: center;
   border: 1px solid var(--color-border-strong);
@@ -657,6 +659,8 @@ button.ui-chip:active { transform: scale(.96); }
   transition: background-color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
 }
 
+.ui-help--icon .ui-help__trigger { border-color: transparent; }
+
 .ui-help__trigger:hover,
 .ui-help__trigger[aria-expanded="true"] {
   border-color: var(--color-interactive-border);
@@ -667,14 +671,13 @@ button.ui-chip:active { transform: scale(.96); }
 /* A larger invisible hit area keeps the 22px glyph touch-friendly. */
 .ui-help__trigger::after { position: absolute; inset: -11px; content: ""; }
 
-.ui-help__trigger--icon { width: 32px; height: 32px; flex-basis: 32px; border-color: transparent; }
-.ui-help__trigger--icon::after { inset: -6px; }
+.ui-help--icon .ui-help__trigger::after { inset: -6px; }
 
 .ui-help__panel {
   position: absolute;
   z-index: 100;
   top: calc(100% + 10px);
-  left: -12px;
+  left: calc(var(--ui-help-size) / 2 - 24px);
   display: grid;
   width: min(280px, calc(100vw - 32px));
   gap: 6px;
@@ -688,7 +691,7 @@ button.ui-chip:active { transform: scale(.96); }
   animation: ui-pop var(--duration-base) var(--ease-out) both;
 }
 
-.ui-help__panel--end { right: -8px; left: auto; transform-origin: calc(100% - 20px) -6px; }
+.ui-help__panel--end { right: calc(var(--ui-help-size) / 2 - 20px); left: auto; transform-origin: calc(100% - 20px) -6px; }
 
 .ui-help__panel::before {
   position: absolute;
@@ -704,7 +707,6 @@ button.ui-chip:active { transform: scale(.96); }
 }
 
 .ui-help__panel--end::before { right: 14px; left: auto; }
-.ui-help__trigger--icon + .ui-help__panel--end { right: -3px; }
 .ui-help__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ui-help__title { color: var(--color-text-primary); font-size: 13px; font-weight: 750; }
 .ui-help__text { margin: 0; color: var(--color-text-secondary); font-size: 12.5px; line-height: 1.5; }

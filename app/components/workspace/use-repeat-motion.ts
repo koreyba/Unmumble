@@ -22,7 +22,7 @@ type PendingDepartCheck = {
 };
 
 function isRowElementVisible(el: Element | null | undefined): el is HTMLElement {
-  if (!(el instanceof HTMLElement) || el.closest("details:not([open])")) return false;
+  if (!(el instanceof HTMLElement)) return false;
   const rect = el.getBoundingClientRect();
   return rect.width > 0 && rect.height > 0;
 }

@@ -306,7 +306,8 @@
     position: absolute;
     inset: auto 0 0;
     height: 3px;
-    background: currentColor;
+    /* Softer than the text: at full strength it reads as a piece cut out of the toast. */
+    background: color-mix(in srgb, currentColor 40%, transparent);
     transform-origin: left;
     animation: practice-undo-countdown linear forwards;
   }
@@ -402,17 +403,18 @@
   row-gap: 3px;
 }
 
-.phrase-row__term {
-  grid-column: 1;
+.phrase-row__term, .repeat-row__term {
   display: flex;
   align-items: center;
   min-width: 0;
   max-width: 100%;
 }
+.phrase-row__term { grid-column: 1; }
 
 :is(.phrase-row__term, .repeat-row__term) .phrase-row__speak {
   --ui-height: 36px;
-  margin-block: -4px;
+  /* Side gap: the round hover area must not touch the word. */
+  margin: -4px 0 -4px 2px;
 }
 .phrase-row__speak[data-speaking] { color: var(--color-interactive); background: var(--color-interactive-soft); }
 
@@ -616,7 +618,7 @@
 
   .catalog-group__title { font-size: 11.5px; }
   .catalog-group__hint { grid-column: 1 / -1; grid-row: 2; font-size: 12px; }
-  .catalog-group__header .ui-help__panel { right: -12px; left: auto; transform-origin: calc(100% - 20px) -6px; }
+  .catalog-group__header .ui-help__panel { right: calc(var(--ui-help-size) / 2 - 24px); left: auto; transform-origin: calc(100% - 20px) -6px; }
   .catalog-group__header .ui-help__panel::before { right: 18px; left: auto; }
 
   .phrase-grid,

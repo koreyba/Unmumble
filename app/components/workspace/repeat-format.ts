@@ -71,6 +71,20 @@ export function findBoardItem(board: ReviewBoard | null, phraseId: string | null
     ?? null;
 }
 
+/** Shows the meanings of a guest's sample cards in the interface language. */
+export function translateExamples(board: ReviewBoard, t: Translate): ReviewBoard {
+  if (!board.exampleIds) return board;
+  const ids = new Set(board.exampleIds);
+  const translate = (items: ReviewBoardItem[]) => items.map((item) =>
+    ids.has(item.phraseId) ? { ...item, translation: t(item.translation) } : item);
+  return {
+    ...board,
+    dueToday: translate(board.dueToday),
+    problematic: translate(board.problematic),
+    upcoming: translate(board.upcoming),
+  };
+}
+
 export function predictNextReviewItem(
   item: ReviewBoardItem,
   rating: PracticeRating,

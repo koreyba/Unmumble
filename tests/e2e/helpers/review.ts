@@ -68,14 +68,26 @@ const defaultUpcomingItem: ReviewBoardFixtureItem = {
   },
 };
 
+export const defaultNewItem = {
+  phraseId: "p-new",
+  text: "call it a day",
+  sourceType: "custom",
+  category: "learning",
+  translation: "закончить на сегодня",
+  context: "Let's call it a day.",
+  problematic: false,
+  practice: null,
+};
+
 export function makeReviewBoard(overrides?: Partial<{
   dueToday: ReviewBoardFixtureItem[];
   problematic: ReviewBoardFixtureItem[];
   upcoming: ReviewBoardFixtureItem[];
+  unpracticed: (typeof defaultNewItem)[];
 }>) {
   return {
     evaluatedAt: reviewEvaluatedAt,
-    unpracticedCount: 0,
+    unpracticed: overrides?.unpracticed ?? [],
     dueToday: overrides?.dueToday ?? [defaultDueItem],
     problematic: overrides?.problematic ?? [defaultProblematicItem],
     upcoming: overrides?.upcoming ?? [defaultUpcomingItem],

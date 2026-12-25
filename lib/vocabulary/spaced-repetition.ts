@@ -66,12 +66,15 @@ export type ReviewBoardItem = {
   practice: PracticeSummary;
 };
 
+/** A saved Learning Now or Learned card with no practice yet, so it is not in the review schedule. */
+export type ReviewNewItem = Omit<ReviewBoardItem, "practice"> & { practice: null };
+
 export type ReviewBoard = {
   evaluatedAt: string;
   dueToday: ReviewBoardItem[];
   problematic: ReviewBoardItem[];
   upcoming: ReviewBoardItem[];
-  unpracticedCount: number;
+  unpracticed: ReviewNewItem[];
 };
 
 export type PracticeHistoryCursor = {
@@ -342,6 +345,39 @@ function unpracticedCountQuery(db: D1Database, userId: string, statuses: readonl
         WHERE state.user_id = progress.user_id AND state.phrase_id = progress.phrase_id
       )
   `).bind(userId, ...statuses);
+}
+
+const UNPRACTICED_ORDER_SQL = {
+  oldest: "julianday(progress.updated_at) ASC, p.id ASC",
+  // Learning Now first, then the most recently moved cards, so a word just added is at the top.
+  board: "progress.status = 'learning_now' DESC, julianday(progress.updated_at) DESC, p.id ASC",
+} as const;
+
+function unpracticedRowsQuery(
+  db: D1Database,
+  userId: string,
+  statuses: readonly string[],
+  order: keyof typeof UNPRACTICED_ORDER_SQL,
+  limit = -1, // SQLite reads a negative LIMIT as "no limit".
+) {
+  const placeholders = statuses.map(() => "?").join(", ");
+  return db.prepare(`
+    SELECT p.id AS phrase_id, p.text, p.source_type, progress.status,
+           ${practiceTranslation} AS translation,
+           CASE WHEN progress.practice_meaning_id = '' THEN '' ELSE ${practiceContext} END AS context
+    FROM phrase_progress AS progress
+    JOIN phrases AS p ON p.id = progress.phrase_id
+    ${personalMeaningJoin}
+    WHERE progress.user_id = ?
+      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+      AND progress.status IN (${placeholders})
+      AND NOT EXISTS (
+        SELECT 1 FROM phrase_practice_state AS state
+        WHERE state.user_id = progress.user_id AND state.phrase_id = progress.phrase_id
+      )
+    ORDER BY ${UNPRACTICED_ORDER_SQL[order]}
+    LIMIT ?
+  `).bind(userId, userId, ...statuses, limit);
 }
 
 export async function recordPracticeReviews(
@@ -615,30 +651,13 @@ export async function getReviewCandidates(
         ? ["learning_now", "learnt", "learned"]
         : ["learning_now"];
   const newStatuses = category === "learned" ? ["learnt", "learned"] : ["learning_now"];
-  const statusPlaceholders = (list: readonly string[]) => list.map(() => "?").join(", ");
 
   // Query 1 drives from phrase_practice_state using idx_phrase_practice_state_user_due.
   const dueQuery = practicedRowsQuery(db, userId, dueStatuses, dueWindow);
   // Query 2 fetches only unpracticed cards for the eligible bucket (never unpracticed learned in mixed mode).
   const newCountQuery = unpracticedCountQuery(db, userId, newStatuses);
 
-  const newRowsQuery = db.prepare(`
-    SELECT p.id AS phrase_id, p.text, p.source_type, progress.status,
-           ${practiceTranslation} AS translation,
-           CASE WHEN progress.practice_meaning_id = '' THEN '' ELSE ${practiceContext} END AS context
-    FROM phrase_progress AS progress
-    JOIN phrases AS p ON p.id = progress.phrase_id
-    ${personalMeaningJoin}
-    WHERE progress.user_id = ?
-      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
-      AND progress.status IN (${statusPlaceholders(newStatuses)})
-      AND NOT EXISTS (
-        SELECT 1 FROM phrase_practice_state AS state
-        WHERE state.user_id = progress.user_id AND state.phrase_id = progress.phrase_id
-      )
-    ORDER BY julianday(progress.updated_at) ASC, p.id ASC
-    LIMIT ?
-  `).bind(userId, userId, ...newStatuses, limit);
+  const newRowsQuery = unpracticedRowsQuery(db, userId, newStatuses, "oldest", limit);
 
   const [dueResult, newCountResult, newRowsResult] = includeNew
     ? await db.batch([dueQuery, newCountQuery, newRowsQuery])
@@ -707,7 +726,7 @@ export async function getReviewBoard(
   const reviewStatuses = ["learning_now", "learnt", "learned"] as const;
   const [practicedResult, unpracticedResult] = await db.batch([
     practicedRowsQuery(db, userId, reviewStatuses),
-    unpracticedCountQuery(db, userId, reviewStatuses),
+    unpracticedRowsQuery(db, userId, reviewStatuses, "board"),
   ]);
 
   const nowMs = now.getTime();
@@ -739,7 +758,7 @@ export async function getReviewBoard(
         : previewNextReviewDays(state, now),
       practice,
     };
-    // Exclude cards already practiced today so 25h/26h DST fall-back days do not keep rated cards in Due today.
+    // Exclude cards already practiced today so 25h/26h DST fall-back days do not keep rated cards in Review today.
     if (state.next_review_at < dueWindow.endIso && state.last_practiced_at < dueWindow.startIso) {
       dueTodayEntries.push({ item, phraseId: row.phrase_id, practice, firstLearning });
     } else if (isProblematic) {
@@ -748,6 +767,21 @@ export async function getReviewBoard(
       upcoming.push(item);
     }
   }
+
+  const unpracticed = (unpracticedResult.results as CandidateRow[]).flatMap((row): ReviewNewItem[] => {
+    const category = vocabularyCategoryFromStatus(row.status);
+    if (category === "to_learn") return [];
+    return [{
+      phraseId: row.phrase_id,
+      text: row.text,
+      sourceType: row.source_type,
+      category,
+      translation: row.translation,
+      context: row.context,
+      problematic: false,
+      practice: null,
+    }];
+  });
 
   dueTodayEntries.sort(compareDueItems);
   const dueToday = dueTodayEntries.map(entry => entry.item);
@@ -765,7 +799,7 @@ export async function getReviewBoard(
     dueToday,
     problematic,
     upcoming,
-    unpracticedCount: Number((unpracticedResult.results[0] as { n: number } | undefined)?.n ?? 0),
+    unpracticed,
   };
 }
 

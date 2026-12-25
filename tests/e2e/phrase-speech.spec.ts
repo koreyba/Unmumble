@@ -130,7 +130,7 @@ test("Review tab pronounces just the term, cancels across tab switches and recov
 
   await page.getByRole("button", { name: "Listen to “snap”" }).click();
   await page.getByRole("tab", { name: /Review/ }).click();
-  await expect(page.getByRole("heading", { name: "Due today" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Review today" })).toBeVisible();
   await expect.poll(calls).toEqual(["snap|en-US|Google US English", "cancel"]);
 
   const runInto = page.getByRole("button", { name: "Listen to “run into”" });

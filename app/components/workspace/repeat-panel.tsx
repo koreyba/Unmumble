@@ -15,12 +15,14 @@ import type {
   PracticeRating,
   ReviewBoard,
   ReviewBoardItem,
+  ReviewNewItem,
 } from "@/lib/vocabulary/spaced-repetition";
 import { getBrowserTimeZone, requestPracticeJson } from "./practice-memory-client";
 import {
   findBoardItem,
   formatDue,
   matchesSearch,
+  predictFirstReviewItem,
   predictNextReviewItem,
   sortUpcomingItems,
 } from "./repeat-format";
@@ -31,6 +33,7 @@ import { type DepartGhostHandler, useRepeatMotion } from "./use-repeat-motion";
 import { UNDO_MS } from "./use-swipe-removal";
 
 const RESTORE_FLASH_MS = 720;
+const UNPRACTICED_PAGE_SIZE = 10;
 
 type EventSnapshot = { rating: PracticeRating; errorContext: string };
 
@@ -83,6 +86,8 @@ export function RepeatPanel({
   const [contextOpenIds, setContextOpenIds] = useState<Set<string>>(() => new Set());
   const [filter, setFilter] = useState<"all" | "struggling">("all");
   const [upcomingOpen, setUpcomingOpen] = useState(false);
+  const [unpracticedOpen, setUnpracticedOpen] = useState(true);
+  const [unpracticedLimit, setUnpracticedLimit] = useState(UNPRACTICED_PAGE_SIZE);
   const [openHelpId, setOpenHelpId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null);
@@ -122,13 +127,18 @@ export function RepeatPanel({
   const upcoming = filter === "struggling" ? allUpcoming.filter((item) => item.problematic) : allUpcoming;
   const evaluatedAt = board?.evaluatedAt ?? new Date().toISOString();
   const displayTimeZone = getBrowserTimeZone() ?? "UTC";
-  const hasAny = allDueToday.length > 0 || allUpcoming.length > 0;
+  const allUnpracticed = (board?.unpracticed ?? [])
+    .filter((item) => item.phraseId !== pendingMove?.phraseId && matchesSearch(item, normalizedQuery));
+  const unpracticed = filter === "struggling" ? [] : allUnpracticed.slice(0, unpracticedLimit);
+  const unpracticedLeft = allUnpracticed.length - unpracticed.length;
+  const hasScheduled = allDueToday.length > 0 || allUpcoming.length > 0;
+  const hasAny = hasScheduled || allUnpracticed.length > 0;
   const historyItem = findBoardItem(board, historyPhraseId);
   const controlsDisabled = busyId !== null || undoingId !== null || deletingEventId !== null;
 
   const motion = useRepeatMotion(
     listRef,
-    [allDueToday.length, allUpcoming.length, board, filter, pendingMove, upcomingOpen],
+    [allDueToday.length, allUpcoming.length, board, filter, pendingMove, unpracticedOpen, upcomingOpen],
     onDepartGhost,
   );
 
@@ -194,7 +204,7 @@ export function RepeatPanel({
     toggleId(setContextOpenIds, phraseId);
   }
 
-  async function rate(item: ReviewBoardItem, rating: PracticeRating) {
+  async function rate(item: ReviewBoardItem | ReviewNewItem, rating: PracticeRating) {
     if (mutatingRef.current) return;
     mutatingRef.current = true;
     setBusyId(item.phraseId);
@@ -202,8 +212,11 @@ export function RepeatPanel({
 
     const wasInDue = Boolean(board?.dueToday.some((entry) => entry.phraseId === item.phraseId));
     const leavingDue = wasInDue && typeof item.nextDays?.[rating] === "number" && item.nextDays[rating] > 0;
-    const predictedItem = predictNextReviewItem(item, rating, new Date().toISOString());
-    const movingUp = !wasInDue
+    const nowIso = new Date().toISOString();
+    const predictedItem = item.practice
+      ? predictNextReviewItem(item, rating, nowIso)
+      : predictFirstReviewItem(item, nowIso);
+    const movingUp = !wasInDue && item.practice !== null
       && Date.parse(predictedItem.practice.nextReviewAt) < Date.parse(item.practice.nextReviewAt);
 
     setRevealedIds((current) => {
@@ -382,7 +395,7 @@ export function RepeatPanel({
     }
   }
 
-  const renderRow = (item: ReviewBoardItem, showDueDate: boolean) => (
+  const renderRow = (item: ReviewBoardItem | ReviewNewItem, showDueDate: boolean) => (
     <RepeatRow
       busy={controlsDisabled}
       contextOpen={contextOpenIds.has(item.phraseId)}
@@ -391,7 +404,7 @@ export function RepeatPanel({
       item={item}
       key={item.phraseId}
       onHelpOpenChange={(open) => setOpenHelpId(open ? item.phraseId : null)}
-      onOpenHistory={() => void openHistory(item)}
+      onOpenHistory={item.practice ? () => void openHistory(item) : undefined}
       onPrepareOpen={onPrepareOpen}
       onRate={(rating) => void rate(item, rating)}
       onSpeak={onSpeak}
@@ -410,9 +423,7 @@ export function RepeatPanel({
     return (
       <div className="practice-time-groups repeat-board">
         <EmptyState
-          description={board && board.unpracticedCount > 0 && !normalizedQuery
-            ? `${t("repeat.emptyDescription")} ${t("repeat.unpracticedHint", { count: board.unpracticedCount })}`
-            : t("repeat.emptyDescription")}
+          description={t("repeat.emptyDescription")}
           title={t("repeat.emptyTitle")}
         />
       </div>
@@ -486,7 +497,7 @@ export function RepeatPanel({
         />
       )}
 
-      {(filter === "all" || dueToday.length > 0) && (
+      {(filter === "all" ? hasScheduled : dueToday.length > 0) && (
         <section aria-labelledby="repeat-due-heading" className="practice-time-group repeat-group">
           <h2 className="practice-time-group__heading repeat-group__heading" id="repeat-due-heading">
             <span className="practice-time-group__title">{t("repeat.today")}</span>
@@ -500,6 +511,35 @@ export function RepeatPanel({
             )}
           </div>
         </section>
+      )}
+
+      {unpracticed.length > 0 && (
+        <details
+          className="practice-time-group repeat-upcoming repeat-unpracticed"
+          onToggle={(event) => setUnpracticedOpen(event.currentTarget.open)}
+          open={unpracticedOpen}
+        >
+          <summary className="practice-time-group__heading repeat-upcoming__summary">
+            <span aria-hidden="true" className="practice-time-group__chevron repeat-upcoming__chevron">
+              <ChevronRightIcon size={16} />
+            </span>
+            <span className="practice-time-group__title">{t("repeat.unpracticed")}</span>
+            <span className="practice-time-group__count">{allUnpracticed.length}</span>
+          </summary>
+          <div className="practice-time-group__list">
+            {unpracticed.map((item) => renderRow(item, false))}
+            {unpracticedLeft > 0 && (
+              <Button
+                className="repeat-unpracticed__more"
+                onClick={() => setUnpracticedLimit((current) => current + UNPRACTICED_PAGE_SIZE)}
+                size="sm"
+                variant="ghost"
+              >
+                {t("chat.more", { count: unpracticedLeft })}
+              </Button>
+            )}
+          </div>
+        </details>
       )}
 
       {upcoming.length > 0 && (

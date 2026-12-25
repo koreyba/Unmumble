@@ -1,9 +1,9 @@
 import { useTranslate } from "@/app/components/interface-language";
 import { cx, InfoPopover, PlayIcon } from "@/app/components/ui";
-import type { PracticeRating, ReviewBoardItem } from "@/lib/vocabulary/spaced-repetition";
+import type { PracticeRating, ReviewBoardItem, ReviewNewItem } from "@/lib/vocabulary/spaced-repetition";
 import { buildTrainerHref } from "./model";
 import { PhraseSpeakButton } from "./phrase-speak-button";
-import { formatDue, ratingOptions } from "./repeat-format";
+import { FIRST_REVIEW_RATING, formatDue, ratingOptions } from "./repeat-format";
 import type { SpeakablePhrase } from "./use-phrase-speech";
 
 export function RepeatRow({
@@ -26,7 +26,7 @@ export function RepeatRow({
   speaking = false,
   timeZone,
 }: Readonly<{
-  item: ReviewBoardItem;
+  item: ReviewBoardItem | ReviewNewItem;
   evaluatedAt: string;
   showStrugglingFlag: boolean;
   showDueDate: boolean;
@@ -39,7 +39,7 @@ export function RepeatRow({
   onToggleReveal: () => void;
   onToggleContext: () => void;
   onRate: (rating: PracticeRating) => void;
-  onOpenHistory: () => void;
+  onOpenHistory?: () => void;
   onPrepareOpen?: () => void;
   onSpeak?: (phrase: SpeakablePhrase) => void;
   speaking?: boolean;
@@ -51,7 +51,7 @@ export function RepeatRow({
   const contextId = `repeat-context-${item.phraseId}`;
   return (
     <article
-      className={cx("repeat-row", restored && "is-just-landed")}
+      className={cx("repeat-row", !practice && "repeat-row--new", restored && "is-just-landed")}
       data-phrase-id={item.phraseId}
     >
       <a
@@ -81,12 +81,12 @@ export function RepeatRow({
               {t("repeat.problematic")}
             </span>
           )}
-          {showDueDate && (
+          {showDueDate && practice && (
             <span className="repeat-row__due">{formatDue(t, practice.nextReviewAt, evaluatedAt, timeZone, 1)}</span>
           )}
         </div>
 
-        {practice.lastErrorContext && (
+        {practice?.lastErrorContext && (
           <p className="repeat-row__note">{practice.lastErrorContext}</p>
         )}
 
@@ -106,7 +106,7 @@ export function RepeatRow({
               {item.translation || t("repeat.noTranslation")}
             </p>
             {item.context && !contextOpen && <p className="repeat-row__context" lang="en">{item.context}</p>}
-            <div className="repeat-row__ratings-wrap">
+            {practice && <div className="repeat-row__ratings-wrap">
               <div className="repeat-row__ratings" role="group" aria-label={`${t("practice.review")}: ${item.text}`}>
                 {ratingOptions.map((option) => {
                   const days = item.nextDays?.[option.value];
@@ -145,7 +145,7 @@ export function RepeatRow({
                   ))}
                 </span>
               </InfoPopover>
-            </div>
+            </div>}
           </div>
         )}
 
@@ -170,12 +170,28 @@ export function RepeatRow({
           >
             {t(contextOpen ? "repeat.hideContext" : "repeat.showContext")}
           </button>
-          <span aria-hidden="true" className="repeat-row__sep">·</span>
-          <button className="repeat-link-btn" onClick={onOpenHistory} type="button">
-            {t("repeat.history")}
-          </button>
+          {onOpenHistory && (
+            <>
+              <span aria-hidden="true" className="repeat-row__sep">·</span>
+              <button className="repeat-link-btn" onClick={onOpenHistory} type="button">
+                {t("repeat.history")}
+              </button>
+            </>
+          )}
         </div>
       </div>
+
+      {!practice && (
+        <button
+          aria-label={`${t("repeat.addToReview")}: ${item.text}`}
+          className="repeat-rating-btn repeat-row__schedule"
+          disabled={busy}
+          onClick={() => onRate(FIRST_REVIEW_RATING)}
+          type="button"
+        >
+          {t("repeat.addToReview")}
+        </button>
+      )}
     </article>
   );
 }

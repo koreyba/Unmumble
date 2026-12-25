@@ -1,5 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
-import type { ReviewBoardItem } from "@/lib/vocabulary/spaced-repetition";
+import type { ReviewBoardItem, ReviewNewItem } from "@/lib/vocabulary/spaced-repetition";
 import {
   animateTranslateY,
   DEFAULT_FLIP_EASING,
@@ -58,7 +58,7 @@ export function useRepeatMotion(
     if (rects.size > 0) flipRectsRef.current = rects;
   }
 
-  function prepareMove(item: ReviewBoardItem, movingUp: boolean) {
+  function prepareMove(item: ReviewBoardItem | ReviewNewItem, movingUp: boolean) {
     const rects = snapshotRects();
     if (rects.size > 0) flipRectsRef.current = rects;
     const departRect = rects.get(item.phraseId);
@@ -66,7 +66,7 @@ export function useRepeatMotion(
     pendingDepartRef.current = {
       phraseId: item.phraseId,
       text: item.text,
-      sub: item.practice.lastErrorContext || item.translation,
+      sub: item.practice?.lastErrorContext || item.translation,
       rect: new DOMRect(departRect.left, departRect.top, departRect.width, Math.min(departRect.height, 74)),
       fallbackDirection: movingUp ? "move-up" : "move-down",
     };

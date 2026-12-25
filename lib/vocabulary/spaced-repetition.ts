@@ -48,6 +48,11 @@ const ACTIVE_STATUS_SQL = "'to_learn', 'learning_now', 'learnt', 'learned'";
 type PracticeReviewCategory = Exclude<VocabularyCategory, "to_learn">;
 type PracticeCandidateReason = "recent_again" | "due" | "due_learned" | "new";
 
+const REVIEW_STATUSES: Record<PracticeReviewCategory, readonly VocabularyStatus[]> = {
+  learning: ["learning_now"],
+  learned: ["learnt", "learned"],
+};
+
 export type PracticeHistoryEntry = {
   eventId: string;
   rating: PracticeRating;
@@ -877,11 +882,9 @@ export async function getUpcomingReviews(
   } = options;
   const limit = clampLimit(options.limit, PRACTICE_READ_LIMIT);
   const today = localDayBoundsIso(timeZone, now);
-  const statuses = category === "learning"
-    ? ["learning_now"]
-    : category === "learned"
-      ? ["learnt", "learned"]
-      : ["learning_now", "learnt", "learned"];
+  const statuses = category
+    ? REVIEW_STATUSES[category]
+    : [...REVIEW_STATUSES.learning, ...REVIEW_STATUSES.learned];
   const { results } = await practicedRowsQuery(db, userId, statuses, {
     dueBefore: localDayBoundsIso(timeZone, now, toDay).endIso,
   }).all<CandidateRow>();

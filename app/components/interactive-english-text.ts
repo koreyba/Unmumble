@@ -297,6 +297,8 @@ export function InteractiveEnglishText({
   const surfaceChildren = markdown
     ? createElement(Markdown, {
         components: markdownComponents,
+        // An image URL from a model could send learner data to another site.
+        disallowedElements: ["img"],
         remarkPlugins: [remarkGfm, [annotateInteractiveMarkdown, markdownState]],
         skipHtml: true,
       }, text)

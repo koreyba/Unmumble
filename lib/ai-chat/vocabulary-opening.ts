@@ -1,4 +1,4 @@
-import type { VocabularyEntry } from "../../../vocabulary/repository.ts";
+import type { VocabularyEntry } from "../vocabulary/repository.ts";
 
 function truncateCharacters(value: string, maximum: number) {
   return [...value].slice(0, maximum).join("");

@@ -13,7 +13,6 @@ function chatDetail(messages: Array<Record<string, unknown>>) {
     updatedAt: baseTime,
     targets: [],
     messages,
-    writeProposals: [],
   };
 }
 

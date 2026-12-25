@@ -28,7 +28,7 @@ function createHarness() {
       timeout: {
         firstChunkMs: 20_000,
         chunkMs: 20_000,
-        toolMs: 5_000,
+        toolMs: 15_000,
       },
       maxOutputTokens: 2_400,
       normalizeTelemetry: () => ({
@@ -84,7 +84,14 @@ function createHarness() {
       return calls.wrappedModel;
     },
     streamText(options) {
-      calls.streamText = options;
+      calls.streamText = {
+        ...options,
+        // The SDK event also has the text of the last step. The tests below set only that.
+        onEnd: ({ text, steps = [], ...event }) => options.onEnd({
+          ...event,
+          steps: steps.length ? [...steps.slice(0, -1), { text, ...steps.at(-1) }] : [{ text }],
+        }),
+      };
       return { stream: providerStream };
     },
     toUIMessageStream(options) {
@@ -141,7 +148,7 @@ test("generation streams only canonical server prompt with a stable assistant id
       timeout: {
         firstChunkMs: 20_000,
         chunkMs: 20_000,
-        toolMs: 5_000,
+        toolMs: 15_000,
       },
       maxRetries: 0,
       tools: harness.input.tools,
@@ -222,52 +229,6 @@ test("the model chooses tools without regex routing, forced tool choice, or retr
   );
 });
 
-test("a successful change-set proposal stops before another provider step and completes deterministically", async () => {
-  const harness = createHarness();
-  generationModule.startAiChatGeneration(harness.input, harness.dependencies);
-  const proposalResult = {
-    type: "tool-result",
-    toolCallId: "private-proposal-call",
-    toolName: "propose_vocabulary_change_set",
-    output: {
-      ok: true,
-      proposed: true,
-      approvalRequired: true,
-      proposalId: "private-proposal-id",
-    },
-  };
-  const proposalStep = {
-    toolCalls: [{
-      toolCallId: "private-proposal-call",
-      toolName: "propose_vocabulary_change_set",
-    }],
-    toolResults: [proposalResult],
-    content: [proposalResult],
-  };
-
-  assert.equal(await harness.calls.streamText.stopWhen({ steps: [proposalStep] }), true);
-
-  await harness.calls.streamText.onEnd({
-    text: "Provider text that must not become the proposal confirmation.",
-    finishReason: "tool-calls",
-    usage: { inputTokens: 20, outputTokens: 4, totalTokens: 24 },
-    steps: [proposalStep],
-    finalStep: { response: { modelId: "configured/model" } },
-  });
-
-  assert.equal(harness.calls.completions.length, 1);
-  assert.equal(
-    harness.calls.completions[0].text,
-    "Review the proposed changes below.",
-  );
-  assert.equal(harness.calls.completions[0].terminal.finishReason, "tool-calls");
-  assert.equal(harness.calls.failures, undefined);
-  assert.equal(
-    JSON.stringify(harness.calls.completions).includes("private-proposal"),
-    false,
-  );
-});
-
 test("lookups can be chained up to a hard step limit", async () => {
   const harness = createHarness();
   generationModule.startAiChatGeneration(harness.input, harness.dependencies);
@@ -285,30 +246,26 @@ test("lookups can be chained up to a hard step limit", async () => {
   assert.equal(await stopWhen({ steps: Array.from({ length: 6 }, () => step()) }), true);
 });
 
-test("the model can recover from a rejected lookup but not from an invalid proposal", async () => {
-  const rejected = {
-    type: "tool-result",
-    toolCallId: "rejected",
-    toolName: "get_phrase",
-    output: { ok: false, error: "tool_rejected", message: "Phrase not found." },
-  };
-  const invalid = (toolName) => ({
-    type: "tool-error",
-    toolCallId: "invalid",
-    toolName,
-    dynamic: true,
-    error: "Invalid input for tool",
-  });
-  for (const [part, stops] of [
-    [rejected, false],
-    [invalid("get_phrase"), false],
-    [invalid("propose_vocabulary_change_set"), true],
+test("the model can recover from a refused call and from invalid input", async () => {
+  for (const part of [
+    {
+      type: "tool-result",
+      toolCallId: "rejected",
+      toolName: "get_phrase",
+      output: { ok: false, error: "tool_rejected", message: "Phrase not found." },
+    },
+    {
+      type: "tool-error",
+      toolCallId: "invalid",
+      toolName: "delete_phrases",
+      dynamic: true,
+      error: "Invalid input for tool",
+    },
   ]) {
     const harness = createHarness();
     generationModule.startAiChatGeneration(harness.input, harness.dependencies);
     const steps = [{ toolCalls: [{}], toolResults: [], content: [part] }];
-    assert.equal(await harness.calls.streamText.stopWhen({ steps }), stops, part.toolName);
-    if (stops) continue;
+    assert.equal(await harness.calls.streamText.stopWhen({ steps }), false);
     await harness.calls.streamText.onEnd({
       text: "That card is not in your list.",
       finishReason: "stop",
@@ -321,6 +278,18 @@ test("the model can recover from a rejected lookup but not from an invalid propo
   }
 });
 
+test("text written next to a tool call is saved with the final text", async () => {
+  const harness = createHarness();
+  generationModule.startAiChatGeneration(harness.input, harness.dependencies);
+  await harness.calls.streamText.onEnd({
+    finishReason: "stop",
+    usage: {},
+    steps: [{ text: "Correct! Next: wanna?\n", toolCalls: [{}] }, { text: "" }, { text: "Recorded." }],
+    finalStep: { response: { modelId: "configured/model" } },
+  });
+  assert.equal(harness.calls.completions[0].text, "Correct! Next: wanna?\n\nRecorded.");
+});
+
 test("tool timeout and failure results stop terminally with exact stable codes", async () => {
   for (const [toolPart, expectedCode] of [
     [
@@ -328,7 +297,7 @@ test("tool timeout and failure results stop terminally with exact stable codes",
         type: "tool-error",
         toolCallId: "timeout-call",
         toolName: "list_phrases",
-        error: new DOMException("Tool timeout of 5000ms exceeded", "TimeoutError"),
+        error: new DOMException("Tool timeout of 15000ms exceeded", "TimeoutError"),
       },
       "tool_timeout",
     ],
@@ -336,7 +305,7 @@ test("tool timeout and failure results stop terminally with exact stable codes",
       {
         type: "tool-error",
         toolCallId: "failed-call",
-        toolName: "propose_vocabulary_change_set",
+        toolName: "delete_phrases",
         error: new Error("private D1 failure"),
       },
       "tool_failed",
@@ -345,8 +314,8 @@ test("tool timeout and failure results stop terminally with exact stable codes",
       {
         type: "tool-result",
         toolCallId: "rejected-call",
-        toolName: "propose_vocabulary_change_set",
-        output: { ok: false, error: "mutation_conflict" },
+        toolName: "delete_phrases",
+        output: { ok: false, error: "operation_failed" },
       },
       "tool_failed",
     ],
@@ -381,72 +350,6 @@ test("tool timeout and failure results stop terminally with exact stable codes",
       },
     }]);
     assert.equal(JSON.stringify(harness.calls.failures).includes("private D1"), false);
-  }
-});
-
-test("tool-call budget exhaustion remains a precise retryable failure", async () => {
-  const harness = createHarness();
-  generationModule.startAiChatGeneration(harness.input, harness.dependencies);
-  const result = {
-    type: "tool-result",
-    toolCallId: "budget-call",
-    toolName: "propose_vocabulary_change_set",
-    output: { ok: false, error: "tool_budget_exceeded" },
-  };
-  const step = {
-    toolCalls: [{ toolCallId: result.toolCallId, toolName: result.toolName }],
-    toolResults: [result],
-    content: [result],
-  };
-
-  await harness.calls.streamText.onEnd({
-    text: "Must not hide a tool budget failure.",
-    finishReason: "tool-calls",
-    usage: {},
-    steps: [step],
-  });
-
-  assert.equal(harness.calls.completions, undefined);
-  assert.equal(harness.calls.failures[0].errorCode, "tool_budget_exceeded");
-});
-
-test("typed vocabulary validation completes with a precise deterministic response", async () => {
-  const expected = {
-    missing_target: "I couldn't find every requested saved word or enough recent entries. No changes were prepared.",
-    ambiguous_meaning: "I found more than one possible saved meaning. Name the current translation you want to change.",
-    conflicting_changes: "Some requested vocabulary changes conflict with each other. Clarify or split those items.",
-    change_limit_exceeded: "I can prepare up to 30 vocabulary changes at once. Shorten or split this request.",
-    unsupported_change: "That shared preset meaning can't be edited. Ask me to add a personal meaning instead.",
-    invalid_input: "I couldn't safely resolve every requested vocabulary change. Clarify the request and try again.",
-  };
-  for (const [error, text] of Object.entries(expected)) {
-    const harness = createHarness();
-    generationModule.startAiChatGeneration(harness.input, harness.dependencies);
-    const result = {
-      type: "tool-result",
-      toolCallId: `validation-${error}`,
-      toolName: "propose_vocabulary_change_set",
-      output: { ok: false, error },
-    };
-    const step = {
-      toolCalls: [{ toolCallId: result.toolCallId, toolName: result.toolName }],
-      toolResults: [result],
-      content: [result],
-    };
-
-    assert.equal(await harness.calls.streamText.stopWhen({ steps: [step] }), true);
-    await harness.calls.streamText.onEnd({
-      text: "private provider drift",
-      finishReason: "tool-calls",
-      usage: {},
-      steps: [step],
-      finalStep: { response: { modelId: "configured/model" } },
-    });
-
-    assert.equal(harness.calls.failures, undefined);
-    assert.equal(harness.calls.completions[0].text, text);
-    assert.equal(harness.calls.completions[0].terminal.outputCharacters, [...text].length);
-    assert.equal(JSON.stringify(harness.calls.completions).includes("private provider drift"), false);
   }
 });
 
@@ -738,7 +641,7 @@ test("generation delegates telemetry and failure mapping to the configured provi
   await harness.calls.streamText.onError({ error: new Error("opaque provider failure") });
 
   assert.equal(adapterCalls[0].type, "telemetry");
-  assert.equal(adapterCalls[0].steps, steps);
+  assert.deepEqual(adapterCalls[0].steps[0].providerMetadata, steps[0].providerMetadata);
   assert.equal(adapterCalls[1].type, "failure");
   assert.deepEqual(harness.calls.completions[0].usage, {
     inputTokens: 2,
@@ -772,7 +675,7 @@ test("onEnd marks an empty assistant response failed", async () => {
       terminal: {
         elapsedMs: 0,
         finishReason: "stop",
-        stepCount: 0,
+        stepCount: 1,
         toolCallCount: 0,
         outputCharacters: 0,
       },

@@ -6,7 +6,6 @@ const serviceModule = await import("../lib/ai-chat/service.ts").catch(() => ({})
 function createHarness(overrides = {}) {
   const calls = {};
   const stream = new ReadableStream();
-  const vocabularyTools = { list_phrases: { description: "read" } };
   const currentTargets = overrides.currentTargets || [{
     text: "run",
     meaningMode: "all_saved",
@@ -75,17 +74,14 @@ function createHarness(overrides = {}) {
       };
     },
   };
-  const vocabularyRepository = {
-    async listRecent() { return []; },
-    async addEntry() { throw new Error("not used by service harness"); },
-    async addMeaning() { throw new Error("not used by service harness"); },
-    async updateMeaning() { throw new Error("not used by service harness"); },
-  };
-  const vocabularyMutationPlanner = {};
   const toolTraceRepository = {
     async readLatestListContinuation(userId, chatId, options) {
       calls.listContinuation = { userId, chatId, options };
       return overrides.listContinuation ?? null;
+    },
+    async readEarlierWrites(context, writeTools) {
+      calls.earlierWrites = { context, writeTools };
+      return overrides.earlierWrites ?? [];
     },
   };
   const runtime = {
@@ -112,9 +108,9 @@ function createHarness(overrides = {}) {
         messages: [{ role: "user", content: input.currentUserMessage }],
       };
     },
-    createVocabularyTools(input) {
-      calls.vocabularyToolsInput = input;
-      return vocabularyTools;
+    createTools(sharedTools, executor, timeZone) {
+      calls.tools = { sharedTools, executor, timeZone };
+      return Object.fromEntries(sharedTools.map((tool) => [tool.name, tool]));
     },
     startGeneration(input) {
       calls.generation = input;
@@ -127,12 +123,14 @@ function createHarness(overrides = {}) {
     repository,
     runtime,
     stream,
-    vocabularyRepository,
-    vocabularyMutationPlanner,
     toolTraceRepository,
-    vocabularyTools,
   };
 }
+
+const SHARED_TOOLS = [
+  { name: "list_phrases", annotations: { readOnlyHint: true } },
+  { name: "delete_phrases", annotations: { readOnlyHint: false } },
+];
 
 const request = {
   userId: "user-a",
@@ -151,8 +149,7 @@ test("turn preparation uses stored targets and canonical history only", async ()
     {
       ...request,
       chatRepository: harness.repository,
-      vocabularyRepository: harness.vocabularyRepository,
-      vocabularyMutationPlanner: harness.vocabularyMutationPlanner,
+      sharedTools: SHARED_TOOLS,
       toolTraceRepository: harness.toolTraceRepository,
     },
     harness.dependencies,
@@ -176,6 +173,7 @@ test("turn preparation uses stored targets and canonical history only", async ()
     history: [{ role: "assistant", content: "Canonical earlier answer" }],
     currentUserMessage: "Give me one sentence.",
     listContinuation: null,
+    earlierWrites: [],
   });
   assert.deepEqual(harness.calls.listContinuation, {
     userId: "user-a",
@@ -185,16 +183,8 @@ test("turn preparation uses stored targets and canonical history only", async ()
   assert.deepEqual(harness.calls.runtimeConfig, request.serverConfig);
   assert.equal(harness.calls.generation.pendingAssistant.id, "assistant-row");
   assert.equal(harness.calls.generation.abortSignal, request.abortSignal);
-  assert.equal(harness.calls.generation.tools, harness.vocabularyTools);
-  assert.equal(harness.calls.vocabularyToolsInput.userId, "user-a");
-  assert.equal(
-    harness.calls.vocabularyToolsInput.currentUserMessage,
-    "Give me one sentence.",
-  );
-  assert.equal(
-    harness.calls.vocabularyToolsInput.repository,
-    harness.vocabularyRepository,
-  );
+  assert.deepEqual(Object.keys(harness.calls.generation.tools), ["list_phrases", "delete_phrases"]);
+  assert.equal(harness.calls.earlierWrites, undefined);
   assert.deepEqual(harness.calls.operationalEvents, [{
     event: "ai_chat_generation_started",
     attemptId: "attempt-row",
@@ -259,8 +249,7 @@ test("terminal failure telemetry reaches observability and durable persistence",
   const result = await serviceModule.prepareAiChatGeneration({
     ...request,
     chatRepository: harness.repository,
-    vocabularyRepository: harness.vocabularyRepository,
-    vocabularyMutationPlanner: harness.vocabularyMutationPlanner,
+    sharedTools: SHARED_TOOLS,
     toolTraceRepository: harness.toolTraceRepository,
   }, harness.dependencies);
   assert.equal(result.ok, true);
@@ -312,8 +301,7 @@ test("turn preparation continues a list only while its tool is available", async
     const result = await serviceModule.prepareAiChatGeneration({
       ...request,
       chatRepository: harness.repository,
-      vocabularyRepository: harness.vocabularyRepository,
-      vocabularyMutationPlanner: harness.vocabularyMutationPlanner,
+      sharedTools: SHARED_TOOLS,
       toolTraceRepository: harness.toolTraceRepository,
     }, harness.dependencies);
 
@@ -322,21 +310,45 @@ test("turn preparation continues a list only while its tool is available", async
   }
 });
 
-test("turn preparation passes shared tools and the time zone to the tool set", async () => {
+test("turn preparation passes the learner's time zone to the tool set", async () => {
   const harness = createHarness();
-  const sharedTools = [];
   await serviceModule.prepareAiChatGeneration({
     ...request,
     chatRepository: harness.repository,
-    vocabularyRepository: harness.vocabularyRepository,
-    vocabularyMutationPlanner: harness.vocabularyMutationPlanner,
     toolTraceRepository: harness.toolTraceRepository,
-    sharedTools,
+    sharedTools: SHARED_TOOLS,
     timeZone: "Europe/Zagreb",
   }, harness.dependencies);
+  assert.equal(harness.calls.tools.sharedTools, SHARED_TOOLS);
+  assert.equal(harness.calls.tools.timeZone, "Europe/Zagreb");
+});
 
-  assert.equal(harness.calls.vocabularyToolsInput.sharedTools, sharedTools);
-  assert.equal(harness.calls.vocabularyToolsInput.timeZone, "Europe/Zagreb");
+test("a retry after an earlier change can only read, and the prompt lists that change", async () => {
+  const turn = {
+    state: "retrying",
+    user: { id: "user-row", sequence: 3, content: request.message.content, practiceContext: [] },
+    assistant: { id: "assistant-row", status: "pending" },
+    attempt: { id: "attempt-2", status: "pending", attemptNumber: 2 },
+  };
+  const change = { tool: "delete_phrases", input: { phraseIds: ["phrase-run"] }, result: null };
+  for (const earlierWrites of [[change], []]) {
+    const harness = createHarness({ turn, earlierWrites });
+    const result = await serviceModule.prepareAiChatGeneration({
+      ...request,
+      chatRepository: harness.repository,
+      toolTraceRepository: harness.toolTraceRepository,
+      sharedTools: SHARED_TOOLS,
+    }, harness.dependencies);
+
+    assert.equal(result.ok, true);
+    assert.deepEqual(harness.calls.earlierWrites.writeTools, ["delete_phrases"]);
+    assert.equal(harness.calls.earlierWrites.context.userMessageId, "user-row");
+    assert.deepEqual(
+      Object.keys(harness.calls.generation.tools),
+      earlierWrites.length ? ["list_phrases"] : ["list_phrases", "delete_phrases"],
+    );
+    assert.deepEqual(harness.calls.promptInput.earlierWrites, earlierWrites);
+  }
 });
 
 test("deterministic vocabulary openings are marked as untrusted before model use", async () => {
@@ -351,8 +363,7 @@ test("deterministic vocabulary openings are marked as untrusted before model use
     {
       ...request,
       chatRepository: harness.repository,
-      vocabularyRepository: harness.vocabularyRepository,
-      vocabularyMutationPlanner: harness.vocabularyMutationPlanner,
+      sharedTools: SHARED_TOOLS,
       toolTraceRepository: harness.toolTraceRepository,
     },
     harness.dependencies,
@@ -382,8 +393,7 @@ test("a duplicate pending or complete turn never starts another paid generation"
       {
         ...request,
         chatRepository: harness.repository,
-        vocabularyRepository: harness.vocabularyRepository,
-        vocabularyMutationPlanner: harness.vocabularyMutationPlanner,
+        sharedTools: SHARED_TOOLS,
         toolTraceRepository: harness.toolTraceRepository,
       },
       harness.dependencies,
@@ -402,8 +412,7 @@ test("missing provider configuration retains the user turn as retryable failure"
     {
       ...request,
       chatRepository: harness.repository,
-      vocabularyRepository: harness.vocabularyRepository,
-      vocabularyMutationPlanner: harness.vocabularyMutationPlanner,
+      sharedTools: SHARED_TOOLS,
       toolTraceRepository: harness.toolTraceRepository,
     },
     harness.dependencies,
@@ -453,8 +462,7 @@ test("retry uses the original stored practice snapshot, not changed current targ
     {
       ...request,
       chatRepository: harness.repository,
-      vocabularyRepository: harness.vocabularyRepository,
-      vocabularyMutationPlanner: harness.vocabularyMutationPlanner,
+      sharedTools: SHARED_TOOLS,
       toolTraceRepository: harness.toolTraceRepository,
     },
     harness.dependencies,
@@ -487,8 +495,7 @@ test("retrying an older turn builds context only from messages before that turn"
     {
       ...request,
       chatRepository: harness.repository,
-      vocabularyRepository: harness.vocabularyRepository,
-      vocabularyMutationPlanner: harness.vocabularyMutationPlanner,
+      sharedTools: SHARED_TOOLS,
       toolTraceRepository: harness.toolTraceRepository,
     },
     harness.dependencies,
@@ -504,8 +511,7 @@ test("missing or foreign chat fails before a turn or provider is created", async
     {
       ...request,
       chatRepository: harness.repository,
-      vocabularyRepository: harness.vocabularyRepository,
-      vocabularyMutationPlanner: harness.vocabularyMutationPlanner,
+      sharedTools: SHARED_TOOLS,
       toolTraceRepository: harness.toolTraceRepository,
     },
     harness.dependencies,

@@ -55,8 +55,6 @@ export function practiceMemoryTools({ db, user: { subject } }: Pick<ToolContext,
     description: "Record 1–20 practice outcomes using FSRS grades: again (missed), hard (recalled with effort, form error or light hint), good (normal recall), easy (instant recall). Grade the first cold recall before hints or explanation, not the final answer after practice. Supply errorContext (<=200 chars) only for again or hard; pass null or omit otherwise. Server assigns timestamps and updates scheduling without changing card categories: the first practice always schedules tomorrow (+24h) regardless of grade (placeholder retrievability 0.9), and FSRS-6 (90% target retention) starts on the second session (>=20 min later). Repeated logs for the same phrase within 20 minutes update the latest session event (preserving an existing errorContext on again/hard if omitted). Check results[i].ok (partial or total entry failures do not set isError).",
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     inputSchema: logInput,
-    // Asking after every answer would interrupt a review. A wrong entry can be replaced or deleted later.
-    confirmInChat: false,
     run: async ({ entries }) => result(await recordPracticeReviews(db, subject, entries)),
   }), defineTool({
     name: "get_review_candidates",

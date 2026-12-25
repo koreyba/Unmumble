@@ -1,7 +1,7 @@
 import type { AiChatTargetInput } from "./contracts.ts";
 import { createAiChatRepository } from "./repository.ts";
 import { createVocabularyRepository } from "../vocabulary/repository.ts";
-import { buildVocabularyOpeningMessage } from "./vocabulary-tools.ts";
+import { buildVocabularyOpeningMessage } from "./vocabulary-opening.ts";
 
 type ChatCreationRepository = Pick<
   ReturnType<typeof createAiChatRepository>,

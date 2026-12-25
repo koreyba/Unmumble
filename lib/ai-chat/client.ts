@@ -66,7 +66,8 @@ export function aiChatUiMessageText(message: Pick<AiChatUiMessage, "parts">) {
   return message.parts
     .filter((part): part is Extract<(typeof message.parts)[number], { type: "text" }> => part.type === "text")
     .map((part) => part.text)
-    .join("");
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 export function prepareAiChatMessageRequest(

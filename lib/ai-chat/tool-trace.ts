@@ -13,29 +13,17 @@ export type AiChatToolTraceContext = {
   attemptId: string;
 };
 
-export type AiChatToolMutationPlan<Result = unknown> = {
-  operation: string;
-  targetKey: string;
-  canonicalArgs: unknown;
-  canonicalResult: Result;
-  entityType?: string | null;
-  entityId?: string | null;
-  statements: readonly D1PreparedStatement[];
-  receiptGuard: {
-    /** Fixed internal SQL expression. Values must be supplied only as bindings. */
-    sql: string;
-    bindings: readonly unknown[];
-  };
-  conflictGuard?: {
-    /** Fixed internal precondition expression used only to classify rollback. */
-    sql: string;
-    bindings: readonly unknown[];
-  };
-};
-
 export type AiChatListContinuation = {
   tool: string;
   input: Record<string, unknown>;
+};
+
+/** A change that ran, or may have run, before an earlier attempt at the same message failed. */
+export type AiChatEarlierWrite = {
+  tool: string;
+  input: unknown;
+  /** Null when the outcome is unknown. */
+  result: unknown;
 };
 
 export type AiChatToolCall = {
@@ -49,27 +37,10 @@ export type AiChatToolCall = {
   receiptId: string | null;
 };
 
-export type AiChatToolExecutionScope = {
-  commitMutation<Result>(plan: AiChatToolMutationPlan<Result>): Promise<Result | ToolExecutionError>;
-  proposeMutation<Result>(
-    plan: AiChatToolMutationPlan<Result>,
-    publicPayload: unknown,
-  ): Promise<AiChatToolProposalResult | ToolExecutionError>;
-};
-
-export type AiChatToolProposalResult = {
-  ok: true;
-  proposed: true;
-  approvalRequired: true;
-  proposalId: string;
-};
-
 export type ToolExecutionError = {
   ok: false;
   error:
     | "invalid_trace_context"
-    | "invalid_target"
-    | "mutation_conflict"
     | "operation_failed"
     | "result_too_large"
     | "stale_attempt"
@@ -78,7 +49,7 @@ export type ToolExecutionError = {
 };
 
 type TraceRepositoryOptions = {
-  createId?: (kind: "tool-call" | "receipt" | "proposal") => string;
+  createId?: (kind: "tool-call") => string;
   now?: () => string;
 };
 
@@ -93,17 +64,6 @@ type ToolCallRow = {
   receipt_id: string | null;
 };
 
-type ReceiptRow = {
-  id: string;
-  args_sha256: string;
-  result_json: string;
-};
-
-type ProposalRow = {
-  id: string;
-  mutation_input_sha256: string;
-};
-
 export class AiChatToolTraceError extends Error {
   readonly code: ToolExecutionError["error"];
 
@@ -114,7 +74,7 @@ export class AiChatToolTraceError extends Error {
   }
 }
 
-function defaultCreateId(kind: "tool-call" | "receipt" | "proposal") {
+function defaultCreateId(kind: "tool-call") {
   return `${kind}-${crypto.randomUUID()}`;
 }
 
@@ -496,47 +456,6 @@ export function createAiChatToolTraceRepository(
     return rejectStaleCall(context, callId, timestamp);
   }
 
-  async function readReceipt(
-    context: AiChatToolTraceContext,
-    operation: string,
-    targetKey: string,
-  ) {
-    return db.prepare(`
-      SELECT id, args_sha256, result_json
-      FROM ai_chat_tool_mutation_receipts
-      WHERE user_id = ? AND chat_id = ? AND user_message_id = ?
-        AND operation = ? AND target_key = ?
-      LIMIT 1
-    `).bind(
-      context.userId,
-      context.chatId,
-      context.userMessageId,
-      operation,
-      targetKey,
-    ).first<ReceiptRow>();
-  }
-
-  async function readProposal(
-    context: AiChatToolTraceContext,
-    operation: string,
-    targetKey: string,
-  ) {
-    return db.prepare(`
-      SELECT id, mutation_input_sha256
-      FROM ai_chat_vocabulary_write_proposals
-      WHERE user_id = ? AND chat_id = ? AND user_message_id = ?
-        AND origin_attempt_id = ? AND operation = ? AND target_key = ?
-      LIMIT 1
-    `).bind(
-      context.userId,
-      context.chatId,
-      context.userMessageId,
-      context.attemptId,
-      operation,
-      targetKey,
-    ).first<ProposalRow>();
-  }
-
   /** Input for the next page of the latest list the learner saw, whichever tool returned it. */
   async function readLatestListContinuation(
     userId: string,
@@ -583,451 +502,33 @@ export function createAiChatToolTraceRepository(
     return input && nextCursor ? { tool: row.tool_name, input: { ...input, cursor: nextCursor } } : null;
   }
 
-  async function replayReceipt(
-    context: AiChatToolTraceContext,
-    callId: string,
-    receipt: ReceiptRow,
-  ) {
-    const timestamp = now();
-    const updated = await db.prepare(`
-      UPDATE ai_chat_tool_calls
-      SET status = 'replayed', result_json = ?, error_code = NULL,
-          receipt_id = ?, completed_at = ?
-      WHERE id = ? AND user_id = ? AND chat_id = ? AND user_message_id = ?
-        AND assistant_attempt_id = ? AND status = 'received'
-        AND EXISTS (
-          SELECT 1
-          FROM ai_chat_assistant_attempts AS attempts
-          WHERE attempts.id = ai_chat_tool_calls.assistant_attempt_id
-            AND attempts.assistant_message_id = ?
-            AND attempts.status = 'pending'
-            AND attempts.lease_expires_at > ?
-        )
-    `).bind(
-      receipt.result_json,
-      receipt.id,
-      timestamp,
-      callId,
-      context.userId,
-      context.chatId,
-      context.userMessageId,
-      context.attemptId,
-      context.assistantMessageId,
-      timestamp,
-    ).run();
-    if (Number(updated.meta.changes || 0) === 1) return parseJson(receipt.result_json);
-    const stored = await readCallById(context, callId);
-    if (stored && stored.status !== "received") return stored.result;
-    return rejectStaleCall(context, callId, timestamp);
-  }
-
-  async function rejectMutationConflict(
-    context: AiChatToolTraceContext,
-    callId: string,
-  ) {
-    const result = stableFailure("mutation_conflict");
-    return finishCall(context, callId, "rejected", result, "mutation_conflict");
-  }
-
-  async function callIsActive(
-    context: AiChatToolTraceContext,
-    callId: string,
-  ) {
-    const row = await db.prepare(`
-      SELECT 1 AS active
-      FROM ai_chat_tool_calls AS calls
-      JOIN ai_chat_assistant_attempts AS attempts
-        ON attempts.id = calls.assistant_attempt_id
-      WHERE calls.id = ?
-        AND calls.user_id = ?
-        AND calls.chat_id = ?
-        AND calls.user_message_id = ?
-        AND calls.assistant_attempt_id = ?
-        AND calls.status = 'received'
-        AND attempts.assistant_message_id = ?
-        AND attempts.status = 'pending'
-        AND attempts.lease_expires_at > ?
-      LIMIT 1
-    `).bind(
-      callId,
-      context.userId,
-      context.chatId,
-      context.userMessageId,
-      context.attemptId,
-      context.assistantMessageId,
-      now(),
-    ).first<{ active: number }>();
-    return Number(row?.active || 0) === 1;
-  }
-
-  async function mutationConflictDetected(
-    plan: AiChatToolMutationPlan,
-  ): Promise<boolean | null> {
-    if (!plan.conflictGuard) return false;
-    try {
-      const row = await db.prepare(`
-        SELECT CASE WHEN (${plan.conflictGuard.sql}) THEN 1 ELSE 0 END AS allowed
-      `).bind(...plan.conflictGuard.bindings).first<{ allowed: number }>();
-      return Number(row?.allowed || 0) !== 1;
-    } catch {
-      // An unavailable classifier is not evidence of a domain conflict. The
-      // idempotent atomic batch below remains the authoritative retry path.
-      return null;
-    }
-  }
-
-  async function commitMutation<Result>(
-    context: AiChatToolTraceContext,
-    call: AiChatToolCall,
-    plan: AiChatToolMutationPlan<Result>,
-  ): Promise<Result | ToolExecutionError> {
-    const argsJson = canonicalTraceJson(plan.canonicalArgs);
-    const result = boundedResult(plan.canonicalResult);
-    if (
-      argsJson.length > TRACE_LIMITS.argsJsonCharacters
-      || result.value !== plan.canonicalResult
-    ) {
-      return finishCall(
-        context,
-        call.id,
-        "rejected",
-        stableFailure("result_too_large"),
-        "result_too_large",
-      ) as Promise<ToolExecutionError>;
-    }
-    const argsSha256 = await sha256Hex(argsJson);
-    const existing = await readReceipt(context, plan.operation, plan.targetKey);
-    if (existing) {
-      return existing.args_sha256 === argsSha256
-        ? await replayReceipt(context, call.id, existing) as Result
-        : await rejectMutationConflict(context, call.id) as ToolExecutionError;
-    }
-
-    const receiptId = createId("receipt");
-    const timestamp = now();
-    const receiptSql = `
-      WITH validation(ok) AS (
-        SELECT (
-          EXISTS (
-            SELECT 1
-            FROM ai_chat_tool_calls AS calls
-            JOIN ai_chat_assistant_attempts AS attempts
-              ON attempts.id = calls.assistant_attempt_id
-            WHERE calls.id = ?
-              AND calls.user_id = ?
-              AND calls.chat_id = ?
-              AND calls.user_message_id = ?
-              AND calls.assistant_attempt_id = ?
-              AND calls.provider_tool_call_id = ?
-              AND calls.tool_name = ?
-              AND calls.status = 'received'
-              AND attempts.assistant_message_id = ?
-              AND attempts.status = 'pending'
-              AND attempts.lease_expires_at > ?
-          )
-          AND (${plan.receiptGuard.sql})
-        )
-      )
-      INSERT INTO ai_chat_tool_mutation_receipts (
-        id, user_id, chat_id, user_message_id, committed_by_attempt_id,
-        provider_tool_call_id, tool_name, operation, target_key,
-        args_json, args_sha256, status, result_json, error_code,
-        entity_type, entity_id, created_at, completed_at
-      )
-      SELECT
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-        CASE WHEN ok = 1 THEN ? ELSE '' END,
-        'committed', ?, NULL, ?, ?, ?, ?
-      FROM validation
-    `;
-    const receiptStatement = db.prepare(receiptSql).bind(
-      call.id,
-      context.userId,
-      context.chatId,
-      context.userMessageId,
-      context.attemptId,
-      call.providerToolCallId,
-      call.toolName,
-      context.assistantMessageId,
-      timestamp,
-      ...plan.receiptGuard.bindings,
-      receiptId,
-      context.userId,
-      context.chatId,
-      context.userMessageId,
-      context.attemptId,
-      call.providerToolCallId,
-      call.toolName,
-      plan.operation,
-      plan.targetKey,
-      argsJson,
-      argsSha256,
-      result.json,
-      plan.entityType || null,
-      plan.entityId || null,
-      timestamp,
-      timestamp,
-    );
-    const completeCall = db.prepare(`
-      UPDATE ai_chat_tool_calls
-      SET status = 'committed', result_json = ?, error_code = NULL,
-          receipt_id = ?, completed_at = ?
-      WHERE id = ? AND status = 'received'
-        AND EXISTS (
-          SELECT 1
-          FROM ai_chat_assistant_attempts AS attempts
-          WHERE attempts.id = ai_chat_tool_calls.assistant_attempt_id
-            AND attempts.assistant_message_id = ?
-            AND attempts.status = 'pending'
-            AND attempts.lease_expires_at > ?
-        )
-    `).bind(
-      result.json,
-      receiptId,
-      timestamp,
-      call.id,
-      context.assistantMessageId,
-      timestamp,
-    );
-
-    try {
-      await db.batch([...plan.statements, receiptStatement, completeCall]);
-      return result.value as Result;
-    } catch {
-      const racedReceipt = await readReceipt(context, plan.operation, plan.targetKey);
-      if (racedReceipt) {
-        if (racedReceipt.args_sha256 !== argsSha256) {
-          return rejectMutationConflict(context, call.id) as Promise<ToolExecutionError>;
-        }
-        // A receipt written by this atomic batch means its call completion was
-        // committed too. Read it first so an ambiguous post-commit response is
-        // recovered without a guaranteed-to-miss replay UPDATE plus readback.
-        const committedCall = await readCallById(context, call.id);
-        if (committedCall && committedCall.status !== "received") {
-          return committedCall.result as Result;
-        }
-        return replayReceipt(context, call.id, racedReceipt) as Promise<Result>;
-      }
-      if (!await callIsActive(context, call.id)) {
-        return finishCall(
-          context,
-          call.id,
-          "rejected",
-          stableFailure("stale_attempt"),
-          "stale_attempt",
-        ) as Promise<ToolExecutionError>;
-      }
-      if (await mutationConflictDetected(plan) === true) {
-        return rejectMutationConflict(context, call.id) as Promise<ToolExecutionError>;
-      }
-    }
-    return finishCall(
-      context,
-      call.id,
-      "failed",
-      stableFailure("operation_failed"),
-      "operation_failed",
-    ) as Promise<ToolExecutionError>;
-  }
-
-  async function proposeMutation<Result>(
-    context: AiChatToolTraceContext,
-    call: AiChatToolCall,
-    plan: AiChatToolMutationPlan<Result>,
-    publicPayload: unknown,
-  ): Promise<AiChatToolProposalResult | ToolExecutionError> {
-    const operation = cleanIdentifier(plan.operation, 120);
-    const targetKey = cleanIdentifier(plan.targetKey, 1_400);
-    let mutationInputJson: string;
-    let publicJson: string;
-    try {
-      mutationInputJson = canonicalTraceJson({
-        args: plan.canonicalArgs,
-        result: plan.canonicalResult,
-      });
-      publicJson = canonicalTraceJson(publicPayload);
-    } catch {
-      return finishCall(
-        context,
-        call.id,
-        "rejected",
-        stableFailure("invalid_target"),
-        "invalid_target",
-      ) as Promise<ToolExecutionError>;
-    }
-    if (
-      !operation
-      || !targetKey
-      || mutationInputJson.length > TRACE_LIMITS.argsJsonCharacters
-      || publicJson.length > TRACE_LIMITS.argsJsonCharacters
-    ) {
-      return finishCall(
-        context,
-        call.id,
-        "rejected",
-        stableFailure("result_too_large"),
-        "result_too_large",
-      ) as Promise<ToolExecutionError>;
-    }
-    const mutationInputSha256 = await sha256Hex(mutationInputJson);
-    const existing = await readProposal(context, operation, targetKey);
-    if (existing) {
-      if (existing.mutation_input_sha256 !== mutationInputSha256) {
-        return rejectMutationConflict(context, call.id) as Promise<ToolExecutionError>;
-      }
-      const result: AiChatToolProposalResult = {
-        ok: true,
-        proposed: true,
-        approvalRequired: true,
-        proposalId: existing.id,
-      };
-      return finishCall(context, call.id, "succeeded", result) as Promise<AiChatToolProposalResult>;
-    }
-
-    const proposalId = createId("proposal");
-    const timestamp = now();
-    const result: AiChatToolProposalResult = {
-      ok: true,
-      proposed: true,
-      approvalRequired: true,
-      proposalId,
-    };
-    const resultJson = canonicalTraceJson(result);
-    const insertProposal = db.prepare(`
-      INSERT OR IGNORE INTO ai_chat_vocabulary_write_proposals (
-        id, user_id, chat_id, user_message_id, assistant_message_id,
-        origin_attempt_id, origin_tool_call_id, operation, target_key,
-        mutation_input_json, mutation_input_sha256, public_json, status,
-        created_at, updated_at
-      )
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?
-      WHERE EXISTS (
-        SELECT 1
-        FROM ai_chat_tool_calls AS calls
-        JOIN ai_chat_assistant_attempts AS attempts
-          ON attempts.id = calls.assistant_attempt_id
-        WHERE calls.id = ?
-          AND calls.user_id = ?
-          AND calls.chat_id = ?
-          AND calls.user_message_id = ?
-          AND calls.assistant_attempt_id = ?
-          AND calls.status = 'received'
-          AND attempts.assistant_message_id = ?
-          AND attempts.status = 'pending'
-          AND attempts.lease_expires_at > ?
-      )
-    `).bind(
-      proposalId,
-      context.userId,
-      context.chatId,
-      context.userMessageId,
-      context.assistantMessageId,
-      context.attemptId,
-      call.id,
-      operation,
-      targetKey,
-      mutationInputJson,
-      mutationInputSha256,
-      publicJson,
-      timestamp,
-      timestamp,
-      call.id,
-      context.userId,
-      context.chatId,
-      context.userMessageId,
-      context.attemptId,
-      context.assistantMessageId,
-      timestamp,
-    );
-    const completeCall = db.prepare(`
-      UPDATE ai_chat_tool_calls
-      SET status = 'succeeded', result_json = ?, error_code = NULL,
-          completed_at = ?
-      WHERE id = ? AND user_id = ? AND chat_id = ? AND user_message_id = ?
-        AND assistant_attempt_id = ? AND status = 'received'
-        AND EXISTS (
-          SELECT 1
-          FROM ai_chat_assistant_attempts AS attempts
-          WHERE attempts.id = ai_chat_tool_calls.assistant_attempt_id
-            AND attempts.assistant_message_id = ?
-            AND attempts.status = 'pending'
-            AND attempts.lease_expires_at > ?
-        )
-        AND EXISTS (
-          SELECT 1
-          FROM ai_chat_vocabulary_write_proposals AS proposals
-          WHERE proposals.id = ?
-            AND proposals.user_id = ai_chat_tool_calls.user_id
-            AND proposals.chat_id = ai_chat_tool_calls.chat_id
-            AND proposals.user_message_id = ai_chat_tool_calls.user_message_id
-            AND proposals.origin_tool_call_id = ai_chat_tool_calls.id
-            AND proposals.mutation_input_sha256 = ?
-        )
-    `).bind(
-      resultJson,
-      timestamp,
-      call.id,
-      context.userId,
-      context.chatId,
-      context.userMessageId,
-      context.attemptId,
-      context.assistantMessageId,
-      timestamp,
-      proposalId,
-      mutationInputSha256,
-    );
-
-    try {
-      const batch = await db.batch([insertProposal, completeCall]);
-      if (
-        Number(batch[0]?.meta.changes || 0) === 1
-        && Number(batch[1]?.meta.changes || 0) === 1
-      ) {
-        return result;
-      }
-    } catch {
-      // Resolve an ambiguous commit by reading the immutable proposal below.
-    }
-
-    const recovered = await readProposal(context, operation, targetKey);
-    if (recovered) {
-      if (recovered.mutation_input_sha256 !== mutationInputSha256) {
-        return rejectMutationConflict(context, call.id) as Promise<ToolExecutionError>;
-      }
-      const recoveredResult: AiChatToolProposalResult = {
-        ok: true,
-        proposed: true,
-        approvalRequired: true,
-        proposalId: recovered.id,
-      };
-      const storedCall = await readCallById(context, call.id);
-      if (storedCall && storedCall.status !== "received") {
-        return storedCall.result as AiChatToolProposalResult;
-      }
-      return finishCall(
-        context,
-        call.id,
-        "succeeded",
-        recoveredResult,
-      ) as Promise<AiChatToolProposalResult>;
-    }
-    return finishCall(
-      context,
-      call.id,
-      "failed",
-      stableFailure("operation_failed"),
-      "operation_failed",
-    ) as Promise<ToolExecutionError>;
+  async function readEarlierWrites(
+    context: Pick<AiChatToolTraceContext, "userId" | "chatId" | "userMessageId">,
+    writeTools: readonly string[],
+  ): Promise<AiChatEarlierWrite[]> {
+    // A refused call changed nothing. Any other unfinished call may have saved its change.
+    const { results } = await db.prepare(`
+      SELECT tool_name, args_json, CASE WHEN status = 'succeeded' THEN result_json END AS result_json
+      FROM ai_chat_tool_calls
+      WHERE user_id = ? AND chat_id = ? AND user_message_id = ?
+        AND tool_name IN (SELECT value FROM json_each(?))
+        AND NOT (status = 'rejected' AND error_code = 'tool_rejected')
+      ORDER BY created_at, id
+    `).bind(context.userId, context.chatId, context.userMessageId, JSON.stringify(writeTools))
+      .all<{ tool_name: string; args_json: string; result_json: string | null }>();
+    return results.map((row) => ({
+      tool: row.tool_name,
+      input: parseJson(row.args_json),
+      result: parseJson(row.result_json),
+    }));
   }
 
   return {
     beginCall,
-    commitMutation,
     finishCall,
+    readEarlierWrites,
     readCall,
     readLatestListContinuation,
-    readReceipt,
-    proposeMutation,
   };
 }
 
@@ -1040,7 +541,7 @@ export function createAiChatToolExecutor(
       providerToolCallId: string;
       toolName: string;
       args: unknown;
-      run(scope: AiChatToolExecutionScope): Promise<Result>;
+      run(): Promise<Result>;
     }): Promise<Result | ToolExecutionError> {
       let call: AiChatToolCall;
       try {
@@ -1057,19 +558,8 @@ export function createAiChatToolExecutor(
         return stableFailure(code);
       }
 
-      let scopePersisted = false;
       try {
-        const result = await input.run({
-          commitMutation: async (plan) => {
-            scopePersisted = true;
-            return repository.commitMutation(context, call, plan);
-          },
-          proposeMutation: async (plan, publicPayload) => {
-            scopePersisted = true;
-            return repository.proposeMutation(context, call, plan, publicPayload);
-          },
-        });
-        if (scopePersisted) return result;
+        const result = await input.run();
         const rejected = Boolean(
           result
           && typeof result === "object"

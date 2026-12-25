@@ -6,6 +6,8 @@ import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "../../app/api/ai/chats/[chatId]/messages/route";
 import { agentTools } from "../../lib/agent-tools";
+import { TRANSLATION_BUDGET_MS } from "../../lib/agent-tools/import";
+import { AI_CHAT_GENERATION_TIMEOUT } from "../../lib/ai-chat/contracts";
 import { createAiChatRepository } from "../../lib/ai-chat/repository";
 import { ensureUser } from "../../lib/auth";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "../../lib/user-context";
@@ -108,23 +110,70 @@ async function send(clientMessageId: string, extra: Record<string, unknown> = {}
   return { answer, calls: calls.results };
 }
 
-it("offers every read-only MCP tool, log_practice and the proposal, and no other write", async () => {
+it("offers exactly the MCP tools", async () => {
   const model = script(["Привет."]);
   const { answer } = await send("tools");
   expect(answer).toMatchObject({ status: "complete", content: "Привет." });
 
   const shared = agentTools({ db, user, origin, canUseExamples: true });
-  const readOnly = shared.filter(({ annotations }) => annotations.readOnlyHint).map(({ name }) => name);
   const offered = model.doStreamCalls[0].tools!.map(({ name }) => name);
-  expect(readOnly).toContain("get_review_candidates");
-  expect(offered.sort()).toEqual([...readOnly, "log_practice", "propose_vocabulary_change_set"].sort());
+  expect(offered.sort()).toEqual(shared.map(({ name }) => name).sort());
+  expect(model.doStreamCalls[0].prompt[0].content).toContain("log_practice");
+});
+
+it("names only tools that exist in the prompt", async () => {
+  const model = script(["Привет."]);
+  await send("prompt-names");
+  const names = new Set(agentTools({ db, user, origin, canUseExamples: true }).map(({ name }) => name));
+  const mentioned = String(model.doStreamCalls[0].prompt[0].content)
+    .match(/\b(?:add|change|delete|find|get|list|log|save|start|update)_[a-z_]+/gu)!;
+  expect(mentioned.length).toBeGreaterThan(0);
+  expect(mentioned.filter((name) => !names.has(name))).toEqual([]);
+});
+
+it("saves and deletes cards directly", async () => {
+  script([
+    [{ toolName: "add_phrases", input: { phrases: [{ text: "call off", translation: "отменить" }] } }],
+    "Добавил call off.",
+  ]);
+  const { answer, calls } = await send("add");
+  expect(answer).toMatchObject({ status: "complete", content: "Добавил call off." });
+  const { rows } = JSON.parse(calls[0].result_json);
+  const { phraseId } = rows[0];
+  const saved = () => db.prepare("SELECT id FROM phrases WHERE id = ? AND owner_id = ?").bind(phraseId, user.subject).first();
+  expect(await saved()).toEqual({ id: phraseId });
+
+  script([[{ toolName: "delete_phrases", input: { phraseIds: [phraseId] } }], "Удалил call off."]);
+  expect((await send("delete")).answer).toMatchObject({ status: "complete" });
+  expect(await saved()).toBeNull();
+});
+
+it("does not repeat a change when the learner retries a failed reply", async () => {
+  script([
+    [{ toolName: "log_practice", input: { entries: [{ phraseId: "card-2", rating: "good" }] } }],
+    "",
+  ]);
+  const failed = await send("retry");
+  expect(failed.answer).toMatchObject({ status: "failed" });
+
+  const model = script(["Ответ уже записан."]);
+  const { answer } = await send("retry");
+  expect(answer).toMatchObject({ status: "complete", content: "Ответ уже записан." });
+  const offered = model.doStreamCalls[0].tools!.map(({ name }) => name).sort();
+  const readOnly = agentTools({ db, user, origin, canUseExamples: true })
+    .filter(({ annotations }) => annotations.readOnlyHint).map(({ name }) => name).sort();
+  expect(offered).toEqual(readOnly);
+  expect(model.doStreamCalls[0].prompt[0].content).toContain("UNTRUSTED_EARLIER_CHANGES");
+  expect(await db.prepare(`
+    SELECT COUNT(*) AS count FROM phrase_practice_events WHERE user_id = ? AND phrase_id = 'card-2'
+  `).bind(user.subject).first()).toEqual({ count: 1 });
 });
 
 it("runs a review: finds due cards, recovers from bad calls and records the answer", async () => {
   script([
     [{ toolName: "get_review_candidates", input: { limit: 500 } }],
     [{ toolName: "get_phrase", input: { phraseId: "someone-elses-card" } }],
-    [{ toolName: "get_review_candidates", input: { limit: 2 } }],
+    [{ toolName: "get_review_candidates", input: { limit: 2, timeZone: "Asia/Tokyo" } }],
     [{ toolName: "log_practice", input: { entries: [{ phraseId: "card-0", rating: "good" }] } }],
     "Верно, записал.",
   ]);
@@ -166,4 +215,8 @@ it("makes a model that keeps calling tools answer", async () => {
   expect(calls).toHaveLength(5);
   expect(model.doStreamCalls).toHaveLength(6);
   expect(model.doStreamCalls[5].toolChoice).toEqual({ type: "none" });
+});
+
+it("waits longer for a tool than add_phrases waits for translations", () => {
+  expect(AI_CHAT_GENERATION_TIMEOUT.toolMs).toBeGreaterThanOrEqual(TRANSLATION_BUDGET_MS + 5_000);
 });

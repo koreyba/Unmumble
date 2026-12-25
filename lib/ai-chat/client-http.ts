@@ -9,11 +9,11 @@ function responseIncompleteMessage(terminal: AiChatUiMetadata["terminal"]) {
     case "content-filter":
       return "The provider stopped this response because of its safety filter. Try rephrasing the request.";
     case "tool-calls":
-      return "The model stopped before it finished the requested vocabulary action. Nothing was changed.";
+      return "The model stopped before it finished the requested vocabulary action. Some changes may already be saved.";
     case "error":
-      return "The provider ended this response with an error. Nothing was changed. Retry the same message.";
+      return "The provider ended this response with an error. Some changes may already be saved. Retry the same message.";
     default:
-      return "The provider ended the response before it was complete. Nothing was changed. Retry the same message.";
+      return "The provider ended the response before it was complete. Some changes may already be saved. Retry the same message.";
   }
 }
 
@@ -41,9 +41,9 @@ export function aiChatApiError(
     case "generation_interrupted":
       return "The live connection was interrupted before the response was saved. You can retry safely.";
     case "tool_timeout":
-      return "The chat action timed out. Nothing was changed. You can continue or retry.";
+      return "The chat action timed out. Some changes may already be saved. You can continue or retry.";
     case "tool_failed":
-      return "The chat action failed. Nothing was changed. You can continue or retry.";
+      return "The chat action failed. Some changes may already be saved. You can continue or retry.";
     case "tool_budget_exceeded":
       return "This request needed more vocabulary lookups than one response can safely run. Nothing was changed. Split it into smaller requests.";
     case "conflict":
@@ -96,8 +96,7 @@ export async function requestChatDetail(input: string, init?: RequestInit) {
   if (!hasChatHeader(chat)
       || !Array.isArray(chat.messages)
       || !chat.messages.every(message => typeof message?.id === "string" && typeof message.content === "string")
-      || !Array.isArray(chat.targets)
-      || (chat.writeProposals != null && !Array.isArray(chat.writeProposals))) {
+      || !Array.isArray(chat.targets)) {
     throw new Error("Could not open this chat.");
   }
   return result;

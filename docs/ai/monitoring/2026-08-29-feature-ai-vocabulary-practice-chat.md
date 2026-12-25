@@ -1,7 +1,7 @@
 ---
 phase: monitoring
 title: AI Vocabulary Practice Chat Monitoring
-description: Required privacy-safe signals for attempts, tools, receipts, and spend
+description: Required privacy-safe signals for attempts, tools, and spend
 ---
 
 # AI Vocabulary Practice Chat Monitoring
@@ -52,7 +52,7 @@ and sanitized routed-provider telemetry.
   `require_parameters: true`. The preset response cache is intentionally absent;
   DeepSeek prompt-prefix caching is automatic and has no application toggle.
 - Group generation outcomes by allowlisted prompt ID/version
-  (`unmumble.vocabulary-practice`/`7`) and alert on `unknown`; never log prompt text.
+  (`unmumble.vocabulary-practice`/`8`) and alert on `unknown`; never log prompt text.
 - Cloudflare generation-limit outcomes for 10 requests per account/minute and 100
   aggregate requests per Cloudflare location/minute, including account/edge denial
   and missing/erroring binding. The limiter fails closed before D1 turn creation/
@@ -60,39 +60,23 @@ and sanitized routed-provider telemetry.
   abuse guard rather than a globally atomic quota or billing ledger.
 - Attempt outcomes (`complete`, `failed`, `expired`), lease age, retries per
   assistant message, `turn_in_progress`, more than one pending attempt per chat, any
-  pending attempt surviving the five-minute lease, and terminal assistant/tool/receipt
+  pending attempt surviving the five-minute lease, and terminal assistant/tool
   writes rejected because the lease expired. Distinguish ordinary failure writes
   returned directly from owner-scoped `findTurn` plus the successful batch from
   `finishTurn`/`failTurn` ambiguity or postcondition races recovered by exact
   terminal-state readback.
-- Tool calls by name and terminal status (`succeeded`, `committed`, `replayed`,
-  `rejected`, `failed`), tool-budget exhaustion, stale-attempt rejection, and
-  tool-call identity conflict. Track calls-per-turn against the hard limit of six
-  and adapter-level pre-trace rejections from call seven onward; these rejections have
-  no ledger row. Track serialized same-step queue/circuit rejection after a failed
-  or thrown mutation separately; the rejected queued call also has no ledger row or
-  D1 work. Track D1 usage against the Free-plan allowance of 1,000 queries per
-  invocation, where a batch counts as one. Measured generation envelopes: 59 statements
-  for six reads, 36 cold proposals, 38 ambiguous proposal, 32 rollback/circuit, and 34
-  rollback plus ambiguous terminal failure. Maximum create-chat ambiguous recovery is 49.
-- A rising share of `rejected` read calls means that the model misreads a shared tool
+- Tool calls by name and terminal status (`succeeded`, `rejected`, `failed`), stale-attempt
+  rejection, and tool-call identity conflict. Calls over the limit of six per reply have no
+  ledger row. Watch `delete_phrases` closely: deletions are immediate. Track D1 usage
+  against the Free-plan allowance of 1,000 queries per invocation, where a batch counts as
+  one. Six reads with a failed terminal take fewer than 100 statements, and maximum
+  create-chat ambiguous recovery takes 49.
+- A rising share of `rejected` calls means that the model misreads a shared tool
   description. Check it after every description change, because MCP clients share it.
-- Mutation receipt commit/replay/conflict counts by versioned operation, plus D1
-  batch/postcondition failures and their receipt-recovered, stale-attempt,
-  CAS-conflict, or `operation_failed` classification. There is no blind mutation-
-  batch retry to monitor. A failed mutation must open the turn circuit before any
-  later queued provider call reaches the traced executor.
-- Category-list/search result counts and opening empty/partial counts, without
-  vocabulary content; track `hasMore`, cursor validation/rejection, continuation
-  reuse across turns, `meaningsTruncated`/`detailsTruncated`, and near-7,800-character
-  compact results without logging cursors or payloads.
+- Ledger rows of change tools that stay `received` or fail: the change may still have
+  happened, so a retry of that message is read-only.
 - Rejected/near-limit practice snapshots by target count and serialized size, never
   snapshot content; the hard target-data budget is 48,000 characters.
-- State-change commit/replay/conflict counts by canonical destination. Alert if a
-  non-state-change tool changes `phrase_progress`, or if a transition/removal lacks
-  a traced `vocabulary.change-state/v1` receipt; never log the named entry.
-- Meaning-update conflict counts split safely between authorization rejection and
-  owner/phrase/meaning/old-value CAS conflict, without logging either translation.
 - Account chat/list/detail near-limit counts (100/100/200) and model-history
   truncation (40/32,000), without logging titles or messages.
 - Public stream dropped-chunk counts by safe chunk type and stable provider errors,
@@ -116,9 +100,9 @@ ledger rows must follow the same account/operations controls as private vocabula
 
 Thresholds remain an open release decision. At minimum, notify on sustained auth or
 D1 failures, provider failure/timeout spike, pending attempts beyond lease, elevated
-`stale_attempt`/`tool_call_conflict`/`mutation_conflict`/`operation_failed`, repeated
-`turn_in_progress`, lease-fence rejection spike, D1 query usage approaching 50,
-receipt-vs-domain inconsistency, an untraced state mutation, sustained required-tool
+`stale_attempt`/`tool_call_conflict`/`operation_failed`, repeated
+`turn_in_progress`, lease-fence rejection spike, D1 query usage approaching 1,000,
+an unusual number of `delete_phrases` calls, sustained required-tool
 fallback use, or spend approaching its cap. Alert separately if runtime preview
 schema does not contain the accepted
 behaviorally-equivalent 0017 state, migration 0019 per-chat index, or has foreign-
@@ -126,7 +110,7 @@ key violations. Migration 0020 configured-provenance columns are now present and
 backfilled in preview; their absence/regression is an alert condition.
 
 Triage in order: verify session and D1 health; group by safe code/attempt/tool
-status; inspect owner and receipt invariants without copying private payloads; stop
+status; inspect owner invariants without copying private payloads; stop
 generation if cost/privacy/write safety is uncertain; preserve D1 history; rotate
 the provider key if exposure is possible; then repeat the bounded authenticated
 preview smoke before re-enabling.

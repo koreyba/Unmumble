@@ -5,7 +5,6 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { importPhrases, importSchema } from "../../lib/agent-tools/import";
 import { getImportTargets } from "../../lib/vocabulary/import-targets";
-import { createVocabularyMutationPlanner } from "../../lib/vocabulary/mutations";
 
 const user = { subject: "import", email: "import@example.org", name: "Test" };
 const mixed = { ...user, subject: "mixed" };
@@ -71,31 +70,6 @@ it("applies the category to new and picked phrases while preserving active progr
     { text: "Picked custom", status: "learning_now", practice_meaning_id: "" },
     { text: "Picked preset", status: "learning_now" },
   ]);
-});
-
-it("uses progress at write time when the learner changes a card after planning", async () => {
-  const entries = [{ text: "Concurrent save", translation: "automatic" }, { text: "Concurrent pick" }];
-  await importPhrases(env.DB, race, [{ ...entries[1], translation: "existing" }]);
-  const plan = await createVocabularyMutationPlanner(env.DB).planAddEntries(race.subject, { entries }, {
-    category: "learned", automaticTranslationRows: [0],
-  });
-  await importPhrases(env.DB, race, [{ text: entries[0].text }]);
-  await env.DB.prepare(`
-    UPDATE phrase_progress SET status = CASE WHEN p.text = ? THEN 'learning_now' ELSE 'pick' END,
-      practice_meaning_id = ''
-    FROM phrases p WHERE user_id = ? AND phrase_id = p.id
-  `).bind(entries[0].text, race.subject).run();
-  await env.DB.batch(plan.statements);
-  const progress = await env.DB.prepare(`
-    SELECT p.text, g.status FROM phrase_progress g JOIN phrases p ON p.id = g.phrase_id
-    WHERE g.user_id = ? ORDER BY p.text
-  `).bind(race.subject).all();
-  expect(progress.results).toEqual([
-    { text: "Concurrent pick", status: "learnt" },
-    { text: "Concurrent save", status: "learning_now" },
-  ]);
-  expect((await getImportTargets(env.DB, race.subject, [entries[0].text])).get("concurrent save"))
-    .toMatchObject([{ cleared: true, translation: "" }]);
 });
 
 it("keeps the category across 100 rows with duplicates, independent translations and an invalid row", async () => {

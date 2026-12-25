@@ -5,7 +5,7 @@
  * Google sign-in is impossible on localhost, so this opens a real (headed)
  * Chromium on the running dev server and answers every chat API call from a
  * small in-memory backend: session, chat list, create, open, rename, delete,
- * streamed replies, Stop, Retry, write proposals, translate and Add to learning.
+ * streamed replies, Stop, Retry, translate and Add to learning.
  * Nothing is sent to the real API, the D1 database or a model provider.
  *
  *   npm run dev                       # in one terminal
@@ -18,8 +18,7 @@
  * prints the result, exits 0 or 1).
  *
  * Things to try in the message box: "fail" makes the first attempt fail (then
- * Retry succeeds), "propose" adds a vocabulary proposal to the reply, and any
- * long text streams slowly enough to press Stop.
+ * Retry succeeds), and any long text streams slowly enough to press Stop.
  */
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
@@ -90,7 +89,6 @@ function detail(chat) {
     ...summary(chat),
     targets: [],
     messages: chat.messages,
-    writeProposals: chat.writeProposals,
   };
 }
 
@@ -99,18 +97,17 @@ function seed() {
 
   const reliability = {
     id: "chat-reliability", title: "Reliability practice", createdAt: minutesAgo(50), updatedAt: minutesAgo(4),
-    messages: [], writeProposals: [],
+    messages: [],
   };
   message(state, reliability, "assistant", "Hi! Pick a word or ask me for an example, a context or a quick exercise.", { clientMessageId: "opening:chat-reliability", at: minutesAgo(50) });
   message(state, reliability, "user", "Teach me the word resilient with a few examples please.", { clientMessageId: "seed-1", at: minutesAgo(9) });
   message(state, reliability, "assistant", REPLY, { clientMessageId: "seed-1", at: minutesAgo(9) });
   message(state, reliability, "user", "My sister is resilient and never gives up even when everything goes wrong at work.", { clientMessageId: "seed-2", at: minutesAgo(5) });
-  const proposalHost = message(state, reliability, "assistant", "Nice sentence! Want me to add **resilient** and a few related words to your vocabulary?", { clientMessageId: "seed-2", at: minutesAgo(4) });
-  reliability.writeProposals.push(proposal(state, proposalHost.id, ["resilient|устойчивый, жизнестойкий", "bounce back|быстро восстанавливаться", "setback|неудача, препятствие", "robust|прочный"]));
+  message(state, reliability, "assistant", "Nice sentence! **Resilient** fits perfectly here.", { clientMessageId: "seed-2", at: minutesAgo(4) });
 
   const long = {
     id: "chat-long", title: "A very long conversation about phrasal verbs and office small talk", createdAt: minutesAgo(3000), updatedAt: minutesAgo(180),
-    messages: [], writeProposals: [],
+    messages: [],
   };
   for (let index = 1; index <= 14; index += 1) {
     message(state, long, "user", `Question ${index}: how do I use "figure out" naturally in a sentence?`, { clientMessageId: `long-${index}`, at: minutesAgo(3000 - index * 10) });
@@ -119,28 +116,11 @@ function seed() {
 
   const empty = {
     id: "chat-empty", title: "New vocabulary practice", createdAt: minutesAgo(1500), updatedAt: minutesAgo(1500),
-    messages: [], writeProposals: [],
+    messages: [],
   };
 
   state.chats.push(reliability, long, empty);
   return state;
-}
-
-function proposal(state, assistantMessageId, entries) {
-  return {
-    id: `proposal-${++state.counter}`,
-    assistantMessageId,
-    operation: "add_vocabulary_entries",
-    items: entries.map((entry, index) => {
-      const [text, translation] = entry.split("|");
-      return { id: `item-${state.counter}-${index}`, text, translation };
-    }),
-    status: "pending",
-    result: null,
-    errorCode: null,
-    createdAt: new Date().toISOString(),
-    decidedAt: null,
-  };
 }
 
 const json = (route, body, status = 200) => route.fulfill({
@@ -188,9 +168,6 @@ function completeAttempt(state, job) {
   job.assistant.content = job.reply;
   job.assistant.updatedAt = new Date().toISOString();
   job.chat.updatedAt = job.assistant.updatedAt;
-  if (job.withProposal) {
-    job.chat.writeProposals.push(proposal(state, job.assistant.id, ["figure out|разобраться", "look into|изучить, рассмотреть"]));
-  }
 }
 
 async function runStreamJob(state, job, request, response) {
@@ -255,7 +232,7 @@ function handleChatList(route, request, { state }) {
   }
   if (request.method() !== "POST") return route.fallback();
   const now = new Date().toISOString();
-  const chat = { id: `chat-${++state.counter}`, title: "New vocabulary practice", createdAt: now, updatedAt: now, messages: [], writeProposals: [] };
+  const chat = { id: `chat-${++state.counter}`, title: "New vocabulary practice", createdAt: now, updatedAt: now, messages: [] };
   message(state, chat, "assistant", "Hi! Tell me a word or phrase you want to practise, or ask for an example.", { clientMessageId: `opening:${chat.id}` });
   state.chats.push(chat);
   return json(route, { chat: detail(chat) }, 201);
@@ -309,7 +286,6 @@ function handleSendMessage(route, request, { state, params, streamPort }) {
   state.jobs.set(token, {
     chat, assistant, reply: REPLY, cancelled: false,
     failFirst: /\bfail\b/iu.test(content) && attempt === 1,
-    withProposal: /\bpropose\b/iu.test(content),
   });
   // The page still sees the original URL; only the network hop is redirected.
   return route.continue({ url: `${LOOPBACK_ORIGIN}:${streamPort}/${token}`, method: "GET", postData: undefined });
@@ -332,18 +308,6 @@ function handleCancelTurn(route, request, { state, params }) {
   return json(route, { cancelled: true });
 }
 
-async function handleProposalDecision(route, request, { state, params }) {
-  if (request.method() !== "PATCH") return route.fallback();
-  const item = findChat(state, params[0])?.writeProposals.find((entry) => entry.id === decodeURIComponent(params[1]));
-  if (!item) return apiError(route, "not_found", 404);
-  await sleep(500);
-  const confirmed = readBody(request).decision === "confirm";
-  item.status = confirmed ? "confirmed" : "cancelled";
-  item.decidedAt = new Date().toISOString();
-  item.result = confirmed ? { entries: item.items.map(() => ({ state: "added" })) } : null;
-  return json(route, { proposal: item });
-}
-
 const emptyTargets = (route) => json(route, { targets: [] });
 const emptyMeanings = (route) => json(route, { meanings: [] });
 
@@ -355,7 +319,6 @@ const ROUTES = [
   { pattern: /^\/api\/ai\/chats\/([^/]+)$/u, handle: handleChatDetail },
   { pattern: /^\/api\/ai\/chats\/([^/]+)\/messages$/u, handle: handleSendMessage },
   { pattern: /^\/api\/ai\/chats\/([^/]+)\/messages\/([^/]+)\/cancel$/u, handle: handleCancelTurn },
-  { pattern: /^\/api\/ai\/chats\/([^/]+)\/write-proposals\/([^/]+)$/u, handle: handleProposalDecision },
   { pattern: /^\/api\/ai\/chats\/[^/]+\/targets$/u, handle: emptyTargets },
   { pattern: /^\/api\/ai\/meanings$/u, handle: emptyMeanings },
 ];
@@ -459,7 +422,7 @@ async function main() {
   }
 
   console.log(`AI Chat preview open at ${chatUrl} (${options.mobile ? "mobile" : "desktop"}, ${options.theme}).`);
-  console.log('Try: send a message, type "fail" then Retry, type "propose", press Stop while it streams,');
+  console.log('Try: send a message, type "fail" then Retry, press Stop while it streams,');
   console.log("select words for Translate / Add to learning, rename or delete a chat from its ⋯ menu.");
   console.log("Close the browser window (or press Ctrl+C) to stop.");
   process.on("SIGINT", () => { void close().then(() => process.exit(0)); });

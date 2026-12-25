@@ -8,6 +8,10 @@ description: Delivery status for the chat-only vocabulary-agent revision
 
 ## Current Status
 
+Since 2026-12-25 the chat and MCP share one tool registry, and the chat runs changes
+without a confirmation card. The entries below about proposals, confirmation, and receipts
+describe the earlier versions. See the design document for the current behaviour.
+
 The resource-first backend and its first architecture cleanup shipped in merged PR
 #32. The post-merge `feature-ai-chat-reliability-audit` branch now adds bounded
 per-probe recovery, a separated client recovery module, real Workers-runtime D1

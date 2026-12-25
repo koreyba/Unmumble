@@ -11,7 +11,6 @@ import type {
   AiChatPublicTurnTerminal,
 } from "./public-contracts.ts";
 import { normalizeAiChatTerminalTelemetry } from "./terminal-telemetry.ts";
-import type { AiChatPublicWriteProposal } from "./write-proposals.ts";
 
 export function noStoreJson(body: unknown, init: ResponseInit = {}) {
   const headers = new Headers(init.headers);
@@ -21,6 +20,11 @@ export function noStoreJson(body: unknown, init: ResponseInit = {}) {
 
 export type PublicAiChatMessage = AiChatPublicMessage;
 export type PublicAiChatDetail = AiChatPublicDetail;
+
+// Earlier versions saved this reply above a confirmation card that no longer exists.
+const RETIRED_PROPOSAL_REPLY = "Review the proposed changes below.";
+const RETIRED_PROPOSAL_NOTICE =
+  "The confirmation card for these changes is no longer available. If a change is still missing, ask for it again.";
 
 export function toPublicAiChatTurnTerminal(
   turn: AiChatTurn,
@@ -33,9 +37,7 @@ export function toPublicAiChatTurnTerminal(
   };
 }
 
-export function toPublicAiChatDetail(
-  chat: AiChatDetail & { writeProposals?: readonly AiChatPublicWriteProposal[] },
-): PublicAiChatDetail {
+export function toPublicAiChatDetail(chat: AiChatDetail): PublicAiChatDetail {
   return {
     id: chat.id,
     title: chat.title,
@@ -71,34 +73,13 @@ export function toPublicAiChatDetail(
       id: message.id,
       role: message.role,
       sequence: message.sequence,
-      content: message.content,
+      content: message.content === RETIRED_PROPOSAL_REPLY ? RETIRED_PROPOSAL_NOTICE : message.content,
       status: message.status,
       clientMessageId: message.clientMessageId,
       errorCode: message.errorCode,
       terminal: normalizeAiChatTerminalTelemetry(message.terminal),
       createdAt: message.createdAt,
       updatedAt: message.updatedAt,
-    })),
-    writeProposals: (chat.writeProposals || []).map((proposal) => ({
-      id: proposal.id,
-      assistantMessageId: proposal.assistantMessageId,
-      operation: proposal.operation,
-      items: proposal.items.map((item) => ({
-        id: item.id,
-        text: item.text,
-        ...(item.translation === undefined ? {} : { translation: item.translation }),
-        ...(item.context === undefined ? {} : { context: item.context }),
-        ...(item.previousTranslation === undefined
-          ? {}
-          : { previousTranslation: item.previousTranslation }),
-        ...(item.fromCategory === undefined ? {} : { fromCategory: item.fromCategory }),
-        ...(item.toCategory === undefined ? {} : { toCategory: item.toCategory }),
-      })),
-      status: proposal.status,
-      result: proposal.result,
-      errorCode: proposal.errorCode,
-      createdAt: proposal.createdAt,
-      decidedAt: proposal.decidedAt,
     })),
   };
 }

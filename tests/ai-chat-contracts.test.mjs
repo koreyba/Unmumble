@@ -7,7 +7,7 @@ test("AI chat exposes conservative paid-request safety limits", () => {
   assert.deepEqual(contracts.AI_CHAT_GENERATION_TIMEOUT, {
     firstChunkMs: 20_000,
     chunkMs: 20_000,
-    toolMs: 5_000,
+    toolMs: 15_000,
   });
   assert.deepEqual(contracts.AI_CHAT_LIMITS, {
     bodyBytes: 16_384,

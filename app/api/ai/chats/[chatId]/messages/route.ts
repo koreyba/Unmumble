@@ -18,8 +18,6 @@ import {
 } from "@/lib/ai-chat/server-config";
 import { prepareAiChatGeneration } from "@/lib/ai-chat/service";
 import { createAiChatToolTraceRepository } from "@/lib/ai-chat/tool-trace";
-import { createAiCardPlanner } from "@/lib/ai-chat/card-proposals";
-import { createVocabularyRepository } from "@/lib/vocabulary/repository";
 
 export const dynamic = "force-dynamic";
 
@@ -47,15 +45,12 @@ export async function POST(request: Request, context: ChatRouteContext) {
   try {
     const db = getD1();
     const repository = createAiChatRepository(db);
-    const vocabularyRepository = createVocabularyRepository(db);
     const generation = await prepareAiChatGeneration({
       userId: user.subject,
       chatId: chatId.value,
       message: payload.value,
       serverConfig: getAiChatServerConfig(),
       chatRepository: repository,
-      vocabularyRepository,
-      vocabularyMutationPlanner: createAiCardPlanner(db),
       toolTraceRepository: createAiChatToolTraceRepository(db),
       sharedTools: agentTools({ db, user, origin: new URL(request.url).origin, canUseExamples: true }),
       timeZone: payload.value.timeZone,

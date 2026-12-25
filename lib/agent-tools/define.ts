@@ -14,16 +14,13 @@ export type ToolContext = {
 
 /**
  * One capability shared by external MCP clients and the built-in AI chat.
- * Adapters live in lib/mcp/server.ts and lib/ai-chat/tools/shared.ts.
+ * Adapters live in lib/mcp/server.ts and lib/ai-chat/tools.ts.
  */
 export type AgentTool<Schema extends z.ZodObject = z.ZodObject> = {
   name: string;
   description: string;
   inputSchema: Schema;
-  /** Read-only tools run in the chat directly. Every other tool needs the learner's confirmation there. */
   annotations: ToolAnnotations;
-  /** Set to false only for a write that is safe to run in the chat without asking. */
-  confirmInChat?: false;
   /** MCP Apps metadata. The chat ignores it. */
   mcpMeta?: { ui: { resourceUri: string } } & Record<string, unknown>;
   run(input: z.output<Schema>): ToolResult | Promise<ToolResult>;

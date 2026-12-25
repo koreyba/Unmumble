@@ -22,18 +22,13 @@ import {
   recordAiChatOperationalEvent,
   type AiChatOperationalEvent,
 } from "./observability.ts";
-import {
-  createAiVocabularyToolHandlers,
-  createAiVocabularyTools,
-} from "./vocabulary-tools.ts";
+import { createAiChatTools } from "./tools.ts";
 import {
   createAiChatToolExecutor,
   createAiChatToolTraceRepository,
 } from "./tool-trace.ts";
 import type { ToolSet } from "ai";
 import type { AgentTool } from "../agent-tools/define.ts";
-import { createVocabularyRepository } from "../vocabulary/repository.ts";
-import { createVocabularyMutationPlanner } from "../vocabulary/mutations.ts";
 
 export type AiChatServiceRepository = Pick<
   ReturnType<typeof createAiChatRepository>,
@@ -43,25 +38,6 @@ export type AiChatServiceRepository = Pick<
   | "getCanonicalHistory"
   | "getChatSummary"
   | "getCurrentPracticeItems"
->;
-
-export type AiChatServiceVocabularyRepository = Pick<
-  ReturnType<typeof createVocabularyRepository>,
-  | "getCategoryTarget"
-  | "getEntry"
-  | "getEntryForMeaning"
-  | "getStateTargets"
->;
-
-export type AiChatServiceMutationPlanner = Pick<
-  ReturnType<typeof createVocabularyMutationPlanner>,
-  | "planAddEntry"
-  | "planAddEntries"
-  | "planAddMeaning"
-  | "planChangeSet"
-  | "planChangeState"
-  | "planSetCategory"
-  | "planUpdateMeaning"
 >;
 
 export type AiChatServiceToolTraceRepository = ReturnType<
@@ -74,11 +50,9 @@ export type AiChatGenerationRequest = {
   message: { clientMessageId: string; content: string };
   serverConfig: AiChatServerConfig;
   chatRepository: AiChatServiceRepository;
-  vocabularyRepository: AiChatServiceVocabularyRepository;
-  vocabularyMutationPlanner: AiChatServiceMutationPlanner;
   toolTraceRepository: AiChatServiceToolTraceRepository;
   /** Tools shared with MCP, already bound to this learner. */
-  sharedTools?: readonly AgentTool[];
+  sharedTools: readonly AgentTool[];
   timeZone?: string;
   abortSignal?: AbortSignal;
 };
@@ -87,15 +61,7 @@ type AiChatGenerationDependencies = {
   createRuntime: typeof createAiChatRuntime;
   buildPrompt: typeof buildAiChatPrompt;
   startGeneration: typeof startAiChatGeneration;
-  createVocabularyTools(input: {
-    userId: string;
-    currentUserMessage: string;
-    repository: AiChatServiceVocabularyRepository;
-    mutationPlanner: AiChatServiceMutationPlanner;
-    executor: ReturnType<typeof createAiChatToolExecutor>;
-    sharedTools?: readonly AgentTool[];
-    timeZone?: string;
-  }): ToolSet;
+  createTools(...args: Parameters<typeof createAiChatTools>): ToolSet;
   recordOperationalEvent?(event: AiChatOperationalEvent): unknown;
 };
 
@@ -103,12 +69,7 @@ const defaultDependencies: AiChatGenerationDependencies = {
   createRuntime: createAiChatRuntime,
   buildPrompt: buildAiChatPrompt,
   startGeneration: startAiChatGeneration,
-  createVocabularyTools: (input) => createAiVocabularyTools(
-    createAiVocabularyToolHandlers(input),
-    input.executor,
-    input.sharedTools,
-    input.timeZone,
-  ),
+  createTools: createAiChatTools,
 };
 
 function repositoryFailure(error: unknown): { code: AiChatErrorCode; status: number } {
@@ -230,7 +191,8 @@ export async function prepareAiChatGeneration(
       return runtime;
     }
 
-    const [history, listContinuation] = await Promise.all([
+    const isWrite = ({ annotations }: AgentTool) => annotations.readOnlyHint !== true;
+    const [history, listContinuation, earlierWrites] = await Promise.all([
       input.chatRepository.getCanonicalHistory(input.userId, input.chatId, {
         beforeSequence: turn.user.sequence,
       }),
@@ -239,22 +201,25 @@ export async function prepareAiChatGeneration(
         input.chatId,
         { beforeSequence: turn.user.sequence },
       ).catch(() => null),
+      (turn.attempt?.attemptNumber || 1) > 1
+        ? input.toolTraceRepository.readEarlierWrites(
+            { userId: input.userId, chatId: input.chatId, userMessageId: turn.user.id },
+            input.sharedTools.filter(isWrite).map(({ name }) => name),
+          )
+        : [],
     ]);
-    const tools = dependencies.createVocabularyTools({
+    // Repeating a change can do harm: "delete my newest card" would delete the next one.
+    const sharedTools = earlierWrites.length
+      ? input.sharedTools.filter((tool) => !isWrite(tool))
+      : input.sharedTools;
+    const executor = createAiChatToolExecutor(input.toolTraceRepository, {
       userId: input.userId,
-      currentUserMessage: turn.user.content,
-      repository: input.vocabularyRepository,
-      mutationPlanner: input.vocabularyMutationPlanner,
-      executor: createAiChatToolExecutor(input.toolTraceRepository, {
-        userId: input.userId,
-        chatId: input.chatId,
-        userMessageId: turn.user.id,
-        assistantMessageId: turn.assistant.id,
-        attemptId: currentAttemptId,
-      }),
-      sharedTools: input.sharedTools,
-      timeZone: input.timeZone,
+      chatId: input.chatId,
+      userMessageId: turn.user.id,
+      assistantMessageId: turn.assistant.id,
+      attemptId: currentAttemptId,
     });
+    const tools = dependencies.createTools(sharedTools, executor, input.timeZone);
     const prompt = dependencies.buildPrompt({
       explanationLanguage: chat.explanationLanguage,
       targets: practiceContext,
@@ -266,6 +231,7 @@ export async function prepareAiChatGeneration(
       })),
       currentUserMessage: turn.user.content,
       listContinuation: listContinuation && listContinuation.tool in tools ? listContinuation : null,
+      earlierWrites,
     });
 
     try {

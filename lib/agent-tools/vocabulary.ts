@@ -170,7 +170,7 @@ export function vocabularyTools({ db, user }: Pick<ToolContext, "db" | "user">) 
     } else {
       // Legacy cards can still have other personal meanings, including hidden ones.
       const current = await repo.getEntryForMeaning(subject, key);
-      if (current?.phraseId !== phraseId) return fail("Select a personal meaning.");
+      if (current?.phraseId !== phraseId) return fail("This translation is shared or unavailable. To replace it, pass text and activeVersion from get_phrase with the new translation.");
       const selected = current.selectedMeaning;
       const plan = await planner.planUpdateMeaning(subject, {
         phraseId, meaningId: key, translation: translation || selected.translation, context,

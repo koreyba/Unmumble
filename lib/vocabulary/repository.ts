@@ -7,7 +7,6 @@ import {
   isVocabularyStoredTimestamp,
   isVocabularyCategoryFilter,
   vocabularyCategoryFromStatus,
-  type VocabularyCategoryTarget,
   type VocabularyEntry,
   type VocabularyMeaning,
   type VocabularyMeaningList,
@@ -15,7 +14,6 @@ import {
   type VocabularyPage,
   type VocabularyPageCursor,
   type VocabularyStatus,
-  type VocabularyStateTarget,
 } from "./contracts.ts";
 import { pageFilterSql, type PageFilters } from "./page-filters.ts";
 import { createVocabularyMutationPlanner } from "./mutations.ts";
@@ -86,14 +84,6 @@ type VocabularySearchCursor = VocabularyPageCursor & {
 type VisibleVocabularyRow = Omit<VocabularyEntryRow, "status" | "added_at"> & {
   status: VocabularyStatus | "pick";
   added_at: string | null;
-};
-
-type VocabularyStateTargetRow = {
-  ordinal: number;
-  phrase_id: string;
-  text: string;
-  source_type: "preset" | "custom";
-  status: VocabularyStatus;
 };
 
 function fail(code: VocabularyRepositoryErrorCode, message: string): never {
@@ -379,81 +369,6 @@ export function createVocabularyRepository(
     return (await attachMeanings(userId, [row]))[0] || null;
   }
 
-  async function getCategoryTarget(
-    userId: string,
-    phraseId: string,
-  ): Promise<VocabularyCategoryTarget | null> {
-    const row = await db.prepare(`
-      SELECT phrases.id AS phrase_id, phrases.text, progress.status
-      FROM phrase_progress AS progress
-      JOIN phrases ON phrases.id = progress.phrase_id
-      WHERE progress.user_id = ?
-        AND progress.phrase_id = ?
-        AND progress.status IN ('to_learn', 'learning_now', 'learnt', 'learned')
-        AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
-      LIMIT 1
-    `).bind(userId, phraseId, userId).first<{
-      phrase_id: string;
-      text: string;
-      status: VocabularyStatus;
-    }>();
-    return row
-      ? {
-          phraseId: row.phrase_id,
-          text: row.text,
-          storedStatus: row.status,
-          category: vocabularyCategoryFromStatus(row.status),
-        }
-      : null;
-  }
-
-  async function getStateTargets(
-    userId: string,
-    texts: readonly string[],
-  ): Promise<VocabularyStateTarget[]> {
-    if (texts.length < 1 || texts.length > 10) return [];
-    const requestedValuesSql = texts.map(() => "(?, ?)").join(", ");
-    const requestedBindings = texts.flatMap((text, ordinal) => [ordinal, text]);
-    const rows = await db.prepare(`
-      WITH requested (ordinal, text) AS (VALUES ${requestedValuesSql})
-      SELECT
-        requested.ordinal,
-        phrases.id AS phrase_id,
-        phrases.text,
-        phrases.source_type,
-        progress.status
-      FROM requested
-      JOIN phrases ON phrases.id = (
-        SELECT candidate.id
-        FROM phrases AS candidate
-        JOIN phrase_progress AS candidate_progress
-          ON candidate_progress.phrase_id = candidate.id
-          AND candidate_progress.user_id = ?
-          AND candidate_progress.status IN ('to_learn', 'learning_now', 'learnt', 'learned')
-        WHERE candidate.text = requested.text COLLATE NOCASE
-          AND (candidate.source_type = 'preset' OR candidate.owner_id = ?)
-        ORDER BY CASE WHEN candidate.owner_id = ? THEN 0 ELSE 1 END, candidate.id
-        LIMIT 1
-      )
-      JOIN phrase_progress AS progress
-        ON progress.phrase_id = phrases.id AND progress.user_id = ?
-      ORDER BY requested.ordinal
-    `).bind(
-      ...requestedBindings,
-      userId,
-      userId,
-      userId,
-      userId,
-    ).all<VocabularyStateTargetRow>();
-    return (rows.results || []).map((row) => ({
-      phraseId: row.phrase_id,
-      text: row.text,
-      sourceType: row.source_type,
-      storedStatus: row.status,
-      category: vocabularyCategoryFromStatus(row.status),
-    }));
-  }
-
   async function getEntryForMeaning(
     userId: string,
     meaningId: string,
@@ -703,10 +618,6 @@ export function createVocabularyRepository(
     };
   }
 
-  async function search(userId: string, query: string, limit = 10) {
-    return (await searchPage(userId, { query, limit })).entries;
-  }
-
   async function findVisibleByText(userId: string, text: string) {
     return db.prepare(`
       SELECT
@@ -867,15 +778,12 @@ export function createVocabularyRepository(
   return {
     addEntry,
     addMeaning,
-    getCategoryTarget,
-    getStateTargets,
     getEntry,
     getEntryForMeaning,
     getStats,
     listMeanings,
     listPage,
     listRecent,
-    search,
     searchPage,
     updateMeaning,
   };
@@ -887,8 +795,6 @@ export {
   VOCABULARY_LIMITS,
   type VocabularyEntry,
   type VocabularyCategory,
-  type VocabularyCategoryTarget,
-  type VocabularyStateTarget,
   type VocabularyCategoryFilter,
   type VocabularyMeaning,
   type VocabularyMeaningList,

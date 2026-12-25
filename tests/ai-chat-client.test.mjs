@@ -56,7 +56,7 @@ test("chat transport body contains only the last user id and plain text", () => 
       {
         id: "current",
         role: "user",
-        parts: [{ type: "text", text: "Try " }, { type: "text", text: "again" }],
+        parts: [{ type: "text", text: "Try again" }],
         metadata: { model: "client-choice", targets: ["untrusted"] },
       },
     ],

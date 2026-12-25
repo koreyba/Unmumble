@@ -6,8 +6,7 @@ import {
 } from "ai";
 import { AI_CHAT_ERROR_CODES, type AiChatErrorCode } from "./contracts.ts";
 import type { AiChatPrompt } from "./prompts/vocabulary-practice.ts";
-import { TOOL_REJECTED } from "./tools/shared.ts";
-import { AI_VOCABULARY_MAX_TOOL_CALLS_PER_TURN } from "./tools/vocabulary/contracts.ts";
+import { AI_CHAT_MAX_TOOL_CALLS_PER_TURN, AI_CHAT_MAX_TOOL_STEPS, TOOL_REJECTED } from "./tools.ts";
 import {
   normalizeAiChatAssistantText,
   type AiChatRuntime,
@@ -76,7 +75,6 @@ const defaultDependencies: AiChatGenerationDependencies = {
 
 type AiChatGenerationToolPart = {
   type?: unknown;
-  toolName?: unknown;
   output?: unknown;
   error?: unknown;
   /** Set by the AI SDK when the call never ran: unknown tool or input that fails its schema. */
@@ -84,33 +82,12 @@ type AiChatGenerationToolPart = {
 };
 
 type AiChatGenerationStep = {
+  text?: string;
   toolCalls?: readonly unknown[];
   toolResults?: readonly AiChatGenerationToolPart[];
   content?: readonly AiChatGenerationToolPart[];
 };
 
-const AI_CHAT_VALIDATION_TEXT = Object.freeze({
-  missing_target: "I couldn't find every requested saved word or enough recent entries. No changes were prepared.",
-  ambiguous_meaning: "I found more than one possible saved meaning. Name the current translation you want to change.",
-  conflicting_changes: "Some requested vocabulary changes conflict with each other. Clarify or split those items.",
-  change_limit_exceeded: "I can prepare up to 30 vocabulary changes at once. Shorten or split this request.",
-  unsupported_change: "That shared preset meaning can't be edited. Ask me to add a personal meaning instead.",
-  invalid_input: "I couldn't safely resolve every requested vocabulary change. Clarify the request and try again.",
-});
-
-type AiChatValidationError = keyof typeof AI_CHAT_VALIDATION_TEXT;
-type AiChatToolLoopOutcome =
-  | { kind: "none" }
-  | { kind: "proposal_ready" }
-  | { kind: "validation_error"; error: AiChatValidationError }
-  | { kind: "tool_timeout" }
-  | { kind: "tool_budget_exceeded" }
-  | { kind: "tool_failed" };
-
-const AI_CHAT_MUTATION_TOOL = "propose_vocabulary_change_set";
-/** Model steps that may call tools. The step after them has to answer. */
-const AI_CHAT_MAX_TOOL_STEPS = 5;
-export const AI_CHAT_PROPOSAL_READY_TEXT = "Review the proposed changes below.";
 
 const PUBLIC_FINISH_REASONS = new Set([
   "stop",
@@ -158,52 +135,23 @@ function errorIsTimeout(error: unknown, depth = 0): boolean {
     || errorIsTimeout(error.reason, depth + 1);
 }
 
-function toolLoopOutcome(steps: readonly AiChatGenerationStep[]): AiChatToolLoopOutcome {
-  let proposalReady = false;
-  let validationError: AiChatValidationError | null = null;
+function toolLoopFailure(steps: readonly AiChatGenerationStep[]): AiChatErrorCode | null {
   for (const step of steps) {
     for (const part of toolParts(step)) {
       if (part.type === "tool-error") {
-        // The model sees the error and can correct a lookup. A proposal stays strict.
-        if (part.dynamic === true && part.toolName !== AI_CHAT_MUTATION_TOOL) continue;
-        return { kind: errorIsTimeout(part.error) ? "tool_timeout" : "tool_failed" };
+        // The model sees why the call never ran and can correct it.
+        if (part.dynamic === true) continue;
+        return errorIsTimeout(part.error) ? AI_CHAT_ERROR_CODES.toolTimeout : AI_CHAT_ERROR_CODES.toolFailed;
       }
       if (part.type !== "tool-result" || !isRecord(part.output)) continue;
-      if (part.output.ok === false) {
-        if (part.output.error === TOOL_REJECTED) continue;
-        if (part.output.error === "tool_budget_exceeded") {
-          return { kind: "tool_budget_exceeded" };
-        }
-        if (
-          part.toolName === AI_CHAT_MUTATION_TOOL
-          && typeof part.output.error === "string"
-          && Object.hasOwn(AI_CHAT_VALIDATION_TEXT, part.output.error)
-        ) {
-          validationError = part.output.error as AiChatValidationError;
-          continue;
-        }
-        return { kind: "tool_failed" };
-      }
-      if (
-        part.toolName === AI_CHAT_MUTATION_TOOL
-        && part.output.ok === true
-        && part.output.proposed === true
-        && part.output.approvalRequired === true
-        && typeof part.output.proposalId === "string"
-        && part.output.proposalId.length > 0
-      ) {
-        proposalReady = true;
-      }
+      if (part.output.ok === false && part.output.error !== TOOL_REJECTED) return AI_CHAT_ERROR_CODES.toolFailed;
     }
   }
-  if (proposalReady && validationError) return { kind: "tool_failed" };
-  if (proposalReady) return { kind: "proposal_ready" };
-  if (validationError) return { kind: "validation_error", error: validationError };
-  return { kind: "none" };
+  return null;
 }
 
 function stopAiChatToolLoop({ steps }: { steps: AiChatGenerationStep[] }) {
-  return toolLoopOutcome(steps).kind !== "none" || steps.length > AI_CHAT_MAX_TOOL_STEPS;
+  return toolLoopFailure(steps) !== null || steps.length > AI_CHAT_MAX_TOOL_STEPS;
 }
 
 function publicTokenCount(value: unknown): number | undefined {
@@ -429,7 +377,7 @@ export function startAiChatGeneration(
     prepareStep: ({ stepNumber, steps }) => {
       if (
         stepNumber >= AI_CHAT_MAX_TOOL_STEPS
-        || providerToolCallCount(steps) >= AI_VOCABULARY_MAX_TOOL_CALLS_PER_TURN
+        || providerToolCallCount(steps) >= AI_CHAT_MAX_TOOL_CALLS_PER_TURN
       ) {
         return { activeTools: [], toolChoice: "none" };
       }
@@ -438,40 +386,19 @@ export function startAiChatGeneration(
     onChunk: () => {
       clearInitialActivityTimeout();
     },
-    onEnd: async ({ text, finishReason, usage, steps, finalStep }) => {
+    onEnd: async ({ finishReason, usage, steps, finalStep }) => {
       clearInitialActivityTimeout();
       const completedSteps = steps || [];
-      const outcome = toolLoopOutcome(completedSteps);
-      const completionText = outcome.kind === "proposal_ready"
-        ? AI_CHAT_PROPOSAL_READY_TEXT
-        : outcome.kind === "validation_error"
-          ? AI_CHAT_VALIDATION_TEXT[outcome.error]
-          : text;
-      const terminal = terminalTelemetry({
-        finishReason,
-        steps: completedSteps,
-        text: completionText,
-      });
-      if (
-        outcome.kind === "tool_timeout"
-        || outcome.kind === "tool_budget_exceeded"
-        || outcome.kind === "tool_failed"
-      ) {
-        await failPendingAssistant(
-          outcome.kind === "tool_timeout"
-            ? AI_CHAT_ERROR_CODES.toolTimeout
-            : outcome.kind === "tool_budget_exceeded"
-              ? AI_CHAT_ERROR_CODES.toolBudgetExceeded
-              : AI_CHAT_ERROR_CODES.toolFailed,
-          terminal,
-        );
+      // The learner saw the text of every step, including text written next to a tool call.
+      const text = completedSteps.map((step) => step.text?.trim()).filter(Boolean).join("\n\n");
+      const terminal = terminalTelemetry({ finishReason, steps: completedSteps, text });
+      const failure = toolLoopFailure(completedSteps)
+        || (terminal.finishReason === "stop" ? null : AI_CHAT_ERROR_CODES.responseIncomplete);
+      if (failure) {
+        await failPendingAssistant(failure, terminal);
         return;
       }
-      if (outcome.kind === "none" && terminal.finishReason !== "stop") {
-        await failPendingAssistant(AI_CHAT_ERROR_CODES.responseIncomplete, terminal);
-        return;
-      }
-      const normalizedText = normalizeAiChatAssistantText(completionText);
+      const normalizedText = normalizeAiChatAssistantText(text);
       if (!normalizedText.ok) {
         await failPendingAssistant(normalizedText.error.code, terminal);
         return;

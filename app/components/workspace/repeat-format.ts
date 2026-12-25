@@ -4,6 +4,7 @@ import type {
   PracticeRating,
   ReviewBoard,
   ReviewBoardItem,
+  ReviewNewItem,
 } from "../../../lib/vocabulary/spaced-repetition.ts";
 
 export const MS_PER_DAY = 86_400_000;
@@ -55,9 +56,9 @@ export function ratingLabel(t: Translate, rating: PracticeRating): string {
   return t(ratingOptions.find((option) => option.value === rating)?.label ?? "repeat.ratingGood");
 }
 
-export function matchesSearch(item: ReviewBoardItem, query: string): boolean {
+export function matchesSearch(item: ReviewBoardItem | ReviewNewItem, query: string): boolean {
   if (!query) return true;
-  const hay = `${item.text} ${item.translation} ${item.context} ${item.practice.lastErrorContext}`.toLowerCase();
+  const hay = `${item.text} ${item.translation} ${item.context} ${item.practice?.lastErrorContext ?? ""}`.toLowerCase();
   return hay.includes(query);
 }
 
@@ -84,6 +85,27 @@ export function predictNextReviewItem(
       ...item.practice,
       lastRating: rating,
       nextReviewAt,
+    },
+  };
+}
+
+/** Any first grade returns the card tomorrow, so adding a word to review needs no question. */
+export const FIRST_REVIEW_RATING: PracticeRating = "good";
+
+/** Shows a word just added to review as the scheduled card the server is about to return. */
+export function predictFirstReviewItem(item: ReviewNewItem, evaluatedAt: string): ReviewBoardItem {
+  return {
+    ...item,
+    practice: {
+      practiceCount: 1,
+      successCount: 1,
+      failureCount: 0,
+      ratings: { again: 0, hard: 0, good: 0, easy: 0, [FIRST_REVIEW_RATING]: 1 },
+      lastRating: FIRST_REVIEW_RATING,
+      lastErrorContext: "",
+      lastPracticedAt: evaluatedAt,
+      nextReviewAt: new Date(Date.parse(evaluatedAt) + MS_PER_DAY).toISOString(),
+      retrievability: 0.9,
     },
   };
 }

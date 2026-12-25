@@ -5,6 +5,7 @@ import {
   formatDue,
   formatPast,
   matchesSearch,
+  predictFirstReviewItem,
   predictNextReviewItem,
   ratingLabel,
   sortUpcomingItems,
@@ -85,7 +86,7 @@ test("ratingLabel, matchesSearch, and findBoardItem handle lookup cleanly", () =
 
   const board = {
     evaluatedAt: base,
-    unpracticedCount: 0,
+    unpracticed: [],
     dueToday: [makeItem({ phraseId: "d1" })],
     problematic: [makeItem({ phraseId: "p1" })],
     upcoming: [makeItem({ phraseId: "u1" })],
@@ -95,6 +96,18 @@ test("ratingLabel, matchesSearch, and findBoardItem handle lookup cleanly", () =
   assert.equal(findBoardItem(board, "u1")?.phraseId, "u1");
   assert.equal(findBoardItem(board, "none"), null);
   assert.equal(findBoardItem(null, "d1"), null);
+});
+
+test("predictFirstReviewItem schedules a word just added to review for tomorrow", () => {
+  const fresh = makeItem({ practice: null, nextDays: undefined });
+  assert.equal(matchesSearch(fresh, "встретить"), true);
+  assert.equal(matchesSearch(fresh, "run across"), false);
+
+  const added = predictFirstReviewItem(fresh, base);
+  assert.equal(added.problematic, false);
+  assert.equal(added.practice.nextReviewAt, "2026-12-23T12:00:00.000Z");
+  assert.equal(added.practice.lastRating, "good");
+  assert.deepEqual(added.practice.ratings, { again: 0, hard: 0, good: 1, easy: 0 });
 });
 
 test("predictNextReviewItem and sortUpcomingItems order upcoming rows deterministically", () => {

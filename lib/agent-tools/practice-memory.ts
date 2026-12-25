@@ -33,8 +33,8 @@ const logInput = z.strictObject({
 
 const candidatesInput = z.strictObject({
   limit: limit.describe(`Maximum candidates to return (1–${PRACTICE_READ_LIMIT}).`),
-  category: z.enum(["learning", "learned"]).optional().describe("Restrict to 'learning' or 'learned' cards (never 'to_learn'). Passing 'learned' also includes unpracticed learned cards."),
-  includeLearned: z.boolean().optional().describe("Include due learned cards when category is omitted (cannot be false when category is 'learned')."),
+  category: z.enum(["learning", "learned"]).optional().describe("Restrict to 'learning' or 'learned' cards (never 'to_learn'). Learned cards are out of review by default, so pass 'learned' only when the user asks to revisit them; it also includes unpracticed learned cards."),
+  includeLearned: z.boolean().optional().describe("Also include due learned cards when category is omitted. Defaults to false (cannot be false when category is 'learned')."),
   includeNew: z.boolean().optional().describe("Include unpracticed learning cards (reason 'new')."),
   timeZone: z.string().max(MAX_TIME_ZONE_LENGTH).trim().min(1).optional().describe("IANA timezone for end-of-day due cutoff (e.g. Europe/Zagreb). Defaults to UTC."),
 });
@@ -42,7 +42,7 @@ const candidatesInput = z.strictObject({
 const upcomingInput = z.strictObject({
   fromDay: upcomingDay.describe(`First day to include, counted from today in timeZone: 1 is tomorrow, 2 the day after (1–${MAX_UPCOMING_DAY}, default 1).`),
   toDay: upcomingDay.describe(`Last day to include (1–${MAX_UPCOMING_DAY}, default fromDay + 6), at most ${MAX_UPCOMING_RANGE} days in one call. Set it equal to fromDay for a single day.`),
-  category: z.enum(["learning", "learned"]).optional().describe("Restrict to 'learning' or 'learned' cards (never 'to_learn')."),
+  category: z.enum(["learning", "learned"]).optional().describe("Cards to forecast (never 'to_learn'). Defaults to 'learning'. Learned cards are out of review, so pass 'learned' only when the user asks about them."),
   timeZone: z.string().max(MAX_TIME_ZONE_LENGTH).trim().min(1).optional().describe("IANA timezone that defines local days (e.g. Europe/Zagreb). Defaults to UTC."),
   limit: limit.describe(`Maximum cards to return (1–${PRACTICE_READ_LIMIT}, default ${PRACTICE_READ_LIMIT}).`),
   cursor: z.strictObject({
@@ -69,13 +69,13 @@ const deleteEventInput = z.strictObject({
 export function practiceMemoryTools({ db, user: { subject } }: Pick<ToolContext, "db" | "user">) {
   return [defineTool({
     name: "log_practice",
-    description: "Record 1–20 practice outcomes using FSRS grades: again (missed), hard (recalled with effort, form error or light hint), good (normal recall), easy (instant recall). Grade the first cold recall before hints or explanation, not the final answer after practice. Supply errorContext (<=200 chars) only for again or hard; pass null or omit otherwise. Server assigns timestamps and updates scheduling without changing card categories: the first practice always schedules tomorrow (+24h) regardless of grade (placeholder retrievability 0.9), and FSRS-6 (90% target retention) starts on the second session (>=20 min later). Repeated logs for the same phrase within 20 minutes update the latest session event (preserving an existing errorContext on again/hard if omitted). Check results[i].ok (partial or total entry failures do not set isError).",
+    description: "Record 1–20 practice outcomes using FSRS grades: again (missed), hard (recalled with effort, form error or light hint), good (normal recall), easy (instant recall). Grade the first cold recall before hints or explanation, not the final answer after practice. Supply errorContext (<=200 chars) only for again or hard; pass null or omit otherwise. Server assigns timestamps and updates scheduling. Card categories stay unchanged unless the user turned on automatic moves in Review: then a learning card whose next interval reaches 90 days moves to learned (results[i].movedToLearned is true). The first practice always schedules tomorrow (+24h) regardless of grade (placeholder retrievability 0.9), and FSRS-6 (90% target retention) starts on the second session (>=20 min later). Repeated logs for the same phrase within 20 minutes update the latest session event (preserving an existing errorContext on again/hard if omitted). Check results[i].ok (partial or total entry failures do not set isError).",
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     inputSchema: logInput,
     run: async ({ entries }) => result(await recordPracticeReviews(db, subject, entries)),
   }), defineTool({
     name: "get_review_candidates",
-    description: "Return prioritized words to practice from learning and learned cards only (never to_learn). Treats any card scheduled before the next local day in timeZone (default UTC) as due. Prioritizes due first-practice cards from yesterday first (placeholder retrievability 0.9 until FSRS-6 starts on the second session), then multi-review due learning cards by lowest FSRS recall probability (reason 'recent_again' or 'due'), then due learned cards ('due_learned', unless includeLearned is false), then unpracticed learning cards ('new', unless includeNew is false). Pass category='learning' or 'learned' to restrict to one group; category='learned' also includes unpracticed learned cards (counts.newLearned). counts report pre-limit totals for queried buckets (unqueried buckets report 0). For future days, use get_upcoming_reviews.",
+    description: "Return prioritized words to practice from learning cards (never to_learn; learned cards are out of review unless requested). Treats any card scheduled before the next local day in timeZone (default UTC) as due. Prioritizes due first-practice cards from yesterday first (placeholder retrievability 0.9 until FSRS-6 starts on the second session), then multi-review due learning cards by lowest FSRS recall probability (reason 'recent_again' or 'due'), then due learned cards ('due_learned', only when includeLearned is true), then unpracticed learning cards ('new', unless includeNew is false). Pass category='learning' or 'learned' to restrict to one group; category='learned' also includes unpracticed learned cards (counts.newLearned). counts report pre-limit totals for queried buckets (unqueried buckets report 0). For future days, use get_upcoming_reviews.",
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: candidatesInput,
     async run(input) {
@@ -90,7 +90,7 @@ export function practiceMemoryTools({ db, user: { subject } }: Pick<ToolContext,
     },
   }), defineTool({
     name: "get_upcoming_reviews",
-    description: "Forecast which practiced learning and learned cards come up for review on future days (default: the next 7 days, starting tomorrow). For tomorrow only, set fromDay and toDay to 1. Returns days (card counts per local date for the whole range, omitting dates without reviews) and cards ordered by nextReviewAt; continue with nextCursor as cursor. dueToday counts cards still due today, which carry over to tomorrow if skipped. Never-practiced cards have no review date and are not included. Dates change after each log_practice. This is for planning only: use get_review_candidates to choose what to practice now.",
+    description: "Forecast which practiced learning cards come up for review on future days (default: the next 7 days, starting tomorrow). Learned cards are out of review and appear only with category='learned'. For tomorrow only, set fromDay and toDay to 1. Returns days (card counts per local date for the whole range, omitting dates without reviews) and cards ordered by nextReviewAt; continue with nextCursor as cursor. dueToday counts cards still due today, which carry over to tomorrow if skipped. Never-practiced cards have no review date and are not included. Dates change after each log_practice. This is for planning only: use get_review_candidates to choose what to practice now.",
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: upcomingInput,
     async run(input) {

@@ -10,6 +10,7 @@ import {
   type Grade,
 } from "ts-fsrs";
 import { FSRS6_DEFAULT_WEIGHTS, FSRS6Model } from "ts-fsrs/models/fsrs-6";
+import { LEARNED_INTERVAL_DAYS } from "./contracts.ts";
 
 export const PRACTICE_RATINGS = ["again", "hard", "good", "easy"] as const;
 export const PRACTICE_LOG_BATCH_LIMIT = 20;
@@ -351,6 +352,12 @@ export function presentPracticeSummary(
     nextReviewAt: state.next_review_at,
     retrievability,
   };
+}
+
+export function hasReachedLearned(
+  state: Pick<PracticeStateRow, "fsrs_scheduled_days" | "last_rating">,
+): boolean {
+  return state.last_rating !== "again" && state.fsrs_scheduled_days >= LEARNED_INTERVAL_DAYS;
 }
 
 export function isProblematicPractice(

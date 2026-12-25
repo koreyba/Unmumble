@@ -60,7 +60,7 @@ test("the kit exposes one import surface for every reusable control", async () =
   for (const name of [
     "Badge", "BottomSheet", "Button", "ButtonLink", "Card", "Chip", "ChipButton", "EmptyState", "Field",
     "IconButton", "InfoPopover", "ListSkeleton", "Notice", "SearchField", "SelectInput", "Skeleton",
-    "Spinner", "TextArea", "TextInput", "buttonClassName", "cx",
+    "Spinner", "Switch", "TextArea", "TextInput", "buttonClassName", "cx",
   ]) assert.match(index, new RegExp(`\\b${name}\\b`), `${name} must be exported from the kit barrel`);
 });
 

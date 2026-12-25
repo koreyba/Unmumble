@@ -51,7 +51,7 @@ const defaultUpcomingItem: ReviewBoardFixtureItem = {
   phraseId: "p-up",
   text: "figure out",
   sourceType: "custom",
-  category: "learned",
+  category: "learning",
   translation: "разобраться",
   context: "",
   problematic: false,
@@ -84,9 +84,11 @@ export function makeReviewBoard(overrides?: Partial<{
   problematic: ReviewBoardFixtureItem[];
   upcoming: ReviewBoardFixtureItem[];
   unpracticed: (typeof defaultNewItem)[];
+  autoMoveToLearned: boolean;
 }>) {
   return {
     evaluatedAt: reviewEvaluatedAt,
+    autoMoveToLearned: overrides?.autoMoveToLearned ?? false,
     unpracticed: overrides?.unpracticed ?? [],
     dueToday: overrides?.dueToday ?? [defaultDueItem],
     problematic: overrides?.problematic ?? [defaultProblematicItem],

@@ -15,6 +15,7 @@
 
 .repeat-hint-wrap {
   display: inline-flex;
+  flex: 1 1 320px;
   align-items: center;
   gap: 8px;
   min-width: 0;
@@ -25,6 +26,18 @@
   color: var(--quiet, var(--color-text-secondary));
   font-size: 14px;
   line-height: 1.4;
+}
+
+.repeat-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+/* Lines the gear itself, not its larger button, up with the page edge. */
+.repeat-controls > .ui-help {
+  margin-right: -7px;
 }
 
 .repeat-filters {
@@ -48,6 +61,26 @@
 .repeat-filters .ui-chip[aria-pressed="true"] .ui-chip__count {
   color: inherit;
   opacity: .75;
+}
+
+/* The setting lives in a popover: it is set once, so it takes no row of its own. */
+.repeat-toolbar .ui-switch {
+  width: 100%;
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  color: var(--ink, var(--color-text-primary));
+}
+
+.repeat-toolbar .ui-switch__track {
+  background: var(--quiet, var(--color-border-strong));
+}
+
+.repeat-toolbar .ui-switch__track::after {
+  background: var(--paper, var(--color-surface));
+}
+
+.repeat-toolbar .ui-switch[aria-checked="true"] .ui-switch__track {
+  background: var(--play, var(--color-interactive));
 }
 
 .repeat-group__heading {
@@ -139,12 +172,21 @@ details.repeat-collapsible:not([open]) {
   border-bottom: 1px solid var(--hairline, var(--color-border));
 }
 
+/* The word keeps its room, so long button labels stack instead of squeezing it. */
 .repeat-row--new {
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: 44px minmax(266px, 1fr) minmax(0, auto);
 }
 
 .repeat-row__schedule {
+  display: flex;
+  flex-wrap: wrap;
   align-self: center;
+  gap: 6px;
+}
+
+.repeat-row__schedule .repeat-rating-btn {
+  flex: 1 0 auto;
+  padding-inline: 9px;
 }
 
 .repeat-row:last-child {
@@ -521,6 +563,11 @@ details.repeat-collapsible:not([open]) {
   }
 
   .repeat-hint-wrap {
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+
+  .repeat-controls {
     width: 100%;
     justify-content: space-between;
   }

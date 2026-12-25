@@ -591,6 +591,52 @@ button.ui-chip:active { transform: scale(.96); }
 @keyframes ui-sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
 @keyframes ui-fade { from { opacity: 0; } to { opacity: 1; } }
 
+/* ───────────────────────── Switch ───────────────────────── */
+
+.ui-switch {
+  display: inline-flex;
+  min-height: var(--control-sm);
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-text-primary);
+  font: 500 14px / 1.35 var(--app-ui-font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ui-switch__track {
+  position: relative;
+  width: 36px;
+  height: 22px;
+  flex: 0 0 36px;
+  border-radius: 11px;
+  background: var(--color-border-strong);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.ui-switch__track::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  content: "";
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+.ui-switch[aria-checked="true"] .ui-switch__track { background: var(--color-interactive); }
+.ui-switch[aria-checked="true"] .ui-switch__track::after { transform: translateX(14px); }
+.ui-switch:disabled { opacity: .5; cursor: default; }
+
+@media (pointer: coarse) {
+  .ui-switch { min-height: var(--control-md); }
+}
+
 /* ───────────────────────── Help popover ───────────────────────── */
 
 .ui-help { position: relative; display: inline-flex; align-items: center; justify-content: center; }
@@ -620,6 +666,9 @@ button.ui-chip:active { transform: scale(.96); }
 
 /* A larger invisible hit area keeps the 22px glyph touch-friendly. */
 .ui-help__trigger::after { position: absolute; inset: -11px; content: ""; }
+
+.ui-help__trigger--icon { width: 32px; height: 32px; flex-basis: 32px; border-color: transparent; }
+.ui-help__trigger--icon::after { inset: -6px; }
 
 .ui-help__panel {
   position: absolute;
@@ -655,6 +704,7 @@ button.ui-chip:active { transform: scale(.96); }
 }
 
 .ui-help__panel--end::before { right: 14px; left: auto; }
+.ui-help__trigger--icon + .ui-help__panel--end { right: -3px; }
 .ui-help__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ui-help__title { color: var(--color-text-primary); font-size: 13px; font-weight: 750; }
 .ui-help__text { margin: 0; color: var(--color-text-secondary); font-size: 12.5px; line-height: 1.5; }

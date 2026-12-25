@@ -93,18 +93,23 @@ Existing connections keep their original access.
 - `log_practice` accepts 1–20 `{ phraseId, rating, errorContext? }` entries
   using FSRS-6 ratings (`again`, `hard`, `good`, `easy`). Keep `errorContext`
   (up to 200 characters) for `again` or `hard` only. The server assigns
-  timestamps, keeps card categories unchanged, schedules day-level intervals
-  at 90% target retention and collapses repeat logs for the same card inside
-  a 20-minute window (preserving an existing error note on `again`/`hard` if
-  omitted). Check `results[i].ok` for per-entry errors.
-- `get_review_candidates` picks words from `learning` and `learned` only
-  (never `to_learn`), ranking due `learning` cards by lowest recall
-  probability first, then due `learned` cards and unpracticed `learning`
-  cards. Filter with `category` (`learning` or `learned`), `includeLearned`,
-  `includeNew` and `limit` (1–20). Passing `category: "learned"` also
-  includes unpracticed `learned` cards (`counts.newLearned`).
-- `get_upcoming_reviews` forecasts which practiced `learning` and `learned`
-  cards come up for review on future days. `fromDay` and `toDay` count from
+  timestamps, schedules day-level intervals at 90% target retention and
+  collapses repeat logs for the same card inside a 20-minute window
+  (preserving an existing error note on `again`/`hard` if omitted). Check
+  `results[i].ok` for per-entry errors. Card categories stay unchanged unless
+  the user turned on "Move to Learned automatically" in Review: then a
+  `learning` card whose next interval reaches 90 days moves to `learned`, and
+  its result has `movedToLearned: true`.
+- `get_review_candidates` picks words from `learning` (never `to_learn`),
+  ranking due cards by lowest recall probability first, then unpracticed
+  cards. `learned` cards are out of review: pass `includeLearned: true` or
+  `category: "learned"` only to revisit them on request. Filter with
+  `category`, `includeLearned`, `includeNew` and `limit` (1–20). Passing
+  `category: "learned"` also includes unpracticed `learned` cards
+  (`counts.newLearned`).
+- `get_upcoming_reviews` forecasts which practiced `learning` cards come up for
+  review on future days (`learned` cards only with `category: "learned"`).
+  `fromDay` and `toDay` count from
   today in `timeZone` (1 is tomorrow, up to 365), at most 90 days in one call.
   The default is the next 7 days. `days` holds card counts per date for the
   whole range, and `cards` is paged with `limit` (1–20) and `nextCursor` as

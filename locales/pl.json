@@ -776,6 +776,12 @@
   "repeat.allCaughtUp": "Wszystko na dziś powtórzone.",
   "repeat.unpracticed": "Jeszcze nie w powtórkach",
   "repeat.addToReview": "Dodaj do powtórek",
+  "repeat.addToLearned": "Dodaj do opanowanych",
+  "repeat.movedToLearned": "Przeniesiono do „Opanowane”",
+  "repeat.settings": "Ustawienia Review",
+  "repeat.autoMove": "Automatycznie przenoś do „Opanowane”",
+  "repeat.autoMoveHint": "Z każdą poprawną odpowiedzią przerwa do następnej powtórki się wydłuża. Gdy osiągnie {days} dni (około czterech odpowiedzi „Dobrze” z rzędu), słowo trafia do „Opanowane” i znika z powtórek. Gdy opcja jest wyłączona, przenosisz słowa samodzielnie.",
+  "repeat.autoMoveError": "Nie udało się zapisać ustawienia.",
   "repeat.hint": "Utrwalaj znaczenia — FSRS-6 przywraca zwrot tuż zanim go zapomnisz.",
   "repeat.daysShort": "{count} d",
   "repeat.strugglingHint": "Oznaczane, gdy ostatnio wybrano Again lub było kilka błędów (Again ≥ 2 lub Again + Hard).",
@@ -784,5 +790,5 @@
   "repeat.goodHint": "Przypomniane pewnie.",
   "repeat.easyHint": "Wiedziałem od razu.",
   "repeat.howItWorksTitle": "Jak działa Review",
-  "repeat.howItWorksBody": "Ta zakładka pomaga zapamiętywać tłumaczenia z Learning Now i Learned (bez To Learn). Spróbuj przypomnieć sobie znaczenie, sprawdź i oceń, jak łatwo poszło. FSRS-6 dopasowuje się do odpowiedzi: im łatwiej, tym dłuższa przerwa."
+  "repeat.howItWorksBody": "Ta zakładka pomaga zapamiętywać tłumaczenia z „Uczę się”. Słowa z „Do nauki” i „Opanowane” nie są powtarzane. Spróbuj przypomnieć sobie znaczenie, sprawdź i oceń, jak łatwo poszło. FSRS-6 dopasowuje się do odpowiedzi: im łatwiej, tym dłuższa przerwa."
 }

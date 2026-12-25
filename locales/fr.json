@@ -776,6 +776,12 @@
   "repeat.allCaughtUp": "Tout est à jour pour aujourd’hui.",
   "repeat.unpracticed": "Pas encore en révision",
   "repeat.addToReview": "Ajouter à la révision",
+  "repeat.addToLearned": "Ajouter aux acquis",
+  "repeat.movedToLearned": "Déplacé vers « Acquis »",
+  "repeat.settings": "Réglages de Review",
+  "repeat.autoMove": "Déplacer vers « Acquis » automatiquement",
+  "repeat.autoMoveHint": "À chaque bonne réponse, l’intervalle avant la prochaine révision s’allonge. Quand il atteint {days} jours (environ quatre réponses « Bien » d’affilée), le mot passe dans « Acquis » et quitte la révision. Si l’option est désactivée, tu déplaces toi-même les mots vers « Acquis ».",
+  "repeat.autoMoveError": "Impossible d’enregistrer le réglage.",
   "repeat.hint": "Ancre les traductions — FSRS-6 rappelle chaque expression juste avant que tu ne l’oublies.",
   "repeat.daysShort": "{count} j",
   "repeat.strugglingHint": "Indiqué si la dernière note était Again ou après plusieurs erreurs (Again ≥ 2 ou Again + Hard).",
@@ -784,5 +790,5 @@
   "repeat.goodHint": "Retrouvé clairement.",
   "repeat.easyHint": "Su immédiatement.",
   "repeat.howItWorksTitle": "Comment fonctionne Review",
-  "repeat.howItWorksBody": "Cet onglet t’aide à mémoriser les traductions de Learning Now et Learned (jamais To Learn). Essaie de retrouver le sens, vérifie puis évalue la facilité. FSRS-6 s’adapte à tes réponses : plus c’est facile, plus la pause est longue."
+  "repeat.howItWorksBody": "Cet onglet t’aide à mémoriser les traductions de « En cours ». Les mots de « À apprendre » et « Acquis » ne sont pas révisés. Essaie de retrouver le sens, vérifie puis évalue la facilité. FSRS-6 s’adapte à tes réponses : plus c’est facile, plus la pause est longue."
 }

@@ -23,6 +23,7 @@ import {
   GET as getHistory,
   PATCH as patchHistory,
 } from "@/app/api/practice-memory/history/route";
+import { PUT as putSettings } from "@/app/api/practice-memory/settings/route";
 
 const ORIGIN = "https://unmumble.test";
 
@@ -146,6 +147,26 @@ it("returns undo metadata on debounced POST, guards PATCH with expected (409), a
     phraseId: "api-p1",
     eventId: secondJson.result.eventId,
   }))).status).toBe(404);
+});
+
+it("saves the automatic move setting for the signed-in user only", async () => {
+  const path = "/api/practice-memory/settings";
+  authState.user = null;
+  expect((await putSettings(jsonReq(path, "PUT", { autoMoveToLearned: true }))).status).toBe(401);
+  authState.user = { subject: "api-alice", email: "alice@example.org", name: "Alice" };
+  expect((await putSettings(jsonReq(path, "PUT", { autoMoveToLearned: true }, "https://evil.test"))).status).toBe(403);
+  for (const bad of [undefined, {}, { autoMoveToLearned: 1 }, { autoMoveToLearned: "true" }]) {
+    expect((await putSettings(jsonReq(path, "PUT", bad))).status).toBe(400);
+  }
+  const readSetting = async () => (await (await getMemory(jsonReq("/api/practice-memory", "GET"))).json<{ autoMoveToLearned: boolean }>()).autoMoveToLearned;
+  expect(await readSetting()).toBe(false);
+  for (const autoMoveToLearned of [true, false]) {
+    const saved = await putSettings(jsonReq(path, "PUT", { autoMoveToLearned }));
+    expect(saved.status).toBe(200);
+    expect(saved.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(await saved.json()).toEqual({ autoMoveToLearned });
+    expect(await readSetting()).toBe(autoMoveToLearned);
+  }
 });
 
 it("validates timeZone before mutations and applies it to returned review boards", async () => {

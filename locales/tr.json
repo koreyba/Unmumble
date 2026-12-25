@@ -776,6 +776,12 @@
   "repeat.allCaughtUp": "Bugünlük hepsi tamam.",
   "repeat.unpracticed": "Henüz tekrarda değil",
   "repeat.addToReview": "Tekrara ekle",
+  "repeat.addToLearned": "Öğrenilenlere ekle",
+  "repeat.movedToLearned": "“Öğrenildi” bölümüne taşındı",
+  "repeat.settings": "Review ayarları",
+  "repeat.autoMove": "“Öğrenildi” bölümüne otomatik taşı",
+  "repeat.autoMoveHint": "Her doğru yanıtta bir sonraki tekrara kadar geçen süre uzar. Süre {days} güne ulaşınca (art arda yaklaşık dört “İyi” yanıtı) kelime “Öğrenildi” bölümüne geçer ve tekrardan çıkar. Bu kapalıyken kelimeleri “Öğrenildi” bölümüne kendin taşırsın.",
+  "repeat.autoMoveError": "Ayar kaydedilemedi.",
   "repeat.hint": "Anlamları kalıcılaştır — FSRS-6 her ifadeyi unutmadan hemen önce geri getirir.",
   "repeat.daysShort": "{count} g",
   "repeat.strugglingHint": "Son seferde Again seçildiğinde veya birden fazla hata yapıldığında işaretlenir (Again ≥ 2 veya Again + Hard).",
@@ -784,5 +790,5 @@
   "repeat.goodHint": "Net bir şekilde hatırlandı.",
   "repeat.easyHint": "Anında bildim.",
   "repeat.howItWorksTitle": "Review nasıl çalışır",
-  "repeat.howItWorksBody": "Bu sekme Learning Now ve Learned içindeki çevirileri hatırlamana yardımcı olur (To Learn hariç). Anlamı hatırlamaya çalış, kontrol et ve ne kadar kolay olduğunu puanla. FSRS-6 yanıtlarına göre uyum sağlar: ne kadar kolaysa, aralık o kadar uzun olur."
+  "repeat.howItWorksBody": "Bu sekme “Öğreniyorum” içindeki çevirileri hatırlamana yardımcı olur. “Öğrenilecek” ve “Öğrenildi” içindeki kelimeler tekrar edilmez. Anlamı hatırlamaya çalış, kontrol et ve ne kadar kolay olduğunu puanla. FSRS-6 yanıtlarına göre uyum sağlar: ne kadar kolaysa, aralık o kadar uzun olur."
 }

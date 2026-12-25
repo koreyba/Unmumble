@@ -6,9 +6,12 @@ export const users = sqliteTable("users", {
   email: text("email").notNull().default(""),
   displayName: text("display_name").notNull().default(""),
   nativeLanguage: text("native_language").notNull().default("ru"),
+  autoMoveToLearned: integer("auto_move_to_learned", { mode: "boolean" }).notNull().default(false),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
-});
+}, (table) => [
+  check("users_auto_move_to_learned_check", sql`${table.autoMoveToLearned} IN (0, 1)`),
+]);
 
 export const appSessions = sqliteTable("app_sessions", {
   tokenHash: text("token_hash").primaryKey(),

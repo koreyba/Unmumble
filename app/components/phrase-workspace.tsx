@@ -775,6 +775,12 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     }
   }
 
+  /** Review saves its own moves. This keeps the other tabs and their counts in step. */
+  function applyReviewChange(id: string, changes: Partial<Pick<Phrase, "status" | "translation" | "updated_at">>) {
+    setPhrases((current) => current.map((phrase) => phrase.id === id ? { ...phrase, ...changes } : phrase));
+    if (changes.status && changes.status !== "pick") flashTab(changes.status);
+  }
+
   async function undoAdded() {
     if (!recentlyAdded) return;
     await changeStatus(recentlyAdded, "pick");
@@ -1372,6 +1378,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                     mode={mode}
                     onBoardChange={handleReviewBoardChange}
                     onDepartGhost={launchRowGhost}
+                    onPhraseChange={applyReviewChange}
                     onPrepareOpen={speech.stop}
                     onRetry={() => void loadReviewBoard()}
                     onSpeak={speech.toggle}

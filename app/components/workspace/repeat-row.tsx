@@ -16,6 +16,7 @@ export function RepeatRow({
   revealed,
   contextOpen,
   helpOpen,
+  onAddToLearned,
   onHelpOpenChange,
   onToggleReveal,
   onToggleContext,
@@ -35,6 +36,7 @@ export function RepeatRow({
   revealed: boolean;
   contextOpen: boolean;
   helpOpen: boolean;
+  onAddToLearned?: () => void;
   onHelpOpenChange: (open: boolean) => void;
   onToggleReveal: () => void;
   onToggleContext: () => void;
@@ -182,15 +184,28 @@ export function RepeatRow({
       </div>
 
       {!practice && (
-        <button
-          aria-label={`${t("repeat.addToReview")}: ${item.text}`}
-          className="repeat-rating-btn repeat-row__schedule"
-          disabled={busy}
-          onClick={() => onRate(FIRST_REVIEW_RATING)}
-          type="button"
-        >
-          {t("repeat.addToReview")}
-        </button>
+        <div className="repeat-row__schedule">
+          <button
+            aria-label={`${t("repeat.addToReview")}: ${item.text}`}
+            className="repeat-rating-btn"
+            disabled={busy}
+            onClick={() => onRate(FIRST_REVIEW_RATING)}
+            type="button"
+          >
+            {t("repeat.addToReview")}
+          </button>
+          {onAddToLearned && (
+            <button
+              aria-label={`${t("repeat.addToLearned")}: ${item.text}`}
+              className="repeat-rating-btn"
+              disabled={busy}
+              onClick={onAddToLearned}
+              type="button"
+            >
+              {t("repeat.addToLearned")}
+            </button>
+          )}
+        </div>
       )}
     </article>
   );

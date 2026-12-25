@@ -776,6 +776,11 @@
   "repeat.allCaughtUp": "Todo al día por hoy.",
   "repeat.unpracticed": "Aún no están en repaso",
   "repeat.addToReview": "Añadir al repaso",
+  "repeat.addToLearned": "Añadir a aprendidas",
+  "repeat.movedToLearned": "Movida a «Aprendidas»",
+  "repeat.autoMove": "Mover a «Aprendidas» automáticamente",
+  "repeat.autoMoveHint": "Con cada respuesta correcta, el intervalo hasta el próximo repaso se alarga. Cuando llega a {days} días (unas cuatro respuestas «Bien» seguidas), la palabra pasa a «Aprendidas» y sale del repaso. Si está desactivado, mueves tú las palabras a «Aprendidas».",
+  "repeat.autoMoveError": "No se pudo guardar el ajuste.",
   "repeat.hint": "Afianza significados — FSRS-6 vuelve a traer cada frase justo antes de que la olvides.",
   "repeat.daysShort": "{count} d",
   "repeat.strugglingHint": "Se marca si la última vez elegiste Again o fallaste varias veces (Again ≥ 2 o Again + Hard).",
@@ -784,5 +789,5 @@
   "repeat.goodHint": "Recordado con claridad.",
   "repeat.easyHint": "Lo supe al instante.",
   "repeat.howItWorksTitle": "Cómo funciona Review",
-  "repeat.howItWorksBody": "Esta pestaña te ayuda a recordar traducciones de Learning Now y Learned (nunca To Learn). Intenta recordar el significado, compruébalo y evalúa qué tan fácil fue. FSRS-6 se adapta a tus respuestas: cuanto más fácil resulta, mayor es el intervalo."
+  "repeat.howItWorksBody": "Esta pestaña te ayuda a recordar traducciones de «En curso». Las palabras de «Por aprender» y «Aprendidas» no se repasan. Intenta recordar el significado, compruébalo y evalúa qué tan fácil fue. FSRS-6 se adapta a tus respuestas: cuanto más fácil resulta, mayor es el intervalo."
 }

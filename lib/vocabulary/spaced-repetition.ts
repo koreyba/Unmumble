@@ -7,6 +7,7 @@ import {
   cleanErrorContext,
   compareBinary,
   estimateRetrievability,
+  hasReachedLearned,
   isFirstLearningState,
   isPracticeTimestamp,
   isProblematicPractice,
@@ -72,11 +73,12 @@ export type ReviewBoardItem = {
   practice: PracticeSummary;
 };
 
-/** A saved Learning Now or Learned card with no practice yet, so it is not in the review schedule. */
+/** A saved Learning Now card with no practice yet, so it is not in the review schedule. */
 export type ReviewNewItem = Omit<ReviewBoardItem, "practice"> & { practice: null };
 
 export type ReviewBoard = {
   evaluatedAt: string;
+  autoMoveToLearned: boolean;
   dueToday: ReviewBoardItem[];
   problematic: ReviewBoardItem[];
   upcoming: ReviewBoardItem[];
@@ -127,6 +129,7 @@ type PracticeLogEntryResult = {
   previousEvent?: { rating: PracticeRating; errorContext: string };
   nextEvent?: { rating: PracticeRating; errorContext: string };
   practice?: PracticeSummary;
+  movedToLearned?: true;
   error?: string;
 };
 
@@ -281,6 +284,43 @@ function upsertStateStatement(
   );
 }
 
+/**
+ * Runs right after the state write of a practice. It stamps the card with the
+ * practice time, so undoAutoMoveStatement can tell this move from a manual one.
+ */
+function autoMoveStatement(db: D1Database, userId: string, phraseId: string, practicedAt: string) {
+  return db.prepare(`
+    UPDATE phrase_progress SET status = 'learnt', updated_at = ?
+    WHERE user_id = ? AND phrase_id = ? AND status = 'learning_now' AND changes() = 1
+      AND EXISTS (SELECT 1 FROM users WHERE id = ? AND auto_move_to_learned = 1)
+  `).bind(practicedAt, userId, phraseId, userId);
+}
+
+/** Returns a card to Learning Now when the practice that moved it is corrected or deleted. */
+function undoAutoMoveStatement(
+  db: D1Database,
+  userId: string,
+  phraseId: string,
+  practicedAt: string,
+  nowIso: string,
+) {
+  return db.prepare(`
+    UPDATE phrase_progress SET status = 'learning_now', updated_at = ?
+    WHERE user_id = ? AND phrase_id = ? AND status = 'learnt' AND updated_at = ? AND changes() = 1
+  `).bind(nowIso, userId, phraseId, practicedAt);
+}
+
+export async function setAutoMoveToLearned(
+  db: D1Database,
+  userId: string,
+  enabled: boolean,
+  now: Date = new Date(),
+): Promise<void> {
+  await db.prepare("UPDATE users SET auto_move_to_learned = ?, updated_at = ? WHERE id = ?")
+    .bind(enabled ? 1 : 0, now.toISOString(), userId)
+    .run();
+}
+
 export async function getPracticeSummary(
   db: D1Database,
   userId: string,
@@ -390,8 +430,8 @@ function unpracticedCountQuery(db: D1Database, userId: string, statuses: readonl
 
 const UNPRACTICED_ORDER_SQL = {
   oldest: "julianday(progress.updated_at) ASC, p.id ASC",
-  // Learning Now first, then the most recently moved cards, so a word just added is at the top.
-  board: "progress.status = 'learning_now' DESC, julianday(progress.updated_at) DESC, p.id ASC",
+  // The most recently moved cards first, so a word just added is at the top.
+  board: "julianday(progress.updated_at) DESC, p.id ASC",
 } as const;
 
 function unpracticedRowsQuery(
@@ -473,9 +513,13 @@ export async function recordPracticeReviews(
         };
         const nextEvents = [...events.slice(0, -1), nextEvent];
         const nextState = replayPracticeEvents(nextEvents, entry.phraseId, nowIso);
-        const [eventWrite] = await db.batch([
+        const learned = hasReachedLearned(nextState);
+        const [eventWrite, , moveWrite] = await db.batch([
           updateEventStatement(db, userId, entry.phraseId, target.id, entry.rating, nextNote, eventSnapshot(events)),
           upsertStateStatement(db, userId, entry.phraseId, nextState, true),
+          learned
+            ? autoMoveStatement(db, userId, entry.phraseId, target.practiced_at)
+            : undoAutoMoveStatement(db, userId, entry.phraseId, target.practiced_at, nowIso),
         ]);
         if (eventWrite.meta.changes !== 1) continue;
         cache.set(entry.phraseId, { active: true, state: nextState, latest: nextEvent, eventCount: nextEvents.length });
@@ -488,6 +532,7 @@ export async function recordPracticeReviews(
             nextEvent: { rating: entry.rating, errorContext: nextNote },
           } : {}),
           practice: presentPracticeSummary(nextState, now),
+          ...(learned && moveWrite.meta.changes === 1 ? { movedToLearned: true as const } : {}),
         };
       }
 
@@ -506,7 +551,7 @@ export async function recordPracticeReviews(
           entry.phraseId,
           nowIso,
         );
-      const [eventWrite] = await db.batch([
+      const [eventWrite, , moveWrite] = await db.batch([
         db.prepare(`
           INSERT INTO phrase_practice_events (id, user_id, phrase_id, rating, error_context, practiced_at)
           SELECT ?, ?, ?, ?, ?, ?
@@ -529,6 +574,7 @@ export async function recordPracticeReviews(
           latestSnapshot(latest),
         ),
         upsertStateStatement(db, userId, entry.phraseId, nextState, true),
+        ...(hasReachedLearned(nextState) ? [autoMoveStatement(db, userId, entry.phraseId, nowIso)] : []),
       ]);
       if (eventWrite.meta.changes !== 1) continue;
       cache.set(entry.phraseId, { active: true, state: nextState, latest: newEvent, eventCount: eventCount + 1 });
@@ -537,6 +583,7 @@ export async function recordPracticeReviews(
         debounced: false,
         eventId,
         practice: presentPracticeSummary(nextState, now),
+        ...(moveWrite?.meta.changes === 1 ? { movedToLearned: true as const } : {}),
       };
     }
     void index;
@@ -675,7 +722,7 @@ export async function getReviewCandidates(
 }> {
   const {
     category,
-    includeLearned = true,
+    includeLearned = false,
     includeNew = true,
     now = new Date(),
     timeZone = "UTC",
@@ -766,12 +813,14 @@ export async function getReviewBoard(
 ): Promise<ReviewBoard> {
   const nowIso = now.toISOString();
   const dueWindow = localDayBoundsIso(timeZone, now);
-  // Strictly slice over learning_now and learnt/learned — never to_learn or pick.
-  const reviewStatuses = ["learning_now", "learnt", "learned"] as const;
-  const [practicedResult, unpracticedResult] = await db.batch([
+  // Only Learning Now is in review. A Learned card keeps its history and rejoins when moved back.
+  const reviewStatuses = ["learning_now"] as const;
+  const [practicedResult, unpracticedResult, settingsResult] = await db.batch([
     practicedRowsQuery(db, userId, reviewStatuses),
     unpracticedRowsQuery(db, userId, reviewStatuses, "board"),
+    db.prepare("SELECT auto_move_to_learned AS enabled FROM users WHERE id = ?").bind(userId),
   ]);
+  const settings = settingsResult.results[0] as { enabled: number } | undefined;
 
   const nowMs = now.getTime();
   const dueTodayEntries: Array<{ item: ReviewBoardItem; phraseId: string; practice: PracticeSummary; firstLearning: boolean }> = [];
@@ -839,6 +888,7 @@ export async function getReviewBoard(
 
   return {
     evaluatedAt: nowIso,
+    autoMoveToLearned: settings?.enabled === 1,
     dueToday,
     problematic,
     upcoming,
@@ -847,9 +897,10 @@ export async function getReviewBoard(
 }
 
 /**
- * Lists practiced learning and learned cards by the local day they become due,
- * from `fromDay` to `toDay` inclusive (1 is tomorrow). Cards already due today
- * are only counted, because getReviewCandidates returns them.
+ * Lists practiced cards of one category (learning by default, because learned
+ * cards are out of review) by the local day they become due, from `fromDay` to
+ * `toDay` inclusive (1 is tomorrow). Cards already due today are only counted,
+ * because getReviewCandidates returns them.
  */
 export async function getUpcomingReviews(
   db: D1Database,
@@ -875,17 +926,14 @@ export async function getUpcomingReviews(
   const {
     fromDay = 1,
     toDay = fromDay + DEFAULT_UPCOMING_DAYS - 1,
-    category,
+    category = "learning",
     cursor,
     now = new Date(),
     timeZone = "UTC",
   } = options;
   const limit = clampLimit(options.limit, PRACTICE_READ_LIMIT);
   const today = localDayBoundsIso(timeZone, now);
-  const statuses = category
-    ? REVIEW_STATUSES[category]
-    : [...REVIEW_STATUSES.learning, ...REVIEW_STATUSES.learned];
-  const { results } = await practicedRowsQuery(db, userId, statuses, {
+  const { results } = await practicedRowsQuery(db, userId, REVIEW_STATUSES[category], {
     dueBefore: localDayBoundsIso(timeZone, now, toDay).endIso,
   }).all<CandidateRow>();
 
@@ -1028,6 +1076,9 @@ export async function deletePracticeEvent(
           DELETE FROM phrase_practice_state
           WHERE user_id = ? AND phrase_id = ? AND changes() = 1
         `).bind(userId, phraseId),
+      ...(recomputed && hasReachedLearned(recomputed)
+        ? []
+        : [undoAutoMoveStatement(db, userId, phraseId, events[events.length - 1].practiced_at, nowIso)]),
     ]);
     if (deleted.meta.changes === 1) {
       return {
@@ -1081,6 +1132,9 @@ export async function restorePracticeEvent(
     const [updated] = await db.batch([
       updateEventStatement(db, userId, phraseId, eventId, rating, cleaned.value, eventSnapshot(events)),
       upsertStateStatement(db, userId, phraseId, recomputed, true),
+      ...(hasReachedLearned(recomputed)
+        ? []
+        : [undoAutoMoveStatement(db, userId, phraseId, latest.practiced_at, nowIso)]),
     ]);
     if (updated.meta.changes === 1) {
       return {

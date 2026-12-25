@@ -50,6 +50,29 @@
   opacity: .75;
 }
 
+.repeat-auto-move {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: 8px;
+}
+
+.repeat-auto-move .ui-switch {
+  color: var(--ink, var(--color-text-primary));
+}
+
+.repeat-auto-move .ui-switch__track {
+  background: var(--quiet, var(--color-border-strong));
+}
+
+.repeat-auto-move .ui-switch__track::after {
+  background: var(--paper, var(--color-surface));
+}
+
+.repeat-auto-move .ui-switch[aria-checked="true"] .ui-switch__track {
+  background: var(--play, var(--color-interactive));
+}
+
 .repeat-group__heading {
   display: flex;
   align-items: center;
@@ -139,12 +162,21 @@ details.repeat-collapsible:not([open]) {
   border-bottom: 1px solid var(--hairline, var(--color-border));
 }
 
+/* The word keeps its room, so long button labels stack instead of squeezing it. */
 .repeat-row--new {
-  grid-template-columns: 44px minmax(0, 1fr) auto;
+  grid-template-columns: 44px minmax(266px, 1fr) minmax(0, auto);
 }
 
 .repeat-row__schedule {
+  display: flex;
+  flex-wrap: wrap;
   align-self: center;
+  gap: 6px;
+}
+
+.repeat-row__schedule .repeat-rating-btn {
+  flex: 1 0 auto;
+  padding-inline: 9px;
 }
 
 .repeat-row:last-child {

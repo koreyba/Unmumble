@@ -112,9 +112,9 @@ All new tools are registered under the existing `vocabulary` OAuth scope.
 - Internal FSRS columns (`stability`, `difficulty`, `reps`, `lapses`, `learningStep`, `scheduledDays`, `state`) are not exposed.
 
 ### 6. `get_upcoming_reviews`
-- Input: `{ fromDay?: 1..365 (default 1), toDay?: 1..365 (default fromDay + 6), category?: "learning" | "learned", timeZone?, limit?: 1..20 (default 20), cursor?: { nextReviewAt, phraseId } }`. Days count from today in `timeZone` (1 is tomorrow). Rejects a reversed range and a range over 90 days: `days` ignores `limit`, so a longer one can exceed the 8,192-character result limit of the AI chat.
+- Input: `{ fromDay?: 1..365 (default 1), toDay?: 1..365 (default fromDay + 6), category?: "learning" | "learned" (default "learning"), timeZone?, limit?: 1..20 (default 20), cursor?: { nextReviewAt, phraseId } }`. Days count from today in `timeZone` (1 is tomorrow). Rejects a reversed range and a range over 90 days: `days` ignores `limit`, so a longer one can exceed the 8,192-character result limit of the AI chat.
 - Annotations: `readOnlyHint: true, openWorldHint: false`.
-- Planning only. It lists practiced `learning` and `learned` cards by the local day they become due. Cards already due today are only counted in `dueToday`, because `get_review_candidates` returns them. A card practiced today counts for tomorrow at the earliest.
+- Planning only. It lists practiced cards of one category by the local day they become due. Cards already due today are only counted in `dueToday`, because `get_review_candidates` returns them. A card practiced today counts for tomorrow at the earliest.
 - Output: `{ evaluatedAt, timeZone, dueToday, days: [{ day, date, total, learning, learned }], cards: [{ phraseId, text, category, translation, date, nextReviewAt, lastRating }], nextCursor, hasMore }`. `days` covers the whole range on every page and omits dates without reviews.
 
 ## Component Breakdown
@@ -141,3 +141,10 @@ All new tools are registered under the existing `vocabulary` OAuth scope.
 - **Performance / D1 quota:** `idx_phrase_practice_state_user_due` keeps due lookups bounded without scanning events; `get_review_candidates` loads candidate rows with a single SQL join and ranks in memory within the user's `learning`/`learned` set.
 - **Security & privacy:** every query scopes strictly to `user_id = subject` and active phrase visibility (`source_type = 'preset' OR owner_id = subject`). No raw chat transcripts are stored. Server generates all IDs and timestamps.
 - **Reliability:** atomic `D1.batch` writes where feasible; foreign keys with `ON DELETE CASCADE` clean up deleted custom phrases and users.
+
+## Update (2026-12-25): Learned words are out of review
+
+- Review, `get_review_candidates` and `get_upcoming_reviews` cover `learning` only. `includeLearned` now defaults to `false`; `category: "learned"` still works on request in both tools.
+- FSRS never stops scheduling a card, so "learned" needs a threshold: the next interval reaches 90 days (`LEARNED_INTERVAL_DAYS`). On-time Good answers give intervals of 1, 3, 14, 57 and 196 days, so the fifth practice crosses it.
+- `users.auto_move_to_learned` (off by default) lets that moment move a `learning_now` card to `learnt`. The move happens in the same D1 batch as the practice, from the site and from MCP.
+- The move sets `phrase_progress.updated_at` to the event's `practiced_at`. Correcting, undoing or deleting that practice returns the card only while the two match, so a manual move is never reverted.

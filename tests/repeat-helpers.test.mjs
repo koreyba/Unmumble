@@ -9,6 +9,7 @@ import {
   predictNextReviewItem,
   ratingLabel,
   sortUpcomingItems,
+  willMoveToLearned,
 } from "../app/components/workspace/repeat-format.ts";
 
 const t = (id, values) => values
@@ -123,4 +124,14 @@ test("predictNextReviewItem and sortUpcomingItems order upcoming rows determinis
   const c = makeItem({ phraseId: "c", practice: { ...item.practice, nextReviewAt: "2026-12-25T12:00:00.000Z" } });
   const sorted = sortUpcomingItems([predicted, c, a]);
   assert.deepEqual(sorted.map((entry) => entry.phraseId), ["a", "c", "b"]);
+});
+
+test("willMoveToLearned follows the setting, the grade and the 90-day gap", () => {
+  const item = makeItem({ nextDays: { again: 120, hard: 60, good: 90, easy: 300 } });
+  assert.equal(willMoveToLearned(item, "good", true), true);
+  assert.equal(willMoveToLearned(item, "easy", true), true);
+  assert.equal(willMoveToLearned(item, "good", false), false);
+  assert.equal(willMoveToLearned(item, "hard", true), false);
+  assert.equal(willMoveToLearned(item, "again", true), false);
+  assert.equal(willMoveToLearned(makeItem({ nextDays: undefined }), "easy", true), false);
 });

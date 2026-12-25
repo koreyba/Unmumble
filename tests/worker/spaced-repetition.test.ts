@@ -8,7 +8,7 @@ import { practiceMemoryTools } from "../../lib/agent-tools/practice-memory";
 import { vocabularyTools } from "../../lib/agent-tools/vocabulary";
 import { registerTools } from "../../lib/mcp/server";
 import { editPracticePhrase, readPracticePhrase } from "../../lib/vocabulary/edit-practice-phrase";
-import { advancePracticeState, isFirstLearningState } from "../../lib/vocabulary/fsrs-engine";
+import { advancePracticeState, hasReachedLearned, isFirstLearningState } from "../../lib/vocabulary/fsrs-engine";
 import { INVALID_TIME_ZONE_ERROR, startOfNextLocalDayIso } from "../../lib/vocabulary/page-filters";
 import {
   cleanErrorContext,
@@ -25,6 +25,7 @@ import {
   recordPracticeReviews,
   replayPracticeEvents,
   restorePracticeEvent,
+  setAutoMoveToLearned,
 } from "../../lib/vocabulary/spaced-repetition";
 
 const db = env.DB;
@@ -357,7 +358,7 @@ it("keeps concurrent log_practice and deletePracticeEvent consistent and uses th
   expect(plan.results.map(r => r.detail).join(" ")).toContain("idx_phrase_practice_state_user_due");
 });
 
-it("ranks review candidates from learning and due learned cards only (never to_learn or future)", async () => {
+it("ranks due learning candidates and adds learned cards only on request (never to_learn or future)", async () => {
   await recordPracticeReviews(db, "alice", [
     { phraseId: "c-learned-1", rating: "good" },
   ], new Date("2026-12-01T12:00:00.000Z"));
@@ -373,7 +374,7 @@ it("ranks review candidates from learning and due learned cards only (never to_l
   ], new Date("2026-12-09T12:00:00.000Z"));
 
   const now = new Date("2026-12-10T12:00:00.000Z");
-  const all = await getReviewCandidates(db, "alice", { limit: 10, now });
+  const all = await getReviewCandidates(db, "alice", { limit: 10, includeLearned: true, now });
   const ids = all.candidates.map(c => c.phraseId);
   expect(ids).not.toContain("c-to-learn");
   expect(ids).not.toContain("a02");
@@ -390,7 +391,7 @@ it("ranks review candidates from learning and due learned cards only (never to_l
   expect(truncated.counts.dueLearning).toBeGreaterThan(1);
   expect(truncated.counts.newLearning).toBeGreaterThan(0);
 
-  const withoutLearned = await getReviewCandidates(db, "alice", { includeLearned: false, includeNew: false, now });
+  const withoutLearned = await getReviewCandidates(db, "alice", { includeNew: false, now });
   expect(withoutLearned.candidates.every(c => c.category === "learning" && c.reason !== "new")).toBe(true);
   expect(withoutLearned.counts.dueLearned).toBe(0);
 
@@ -606,22 +607,22 @@ it("moves a card from unpracticed to scheduled on its first rating and back when
 
   const now = new Date("2026-12-10T12:00:00.000Z");
   const before = await getReviewBoard(db, userId, now);
-  expect(before.unpracticed.map(i => i.phraseId)).toEqual(["f-new", "f-old", "f-learned"]);
+  expect(before.unpracticed.map(i => i.phraseId)).toEqual(["f-new", "f-old"]);
   expect([...before.dueToday, ...before.problematic, ...before.upcoming]).toEqual([]);
 
   const rated = await recordPracticeReviews(db, userId, [{ phraseId: "f-new", rating: "good" }], now);
   expect(rated.results[0]).toMatchObject({ ok: true, practice: { nextReviewAt: "2026-12-11T12:00:00.000Z" } });
   const after = await getReviewBoard(db, userId, now);
-  expect(after.unpracticed.map(i => i.phraseId)).toEqual(["f-old", "f-learned"]);
+  expect(after.unpracticed.map(i => i.phraseId)).toEqual(["f-old"]);
   expect(after.upcoming.map(i => i.phraseId)).toEqual(["f-new"]);
 
   await deletePracticeEvent(db, userId, "f-new", rated.results[0].eventId!, now);
   const undone = await getReviewBoard(db, userId, now);
-  expect(undone.unpracticed.map(i => i.phraseId)).toEqual(["f-new", "f-old", "f-learned"]);
+  expect(undone.unpracticed.map(i => i.phraseId)).toEqual(["f-new", "f-old"]);
   expect(undone.upcoming).toEqual([]);
 });
 
-it("builds non-overlapping getReviewBoard sections over learning and learned only", async () => {
+it("builds non-overlapping getReviewBoard sections over learning cards only", async () => {
   const userId = "board-user";
   await db.batch([
     db.prepare("INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES (?, 'board@example.org', 'Board', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')").bind(userId),
@@ -630,17 +631,21 @@ it("builds non-overlapping getReviewBoard sections over learning and learned onl
       ('b-due', 'due word', 'due word', 'просроченное', 'custom', 'board-user', 'bk2', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
       ('b-problem', 'stubborn word', 'stubborn word', 'трудное', 'custom', 'board-user', 'bk3', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
       ('b-upcoming', 'future word', 'future word', 'будущее', 'custom', 'board-user', 'bk4', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
-      ('b-unpracticed', 'fresh word', 'fresh word', 'новое', 'custom', 'board-user', 'bk5', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`),
+      ('b-unpracticed', 'fresh word', 'fresh word', 'новое', 'custom', 'board-user', 'bk5', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('b-learned', 'known word', 'known word', 'знакомое', 'custom', 'board-user', 'bk6', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`),
     db.prepare(`INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at) VALUES
       ('board-user', 'b-to-learn', 'to_learn', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
       ('board-user', 'b-due', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
       ('board-user', 'b-problem', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
-      ('board-user', 'b-upcoming', 'learned', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('board-user', 'b-upcoming', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
+      ('board-user', 'b-learned', 'learnt', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
       ('board-user', 'b-unpracticed', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`),
   ]);
 
   // to_learn practiced & overdue must NEVER appear on the board.
   await recordPracticeReviews(db, userId, [{ phraseId: "b-to-learn", rating: "again", errorContext: "hidden" }], new Date("2026-12-01T10:00:00.000Z"));
+  // A Learned card is out of review even when it is practiced and overdue.
+  await recordPracticeReviews(db, userId, [{ phraseId: "b-learned", rating: "again", errorContext: "hidden" }], new Date("2026-12-01T10:00:00.000Z"));
   // b-due: missed on Dec 1 -> due on Dec 2, problematic=true.
   await recordPracticeReviews(db, userId, [{ phraseId: "b-due", rating: "again", errorContext: "missed prep" }], new Date("2026-12-01T10:00:00.000Z"));
   // b-problem: missed on Dec 1, hard on Dec 10 -> next review > Dec 10, still in problematic!
@@ -655,7 +660,7 @@ it("builds non-overlapping getReviewBoard sections over learning and learned onl
   expect(board.dueToday[0].problematic).toBe(true);
   expect(board.problematic.map(i => i.phraseId)).toEqual(["b-problem"]);
   expect(board.upcoming.map(i => i.phraseId)).toEqual(["b-upcoming"]);
-  // Never-practiced Learning Now and Learned cards are listed so they can join review; to_learn stays out.
+  // Never-practiced Learning Now cards are listed so they can join review; to_learn stays out.
   expect(board.unpracticed).toEqual([{
     phraseId: "b-unpracticed",
     text: "fresh word",
@@ -883,7 +888,7 @@ it("forecasts upcoming reviews by local day with counts, paging and strict MCP i
   const created = "2026-10-01T00:00:00.000Z";
   const cards: Array<[id: string, status: string]> = [
     ["up-due", "learning_now"], ["up-early", "learning_now"], ["up-tomorrow", "learning_now"],
-    ["up-day2", "learned"], ["up-day7", "learnt"], ["up-day8", "learning_now"],
+    ["up-day2", "learning_now"], ["up-day7", "learnt"], ["up-day8", "learning_now"],
     ["up-to-learn", "to_learn"], ["up-removed", "pick"], ["up-unpracticed", "learning_now"], ["up-dst", "learning_now"],
   ];
   await db.batch([
@@ -915,10 +920,9 @@ it("forecasts upcoming reviews by local day with counts, paging and strict MCP i
   expect(week).toMatchObject({ evaluatedAt: now.toISOString(), timeZone: "Europe/Zagreb", dueToday: 1, nextCursor: null, hasMore: false });
   expect(week.days).toEqual([
     { day: 1, date: "2026-12-24", total: 2, learning: 2, learned: 0 },
-    { day: 2, date: "2026-12-25", total: 1, learning: 0, learned: 1 },
-    { day: 7, date: "2026-12-30", total: 1, learning: 0, learned: 1 },
+    { day: 2, date: "2026-12-25", total: 1, learning: 1, learned: 0 },
   ]);
-  expect(week.cards.map(card => card.phraseId)).toEqual(["up-early", "up-tomorrow", "up-day2", "up-day7"]);
+  expect(week.cards.map(card => card.phraseId)).toEqual(["up-early", "up-tomorrow", "up-day2"]);
   expect(week.cards[1]).toEqual({
     phraseId: "up-tomorrow", text: "up-tomorrow", category: "learning", translation: "up-tomorrow перевод",
     date: "2026-12-24", nextReviewAt: "2026-12-24T06:00:00.000Z", lastRating: "again",
@@ -931,10 +935,11 @@ it("forecasts upcoming reviews by local day with counts, paging and strict MCP i
 
   // A later start skips nearer days and still covers a week by default.
   const later = await getUpcomingReviews(db, userId, { ...zagreb, fromDay: 2 });
-  expect(later.days.map(day => day.day)).toEqual([2, 7, 8]);
+  expect(later.days.map(day => day.day)).toEqual([2, 8]);
+  // Learned cards are out of review, so they appear only on request.
   const learned = await getUpcomingReviews(db, userId, { ...zagreb, category: "learned" });
   expect(learned.dueToday).toBe(0);
-  expect(learned.cards.map(card => card.phraseId)).toEqual(["up-day2", "up-day7"]);
+  expect(learned.cards.map(card => card.phraseId)).toEqual(["up-day7"]);
 
   // Counts cover the whole range on every page.
   const first = await getUpcomingReviews(db, userId, { ...zagreb, toDay: 8, limit: 3 });
@@ -942,7 +947,7 @@ it("forecasts upcoming reviews by local day with counts, paging and strict MCP i
   expect(first.nextCursor).toEqual({ nextReviewAt: "2026-12-25T12:00:00.000Z", phraseId: "up-day2" });
   const second = await getUpcomingReviews(db, userId, { ...zagreb, toDay: 8, limit: 3, cursor: first.nextCursor! });
   expect(second.days).toEqual(first.days);
-  expect(second.cards.map(card => card.phraseId)).toEqual(["up-day7", "up-day8"]);
+  expect(second.cards.map(card => card.phraseId)).toEqual(["up-day8"]);
   expect(second.nextCursor).toBeNull();
 
   // On a 25h day, a card practiced at 00:30 falls due at 23:30 the same day. It counts for tomorrow, not today.
@@ -970,4 +975,88 @@ it("forecasts upcoming reviews by local day with counts, paging and strict MCP i
   ]) {
     expect((await callMcp("get_upcoming_reviews", args)).isError).toBe(true);
   }
+});
+
+it("moves a card to Learned once its gap reaches the threshold, only when the user turned that on", async () => {
+  const userId = "auto-user";
+  const at = "2026-01-01T00:00:00.000Z";
+  await db.batch([
+    db.prepare("INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES (?, 'auto@example.org', 'Auto', ?, ?)").bind(userId, at, at),
+    db.prepare(`INSERT INTO phrases (id, text, pattern, translation, source_type, owner_id, card_key, created_at, updated_at) VALUES
+      ('m-off', 'off word', 'off word', 'один', 'custom', 'auto-user', 'mk1', ?1, ?1),
+      ('m-on', 'on word', 'on word', 'два', 'custom', 'auto-user', 'mk2', ?1, ?1),
+      ('m-to-learn', 'later word', 'later word', 'три', 'custom', 'auto-user', 'mk3', ?1, ?1)`).bind(at),
+    db.prepare(`INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at) VALUES
+      ('auto-user', 'm-off', 'learning_now', ?1, ?1),
+      ('auto-user', 'm-on', 'learning_now', ?1, ?1),
+      ('auto-user', 'm-to-learn', 'to_learn', ?1, ?1)`).bind(at),
+  ]);
+  const progress = (phraseId: string) => db.prepare("SELECT status, updated_at FROM phrase_progress WHERE user_id = ? AND phrase_id = ?")
+    .bind(userId, phraseId).first<{ status: string; updated_at: string }>();
+  const log = async (phraseId: string, rating: "again" | "hard" | "good" | "easy", when: Date) =>
+    (await recordPracticeReviews(db, userId, [{ phraseId, rating }], when, { includeUndoMeta: true })).results[0];
+  /** Answers Good on each due date and returns the last result with its time. */
+  const answerGood = async (phraseId: string, times: number) => {
+    let when = new Date("2026-01-01T10:00:00.000Z");
+    let last = await log(phraseId, "good", when);
+    for (let i = 1; i < times; i += 1) {
+      expect(last.movedToLearned).toBeUndefined();
+      when = new Date(last.practice!.nextReviewAt);
+      last = await log(phraseId, "good", when);
+    }
+    return { last, when };
+  };
+
+  // Off by default: the schedule passes the threshold, but the card stays in review.
+  expect((await getReviewBoard(db, userId)).autoMoveToLearned).toBe(false);
+  expect((await answerGood("m-off", 5)).last.movedToLearned).toBeUndefined();
+  expect((await progress("m-off"))?.status).toBe("learning_now");
+
+  await setAutoMoveToLearned(db, userId, true);
+  expect((await getReviewBoard(db, userId)).autoMoveToLearned).toBe(true);
+  // Turning it on moves nothing by itself, and To Learn cards never jump to Learned.
+  expect((await progress("m-off"))?.status).toBe("learning_now");
+  expect((await answerGood("m-to-learn", 5)).last.movedToLearned).toBeUndefined();
+  expect((await progress("m-to-learn"))?.status).toBe("to_learn");
+
+  // The first practice plus four Good answers, as the hint in Review says.
+  const { last, when } = await answerGood("m-on", 5);
+  expect(last.movedToLearned).toBe(true);
+  expect(await progress("m-on")).toEqual({ status: "learnt", updated_at: when.toISOString() });
+  const later = (minutes: number) => new Date(when.getTime() + minutes * 60_000);
+  const boardIds = async () => {
+    const board = await getReviewBoard(db, userId, later(10));
+    return [...board.dueToday, ...board.problematic, ...board.upcoming, ...board.unpracticed].map(i => i.phraseId);
+  };
+  expect(await boardIds()).not.toContain("m-on");
+
+  // Correcting the grade in the same session returns the card, and correcting it back moves it again.
+  expect((await log("m-on", "again", later(1))).movedToLearned).toBeUndefined();
+  expect((await progress("m-on"))?.status).toBe("learning_now");
+  const regraded = await log("m-on", "easy", later(2));
+  expect(regraded).toMatchObject({ debounced: true, movedToLearned: true });
+
+  // Undo of that correction restores the grade and the category together.
+  const restored = await restorePracticeEvent(
+    db, userId, "m-on", regraded.eventId!, "again", "", { rating: "easy", errorContext: "" }, later(3),
+  );
+  expect(restored.ok).toBe(true);
+  expect((await progress("m-on"))?.status).toBe("learning_now");
+  expect((await log("m-on", "good", later(4))).movedToLearned).toBe(true);
+  await deletePracticeEvent(db, userId, "m-on", regraded.eventId!, later(5));
+  expect((await progress("m-on"))?.status).toBe("learning_now");
+  expect(await boardIds()).toContain("m-on");
+
+  // A manual move is the user's choice, so deleting practice never reverts it.
+  const manual = await log("m-on", "hard", later(60));
+  await db.prepare("UPDATE phrase_progress SET status = 'learnt', updated_at = ? WHERE user_id = ? AND phrase_id = 'm-on'")
+    .bind(later(61).toISOString(), userId).run();
+  await deletePracticeEvent(db, userId, "m-on", manual.eventId!, later(62));
+  expect((await progress("m-on"))?.status).toBe("learnt");
+});
+
+it("never counts a missed card as learned", () => {
+  expect(hasReachedLearned({ fsrs_scheduled_days: 89, last_rating: "good" })).toBe(false);
+  expect(hasReachedLearned({ fsrs_scheduled_days: 90, last_rating: "good" })).toBe(true);
+  expect(hasReachedLearned({ fsrs_scheduled_days: 90, last_rating: "again" })).toBe(false);
 });

@@ -34,3 +34,4 @@ export {
 export { InfoPopover } from "./info-popover";
 export { Notice, type NoticeTone } from "./notice";
 export { Skeleton, Spinner } from "./spinner";
+export { Switch } from "./switch";

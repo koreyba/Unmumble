@@ -1,3 +1,4 @@
+import { LEARNED_INTERVAL_DAYS } from "../../../lib/vocabulary/contracts.ts";
 import { calendarDaysBetween } from "../../../lib/vocabulary/page-filters.ts";
 import type { Translate } from "../interface-language.tsx";
 import type {
@@ -87,6 +88,15 @@ export function predictNextReviewItem(
       nextReviewAt,
     },
   };
+}
+
+/** Predicts the automatic move, so the card does not flash in Upcoming before the server answers. */
+export function willMoveToLearned(
+  item: ReviewBoardItem | ReviewNewItem,
+  rating: PracticeRating,
+  autoMoveToLearned: boolean,
+): boolean {
+  return autoMoveToLearned && rating !== "again" && (item.nextDays?.[rating] ?? 0) >= LEARNED_INTERVAL_DAYS;
 }
 
 /** Any first grade returns the card tomorrow, so adding a word to review needs no question. */

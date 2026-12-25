@@ -776,6 +776,11 @@
   "repeat.allCaughtUp": "Für heute alles erledigt.",
   "repeat.unpracticed": "Noch nicht in der Wiederholung",
   "repeat.addToReview": "Zur Wiederholung hinzufügen",
+  "repeat.addToLearned": "Zu „Gelernt“ hinzufügen",
+  "repeat.movedToLearned": "Nach „Gelernt“ verschoben",
+  "repeat.autoMove": "Automatisch nach „Gelernt“ verschieben",
+  "repeat.autoMoveHint": "Mit jeder richtigen Antwort wird die Pause bis zur nächsten Wiederholung länger. Sobald sie {days} Tage erreicht (etwa viermal „Gut“ in Folge), kommt das Wort nach „Gelernt“ und wird nicht mehr wiederholt. Ist die Option aus, verschiebst du Wörter selbst nach „Gelernt“.",
+  "repeat.autoMoveError": "Die Einstellung konnte nicht gespeichert werden.",
   "repeat.hint": "Festige Wortbedeutungen — FSRS-6 holt jede Phrase kurz vor dem Vergessen zurück.",
   "repeat.daysShort": "{count} T",
   "repeat.strugglingHint": "Wird gesetzt, wenn zuletzt Again gewählt wurde oder es mehrere Fehler gab (Again ≥ 2 oder Again + Hard).",
@@ -784,5 +789,5 @@
   "repeat.goodHint": "Sicher erinnert.",
   "repeat.easyHint": "Sofort gewusst.",
   "repeat.howItWorksTitle": "So funktioniert Review",
-  "repeat.howItWorksBody": "Dieser Tab hilft dir, Übersetzungen aus Learning Now und Learned zu behalten (To Learn bleibt außen vor). Versuche dich an die Bedeutung zu erinnern, prüfe sie und bewerte, wie leicht es war. FSRS-6 passt sich an: je leichter es fiel, desto länger die Pause."
+  "repeat.howItWorksBody": "Dieser Tab hilft dir, Übersetzungen aus „In Arbeit“ zu behalten. Wörter aus „Zu lernen“ und „Gelernt“ werden nicht wiederholt. Versuche dich an die Bedeutung zu erinnern, prüfe sie und bewerte, wie leicht es war. FSRS-6 passt sich an: je leichter es fiel, desto länger die Pause."
 }

@@ -8,6 +8,12 @@ export const VOCABULARY_LIMITS = Object.freeze({
   repositoryPersonalMeanings: 7,
 });
 
+/**
+ * FSRS keeps scheduling a card forever, only with longer gaps. Once the next
+ * gap reaches this many days, the word counts as learned.
+ */
+export const LEARNED_INTERVAL_DAYS = 90;
+
 export const VOCABULARY_LEGACY_MEANING_ID = "legacy";
 export const VOCABULARY_SCOPED_LEGACY_MEANING_PREFIX = "legacy:";
 

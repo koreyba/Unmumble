@@ -280,6 +280,127 @@ test("Review tab adds a word to review with one button and Undo returns it", asy
   expect(overflow).toBe(true);
 });
 
+test("Add to learned takes a word out of Review and Undo brings it back", async ({ page }) => {
+  const fresh = makeBoard({ dueToday: [], problematic: [], upcoming: [], unpracticed: [defaultNewItem] });
+  const statuses: string[] = [];
+  await stubCatalog(page);
+  await page.route("**/api/session", (route) => route.fulfill({
+    json: { user: { id: "u1", email: "user@example.org", name: "User" } },
+  }));
+  await page.route("**/api/phrases", async (route) => {
+    if (route.request().method() === "PATCH") {
+      const payload = route.request().postDataJSON() as { id: string; status: string };
+      expect(payload.id).toBe("p-new");
+      statuses.push(payload.status);
+      await route.fulfill({ json: { ok: true, status: payload.status, translation: defaultNewItem.translation, updated_at: evaluatedAt } });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        user: { id: "u1", email: "user@example.org", name: "User" },
+        phrases: [{
+          id: "p-new", text: defaultNewItem.text, status: "learning_now", sourceType: "custom",
+          translation: defaultNewItem.translation, context: "", created_at: evaluatedAt, updated_at: evaluatedAt,
+        }],
+      },
+    });
+  });
+  await page.route(/^https?:\/\/[^/]+\/api\/practice-memory(?:\?.*)?$/, (route) => route.fulfill({ json: fresh }));
+
+  await page.goto("/practice");
+  await page.getByRole("tab", { name: /Review/ }).click();
+  const card = page.locator(".repeat-row[data-phrase-id='p-new']");
+  await expect(card.getByRole("button", { name: "Add to review: call it a day" })).toBeVisible();
+  await card.getByRole("button", { name: "Add to learned: call it a day" }).click();
+  await expect(page.getByText("call it a day · Moved to Learned")).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /^Learned/ })).toContainText("1");
+  await expect(page.getByRole("tab", { name: /^Learning Now/ })).toContainText("0");
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(card).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Learning Now/ })).toContainText("1");
+  expect(statuses).toEqual(["learnt", "learning_now"]);
+});
+
+test("the automatic move setting is saved, explained and applied to the next review", async ({ page }) => {
+  const due = { ...defaultDueItem, problematic: false, nextDays: { again: 1, hard: 80, good: 196, easy: 400 } };
+  let board = makeBoard({ dueToday: [due], problematic: [], upcoming: [] });
+  let failNextSave = true;
+  await stubCatalog(page);
+  await page.route("**/api/session", (route) => route.fulfill({
+    json: { user: { id: "u1", email: "user@example.org", name: "User" } },
+  }));
+  await page.route("**/api/phrases", (route) => route.fulfill({
+    json: {
+      user: { id: "u1", email: "user@example.org", name: "User" },
+      phrases: [{
+        id: "p-due", text: due.text, status: "learning_now", sourceType: "custom",
+        translation: due.translation, context: "", created_at: evaluatedAt, updated_at: evaluatedAt,
+      }],
+    },
+  }));
+  await page.route("**/api/practice-memory/settings", async (route) => {
+    expect(route.request().method()).toBe("PUT");
+    expect(route.request().postDataJSON()).toEqual({ autoMoveToLearned: true });
+    if (failNextSave) {
+      failNextSave = false;
+      await route.fulfill({ status: 500, json: { error: "nope" } });
+      return;
+    }
+    board = { ...board, autoMoveToLearned: true };
+    await route.fulfill({ json: { autoMoveToLearned: true } });
+  });
+  await page.route(/^https?:\/\/[^/]+\/api\/practice-memory(?:\?.*)?$/, async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ json: board });
+      return;
+    }
+    await route.fulfill({
+      json: {
+        result: {
+          ok: true, debounced: false, eventId: "e-last", movedToLearned: true,
+          practice: { ...due.practice, nextReviewAt: "2027-07-06T12:00:00.000Z" },
+        },
+        board: makeBoard({ dueToday: [], problematic: [], upcoming: [], unpracticed: [defaultNewItem], autoMoveToLearned: true }),
+      },
+    });
+  });
+  await page.route("**/api/practice-memory/history**", (route) => route.fulfill({ json: { deleted: true, board } }));
+
+  await page.goto("/practice");
+  await page.getByRole("tab", { name: /Review/ }).click();
+  const toggle = page.getByRole("switch", { name: "Move to Learned automatically" });
+  await expect(toggle).not.toBeChecked();
+  await page.getByRole("button", { name: "Explain Move to Learned automatically" }).click();
+  const help = page.getByRole("dialog", { name: "Move to Learned automatically" });
+  await expect(help).toContainText("90 days");
+  expect(await help.evaluate((el) => {
+    const rect = el.getBoundingClientRect();
+    return rect.left >= 0 && rect.right <= window.innerWidth + 1;
+  })).toBe(true);
+  await page.keyboard.press("Escape");
+
+  // A failed save must not leave the switch showing a value the server does not have.
+  await toggle.click();
+  await expect(page.getByText("Could not save the setting.")).toBeVisible();
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await expect(page.getByText("Could not save the setting.")).toBeHidden();
+
+  const dueCard = page.locator(".repeat-row[data-phrase-id='p-due']");
+  await dueCard.getByRole("button", { name: "Show translation" }).click();
+  await dueCard.getByRole("button", { name: /Good/ }).click();
+  await expect(page.getByText("run into · Moved to Learned")).toBeVisible();
+  await expect(dueCard).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /^Learned/ })).toContainText("1");
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(dueCard).toBeVisible();
+  await expect(page.getByRole("tab", { name: /^Learned/ })).toContainText("0");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
 test("Review tab handles Struggling reaching zero and Upcoming 0 -> 1 cleanly", async ({ page }) => {
   let board = makeBoard({ problematic: [], upcoming: [] });
   await stubCatalog(page);

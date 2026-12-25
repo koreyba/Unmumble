@@ -337,7 +337,7 @@ it("supports the official client over Streamable HTTP and advertises a single ac
     expect(tools.tools.map(tool => tool.name).sort()).toEqual(Object.values(vocabularyFeatures).flat().sort());
     expect(tools.tools.map(tool => tool.name)).toEqual(expect.arrayContaining([
       "list_catalog", "add_catalog_phrase",
-      "log_practice", "get_review_candidates", "get_practice_history", "delete_practice_event",
+      "log_practice", "get_review_candidates", "get_upcoming_reviews", "get_practice_history", "delete_practice_event",
     ]));
     const result = await client.callTool({ name: "start_listening_practice", arguments: { text: "how are you" } });
     expect(result.structuredContent).toMatchObject({ url: resource.replace("/mcp", "/trainer?phrase=how+are+you&play=1") });
@@ -360,6 +360,12 @@ it("supports the official client over Streamable HTTP and advertises a single ac
     });
     const afterLog = await client.callTool({ name: "get_review_candidates", arguments: { category: "learning" } });
     expect((afterLog.structuredContent as { candidates: { phraseId: string }[] }).candidates.map(c => c.phraseId)).not.toContain(phraseId);
+    const upcoming = await client.callTool({ name: "get_upcoming_reviews", arguments: { fromDay: 1, toDay: 1 } });
+    expect(upcoming.structuredContent).toMatchObject({
+      dueToday: 0,
+      days: [{ day: 1, total: 1, learning: 1, learned: 0 }],
+      cards: [{ phraseId, translation: "наверстать", nextReviewAt: loggedPractice.nextReviewAt, lastRating: "easy" }],
+    });
     const history = await client.callTool({ name: "get_practice_history", arguments: { phraseId } });
     const eventId = (history.structuredContent as { entries: { eventId: string }[] }).entries[0].eventId;
     const deleted = await client.callTool({ name: "delete_practice_event", arguments: { phraseId, eventId } });

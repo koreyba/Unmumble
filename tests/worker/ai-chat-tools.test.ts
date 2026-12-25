@@ -237,6 +237,38 @@ it("offers the next page of any list in the following turn", async () => {
   expect(second.entries[0].phraseId).not.toBe(first.entries[0].phraseId);
 });
 
+it("forecasts the longest range in the learner's time zone within the size limit", async () => {
+  const reviewDays = Array.from({ length: 90 }, (_, index) => index + 1);
+  const at = new Date().toISOString();
+  await db.batch(reviewDays.flatMap((day) => [
+    db.prepare(`
+      INSERT INTO phrases (id, text, pattern, translation, source_type, owner_id, card_key, created_at, updated_at)
+      VALUES (?1, ?1, ?1, 'перевод', 'custom', ?2, ?1, ?3, ?3)
+    `).bind(`forecast-${day}`, user.subject, at),
+    db.prepare(`
+      INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at) VALUES (?1, ?2, 'learned', ?3, ?3)
+    `).bind(user.subject, `forecast-${day}`, at),
+    db.prepare(`
+      INSERT INTO phrase_practice_state (
+        user_id, phrase_id, practice_count, good_count, last_rating, last_practiced_at, next_review_at, fsrs_state,
+        fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses, fsrs_scheduled_days, fsrs_learning_step,
+        fsrs_schedule_status, updated_at
+      ) VALUES (?1, ?2, 1, 1, 'good', ?3, ?4, 2, 1, 5, 1, 0, 1, 0, 'review', ?3)
+    `).bind(user.subject, `forecast-${day}`, at, new Date(Date.now() + day * 86_400_000).toISOString()),
+  ]));
+
+  script([
+    [{ toolName: "get_upcoming_reviews", input: { toDay: 90, category: "learned", timeZone: "UTC" } }],
+    "Вот расписание.",
+  ]);
+  const { answer, calls } = await send("forecast", { timeZone: "Asia/Kolkata" });
+  expect(answer).toMatchObject({ status: "complete", content: "Вот расписание." });
+  const forecast = JSON.parse(calls[0].result_json);
+  expect(forecast).toMatchObject({ ok: true, timeZone: "Asia/Kolkata", hasMore: true });
+  expect(forecast.days).toHaveLength(90);
+  expect(forecast.nextCursor.phraseId).toBe(forecast.cards.at(-1).phraseId);
+});
+
 it("makes a model that keeps calling tools answer", async () => {
   const model = script([
     ...Array.from({ length: 5 }, () => [{ toolName: "get_vocabulary_stats", input: {} }]),

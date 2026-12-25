@@ -9,6 +9,7 @@ export const vocabularyFeatures = {
     "get_vocabulary_stats",
     "log_practice",
     "get_review_candidates",
+    "get_upcoming_reviews",
     "get_practice_history",
     "delete_practice_event",
   ],

@@ -111,6 +111,12 @@ All new tools are registered under the existing `vocabulary` OAuth scope.
 - Adds `practice`: `null` or `{ practiceCount, successCount, failureCount, ratings: { again, hard, good, easy }, lastRating, lastErrorContext, lastPracticedAt, nextReviewAt, retrievability }`.
 - Internal FSRS columns (`stability`, `difficulty`, `reps`, `lapses`, `learningStep`, `scheduledDays`, `state`) are not exposed.
 
+### 6. `get_upcoming_reviews`
+- Input: `{ fromDay?: 1..365 (default 1), toDay?: 1..365 (default fromDay + 6), category?: "learning" | "learned", timeZone?, limit?: 1..20 (default 20), cursor?: { nextReviewAt, phraseId } }`. Days count from today in `timeZone` (1 is tomorrow). Rejects a reversed range and a range over 90 days: `days` ignores `limit`, so a longer one can exceed the 8,192-character result limit of the AI chat.
+- Annotations: `readOnlyHint: true, openWorldHint: false`.
+- Planning only. It lists practiced `learning` and `learned` cards by the local day they become due. Cards already due today are only counted in `dueToday`, because `get_review_candidates` returns them. A card practiced today counts for tomorrow at the earliest.
+- Output: `{ evaluatedAt, timeZone, dueToday, days: [{ day, date, total, learning, learned }], cards: [{ phraseId, text, category, translation, date, nextReviewAt, lastRating }], nextCursor, hasMore }`. `days` covers the whole range on every page and omits dates without reviews.
+
 ## Component Breakdown
 
 - `db/schema.ts` + generated Drizzle migration `drizzle/0029_*.sql`

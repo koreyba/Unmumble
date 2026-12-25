@@ -68,7 +68,7 @@ export function RepeatRow({
       <div className="repeat-row__body">
         <div className="repeat-row__heading">
           <div className="repeat-row__term">
-            <span className="repeat-row__text" lang="en">{item.text}</span>
+            <span className="phrase-row__text" lang="en">{item.text}</span>
             {onSpeak && (
               <PhraseSpeakButton
                 onClick={() => onSpeak({ id: item.phraseId, text: item.text })}
@@ -94,7 +94,7 @@ export function RepeatRow({
 
         {contextOpen && (
           <p
-            className={cx("repeat-row__context repeat-row__context--standalone", !item.context && "is-empty")}
+            className={cx("repeat-row__context", !item.context && "is-empty")}
             id={contextId}
             lang={item.context ? "en" : undefined}
           >

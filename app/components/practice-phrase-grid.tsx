@@ -1,7 +1,8 @@
 "use client";
 
 import { useTranslate } from "@/app/components/interface-language";
-import { ChevronRightIcon, cx } from "@/app/components/ui";
+import { cx } from "@/app/components/ui";
+import { PracticeTimeGroup } from "@/app/components/workspace/practice-time-group";
 
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { ReactNode, useCallback, useLayoutEffect, useRef, useState } from "react";
@@ -81,10 +82,6 @@ function VirtualizedPracticePhraseGrid<T extends { id: string }>({
     };
   }, [items.length]);
 
-  useLayoutEffect(() => {
-    virtualizer.measure();
-  }, [items, scrollMargin, virtualizer]);
-
   const virtualRows = virtualizer.getVirtualItems();
   const renderedCount = virtualRows.reduce((count, row) => (
     count + practiceVirtualRow(items, row.index, PRACTICE_GRID_COLUMNS).length
@@ -147,44 +144,27 @@ export function PracticePhraseGrid<T extends { id: string }>({
   return (
     <div className="practice-time-groups">
       {groups.map((group) => {
-        const collapsed = Boolean(collapsedBuckets?.has(group.id));
         const isOrigin = dragOriginBucket === group.id;
         const isDropTarget = dropTargetBucket === group.id;
         const isPulsing = pulseBucketId === group.id;
         return (
-          <section
+          <PracticeTimeGroup
             className={cx(
-              "practice-time-group",
-              collapsed && "is-collapsed",
               isOrigin && "is-drag-origin",
               isDropTarget && "is-drop-target",
               isPulsing && "is-count-pulsing",
             )}
+            collapsed={Boolean(collapsedBuckets?.has(group.id))}
+            count={group.items.length}
             data-drop-target={isDropTarget || undefined}
             data-practice-bucket={isOrigin ? undefined : group.id}
             data-practice-group={group.id}
             key={group.id}
+            label={group.label}
+            onToggle={() => onToggleBucket?.(group.id)}
           >
-            <h2 className="practice-time-group__heading">
-              <button
-                aria-expanded={!collapsed}
-                className="practice-time-group__toggle"
-                onClick={() => onToggleBucket?.(group.id)}
-                type="button"
-              >
-                <span aria-hidden="true" className="practice-time-group__chevron">
-                  <ChevronRightIcon size={15} />
-                </span>
-                <span className="practice-time-group__title">{group.label}</span>
-                <span className="practice-time-group__count">{group.items.length}</span>
-              </button>
-            </h2>
-            {!collapsed && (
-              <div className="practice-time-group__list">
-                <PracticePhraseList items={group.items} renderItem={renderItem} />
-              </div>
-            )}
-          </section>
+            <PracticePhraseList items={group.items} renderItem={renderItem} />
+          </PracticeTimeGroup>
         );
       })}
     </div>

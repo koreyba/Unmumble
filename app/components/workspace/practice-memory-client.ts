@@ -15,6 +15,8 @@ export function practiceMemoryUrl(timeZone?: string): string {
     : "/api/practice-memory";
 }
 
+export type PracticeRequest = <T>(url: string, init: RequestInit | undefined, fallbackError: string) => Promise<T>;
+
 export async function requestPracticeJson<T>(
   url: string,
   init: RequestInit | undefined,

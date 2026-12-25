@@ -61,11 +61,11 @@ export function InfoPopover({
   }, [open]);
 
   return (
-    <div className="ui-help" ref={rootRef}>
+    <div className={cx("ui-help", Boolean(icon) && "ui-help--icon")} ref={rootRef}>
       <button
         aria-expanded={open}
         aria-label={icon ? label : t("common.explain", { label })}
-        className={cx("ui-help__trigger", Boolean(icon) && "ui-help__trigger--icon")}
+        className="ui-help__trigger"
         onClick={(event) => {
           event.stopPropagation();
           onOpenChange(!open);

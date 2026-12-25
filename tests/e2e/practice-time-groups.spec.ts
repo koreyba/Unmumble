@@ -226,3 +226,73 @@ test("reordering within a time bucket stays inside that bucket and pairs with th
     "earlier second",
   ]);
 });
+
+test("a long group keeps rows of different heights apart while the page scrolls", async ({ page }) => {
+  await stubCatalog(page);
+  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.addInitScript(({ today, week }) => {
+    // More than 50 words in a group turns on the virtual list, which positions every row itself.
+    // The word in Today makes the page show groups, so the list does not start at a fixed place.
+    localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
+      customPhrases: Array.from({ length: 80 }, (_, index) => ({
+        id: `p-${index}`,
+        text: `long list phrase ${index}`,
+        status: "learning_now",
+        translation: index % 3 ? "a translation that is long enough to take two lines on a phone" : "short",
+        context: index % 4 ? `Someone used long list phrase ${index} in a sentence and nobody noticed.` : "",
+        createdAt: index ? week : today,
+        updatedAt: index ? week : today,
+      })),
+    }));
+  }, { today: daysAgoIso(0), week: daysAgoIso(3) });
+  await page.goto("/practice");
+  await page.getByRole("tab", { name: /Learning Now/ }).click();
+  await expect(page.locator(".practice-virtual-list")).toHaveAttribute("data-total-count", "79");
+
+  const worstOverlap = () => page.evaluate(() => {
+    const rows = [...document.querySelectorAll(".practice-virtual-row")]
+      .map((row) => row.getBoundingClientRect())
+      .sort((a, b) => a.top - b.top);
+    return Math.max(...rows.slice(1).map((row, index) => rows[index].bottom - row.top));
+  });
+  for (const top of [0, 2500, 1200]) {
+    await page.evaluate((y) => window.scrollTo(0, y), top);
+    await expect.poll(worstOverlap).toBeLessThanOrEqual(1);
+    // The heights must also survive the updates that follow a scroll.
+    await page.waitForTimeout(300);
+    expect(await worstOverlap()).toBeLessThanOrEqual(1);
+  }
+});
+
+test("group headings sit centered in their hover frame on every tab", async ({ page }) => {
+  await stubCatalog(page);
+  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.addInitScript(({ today, week }) => {
+    localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
+      customPhrases: [
+        { id: "p-today", text: "today phrase", status: "learning_now", translation: "", createdAt: today, updatedAt: today },
+        { id: "p-week", text: "week phrase", status: "learning_now", translation: "", createdAt: week, updatedAt: week },
+      ],
+    }));
+  }, { today: daysAgoIso(0), week: daysAgoIso(3) });
+  await page.goto("/practice");
+
+  for (const tab of [/Learning Now/, /^Review/]) {
+    await page.getByRole("tab", { name: tab }).click();
+    const toggles = page.locator(".practice-time-group__toggle");
+    await expect(toggles.nth(1)).toBeVisible();
+    const frames = await toggles.evaluateAll(elements => elements.map((toggle) => {
+      const frame = toggle.getBoundingClientRect();
+      const box = (selector: string) => toggle.querySelector(selector)!.getBoundingClientRect();
+      const title = box(".practice-time-group__title");
+      return {
+        left: Math.round(box(".practice-time-group__chevron").left - frame.left),
+        right: Math.round(frame.right - box(".practice-time-group__count").right),
+        offCenter: Math.round(Math.abs((title.top + title.bottom) / 2 - (frame.top + frame.bottom) / 2)),
+      };
+    }));
+    // The same room on both sides on a phone and on a desktop, open or collapsed.
+    expect(frames).toEqual(frames.map(() => ({ left: 8, right: 8, offCenter: 0 })));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  }
+});

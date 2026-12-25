@@ -3,6 +3,13 @@
   margin-top: 10px;
 }
 
+.repeat-examples {
+  margin: 4px 0 16px;
+  border-color: transparent;
+  background: var(--wash, var(--color-interactive-soft));
+  color: var(--ink, var(--color-text-primary));
+}
+
 .repeat-toolbar {
   position: relative;
   display: flex;
@@ -47,10 +54,7 @@
 }
 
 .repeat-filters .ui-chip {
-  border: 0;
   background: var(--wash, var(--color-interactive-soft));
-  color: var(--ink, var(--color-text-primary));
-  font-weight: 500;
 }
 
 .repeat-filters .ui-chip[aria-pressed="true"] {
@@ -83,80 +87,11 @@
   background: var(--play, var(--color-interactive));
 }
 
-.repeat-group__heading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 6px 0;
-  color: var(--ink, var(--color-text-primary));
-  font: 650 18px/1.25 var(--app-ui-font);
-  letter-spacing: -.024em;
-}
-
 .repeat-group__empty {
   margin: 0;
   padding: 14px 0;
   color: var(--quiet, var(--color-text-secondary));
   font-size: 14.5px;
-}
-
-details.repeat-collapsible:not([open]) {
-  display: block;
-  padding: 8px 0;
-}
-
-.repeat-collapsible__summary {
-  list-style: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: calc(100% + 16px);
-  min-height: 44px;
-  padding: 6px 8px;
-  margin-inline: -8px;
-  border-radius: var(--radius-sm);
-  color: var(--ink, var(--color-text-primary));
-  font: 650 18px/1.25 var(--app-ui-font);
-  letter-spacing: -.024em;
-  cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-out);
-}
-
-.repeat-collapsible__summary::-webkit-details-marker {
-  display: none;
-}
-
-@media (hover: hover) {
-  .repeat-collapsible__summary:hover {
-    background: var(--wash, var(--color-interactive-soft));
-  }
-}
-
-.repeat-collapsible__summary:focus-visible {
-  outline: 2px solid var(--play, var(--color-focus));
-  outline-offset: 2px;
-}
-
-.repeat-collapsible[open] > .repeat-collapsible__summary > .repeat-collapsible__chevron {
-  transform: rotate(90deg);
-}
-
-.repeat-collapsible::details-content {
-  grid-column: 2;
-  min-width: 0;
-  interpolate-size: allow-keywords;
-  overflow: clip;
-  contain: layout;
-}
-
-.repeat-collapsible[open]::details-content {
-  overflow: visible;
-  contain: none;
-}
-
-.repeat-collapsible:not([open])::details-content {
-  block-size: 0;
 }
 
 .repeat-unpracticed__more {
@@ -193,39 +128,11 @@ details.repeat-collapsible:not([open]) {
   border-bottom: 0;
 }
 
-.repeat-row.is-just-landed {
-  border-radius: 10px;
-  animation: practice-row-land .65s cubic-bezier(.22, 1, .36, 1);
-}
-
+/* The button itself comes from the Practice rows; only its place in the grid differs. */
 .repeat-row__play {
-  --ui-height: 44px;
-  --ui-shadow: none;
-  --ui-shadow-hover: none;
-  --ui-fg: var(--play, var(--color-interactive));
-  --ui-bg-hover: var(--play, var(--color-interactive));
   grid-column: 1;
   grid-row: 1;
   align-self: start;
-  width: 44px;
-  height: 44px;
-  min-height: 44px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--play, var(--color-interactive)) 10%, transparent);
-  text-decoration: none;
-}
-
-.repeat-row__play svg {
-  width: 20px;
-  height: 20px;
-}
-
-@media (hover: hover) {
-  .repeat-row__play:hover {
-    color: var(--paper, var(--color-surface));
-  }
 }
 
 .repeat-row__body {
@@ -240,23 +147,6 @@ details.repeat-collapsible:not([open]) {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 10px;
-}
-
-.repeat-row__term {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.repeat-row__text {
-  min-width: 0;
-  color: var(--ink, var(--color-text-primary));
-  font-size: 19px;
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -.025em;
-  overflow-wrap: anywhere;
 }
 
 .repeat-row__flag {
@@ -291,18 +181,8 @@ details.repeat-collapsible:not([open]) {
 .repeat-dot[data-rating="good"] { background: var(--ink, var(--color-text-primary)); }
 .repeat-dot[data-rating="easy"] { background: color-mix(in srgb, var(--ink, var(--color-text-primary)) 45%, transparent); }
 
-.repeat-row__note,
-.repeat-row__context {
-  margin: 0;
-  padding-left: 10px;
-  border-left: 2px solid var(--hairline, var(--color-border));
-  color: var(--quiet, var(--color-text-secondary));
-}
-
 .repeat-row__note {
-  margin-top: 2px;
   font-size: 13.5px;
-  line-height: 1.4;
 }
 
 .repeat-row__answer {
@@ -319,16 +199,6 @@ details.repeat-collapsible:not([open]) {
   font-size: 15.5px;
   font-weight: 600;
   line-height: 1.35;
-}
-
-.repeat-row__context {
-  font-size: 14px;
-  font-style: italic;
-  line-height: 1.45;
-}
-
-.repeat-row__context--standalone {
-  margin-top: 2px;
 }
 
 .repeat-row__context.is-empty {
@@ -361,7 +231,7 @@ details.repeat-collapsible:not([open]) {
   border-radius: var(--radius-sm);
   background: var(--wash, var(--color-interactive-soft));
   color: var(--ink, var(--color-text-primary));
-  font: 550 13.5px/1 var(--app-ui-font);
+  font: 550 13.5px/1.2 var(--app-ui-font);
   cursor: pointer;
   transition: background-color var(--duration-fast) var(--ease-out), opacity var(--duration-fast) var(--ease-out);
 }
@@ -391,12 +261,6 @@ details.repeat-collapsible:not([open]) {
   }
 }
 
-.repeat-rating-btn:focus-visible,
-.repeat-link-btn:focus-visible {
-  outline: 2px solid var(--play, var(--color-focus));
-  outline-offset: 2px;
-}
-
 .repeat-rating-legend {
   display: grid;
   gap: 5px;
@@ -415,11 +279,13 @@ details.repeat-collapsible:not([open]) {
 }
 
 .repeat-row__sep {
-  color: var(--hairline, var(--color-border));
+  color: var(--quiet, var(--color-text-secondary));
   font-size: 13px;
 }
 
 .repeat-link-btn {
+  /* The links sit close together, so the ring stays inside its own link. */
+  --focus-ring-offset: -2px;
   display: inline-flex;
   align-items: center;
   min-height: 30px;
@@ -466,15 +332,29 @@ details.repeat-collapsible:not([open]) {
   letter-spacing: -.02em;
 }
 
+/* The dot sits in the gap before a part; at the start of a line it falls outside and is clipped. */
 .repeat-history__summary {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 6px;
+  gap: 2px 12px;
   margin: 0;
+  overflow-x: clip;
   color: var(--quiet, var(--color-text-secondary));
   font-size: 13px;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
+}
+
+.repeat-history__summary > span {
+  position: relative;
+}
+
+.repeat-history__summary > span::before {
+  content: "·";
+  position: absolute;
+  left: -12px;
+  width: 12px;
+  text-align: center;
 }
 
 .repeat-history__list {
@@ -482,6 +362,11 @@ details.repeat-collapsible:not([open]) {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+/* Each entry brings its own padding, so the first one needs no gap after the heading. */
+.repeat-history__head + .repeat-history__list {
+  margin-top: -10px;
 }
 
 .repeat-history__item {
@@ -518,23 +403,6 @@ details.repeat-collapsible:not([open]) {
 }
 
 @media (max-width: 760px) {
-  .repeat-group__heading {
-    font-size: 15px;
-    padding-inline: 0;
-    margin-inline: 0;
-  }
-
-  .repeat-collapsible__summary {
-    width: 100%;
-    font-size: 15px;
-    padding-inline: 0;
-    margin-inline: 0;
-  }
-
-  .repeat-collapsible::details-content {
-    grid-column: 1 / -1;
-  }
-
   .repeat-row {
     gap: 0 12px;
     padding: 12px 0;
@@ -550,16 +418,17 @@ details.repeat-collapsible:not([open]) {
     margin-top: 4px;
   }
 
-  .repeat-row__play {
-    background: radial-gradient(circle, color-mix(in srgb, var(--play, var(--color-interactive)) 10%, transparent) 58%, transparent 60%);
-  }
-
-  .repeat-row__text {
-    font-size: 17px;
-  }
-
   .repeat-row__ratings-wrap {
     align-items: flex-start;
+  }
+
+  .repeat-examples {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .repeat-examples .ui-notice__action {
+    margin-inline-start: 0;
   }
 
   .repeat-hint-wrap {
@@ -606,19 +475,8 @@ details.repeat-collapsible:not([open]) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .repeat-row.is-just-landed,
-  .repeat-collapsible__summary,
   .repeat-rating-btn,
   .repeat-link-btn {
-    animation: none;
     transition: none;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .repeat-collapsible::details-content {
-    transition: block-size var(--duration-base) var(--ease-out),
-      content-visibility var(--duration-base) var(--ease-out);
-    transition-behavior: allow-discrete;
   }
 }

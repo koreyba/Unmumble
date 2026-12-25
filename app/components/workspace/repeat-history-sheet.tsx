@@ -38,15 +38,12 @@ export function RepeatHistorySheet({
               <p className="repeat-history__phrase" lang="en">{item.text}</p>
               <p className="repeat-history__summary">
                 <span>{t(item.category === "learning" ? "practice.learning" : "practice.learned")}</span>
-                <span aria-hidden="true">·</span>
                 <span>{t("repeat.stats", {
                   total: item.practice.practiceCount,
                   ok: item.practice.successCount,
                   fail: item.practice.failureCount,
                 })}</span>
-                <span aria-hidden="true">·</span>
                 <span>{t("repeat.last", { when: formatPast(t, item.practice.lastPracticedAt, evaluatedAt, timeZone) })}</span>
-                <span aria-hidden="true">·</span>
                 <span>{t("repeat.next", { when: formatDue(t, item.practice.nextReviewAt, evaluatedAt, timeZone, isDue ? 0 : 1) })}</span>
               </p>
             </div>

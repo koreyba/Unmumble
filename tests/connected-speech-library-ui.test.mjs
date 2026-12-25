@@ -196,7 +196,7 @@ test("Mobile bottom sheet positions mechanism explanation tooltips within bounds
 
   assert.match(globals, /\.ui-sheet \.ui-help__panel \{ width: min\(260px, calc\(100vw - 48px\)\); \}/);
   assert.match(panel, /<MechanismHelp[\s\S]*?align="end"/, "filter popovers open toward the screen edge that has room");
-  assert.match(kit, /\.ui-help__panel--end \{ right: -8px; left: auto;/);
+  assert.match(kit, /\.ui-help__panel--end \{ right: calc\(var\(--ui-help-size\) \/ 2 - 20px\); left: auto;/);
   assert.match(kit, /width: min\(280px, calc\(100vw - 32px\)\)/);
 });
 

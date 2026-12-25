@@ -2,11 +2,70 @@ import { expect, test } from "@playwright/test";
 import { stubCatalog } from "./helpers/catalog";
 import { defaultDueItem, defaultNewItem, makeReviewBoard as makeBoard, reviewEvaluatedAt as evaluatedAt } from "./helpers/review";
 
-test("guest Review tab invites sign-in cleanly", async ({ page }) => {
+test("guest Review tab works on sample cards without an account", async ({ page }) => {
+  const accountRequests: string[] = [];
   await stubCatalog(page);
+  await page.route("**/api/practice-memory**", (route) => {
+    accountRequests.push(route.request().url());
+    return route.fulfill({ status: 401, json: { error: "Sign in" } });
+  });
+  await page.goto("/practice");
+  const tab = page.getByRole("tab", { name: "Review" });
+  await tab.click();
+
+  const notice = page.locator(".repeat-examples");
+  await expect(notice).toContainText("These are example words");
+  await expect(notice.getByRole("link", { name: "Sign in with Google" })).toBeVisible();
+  const due = page.locator(".repeat-due");
+  await expect(due.locator(".repeat-row")).toHaveCount(3);
+  // The count would claim that a new visitor already has words to review.
+  await expect(tab.locator(".library-format-count")).toHaveCount(0);
+
+  const card = due.locator('[data-phrase-id="example-figure-out"]');
+  await card.getByRole("button", { name: "Show translation" }).click();
+  await expect(card.locator(".repeat-row__translation")).toHaveText("find the answer, understand");
+  await card.getByRole("button", { name: /^Good/ }).click();
+  await expect(page.getByText(/figure out · Saved — next review/)).toBeVisible();
+  await expect(due.locator(".repeat-row")).toHaveCount(2);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(due.locator(".repeat-row")).toHaveCount(3);
+
+  await due.locator('[data-phrase-id="example-run-into"]').getByRole("button", { name: "History" }).click();
+  await expect(page.locator(".repeat-history__item")).toHaveCount(3);
+  expect(accountRequests).toEqual([]);
+});
+
+test("a guest reviews their own Learning Now words and keeps the schedule after a reload", async ({ page }) => {
+  await stubCatalog(page);
+  await page.addInitScript(() => {
+    if (window.localStorage.getItem("unmumble-guest-library-v1")) return;
+    window.localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
+      version: 2,
+      statuses: { "fixture-atom-1": "learning_now", "fixture-atom-2": "learning_now" },
+      statusUpdatedAt: {
+        "fixture-atom-1": "2026-12-20T12:00:00.000Z",
+        "fixture-atom-2": "2026-12-19T12:00:00.000Z",
+      },
+      catalogTranslations: { "fixture-atom-1": "сказать ему" },
+    }));
+  });
   await page.goto("/practice");
   await page.getByRole("tab", { name: /Review/ }).click();
-  await expect(page.getByText("Sign in to track reviews")).toBeVisible();
+  const unpracticed = page.locator(".repeat-unpracticed");
+  await expect(unpracticed.locator(".repeat-row")).toHaveCount(2);
+
+  await unpracticed.getByRole("button", { name: "Add to review: tell him" }).click();
+  await expect(page.getByText("tell him · Saved — next review tomorrow")).toBeVisible();
+  await unpracticed.getByRole("button", { name: "Add to learned: a couple of" }).click();
+  await expect(page.getByText("a couple of · Moved to Learned")).toBeVisible();
+  await expect(page.getByRole("tab", { name: /Learned/ })).toContainText("1");
+
+  await page.reload();
+  await page.locator(".repeat-upcoming").getByRole("button", { name: /^Upcoming/ }).click();
+  await expect(page.locator(".repeat-upcoming .repeat-row")).toHaveCount(1);
+  await expect(page.locator(".repeat-upcoming")).toContainText("tell him");
+  await expect(page.locator(".repeat-examples")).toHaveCount(0);
+  await expect(page.locator(".repeat-unpracticed")).toHaveCount(0);
 });
 
 test("signed-in Review tab shows sections, hides translations until revealed, rates, and deletes history", async ({ page }) => {
@@ -110,9 +169,8 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await expect(reviewTab).toContainText("1");
   await reviewTab.click();
 
-  const dueDetails = page.locator("details.repeat-due");
-  await expect(dueDetails.locator("summary")).toContainText("Review today");
-  await expect(dueDetails).toHaveAttribute("open", "");
+  const dueToggle = page.locator(".repeat-due").getByRole("button", { name: /^Review today/ });
+  await expect(dueToggle).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("heading", { name: "Struggling" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Open filters" })).toBeHidden();
   await expect(page.getByRole("button", { name: /Added/ })).toBeHidden();
@@ -121,16 +179,16 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await expect(page.locator(".repeat-row[data-phrase-id='p-due']").getByText("Struggling")).toBeVisible();
 
   // Review today is open by default and collapses like the other groups.
-  await dueDetails.locator("summary").click();
-  await expect(dueDetails).not.toHaveAttribute("open", "");
+  await dueToggle.click();
+  await expect(dueToggle).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByText("confused with run across")).toBeHidden();
-  await dueDetails.locator("summary").click();
-  await expect(dueDetails).toHaveAttribute("open", "");
+  await dueToggle.click();
+  await expect(dueToggle).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText("confused with run across")).toBeVisible();
 
   // Upcoming is collapsed by default; Struggling filter switches it to an open section and hides non-struggling items.
-  const upcomingDetails = page.locator("details.repeat-upcoming");
-  await expect(upcomingDetails).not.toHaveAttribute("open", "");
+  const upcomingToggle = page.locator(".repeat-upcoming").getByRole("button", { name: /^Upcoming/ });
+  await expect(upcomingToggle).toHaveAttribute("aria-expanded", "false");
   const assertPopoverInBounds = async (label: string) => {
     const trigger = page.getByRole("button", { name: label }).first();
     await trigger.click();
@@ -150,12 +208,12 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await assertPopoverInBounds("Explain How Review works");
   await assertPopoverInBounds("Explain Struggling");
   await page.getByRole("button", { name: /^Struggling/ }).click();
-  await expect(page.locator("section.repeat-upcoming")).toBeVisible();
+  await expect(upcomingToggle).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByText("put off")).toBeVisible();
   await expect(page.getByText("figure out")).toBeHidden();
   await page.getByRole("button", { name: "All", exact: true }).click();
-  await expect(upcomingDetails).not.toHaveAttribute("open", "");
-  await upcomingDetails.locator("summary").click();
+  await expect(upcomingToggle).toHaveAttribute("aria-expanded", "false");
+  await upcomingToggle.click();
   await expect(page.getByText("figure out")).toBeVisible();
 
   // History dialog: deleting 1 of 2 entries keeps sheet open and refreshes header stats from board.
@@ -252,11 +310,11 @@ test("Review tab adds a word to review with one button and Undo returns it", asy
 
   await page.goto("/practice");
   await page.getByRole("tab", { name: /Review/ }).click();
-  const section = page.locator("details.repeat-unpracticed");
-  await expect(section.locator("summary")).toContainText("Not in review yet");
-  await expect(section.locator("summary")).toContainText("12");
+  const section = page.locator(".repeat-unpracticed");
+  await expect(section.getByRole("heading")).toContainText("Not in review yet");
+  await expect(section.getByRole("heading")).toContainText("12");
   // Nothing is scheduled yet, so an empty Review today would only be noise.
-  await expect(page.locator("details.repeat-due")).toHaveCount(0);
+  await expect(page.locator(".repeat-due")).toHaveCount(0);
   await expect(section.locator(".repeat-row")).toHaveCount(10);
   await section.getByRole("button", { name: "Show 2 more" }).click();
   await expect(section.locator(".repeat-row")).toHaveCount(12);
@@ -269,13 +327,13 @@ test("Review tab adds a word to review with one button and Undo returns it", asy
   await expect(card.locator(".repeat-rating-btn[data-rating]")).toHaveCount(0);
   await card.getByRole("button", { name: "Add to review: call it a day" }).click();
   await expect(page.getByText("call it a day · Saved — next review tomorrow")).toBeVisible();
-  await expect(section.locator("summary")).toContainText("11");
+  await expect(section.getByRole("heading")).toContainText("11");
   await expect(card).toHaveCount(0);
-  await expect(page.locator("details.repeat-upcoming")).toContainText("1");
+  await expect(page.locator(".repeat-upcoming")).toContainText("1");
 
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(card).toBeVisible();
-  await expect(section.locator("summary")).toContainText("12");
+  await expect(section.getByRole("heading")).toContainText("12");
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
   expect(overflow).toBe(true);
 });
@@ -493,7 +551,7 @@ test("Review tab handles Struggling reaching zero and Upcoming 0 -> 1 cleanly", 
   await expect(page.getByText("All caught up for today.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset filters" })).toBeVisible();
   await page.getByRole("button", { name: "Reset filters" }).click();
-  await expect(page.locator("details.repeat-upcoming")).toContainText("1");
+  await expect(page.locator(".repeat-upcoming")).toContainText("1");
 });
 
 test("Review tab sends move-down ghost when Upcoming is collapsed with no fly pill or pulse", async ({ page }) => {
@@ -592,11 +650,11 @@ test("Review tab re-sorts expanded Upcoming in place before POST finishes", asyn
 
   await page.goto("/practice");
   await page.getByRole("tab", { name: /Review/ }).click();
-  await page.locator("details.repeat-upcoming summary").click();
+  await page.locator(".repeat-upcoming").getByRole("button", { name: /^Upcoming/ }).click();
   const upCard = page.locator(".repeat-row[data-phrase-id='p-up-1']");
   await upCard.getByRole("button", { name: "Show translation" }).click();
   await upCard.getByRole("button", { name: /Easy/ }).click();
-  const order = await page.locator("details.repeat-upcoming .repeat-row").evaluateAll(
+  const order = await page.locator(".repeat-upcoming .repeat-row").evaluateAll(
     (els) => els.map((el) => el.getAttribute("data-phrase-id")),
   );
   expect(order).toEqual(["p-up-2", "p-up-1"]);
@@ -696,7 +754,7 @@ test.describe("Europe/Zagreb calendar-day labels", () => {
     await expect(dialog.getByText("Next: Today")).toBeVisible();
     await page.keyboard.press("Escape");
 
-    await page.locator("details.repeat-upcoming summary").click();
+    await page.locator(".repeat-upcoming").getByRole("button", { name: /^Upcoming/ }).click();
     await expect(page.locator(".repeat-row[data-phrase-id='p-tomorrow'] .repeat-row__due")).toHaveText("Tomorrow");
 
     await dueCard.getByRole("button", { name: "Show translation" }).click();

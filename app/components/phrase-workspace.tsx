@@ -35,7 +35,9 @@ import { PracticeEmpty } from "@/app/components/workspace/practice-empty";
 import { PracticeForm } from "@/app/components/workspace/practice-form";
 import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
 import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
-import { getBrowserTimeZone, practiceMemoryUrl, requestPracticeJson } from "@/app/components/workspace/practice-memory-client";
+import { openGuestReview } from "@/app/components/workspace/guest-review-client";
+import { getBrowserTimeZone, practiceMemoryUrl, type PracticeRequest, requestPracticeJson } from "@/app/components/workspace/practice-memory-client";
+import { translateExamples } from "@/app/components/workspace/repeat-format";
 import type { ReviewBoard } from "@/lib/vocabulary/spaced-repetition";
 import { type DropOrigin, type DropPosition, usePracticeDrag } from "@/app/components/workspace/use-practice-drag";
 import { rowFlyOrigin, usePracticeMotion } from "@/app/components/workspace/use-practice-motion";
@@ -201,6 +203,24 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     }
   }, []);
 
+  const loadGuestReview = useCallback((guestPhrases: Phrase[]) => {
+    const seq = ++boardRequestSeqRef.current;
+    openGuestReview().then((review) => {
+      if (seq !== boardRequestSeqRef.current) return;
+      setReviewBoard(review.board(guestPhrases, getBrowserTimeZone()));
+      setReviewError("");
+    }).catch(() => {
+      if (seq === boardRequestSeqRef.current) setReviewError("repeat.loadError");
+    });
+  }, []);
+
+  // A guest's Review is worked out from the saved phrases, so it follows every change to them.
+  useEffect(() => {
+    if (mode === "guest" && surface === "practice" && !loading) loadGuestReview(allPhrases);
+  }, [allPhrases, loadGuestReview, loading, mode, surface]);
+
+  const shownReviewBoard = useMemo(() => reviewBoard && translateExamples(reviewBoard, t), [reviewBoard, t]);
+
   const handleReviewBoardChange = useCallback((next: ReviewBoard) => {
     boardRequestSeqRef.current += 1;
     boardAbortRef.current?.abort();
@@ -218,12 +238,17 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
   useEffect(() => () => boardAbortRef.current?.abort(), []);
 
+  function reloadReview() {
+    if (mode === "account") void loadReviewBoard();
+    else loadGuestReview(allPhrases);
+  }
+
   function selectPracticeTab(nextTab: PhraseStatus | "review") {
     if (nextTab === "review") {
       setReviewOpen(true);
       setNotice("");
       setTabResolved(true);
-      if (mode === "account") void loadReviewBoard();
+      reloadReview();
     } else {
       setReviewOpen(false);
       setActiveTab(nextTab);
@@ -289,6 +314,14 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       setNotice("Guest progress only lasts while this tab is open because localStorage is unavailable.");
     }
   }, [catalogCards]);
+
+  const requestGuestReview: PracticeRequest = async <T,>(url: string, init: RequestInit | undefined, fallbackError: string) => {
+    const reply = (await openGuestReview()).handle(url, init, allPhrases);
+    if (!reply) throw new Error(fallbackError);
+    const { move } = reply;
+    if (move) persistGuestState(setGuestPhraseStatus(guestLibrary, move.phraseId, move.status, move.updatedAt));
+    return reply.data as T;
+  };
 
   const loadGuestState = useCallback(async () => {
     setLoading(true);
@@ -1317,7 +1350,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
                   focus={focus}
                   onChange={selectPracticeTab}
                   pulseId={pulseTabId}
-                  reviewCount={mode === "account" && reviewBoard ? reviewBoard.dueToday.length : null}
+                  reviewCount={reviewBoard && !reviewBoard.exampleIds ? reviewBoard.dueToday.length : null}
                 />
                 <div
                   aria-hidden="true"
@@ -1384,17 +1417,17 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
                 {reviewOpen ? (
                   <RepeatPanel
-                    board={reviewBoard}
+                    board={shownReviewBoard}
                     error={reviewError ? t(reviewError) : ""}
-                    loading={reviewLoading || loading}
-                    mode={mode}
+                    loading={reviewLoading || loading || (mode === "guest" && !reviewError)}
                     onBoardChange={handleReviewBoardChange}
                     onBoardPatch={patchReviewBoard}
                     onDepartGhost={launchRowGhost}
                     onPhraseChange={applyReviewChange}
                     onPrepareOpen={speech.stop}
-                    onRetry={() => void loadReviewBoard()}
+                    onRetry={reloadReview}
                     onSpeak={speech.toggle}
+                    request={mode === "guest" ? requestGuestReview : undefined}
                     returnTo={returnTo}
                     searchQuery={practiceSearch}
                     speakingId={speech.speakingId}

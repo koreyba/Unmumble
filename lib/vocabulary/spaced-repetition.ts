@@ -1,4 +1,4 @@
-import { vocabularyCategoryFromStatus, type VocabularyCategory, type VocabularyStatus } from "./contracts.ts";
+import { vocabularyCategoryFromStatus, type VocabularyStatus } from "./contracts.ts";
 import { personalMeaningJoin, practiceContext, practiceTranslation } from "./edit-practice-phrase.ts";
 import { calendarDaysBetween, localDateOf, localDayBoundsIso } from "./page-filters.ts";
 import {
@@ -23,6 +23,17 @@ import {
   type PracticeStateRow,
   type PracticeSummary,
 } from "./fsrs-engine.ts";
+import {
+  buildReviewBoard,
+  compareDueItems,
+  isDueToday,
+  isSamePracticeSession,
+  type PracticeReviewCategory,
+  type ReviewBoard,
+  type ReviewCard,
+} from "./review-board.ts";
+
+export type { ReviewBoard, ReviewBoardItem, ReviewNewItem } from "./review-board.ts";
 
 export {
   clampLimit,
@@ -41,12 +52,10 @@ export {
   type PracticeSummary,
 };
 
-const PRACTICE_DEBOUNCE_MS = 20 * 60 * 1000;
 const MAX_CONCURRENCY_RETRIES = 2;
 const DEFAULT_UPCOMING_DAYS = 7;
 const ACTIVE_STATUS_SQL = "'to_learn', 'learning_now', 'learnt', 'learned'";
 
-type PracticeReviewCategory = Exclude<VocabularyCategory, "to_learn">;
 type PracticeCandidateReason = "recent_again" | "due" | "due_learned" | "new";
 
 const REVIEW_STATUSES: Record<PracticeReviewCategory, readonly VocabularyStatus[]> = {
@@ -59,30 +68,6 @@ export type PracticeHistoryEntry = {
   rating: PracticeRating;
   errorContext: string;
   practicedAt: string;
-};
-
-export type ReviewBoardItem = {
-  phraseId: string;
-  text: string;
-  sourceType: "preset" | "custom";
-  category: PracticeReviewCategory;
-  translation: string;
-  context: string;
-  problematic: boolean;
-  nextDays?: Record<PracticeRating, number>;
-  practice: PracticeSummary;
-};
-
-/** A saved Learning Now card with no practice yet, so it is not in the review schedule. */
-export type ReviewNewItem = Omit<ReviewBoardItem, "practice"> & { practice: null };
-
-export type ReviewBoard = {
-  evaluatedAt: string;
-  autoMoveToLearned: boolean;
-  dueToday: ReviewBoardItem[];
-  problematic: ReviewBoardItem[];
-  upcoming: ReviewBoardItem[];
-  unpracticed: ReviewNewItem[];
 };
 
 export type UpcomingReviewCursor = {
@@ -348,29 +333,6 @@ export async function getPracticeSummary(
   return row ? presentPracticeSummary(row, now) : null;
 }
 
-function compareDueItems(
-  a: { phraseId: string; practice: PracticeSummary | null; firstLearning: boolean },
-  b: { phraseId: string; practice: PracticeSummary | null; firstLearning: boolean },
-): number {
-  // Prioritize Day-1 follow-ups first without misreporting their retrievability as 0.
-  const fa = a.firstLearning ? 0 : 1;
-  const fb = b.firstLearning ? 0 : 1;
-  if (fa !== fb) return fa - fb;
-  const ra = a.practice!.retrievability;
-  const rb = b.practice!.retrievability;
-  if (ra !== rb) return ra - rb;
-  const aa = a.practice!.lastRating === "again" ? 0 : 1;
-  const ab = b.practice!.lastRating === "again" ? 0 : 1;
-  return (aa - ab)
-    || compareBinary(a.practice!.nextReviewAt, b.practice!.nextReviewAt)
-    || compareBinary(a.phraseId, b.phraseId);
-}
-
-// Exclude cards already practiced today so 25h/26h DST fall-back days do not keep rated cards in Review today.
-function isDueToday(state: PracticeStateRow, today: { startIso: string; endIso: string }): boolean {
-  return state.next_review_at < today.endIso && state.last_practiced_at < today.startIso;
-}
-
 function updateEventStatement(
   db: D1Database,
   userId: string,
@@ -485,7 +447,6 @@ export async function recordPracticeReviews(
   failed: number;
   results: PracticeLogEntryResult[];
 }> {
-  const nowMs = now.getTime();
   const nowIso = now.toISOString();
   const results: PracticeLogEntryResult[] = [];
   const cache = new Map<string, Awaited<ReturnType<typeof readPhraseAndState>>>();
@@ -504,13 +465,7 @@ export async function recordPracticeReviews(
         return { ok: false as const, error: "Phrase not found or not saved in Practice." };
       }
       const { latest, state, eventCount } = current;
-      const latestMs = latest ? Date.parse(latest.practiced_at) : Number.NaN;
-      // Treat slight backward clock skew as inside the current session window rather than crashing FSRS.
-      const isDebounced = Boolean(
-        latest && Number.isFinite(latestMs) && (nowMs < latestMs || nowMs - latestMs < PRACTICE_DEBOUNCE_MS),
-      );
-
-      if (isDebounced && latest) {
+      if (latest && isSamePracticeSession(latest.practiced_at, now)) {
         const events = await readOrderedEvents(db, userId, entry.phraseId);
         const target = events.at(-1);
         if (!target || target.id !== latest.id) continue;
@@ -698,6 +653,17 @@ function rowToState(row: CandidateRow): PracticeStateRow {
   };
 }
 
+function rowToCard(row: CandidateRow): ReviewCard {
+  return {
+    phraseId: row.phrase_id,
+    text: row.text,
+    sourceType: row.source_type,
+    status: row.status,
+    translation: row.translation,
+    context: row.context,
+  };
+}
+
 function projectCandidate(
   row: CandidateRow,
   category: PracticeReviewCategory,
@@ -823,8 +789,6 @@ export async function getReviewBoard(
   now: Date = new Date(),
   timeZone = "UTC",
 ): Promise<ReviewBoard> {
-  const nowIso = now.toISOString();
-  const dueWindow = localDayBoundsIso(timeZone, now);
   // Only Learning Now is in review. A Learned card keeps its history and rejoins when moved back.
   const reviewStatuses = ["learning_now"] as const;
   const [practicedResult, unpracticedResult, settingsResult] = await db.batch([
@@ -834,78 +798,13 @@ export async function getReviewBoard(
   ]);
   const settings = settingsResult.results[0] as { enabled: number } | undefined;
 
-  const nowMs = now.getTime();
-  const dueTodayEntries: Array<{ item: ReviewBoardItem; phraseId: string; practice: PracticeSummary; firstLearning: boolean }> = [];
-  const problematic: ReviewBoardItem[] = [];
-  const upcoming: ReviewBoardItem[] = [];
-
-  for (const row of practicedResult.results as CandidateRow[]) {
-    const mappedCategory = vocabularyCategoryFromStatus(row.status);
-    if (mappedCategory === "to_learn") continue;
-    const state = rowToState(row);
-    const practice = presentPracticeSummary(state, now);
-    const isProblematic = isProblematicPractice(state);
-    const firstLearning = isFirstLearningState(state);
-    const lastMs = Date.parse(state.last_practiced_at);
-    const isFirstSessionDebounced = firstLearning
-      && Number.isFinite(lastMs)
-      && (nowMs < lastMs || nowMs - lastMs < PRACTICE_DEBOUNCE_MS);
-    const item: ReviewBoardItem = {
-      phraseId: row.phrase_id,
-      text: row.text,
-      sourceType: row.source_type,
-      category: mappedCategory,
-      translation: row.translation,
-      context: row.context,
-      problematic: isProblematic,
-      nextDays: isFirstSessionDebounced
-        ? { again: 1, hard: 1, good: 1, easy: 1 }
-        : previewNextReviewDays(state, now),
-      practice,
-    };
-    if (isDueToday(state, dueWindow)) {
-      dueTodayEntries.push({ item, phraseId: row.phrase_id, practice, firstLearning });
-    } else if (isProblematic) {
-      problematic.push(item);
-    } else {
-      upcoming.push(item);
-    }
-  }
-
-  const unpracticed = (unpracticedResult.results as CandidateRow[]).flatMap((row): ReviewNewItem[] => {
-    const category = vocabularyCategoryFromStatus(row.status);
-    if (category === "to_learn") return [];
-    return [{
-      phraseId: row.phrase_id,
-      text: row.text,
-      sourceType: row.source_type,
-      category,
-      translation: row.translation,
-      context: row.context,
-      problematic: false,
-      practice: null,
-    }];
-  });
-
-  dueTodayEntries.sort(compareDueItems);
-  const dueToday = dueTodayEntries.map(entry => entry.item);
-  problematic.sort((a, b) =>
-    (b.practice.ratings.again - a.practice.ratings.again)
-    || (b.practice.ratings.hard - a.practice.ratings.hard)
-    || (a.practice.retrievability - b.practice.retrievability)
-    || compareBinary(a.phraseId, b.phraseId));
-  upcoming.sort((a, b) =>
-    compareBinary(a.practice.nextReviewAt, b.practice.nextReviewAt)
-    || compareBinary(a.phraseId, b.phraseId));
-
-  return {
-    evaluatedAt: nowIso,
+  return buildReviewBoard({
+    practiced: (practicedResult.results as CandidateRow[]).map(row => ({ card: rowToCard(row), state: rowToState(row) })),
+    unpracticed: (unpracticedResult.results as CandidateRow[]).map(rowToCard),
     autoMoveToLearned: settings?.enabled === 1,
-    dueToday,
-    problematic,
-    upcoming,
-    unpracticed,
-  };
+    now,
+    timeZone,
+  });
 }
 
 /**

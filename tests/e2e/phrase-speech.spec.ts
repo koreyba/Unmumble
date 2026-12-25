@@ -130,7 +130,7 @@ test("Review tab pronounces just the term, cancels across tab switches and recov
 
   await page.getByRole("button", { name: "Listen to “snap”" }).click();
   await page.getByRole("tab", { name: /Review/ }).click();
-  await expect(page.locator("details.repeat-due summary")).toContainText("Review today");
+  await expect(page.locator(".repeat-due").getByRole("heading")).toContainText("Review today");
   await expect.poll(calls).toEqual(["snap|en-US|Google US English", "cancel"]);
 
   const runInto = page.getByRole("button", { name: "Listen to “run into”" });
@@ -138,7 +138,7 @@ test("Review tab pronounces just the term, cancels across tab switches and recov
   else await runInto.press("Enter");
   await expect(page.getByRole("button", { name: "Stop reading “run into”" })).toBeVisible();
 
-  await page.locator("details.repeat-upcoming summary").click();
+  await page.locator(".repeat-upcoming").getByRole("button", { name: /^Upcoming/ }).click();
   const figureOut = page.getByRole("button", { name: "Listen to “figure out”" });
   await figureOut.click();
   await page.evaluate(() => {

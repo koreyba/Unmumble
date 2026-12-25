@@ -387,34 +387,38 @@ test("recent and searched vocabulary stay owner-scoped and include saved meaning
     "управлять",
   ]);
 
-  const searched = await vocabulary.search("user-a", "RUN", 5);
+  const searched = await searchEntries(vocabulary, "user-a", "RUN", 5);
   assert.deepEqual(searched.map(({ phraseId, text }) => ({ phraseId, text })), [
     { phraseId: "phrase-shared", text: "run" },
   ]);
   assert.deepEqual(
-    (await vocabulary.search("user-a", "управлять", 5)).map(({ phraseId, text }) => ({
+    (await searchEntries(vocabulary, "user-a", "управлять", 5)).map(({ phraseId, text }) => ({
       phraseId,
       text,
     })),
     [{ phraseId: "phrase-shared", text: "run" }],
   );
   assert.deepEqual(
-    (await vocabulary.search("user-a", "УПРАВЛЯТЬ", 5)).map(({ phraseId, text }) => ({
+    (await searchEntries(vocabulary, "user-a", "УПРАВЛЯТЬ", 5)).map(({ phraseId, text }) => ({
       phraseId,
       text,
     })),
     [{ phraseId: "phrase-shared", text: "run" }],
   );
   assert.deepEqual(
-    (await vocabulary.search("user-a", "разобраться", 5)).map(({ phraseId, text }) => ({
+    (await searchEntries(vocabulary, "user-a", "разобраться", 5)).map(({ phraseId, text }) => ({
       phraseId,
       text,
     })),
     [{ phraseId: "phrase-a", text: "figure out" }],
   );
-  assert.equal((await vocabulary.search("user-b", "управлять", 5)).length, 0);
-  assert.equal((await vocabulary.search("user-a", "get away", 5)).length, 0);
+  assert.equal((await searchEntries(vocabulary, "user-b", "управлять", 5)).length, 0);
+  assert.equal((await searchEntries(vocabulary, "user-a", "get away", 5)).length, 0);
 });
+
+async function searchEntries(vocabulary, userId, query, limit) {
+  return (await vocabulary.searchPage(userId, { query, limit })).entries;
+}
 
 test("vocabulary search pages retain relevance across ties, timestamp formats and category filters", async () => {
   const { vocabulary, sqlite } = createFixture();
@@ -437,7 +441,7 @@ test("vocabulary search pages retain relevance across ties, timestamp formats an
       SELECT *, created_at FROM saved;
   `);
   const ids = (entries) => entries.map(({ phraseId }) => phraseId);
-  assert.deepEqual(ids(await vocabulary.search("user-a", "RUN")),
+  assert.deepEqual(ids(await searchEntries(vocabulary, "user-a", "RUN")),
     ["phrase-shared", "exact", "newest", "partial-b", "partial-a"]);
   const input = { query: "RUN", category: "learned", limit: 1 };
   let page = await vocabulary.searchPage("user-a", input);
@@ -557,69 +561,6 @@ test("vocabulary pages traverse every owned entry without duplicates and filter 
   ]);
 });
 
-test("category mutation target is owner-scoped and does not load meanings", async () => {
-  const { sqlite, vocabulary } = createFixture();
-  sqlite.exec(`
-    INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at) VALUES
-      ('user-a', 'phrase-a', 'learning_now',
-       '2026-08-29T11:00:00.000Z', '2026-08-29T11:00:00.000Z'),
-      ('user-a', 'phrase-b', 'to_learn',
-       '2026-08-29T11:00:00.000Z', '2026-08-29T11:00:00.000Z');
-  `);
-
-  assert.deepEqual(await vocabulary.getCategoryTarget("user-a", "phrase-a"), {
-    phraseId: "phrase-a",
-    text: "figure out",
-    storedStatus: "learning_now",
-    category: "learning",
-  });
-  assert.deepEqual(await vocabulary.getCategoryTarget("user-a", "phrase-shared"), {
-    phraseId: "phrase-shared",
-    text: "run",
-    storedStatus: "learned",
-    category: "learned",
-  });
-  assert.equal(await vocabulary.getCategoryTarget("user-a", "phrase-b"), null);
-  assert.equal(await vocabulary.getCategoryTarget("user-b", "phrase-a"), null);
-  sqlite.close();
-});
-
-test("state-change targets resolve an exact batch owner-scoped with owned custom precedence", async () => {
-  const { sqlite, vocabulary } = createFixture();
-  sqlite.exec(`
-    INSERT INTO phrases (
-      id, text, pattern, source_type, owner_id, status, created_at, updated_at
-    ) VALUES ('phrase-owned-run', 'run', '', 'custom', 'user-a', 'pick', 'now', 'now');
-    INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at) VALUES
-      ('user-a', 'phrase-a', 'learning_now', 'now', 'now'),
-      ('user-a', 'phrase-owned-run', 'to_learn', 'now', 'now'),
-      ('user-b', 'phrase-b', 'to_learn', 'now', 'now');
-  `);
-
-  assert.deepEqual(await vocabulary.getStateTargets("user-a", [
-    "run",
-    "figure out",
-    "get away",
-    "missing",
-  ]), [
-    {
-      phraseId: "phrase-owned-run",
-      text: "run",
-      sourceType: "custom",
-      storedStatus: "to_learn",
-      category: "to_learn",
-    },
-    {
-      phraseId: "phrase-a",
-      text: "figure out",
-      sourceType: "custom",
-      storedStatus: "learning_now",
-      category: "learning",
-    },
-  ]);
-  sqlite.close();
-});
-
 test("vocabulary search handles 240 literal characters in phrases and legacy or personal translations", async (t) => {
   const { vocabulary, sqlite } = createFixture();
   t.after(() => sqlite.close());
@@ -631,13 +572,13 @@ test("vocabulary search handles 240 literal characters in phrases and legacy or 
   await vocabulary.addMeaning("user-a", { phraseId: "phrase-shared", translation: `до ${literal} после` });
 
   for (const query of [text.toLowerCase(), legacy, literal]) {
-    const results = await vocabulary.search("user-a", query);
+    const results = await searchEntries(vocabulary, "user-a", query);
     assert.deepEqual(results.map(entry => entry.phraseId), ["phrase-shared"]);
-    assert.deepEqual(await vocabulary.search("user-a", query.slice(0, -1) + "x"), []);
+    assert.deepEqual(await searchEntries(vocabulary, "user-a", query.slice(0, -1) + "x"), []);
   }
-  assert.deepEqual(await vocabulary.search("user-a", "%".repeat(240)), []);
-  assert.deepEqual(await vocabulary.search("user-b", literal), []);
-  assert.deepEqual(await vocabulary.search("user-a", "о " + literal), []);
+  assert.deepEqual(await searchEntries(vocabulary, "user-a", "%".repeat(240)), []);
+  assert.deepEqual(await searchEntries(vocabulary, "user-b", literal), []);
+  assert.deepEqual(await searchEntries(vocabulary, "user-a", "о " + literal), []);
 });
 
 test("provider-facing vocabulary reads bound meanings at the D1 query", async () => {

@@ -32,7 +32,7 @@ type Row = { index: number; status: "added" | "existing" | "error"; phraseId?: s
 
 const DEEPL_BATCH_SIZE = 50;
 const MAX_DEEPL_REQUESTS = 10;
-const TRANSLATION_BUDGET_MS = 8_000;
+export const TRANSLATION_BUDGET_MS = 8_000;
 
 function cleanContext(value = "") {
   return value.normalize("NFC").trim().replace(/\r\n?/gu, "\n");

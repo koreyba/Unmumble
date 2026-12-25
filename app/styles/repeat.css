@@ -126,6 +126,10 @@ details.repeat-upcoming:not([open]) {
   block-size: 0;
 }
 
+.repeat-unpracticed__more {
+  margin-top: 8px;
+}
+
 .repeat-row {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
@@ -133,6 +137,14 @@ details.repeat-upcoming:not([open]) {
   gap: 0 14px;
   padding: 14px 0;
   border-bottom: 1px solid var(--hairline, var(--color-border));
+}
+
+.repeat-row--new {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+}
+
+.repeat-row__schedule {
+  align-self: center;
 }
 
 .repeat-row:last-child {
@@ -484,6 +496,16 @@ details.repeat-upcoming:not([open]) {
   .repeat-row {
     gap: 0 12px;
     padding: 12px 0;
+  }
+
+  .repeat-row--new {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+
+  .repeat-row__schedule {
+    grid-column: 2;
+    justify-self: start;
+    margin-top: 4px;
   }
 
   .repeat-row__play {

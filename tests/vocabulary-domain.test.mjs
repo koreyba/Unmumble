@@ -69,14 +69,14 @@ test("vocabulary search includes matching IDs and translations beyond the person
   });
 
   for (const query of ["доля 50%_год", "ДОЛЯ 50%_ГОД"]) {
-    const [entry] = await repo.search("learner", query);
+    const { entries: [entry] } = await repo.searchPage("learner", { query });
     assert.equal(entry.meaningCount, 51);
     assert.equal(entry.meanings.length, 7);
     assert.deepEqual(entry.meanings[0], {
       id: "51", source: "personal", translation: "доля 50%_год", context: "example",
     });
   }
-  const [partial] = await repo.search("learner", "50%_");
+  const { entries: [partial] } = await repo.searchPage("learner", { query: "50%_" });
   assert.deepEqual(partial.meanings.map(({ id }) => id), ["50", "51", "01", "02", "03", "04", "05"]);
   const [recent] = await repo.listRecent("learner");
   assert.deepEqual(recent.meanings.map(({ id }) => id), ["01", "02", "03", "04", "05", "06", "07"]);

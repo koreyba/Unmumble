@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { stubCatalog } from "./helpers/catalog";
-import { defaultDueItem, makeReviewBoard as makeBoard, reviewEvaluatedAt as evaluatedAt } from "./helpers/review";
+import { defaultDueItem, defaultNewItem, makeReviewBoard as makeBoard, reviewEvaluatedAt as evaluatedAt } from "./helpers/review";
 
 test("guest Review tab invites sign-in cleanly", async ({ page }) => {
   await stubCatalog(page);
@@ -110,7 +110,7 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await expect(reviewTab).toContainText("1");
   await reviewTab.click();
 
-  await expect(page.getByRole("heading", { name: "Due today" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Review today" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Struggling" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Open filters" })).toBeHidden();
   await expect(page.getByRole("button", { name: /Added/ })).toBeHidden();
@@ -198,6 +198,76 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   expect(seenTimeZones.post).toEqual([browserTz]);
   expect(seenTimeZones.patch).toEqual([browserTz]);
   expect(seenTimeZones.del).toEqual([browserTz]);
+});
+
+test("Review tab adds a word to review with one button and Undo returns it", async ({ page }) => {
+  const extra = Array.from({ length: 11 }, (_, index) => ({
+    ...defaultNewItem, phraseId: `p-extra-${index}`, text: `extra phrase ${index}`,
+  }));
+  const fresh = makeBoard({ dueToday: [], problematic: [], upcoming: [], unpracticed: [defaultNewItem, ...extra] });
+  const practice = {
+    ...defaultDueItem.practice,
+    practiceCount: 1,
+    successCount: 1,
+    failureCount: 0,
+    ratings: { again: 0, hard: 0, good: 1, easy: 0 },
+    lastRating: "good",
+    lastErrorContext: "",
+    lastPracticedAt: evaluatedAt,
+    nextReviewAt: "2026-12-23T12:00:00.000Z",
+  };
+  const rated = makeBoard({
+    dueToday: [], problematic: [], upcoming: [{ ...defaultNewItem, practice }], unpracticed: extra,
+  });
+  await stubCatalog(page);
+  await page.route("**/api/session", (route) => route.fulfill({
+    json: { user: { id: "u1", email: "user@example.org", name: "User" } },
+  }));
+  await page.route("**/api/phrases", (route) => route.fulfill({
+    json: { user: { id: "u1", email: "user@example.org", name: "User" }, phrases: [] },
+  }));
+  await page.route(/^https?:\/\/[^/]+\/api\/practice-memory(?:\?.*)?$/, async (route) => {
+    if (route.request().method() === "GET") {
+      await route.fulfill({ json: fresh });
+      return;
+    }
+    expect(route.request().postDataJSON()).toMatchObject({ phraseId: "p-new", rating: "good" });
+    await route.fulfill({ json: { result: { ok: true, debounced: false, eventId: "e-first", practice }, board: rated } });
+  });
+  await page.route("**/api/practice-memory/history**", async (route) => {
+    expect(route.request().method()).toBe("DELETE");
+    expect(route.request().postDataJSON()).toMatchObject({ phraseId: "p-new", eventId: "e-first" });
+    await route.fulfill({ json: { deleted: true, board: fresh } });
+  });
+
+  await page.goto("/practice");
+  await page.getByRole("tab", { name: /Review/ }).click();
+  const section = page.locator("details.repeat-unpracticed");
+  await expect(section.locator("summary")).toContainText("Not in review yet");
+  await expect(section.locator("summary")).toContainText("12");
+  // Nothing is scheduled yet, so an empty Review today would only be noise.
+  await expect(page.getByRole("heading", { name: "Review today" })).toBeHidden();
+  await expect(section.locator(".repeat-row")).toHaveCount(10);
+  await section.getByRole("button", { name: "Show 2 more" }).click();
+  await expect(section.locator(".repeat-row")).toHaveCount(12);
+
+  const card = section.locator(".repeat-row[data-phrase-id='p-new']");
+  await expect(card.getByRole("button", { name: "History" })).toHaveCount(0);
+  // The translation is optional here, and grades wait until the first real review.
+  await card.getByRole("button", { name: "Show translation" }).click();
+  await expect(card.getByText("закончить на сегодня")).toBeVisible();
+  await expect(card.locator(".repeat-rating-btn[data-rating]")).toHaveCount(0);
+  await card.getByRole("button", { name: "Add to review: call it a day" }).click();
+  await expect(page.getByText("call it a day · Saved — next review tomorrow")).toBeVisible();
+  await expect(section.locator("summary")).toContainText("11");
+  await expect(card).toHaveCount(0);
+  await expect(page.locator("details.repeat-upcoming:not(.repeat-unpracticed)")).toContainText("1");
+
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(card).toBeVisible();
+  await expect(section.locator("summary")).toContainText("12");
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+  expect(overflow).toBe(true);
 });
 
 test("Review tab handles Struggling reaching zero and Upcoming 0 -> 1 cleanly", async ({ page }) => {
@@ -382,7 +452,7 @@ test.describe("Europe/Zagreb calendar-day labels", () => {
     };
     let board = {
       evaluatedAt: nowIso,
-      unpracticedCount: 0,
+      unpracticed: [],
       dueToday: [dueLater],
       problematic: [],
       upcoming: [tomorrowLate],
@@ -408,7 +478,7 @@ test.describe("Europe/Zagreb calendar-day labels", () => {
       const nextReviewAt = "2026-12-23T22:30:00.000Z";
       board = {
         evaluatedAt: nowIso,
-        unpracticedCount: 0,
+        unpracticed: [],
         dueToday: [],
         problematic: [],
         upcoming: [tomorrowLate, { ...dueLater, practice: { ...dueLater.practice, nextReviewAt } }],

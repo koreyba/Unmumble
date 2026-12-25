@@ -56,7 +56,7 @@ test("chat transport body contains only the last user id and plain text", () => 
       {
         id: "current",
         role: "user",
-        parts: [{ type: "text", text: "Try " }, { type: "text", text: "again" }],
+        parts: [{ type: "text", text: "Try again" }],
         metadata: { model: "client-choice", targets: ["untrusted"] },
       },
     ],
@@ -66,6 +66,9 @@ test("chat transport body contains only the last user id and plain text", () => 
     body: { clientMessageId: "current", content: "Try again" },
   });
   assert.deepEqual(Object.keys(request.body).sort(), ["clientMessageId", "content"]);
+  assert.deepEqual(clientModule.prepareAiChatMessageRequest({
+    messages: [{ id: "current", role: "user", parts: [{ type: "text", text: "Hi" }] }],
+  }, "Europe/Zagreb").body, { clientMessageId: "current", content: "Hi", timeZone: "Europe/Zagreb" });
 });
 
 test("an active cancellation keeps the turn blocked after the local stream stops", () => {

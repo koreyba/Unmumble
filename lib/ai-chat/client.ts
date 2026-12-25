@@ -66,10 +66,14 @@ export function aiChatUiMessageText(message: Pick<AiChatUiMessage, "parts">) {
   return message.parts
     .filter((part): part is Extract<(typeof message.parts)[number], { type: "text" }> => part.type === "text")
     .map((part) => part.text)
-    .join("");
+    .filter(Boolean)
+    .join("\n\n");
 }
 
-export function prepareAiChatMessageRequest(options: { messages: readonly AiChatUiMessage[] }) {
+export function prepareAiChatMessageRequest(
+  options: { messages: readonly AiChatUiMessage[] },
+  timeZone?: string,
+) {
   let lastUserMessage: AiChatUiMessage | undefined;
   for (let index = options.messages.length - 1; index >= 0; index -= 1) {
     if (options.messages[index].role === "user") {
@@ -82,6 +86,7 @@ export function prepareAiChatMessageRequest(options: { messages: readonly AiChat
     body: {
       clientMessageId: lastUserMessage.id,
       content: aiChatUiMessageText(lastUserMessage),
+      ...(timeZone ? { timeZone } : {}),
     },
   };
 }

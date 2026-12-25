@@ -4,8 +4,9 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { env } from "cloudflare:workers";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { beforeAll, expect, it } from "vitest";
-import { registerPracticeMemory } from "../../lib/mcp/practice-memory";
-import { registerVocabulary } from "../../lib/mcp/vocabulary";
+import { practiceMemoryTools } from "../../lib/agent-tools/practice-memory";
+import { vocabularyTools } from "../../lib/agent-tools/vocabulary";
+import { registerTools } from "../../lib/mcp/server";
 import { editPracticePhrase, readPracticePhrase } from "../../lib/vocabulary/edit-practice-phrase";
 import { advancePracticeState, isFirstLearningState } from "../../lib/vocabulary/fsrs-engine";
 import { INVALID_TIME_ZONE_ERROR, startOfNextLocalDayIso } from "../../lib/vocabulary/page-filters";
@@ -68,8 +69,7 @@ beforeAll(async () => {
 async function callMcp(name: string, args: object, subject = "alice") {
   const server = new McpServer({ name: "test", version: "1" });
   const user = { subject, email: `${subject}@example.org`, name: subject };
-  registerVocabulary(server, db, user);
-  registerPracticeMemory(server, db, subject);
+  registerTools(server, [...vocabularyTools({ db, user }), ...practiceMemoryTools({ db, user })]);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined, enableJsonResponse: true,
   });
@@ -587,6 +587,40 @@ it("enforces SQLite CHECK constraints, cascades user/phrase deletes, and isolate
   expect(await db.prepare("SELECT last_rating FROM phrase_practice_state WHERE user_id = 'bob' AND phrase_id = 'a01'").first("last_rating")).toBe("easy");
 });
 
+it("moves a card from unpracticed to scheduled on its first rating and back when that event is deleted", async () => {
+  const userId = "fresh-user";
+  const at = "2026-12-01T00:00:00.000Z";
+  await db.batch([
+    db.prepare("INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES (?, 'fresh@example.org', 'Fresh', ?, ?)").bind(userId, at, at),
+    db.prepare(`INSERT INTO phrases (id, text, pattern, translation, source_type, owner_id, card_key, created_at, updated_at) VALUES
+      ('f-old', 'old word', 'old word', 'старое', 'custom', 'fresh-user', 'fk1', ?1, ?1),
+      ('f-new', 'new word', 'new word', 'новое', 'custom', 'fresh-user', 'fk2', ?1, ?1),
+      ('f-learned', 'known word', 'known word', 'знакомое', 'custom', 'fresh-user', 'fk3', ?1, ?1),
+      ('f-to-learn', 'later word', 'later word', 'потом', 'custom', 'fresh-user', 'fk4', ?1, ?1)`).bind(at),
+    db.prepare(`INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at) VALUES
+      ('fresh-user', 'f-old', 'learning_now', ?1, '2026-12-02T00:00:00.000Z'),
+      ('fresh-user', 'f-new', 'learning_now', ?1, '2026-12-05T00:00:00.000Z'),
+      ('fresh-user', 'f-learned', 'learned', ?1, '2026-12-08T00:00:00.000Z'),
+      ('fresh-user', 'f-to-learn', 'to_learn', ?1, '2026-12-09T00:00:00.000Z')`).bind(at),
+  ]);
+
+  const now = new Date("2026-12-10T12:00:00.000Z");
+  const before = await getReviewBoard(db, userId, now);
+  expect(before.unpracticed.map(i => i.phraseId)).toEqual(["f-new", "f-old", "f-learned"]);
+  expect([...before.dueToday, ...before.problematic, ...before.upcoming]).toEqual([]);
+
+  const rated = await recordPracticeReviews(db, userId, [{ phraseId: "f-new", rating: "good" }], now);
+  expect(rated.results[0]).toMatchObject({ ok: true, practice: { nextReviewAt: "2026-12-11T12:00:00.000Z" } });
+  const after = await getReviewBoard(db, userId, now);
+  expect(after.unpracticed.map(i => i.phraseId)).toEqual(["f-old", "f-learned"]);
+  expect(after.upcoming.map(i => i.phraseId)).toEqual(["f-new"]);
+
+  await deletePracticeEvent(db, userId, "f-new", rated.results[0].eventId!, now);
+  const undone = await getReviewBoard(db, userId, now);
+  expect(undone.unpracticed.map(i => i.phraseId)).toEqual(["f-new", "f-old", "f-learned"]);
+  expect(undone.upcoming).toEqual([]);
+});
+
 it("builds non-overlapping getReviewBoard sections over learning and learned only", async () => {
   const userId = "board-user";
   await db.batch([
@@ -621,7 +655,17 @@ it("builds non-overlapping getReviewBoard sections over learning and learned onl
   expect(board.dueToday[0].problematic).toBe(true);
   expect(board.problematic.map(i => i.phraseId)).toEqual(["b-problem"]);
   expect(board.upcoming.map(i => i.phraseId)).toEqual(["b-upcoming"]);
-  expect(board.unpracticedCount).toBe(1);
+  // Never-practiced Learning Now and Learned cards are listed so they can join review; to_learn stays out.
+  expect(board.unpracticed).toEqual([{
+    phraseId: "b-unpracticed",
+    text: "fresh word",
+    sourceType: "custom",
+    category: "learning",
+    translation: "новое",
+    context: "",
+    problematic: false,
+    practice: null,
+  }]);
   expect(board.dueToday[0].nextDays).toEqual({ again: 1, hard: 2, good: 3, easy: 8 });
 
   // Inside the 20m debounce window of a 1st-learning card, nextDays reports 1d across all grades.
@@ -779,7 +823,7 @@ it("includes cards due later the same local day using strict midnight cutoffs an
   expect(utcCandidates.candidates.map(c => c.phraseId).sort()).toEqual(["tz-early", "tz-later-today", "tz-midnight"]);
 
   // Fall-back 25h DST day (America/New_York 2026-11-01): rating 'again' at 00:30 EDT (+24h = 23:30 EST same day)
-  // leaves Due today immediately because last_practiced_at is already in the current local day,
+  // leaves Review today immediately because last_practiced_at is already in the current local day,
   // while a card practiced Oct 31 and due at 23:30 EST Nov 1 remains due today.
   await db.batch([
     db.prepare(`INSERT INTO phrases (id, text, pattern, translation, source_type, owner_id, card_key, created_at, updated_at) VALUES
@@ -909,12 +953,15 @@ it("forecasts upcoming reviews by local day with counts, paging and strict MCP i
   expect(dst.cards).toEqual([expect.objectContaining({ phraseId: "up-dst", date: "2026-11-02", nextReviewAt: "2026-11-02T04:30:00.000Z" })]);
 
   // Another learner sees nothing, and MCP rejects invalid ranges, zones and cursors.
-  const stranger = await callMcp("get_upcoming_reviews", { toDay: 365 }, "temp-user");
+  const stranger = await callMcp("get_upcoming_reviews", { fromDay: 276, toDay: 365 }, "temp-user");
   expect(stranger.structuredContent).toMatchObject({ dueToday: expect.any(Number), hasMore: false });
   expect(JSON.stringify(stranger.structuredContent)).not.toContain("up-");
   const reversed = await callMcp("get_upcoming_reviews", { fromDay: 3, toDay: 2 });
   expect(reversed.isError).toBe(true);
   expect(reversed.content?.[0]?.text).toBe("toDay cannot be earlier than fromDay.");
+  const tooLong = await callMcp("get_upcoming_reviews", { toDay: 91 });
+  expect(tooLong.isError).toBe(true);
+  expect(tooLong.content?.[0]?.text).toBe("Ask for at most 90 days in one call.");
   const badZone = await callMcp("get_upcoming_reviews", { timeZone: "Mars/Olympus" });
   expect(badZone.content?.[0]?.text).toBe(INVALID_TIME_ZONE_ERROR);
   for (const args of [

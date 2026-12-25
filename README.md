@@ -105,11 +105,12 @@ Existing connections keep their original access.
   includes unpracticed `learned` cards (`counts.newLearned`).
 - `get_upcoming_reviews` forecasts which practiced `learning` and `learned`
   cards come up for review on future days. `fromDay` and `toDay` count from
-  today in `timeZone` (1 is tomorrow, up to 365). The default is the next
-  7 days. `days` holds card counts per date for the whole range, and `cards`
-  is paged with `limit` (1–20) and `nextCursor` as `cursor`. `dueToday` counts
-  cards still due today, which carry over to tomorrow if skipped. Cards never
-  practiced have no review date and are not included.
+  today in `timeZone` (1 is tomorrow, up to 365), at most 90 days in one call.
+  The default is the next 7 days. `days` holds card counts per date for the
+  whole range, and `cards` is paged with `limit` (1–20) and `nextCursor` as
+  `cursor`. `dueToday` counts cards still due today, which carry over to
+  tomorrow if skipped. Cards never practiced have no review date and are not
+  included.
 - `get_practice_history` lists compact history (`eventId`, `rating`,
   `errorContext`, `practicedAt`) newest first for one saved `phraseId`
   (`limit` 1–20). Continue with `nextCursor` as `cursor`.
@@ -328,7 +329,7 @@ progress, sessions, and encrypted integration credentials are stored in D1.
 - `npm run test:e2e` — run desktop and mobile browser journeys (chat recovery, Library/Practice workspace, navigation and theme) in Chromium.
 - `npm run lint` — run ESLint.
 - `npm run typecheck` — check application and test types; local media artifacts in `output/` and `outputs/` are excluded from both typechecking and linting.
-- `npm run preview:chat` — open the signed-in AI Chat in a headed Chromium against the running dev server, answered by an in-memory stub backend (no Google sign-in, D1 or model needed). Options: `--mobile`, `--dark`/`--light`, a URL argument or `PREVIEW_URL`; type "fail" or "propose" in a message to see a failed reply or a vocabulary proposal.
+- `npm run preview:chat` — open the signed-in AI Chat in a headed Chromium against the running dev server, answered by an in-memory stub backend (no Google sign-in, D1 or model needed). Options: `--mobile`, `--dark`/`--light`, a URL argument or `PREVIEW_URL`; type "fail" in a message to see a failed reply.
 - `npm run db:generate` — generate a Drizzle migration from schema changes.
 
 Detailed requirements, design decisions, implementation notes, and test plans

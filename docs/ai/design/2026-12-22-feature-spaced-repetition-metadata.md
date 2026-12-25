@@ -11,8 +11,8 @@ description: D1 schema, ts-fsrs FSRS-6 scheduler wrapper, MCP contracts, and car
 ```mermaid
 flowchart LR
   Agent["MCP Client / AI Agent"] -->|HTTPS /mcp OAuth vocabulary| Server["lib/mcp/server.ts"]
-  Server --> MemTools["lib/mcp/practice-memory.ts"]
-  Server --> CardTools["lib/mcp/vocabulary.ts (get_phrase)"]
+  Server --> MemTools["lib/agent-tools/practice-memory.ts"]
+  Server --> CardTools["lib/agent-tools/vocabulary.ts (get_phrase)"]
   MemTools --> Domain["lib/vocabulary/spaced-repetition.ts"]
   CardTools --> Domain
   Domain --> FSRS["ts-fsrs (FSRS-6, 90% retention)"]
@@ -21,8 +21,8 @@ flowchart LR
 ```
 
 - **`lib/vocabulary/spaced-repetition.ts`** owns FSRS scheduling, input normalization, session debouncing, deterministic event replay, candidate ranking, and D1 persistence.
-- **`lib/mcp/practice-memory.ts`** registers the four new MCP tools under the existing `vocabulary` scope.
-- **`lib/mcp/cards.ts`** attaches the compact `practice` summary to `get_phrase` responses; `list_phrases` and `search_phrases` stay unchanged to keep page payloads small.
+- **`lib/agent-tools/practice-memory.ts`** registers the four new MCP tools under the existing `vocabulary` scope.
+- **`lib/agent-tools/cards.ts`** attaches the compact `practice` summary to `get_phrase` responses; `list_phrases` and `search_phrases` stay unchanged to keep page payloads small.
 - **`lib/vocabulary/edit-practice-phrase.ts`** transfers `phrase_practice_state` and `phrase_practice_events` when a shared catalog phrase is forked into a personal copy.
 
 ## Data Models
@@ -111,13 +111,19 @@ All new tools are registered under the existing `vocabulary` OAuth scope.
 - Adds `practice`: `null` or `{ practiceCount, successCount, failureCount, ratings: { again, hard, good, easy }, lastRating, lastErrorContext, lastPracticedAt, nextReviewAt, retrievability }`.
 - Internal FSRS columns (`stability`, `difficulty`, `reps`, `lapses`, `learningStep`, `scheduledDays`, `state`) are not exposed.
 
+### 6. `get_upcoming_reviews`
+- Input: `{ fromDay?: 1..365 (default 1), toDay?: 1..365 (default fromDay + 6), category?: "learning" | "learned", timeZone?, limit?: 1..20 (default 20), cursor?: { nextReviewAt, phraseId } }`. Days count from today in `timeZone` (1 is tomorrow). Rejects a reversed range and a range over 90 days: `days` ignores `limit`, so a longer one can exceed the 8,192-character result limit of the AI chat.
+- Annotations: `readOnlyHint: true, openWorldHint: false`.
+- Planning only. It lists practiced `learning` and `learned` cards by the local day they become due. Cards already due today are only counted in `dueToday`, because `get_review_candidates` returns them. A card practiced today counts for tomorrow at the earliest.
+- Output: `{ evaluatedAt, timeZone, dueToday, days: [{ day, date, total, learning, learned }], cards: [{ phraseId, text, category, translation, date, nextReviewAt, lastRating }], nextCursor, hasMore }`. `days` covers the whole range on every page and omits dates without reviews.
+
 ## Component Breakdown
 
 - `db/schema.ts` + generated Drizzle migration `drizzle/0029_*.sql`
 - `lib/vocabulary/spaced-repetition.ts` — FSRS-6 wrapper, normalization, replay, D1 queries/writes
-- `lib/mcp/practice-memory.ts` — MCP tool definitions and Zod validation
-- `lib/mcp/cards.ts` — attach `practice` to `readCard`
-- `lib/mcp/server.ts` — register `practice-memory`
+- `lib/agent-tools/practice-memory.ts` — MCP tool definitions and Zod validation
+- `lib/agent-tools/cards.ts` — attach `practice` to `readCard`
+- `lib/agent-tools/index.ts` — add `practiceMemoryTools`
 - `lib/vocabulary/edit-practice-phrase.ts` — transfer practice tables during catalog fork
 - `tests/worker/spaced-repetition.test.ts` — unit & D1/MCP integration tests
 

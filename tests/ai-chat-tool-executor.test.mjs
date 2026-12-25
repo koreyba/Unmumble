@@ -333,5 +333,17 @@ test("a retry can see every earlier change that ran or may have run", async () =
   assert.deepEqual(await late, { ok: false, error: "stale_attempt" });
   assert.deepEqual(await read(), expected);
   assert.deepEqual(await read({ ...fixture.context, userId: "user-b" }), []);
-  assert.deepEqual(await read({ ...fixture.context, userMessageId: "other-message" }), []);
+
+  // A new message sees them too, until a reply completes. The time decides, not the place in the chat.
+  const other = { ...fixture.context, userMessageId: "other-message" };
+  const completeAt = (time) => fixture.sqlite.prepare(`
+    UPDATE ai_chat_assistant_attempts SET status = 'complete', completed_at = ? WHERE id = 'attempt-2'
+  `).run(time);
+  const seenByOther = expected.map((change) => ({ ...change, currentMessage: false }));
+  assert.deepEqual(await read(other), seenByOther);
+  completeAt("2026-08-29T09:59:00Z");
+  assert.deepEqual(await read(other), seenByOther);
+  completeAt("2026-08-29T10:02:00Z");
+  assert.deepEqual(await read(other), []);
+  assert.deepEqual(await read(), expected);
 });

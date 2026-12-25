@@ -188,6 +188,19 @@ it("shows the changes of a failed reply to the next message only", async () => {
   expect(later.doStreamCalls[0].prompt[0].content).not.toContain("UNTRUSTED_EARLIER_CHANGES");
 });
 
+it("shows a change that a late retry of an old message made", async () => {
+  script([""]);
+  expect((await send("old")).answer).toMatchObject({ status: "failed" });
+  script(["Готово."]);
+  await send("newer");
+  script([[{ toolName: "move_phrases", input: { phraseIds: ["card-1"], category: "learning" } }], ""]);
+  expect((await send("old")).answer).toMatchObject({ status: "failed" });
+
+  const next = script(["Карточка уже перенесена."]);
+  await send("newest");
+  expect(next.doStreamCalls[0].prompt[0].content).toContain("UNTRUSTED_EARLIER_CHANGES");
+});
+
 it("runs a review: finds due cards, recovers from bad calls and records the answer", async () => {
   script([
     [{ toolName: "get_review_candidates", input: { limit: 500 } }],

@@ -103,6 +103,13 @@ Existing connections keep their original access.
   cards. Filter with `category` (`learning` or `learned`), `includeLearned`,
   `includeNew` and `limit` (1–20). Passing `category: "learned"` also
   includes unpracticed `learned` cards (`counts.newLearned`).
+- `get_upcoming_reviews` forecasts which practiced `learning` and `learned`
+  cards come up for review on future days. `fromDay` and `toDay` count from
+  today in `timeZone` (1 is tomorrow, up to 365). The default is the next
+  7 days. `days` holds card counts per date for the whole range, and `cards`
+  is paged with `limit` (1–20) and `nextCursor` as `cursor`. `dueToday` counts
+  cards still due today, which carry over to tomorrow if skipped. Cards never
+  practiced have no review date and are not included.
 - `get_practice_history` lists compact history (`eventId`, `rating`,
   `errorContext`, `practicedAt`) newest first for one saved `phraseId`
   (`limit` 1–20). Continue with `nextCursor` as `cursor`.

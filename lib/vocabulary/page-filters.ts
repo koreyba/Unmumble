@@ -89,17 +89,24 @@ export function practiceDateRange(group: PracticeTimeBucket, timeZone: string, n
 /**
  * Returns the inclusive start and exclusive end UTC ISO timestamps for the
  * local calendar day containing `now` in `timeZone`, handling DST at midnight.
+ * Pass `dayOffset` for another day (1 is tomorrow).
  */
 export function localDayBoundsIso(
   timeZone: string,
   now = new Date(),
+  dayOffset = 0,
 ): { startIso: string; endIso: string } {
   const format = createDateFormatter(timeZone);
   const todayUtcMs = Date.parse(`${format.format(now)}T00:00:00Z`);
   return {
-    startIso: findLocalMidnightIso(format, todayUtcMs, 0),
-    endIso: findLocalMidnightIso(format, todayUtcMs, 1),
+    startIso: findLocalMidnightIso(format, todayUtcMs, dayOffset),
+    endIso: findLocalMidnightIso(format, todayUtcMs, dayOffset + 1),
   };
+}
+
+/** Returns the local calendar date (YYYY-MM-DD) of a UTC ISO timestamp. */
+export function localDateOf(iso: string, timeZone: string): string {
+  return createDateFormatter(timeZone).format(Date.parse(iso));
 }
 
 /**

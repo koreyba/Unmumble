@@ -1,6 +1,6 @@
 import { vocabularyCategoryFromStatus, type VocabularyCategory, type VocabularyStatus } from "./contracts.ts";
 import { personalMeaningJoin, practiceContext, practiceTranslation } from "./edit-practice-phrase.ts";
-import { localDayBoundsIso } from "./page-filters.ts";
+import { calendarDaysBetween, localDateOf, localDayBoundsIso } from "./page-filters.ts";
 import {
   advancePracticeState,
   clampLimit,
@@ -42,6 +42,7 @@ export {
 
 const PRACTICE_DEBOUNCE_MS = 20 * 60 * 1000;
 const MAX_CONCURRENCY_RETRIES = 2;
+const DEFAULT_UPCOMING_DAYS = 7;
 const ACTIVE_STATUS_SQL = "'to_learn', 'learning_now', 'learnt', 'learned'";
 
 type PracticeReviewCategory = Exclude<VocabularyCategory, "to_learn">;
@@ -72,6 +73,29 @@ export type ReviewBoard = {
   problematic: ReviewBoardItem[];
   upcoming: ReviewBoardItem[];
   unpracticedCount: number;
+};
+
+export type UpcomingReviewCursor = {
+  nextReviewAt: string;
+  phraseId: string;
+};
+
+type UpcomingReviewDay = {
+  day: number;
+  date: string;
+  total: number;
+  learning: number;
+  learned: number;
+};
+
+type UpcomingReviewCard = {
+  phraseId: string;
+  text: string;
+  category: PracticeReviewCategory;
+  translation: string;
+  date: string;
+  nextReviewAt: string;
+  lastRating: PracticeRating;
 };
 
 export type PracticeHistoryCursor = {
@@ -282,6 +306,11 @@ function compareDueItems(
     || compareBinary(a.phraseId, b.phraseId);
 }
 
+// Exclude cards already practiced today so 25h/26h DST fall-back days do not keep rated cards in Due today.
+function isDueToday(state: PracticeStateRow, today: { startIso: string; endIso: string }): boolean {
+  return state.next_review_at < today.endIso && state.last_practiced_at < today.startIso;
+}
+
 function updateEventStatement(
   db: D1Database,
   userId: string,
@@ -304,7 +333,7 @@ function practicedRowsQuery(
   db: D1Database,
   userId: string,
   statuses: readonly string[],
-  dueWindow?: { startIso: string; endIso: string },
+  bounds?: { dueBefore: string; practicedBefore?: string },
 ) {
   const placeholders = statuses.map(() => "?").join(", ");
   return db.prepare(`
@@ -322,10 +351,17 @@ function practicedRowsQuery(
     JOIN phrases AS p ON p.id = progress.phrase_id
     ${personalMeaningJoin}
     WHERE state.user_id = ?
-      ${dueWindow ? "AND state.next_review_at < ? AND state.last_practiced_at < ?" : ""}
+      ${bounds ? "AND state.next_review_at < ?" : ""}
+      ${bounds?.practicedBefore ? "AND state.last_practiced_at < ?" : ""}
       AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
       AND progress.status IN (${placeholders})
-  `).bind(userId, userId, ...(dueWindow ? [dueWindow.endIso, dueWindow.startIso] : []), ...statuses);
+  `).bind(
+    userId,
+    userId,
+    ...(bounds ? [bounds.dueBefore] : []),
+    ...(bounds?.practicedBefore ? [bounds.practicedBefore] : []),
+    ...statuses,
+  );
 }
 
 function unpracticedCountQuery(db: D1Database, userId: string, statuses: readonly string[]) {
@@ -618,7 +654,10 @@ export async function getReviewCandidates(
   const statusPlaceholders = (list: readonly string[]) => list.map(() => "?").join(", ");
 
   // Query 1 drives from phrase_practice_state using idx_phrase_practice_state_user_due.
-  const dueQuery = practicedRowsQuery(db, userId, dueStatuses, dueWindow);
+  const dueQuery = practicedRowsQuery(db, userId, dueStatuses, {
+    dueBefore: dueWindow.endIso,
+    practicedBefore: dueWindow.startIso,
+  });
   // Query 2 fetches only unpracticed cards for the eligible bucket (never unpracticed learned in mixed mode).
   const newCountQuery = unpracticedCountQuery(db, userId, newStatuses);
 
@@ -739,8 +778,7 @@ export async function getReviewBoard(
         : previewNextReviewDays(state, now),
       practice,
     };
-    // Exclude cards already practiced today so 25h/26h DST fall-back days do not keep rated cards in Due today.
-    if (state.next_review_at < dueWindow.endIso && state.last_practiced_at < dueWindow.startIso) {
+    if (isDueToday(state, dueWindow)) {
       dueTodayEntries.push({ item, phraseId: row.phrase_id, practice, firstLearning });
     } else if (isProblematic) {
       problematic.push(item);
@@ -766,6 +804,102 @@ export async function getReviewBoard(
     problematic,
     upcoming,
     unpracticedCount: Number((unpracticedResult.results[0] as { n: number } | undefined)?.n ?? 0),
+  };
+}
+
+/**
+ * Lists practiced learning and learned cards by the local day they become due,
+ * from `fromDay` to `toDay` inclusive (1 is tomorrow). Cards already due today
+ * are only counted, because getReviewCandidates returns them.
+ */
+export async function getUpcomingReviews(
+  db: D1Database,
+  userId: string,
+  options: {
+    fromDay?: number;
+    toDay?: number;
+    category?: PracticeReviewCategory;
+    limit?: number;
+    cursor?: UpcomingReviewCursor;
+    now?: Date;
+    timeZone?: string;
+  } = {},
+): Promise<{
+  evaluatedAt: string;
+  timeZone: string;
+  dueToday: number;
+  days: UpcomingReviewDay[];
+  cards: UpcomingReviewCard[];
+  nextCursor: UpcomingReviewCursor | null;
+  hasMore: boolean;
+}> {
+  const {
+    fromDay = 1,
+    toDay = fromDay + DEFAULT_UPCOMING_DAYS - 1,
+    category,
+    cursor,
+    now = new Date(),
+    timeZone = "UTC",
+  } = options;
+  const limit = clampLimit(options.limit, PRACTICE_READ_LIMIT);
+  const today = localDayBoundsIso(timeZone, now);
+  const statuses = category === "learning"
+    ? ["learning_now"]
+    : category === "learned"
+      ? ["learnt", "learned"]
+      : ["learning_now", "learnt", "learned"];
+  const { results } = await practicedRowsQuery(db, userId, statuses, {
+    dueBefore: localDayBoundsIso(timeZone, now, toDay).endIso,
+  }).all<CandidateRow>();
+
+  let dueToday = 0;
+  const days = new Map<number, UpcomingReviewDay>();
+  const upcoming: UpcomingReviewCard[] = [];
+
+  for (const row of results) {
+    const mappedCategory = vocabularyCategoryFromStatus(row.status);
+    if (mappedCategory === "to_learn") continue;
+    const state = rowToState(row);
+    if (isDueToday(state, today)) {
+      dueToday += 1;
+      continue;
+    }
+    // A card practiced today can fall due before midnight on a 25h day. It is next offered tomorrow.
+    const dueAt = state.next_review_at < today.endIso ? today.endIso : state.next_review_at;
+    const day = calendarDaysBetween(now.getTime(), Date.parse(dueAt), timeZone);
+    if (day < fromDay) continue;
+    const date = localDateOf(dueAt, timeZone);
+    const summary = days.get(day) ?? { day, date, total: 0, learning: 0, learned: 0 };
+    summary.total += 1;
+    summary[mappedCategory] += 1;
+    days.set(day, summary);
+    upcoming.push({
+      phraseId: row.phrase_id,
+      text: row.text,
+      category: mappedCategory,
+      translation: row.translation,
+      date,
+      nextReviewAt: state.next_review_at,
+      lastRating: state.last_rating,
+    });
+  }
+
+  const compareCards = (a: UpcomingReviewCursor, b: UpcomingReviewCursor) =>
+    compareBinary(a.nextReviewAt, b.nextReviewAt) || compareBinary(a.phraseId, b.phraseId);
+  upcoming.sort(compareCards);
+  const remaining = cursor ? upcoming.filter(card => compareCards(card, cursor) > 0) : upcoming;
+  const cards = remaining.slice(0, limit);
+  const hasMore = remaining.length > cards.length;
+  const last = cards.at(-1);
+
+  return {
+    evaluatedAt: now.toISOString(),
+    timeZone,
+    dueToday,
+    days: [...days.values()].sort((a, b) => a.day - b.day),
+    cards,
+    nextCursor: hasMore && last ? { nextReviewAt: last.nextReviewAt, phraseId: last.phraseId } : null,
+    hasMore,
   };
 }
 

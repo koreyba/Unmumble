@@ -4,6 +4,7 @@ import { MAX_TIME_ZONE_LENGTH, parseTimeZone } from "@/lib/vocabulary/page-filte
 import {
   deletePracticeEvent,
   getReviewCandidates,
+  getUpcomingReviews,
   isPracticeTimestamp,
   listPracticeHistory,
   PRACTICE_LOG_BATCH_LIMIT,
@@ -17,6 +18,8 @@ const id = z.string().trim().min(1).max(120);
 const timestamp = z.string().max(32).refine(isPracticeTimestamp, "Use a canonical UTC ISO millisecond timestamp.");
 const rating = z.enum(PRACTICE_RATINGS);
 const limit = z.number().int().min(1).max(PRACTICE_READ_LIMIT).optional();
+const MAX_UPCOMING_DAY = 365;
+const upcomingDay = z.number().int().min(1).max(MAX_UPCOMING_DAY).optional();
 
 const logInput = z.strictObject({
   entries: z.array(z.strictObject({
@@ -32,6 +35,18 @@ const candidatesInput = z.strictObject({
   includeLearned: z.boolean().optional().describe("Include due learned cards when category is omitted (cannot be false when category is 'learned')."),
   includeNew: z.boolean().optional().describe("Include unpracticed learning cards (reason 'new')."),
   timeZone: z.string().max(MAX_TIME_ZONE_LENGTH).trim().min(1).optional().describe("IANA timezone for end-of-day due cutoff (e.g. Europe/Zagreb). Defaults to UTC."),
+});
+
+const upcomingInput = z.strictObject({
+  fromDay: upcomingDay.describe(`First day to include, counted from today in timeZone: 1 is tomorrow, 2 the day after (1–${MAX_UPCOMING_DAY}, default 1).`),
+  toDay: upcomingDay.describe(`Last day to include (1–${MAX_UPCOMING_DAY}, default fromDay + 6). Set it equal to fromDay for a single day.`),
+  category: z.enum(["learning", "learned"]).optional().describe("Restrict to 'learning' or 'learned' cards (never 'to_learn')."),
+  timeZone: z.string().max(MAX_TIME_ZONE_LENGTH).trim().min(1).optional().describe("IANA timezone that defines local days (e.g. Europe/Zagreb). Defaults to UTC."),
+  limit: limit.describe(`Maximum cards to return (1–${PRACTICE_READ_LIMIT}, default ${PRACTICE_READ_LIMIT}).`),
+  cursor: z.strictObject({
+    nextReviewAt: timestamp.describe("nextReviewAt of the last card on the previous page."),
+    phraseId: id.describe("phraseId of the last card on the previous page."),
+  }).optional().describe("Pass nextCursor from the previous page unchanged with the same days, category and timeZone."),
 });
 
 const historyInput = z.strictObject({
@@ -57,7 +72,7 @@ export function registerPracticeMemory(server: McpServer, db: D1Database, userId
   }, async ({ entries }) => result(await recordPracticeReviews(db, userId, entries)));
 
   server.registerTool("get_review_candidates", {
-    description: "Return prioritized words to practice from learning and learned cards only (never to_learn). Treats any card scheduled before the next local day in timeZone (default UTC) as due. Prioritizes due first-practice cards from yesterday first (placeholder retrievability 0.9 until FSRS-6 starts on the second session), then multi-review due learning cards by lowest FSRS recall probability (reason 'recent_again' or 'due'), then due learned cards ('due_learned', unless includeLearned is false), then unpracticed learning cards ('new', unless includeNew is false). Pass category='learning' or 'learned' to restrict to one group; category='learned' also includes unpracticed learned cards (counts.newLearned). counts report pre-limit totals for queried buckets (unqueried buckets report 0).",
+    description: "Return prioritized words to practice from learning and learned cards only (never to_learn). Treats any card scheduled before the next local day in timeZone (default UTC) as due. Prioritizes due first-practice cards from yesterday first (placeholder retrievability 0.9 until FSRS-6 starts on the second session), then multi-review due learning cards by lowest FSRS recall probability (reason 'recent_again' or 'due'), then due learned cards ('due_learned', unless includeLearned is false), then unpracticed learning cards ('new', unless includeNew is false). Pass category='learning' or 'learned' to restrict to one group; category='learned' also includes unpracticed learned cards (counts.newLearned). counts report pre-limit totals for queried buckets (unqueried buckets report 0). For future days, use get_upcoming_reviews.",
     annotations: { readOnlyHint: true, openWorldHint: false },
     inputSchema: candidatesInput,
   }, async input => {
@@ -69,6 +84,21 @@ export function registerPracticeMemory(server: McpServer, db: D1Database, userId
       return fail(timeZone.error);
     }
     return result(await getReviewCandidates(db, userId, { ...input, timeZone: timeZone.value }));
+  });
+
+  server.registerTool("get_upcoming_reviews", {
+    description: "Forecast which practiced learning and learned cards come up for review on future days (default: the next 7 days, starting tomorrow). For tomorrow only, set fromDay and toDay to 1. Returns days (card counts per local date for the whole range, omitting dates without reviews) and cards ordered by nextReviewAt; continue with nextCursor as cursor. dueToday counts cards still due today, which carry over to tomorrow if skipped. Never-practiced cards have no review date and are not included. Dates change after each log_practice. This is for planning only: use get_review_candidates to choose what to practice now.",
+    annotations: { readOnlyHint: true, openWorldHint: false },
+    inputSchema: upcomingInput,
+  }, async input => {
+    if (input.toDay !== undefined && input.toDay < (input.fromDay ?? 1)) {
+      return fail("toDay cannot be earlier than fromDay.");
+    }
+    const timeZone = parseTimeZone(input.timeZone);
+    if (!timeZone.ok) {
+      return fail(timeZone.error);
+    }
+    return result(await getUpcomingReviews(db, userId, { ...input, timeZone: timeZone.value }));
   });
 
   server.registerTool("get_practice_history", {

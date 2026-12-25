@@ -34,9 +34,10 @@ test("append-only migrations create optional catalog analysis tables", async () 
   assert.match(migrations, /FOREIGN KEY \(`phrase_id`\) REFERENCES `phrases`\(`id`\) ON UPDATE no action ON DELETE cascade/);
 });
 
-test("Sonar duplication scope excludes only catalog data artifacts", async () => {
+test("Sonar skips only catalog duplication metrics and vendored third-party code", async () => {
   const config = await readFile(new URL("../.sonarcloud.properties", import.meta.url), "utf8");
 
   assert.match(config, /^sonar\.cpd\.exclusions=drizzle\/0013_kind_trauma\.sql,lib\/catalog\/connected-speech-catalog\.ts$/m);
-  assert.doesNotMatch(config, /^sonar\.exclusions=/m);
+  // Full-analysis exclusions stay limited to vendored third-party skills; application code is always scanned.
+  assert.deepEqual(config.match(/^sonar\.exclusions=.*$/gm), ["sonar.exclusions=.agents/vendor/**"]);
 });

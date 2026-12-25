@@ -50,12 +50,12 @@
       const elapsed = lastStartedAt === null ? intervalMs : Math.max(0, now() - lastStartedAt);
       const delay = lastStartedAt === null ? 0 : Math.max(0, intervalMs - elapsed);
       if (delay === 0) {
-        dispatch(false);
+        dispatch(false).catch(onError);
         return;
       }
       timer = setTimeout(function sendTrailing() {
         timer = null;
-        dispatch(false);
+        dispatch(false).catch(onError);
       }, delay);
     }
 

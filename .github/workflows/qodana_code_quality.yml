@@ -20,7 +20,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0 # a full history is required for pull request analysis
       - name: 'Qodana Scan'
-        uses: JetBrains/qodana-action@v2026.2
+        uses: JetBrains/qodana-action@3f177b5256f93f0d147bb2d0c886399d0cf25145 # v2026.2.7
         with:
           pr-mode: ${{ github.event_name == 'pull_request' }}
           upload-result: true

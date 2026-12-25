@@ -102,3 +102,26 @@ test("progress sync skips unchanged snapshots and retries a failed latest snapsh
   assert.equal(harness.scheduled.length, scheduledBefore);
   assert.equal(attempts, 2);
 });
+
+test("a background dispatch that rejects is reported instead of going unhandled", async () => {
+  const harness = await loadController();
+  const errors = [];
+  let clockBroken = false;
+  const sync = harness.create({
+    intervalMs: 15_000,
+    now: () => {
+      if (clockBroken) throw new Error("clock unavailable");
+      return harness.now();
+    },
+    send: async () => {
+      clockBroken = true;
+      throw new Error("offline");
+    },
+    onError: (error) => errors.push(error.message),
+  });
+
+  sync.update({ seconds: 1 });
+  await assert.rejects(sync.idle());
+  await new Promise(setImmediate);
+  assert.deepEqual(errors, ["offline", "clock unavailable"]);
+});

@@ -163,7 +163,7 @@ test("Stop terminalizes a saved pending turn and leaves the composer usable", as
   await page.goto("/chat?chat=chat-1");
   await page.getByRole("button", { name: "Stop response" }).click();
 
-  await expect(page.getByText("You stopped this response. Retry it if needed.")).toBeVisible();
+  await expect(page.getByText("You stopped this response. Some changes may already be saved. Press Retry.")).toBeVisible();
   await expect(page.getByText("Ready", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toBeEnabled();
 

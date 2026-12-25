@@ -92,8 +92,8 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   backfills configured attempt provenance without inventing an actual routed model.
 - [x] Every within-budget call has a bounded ledger row. Calls over the limit never reach the
   trace, changed call identity is rejected, and stale or foreign attempts cannot run a tool.
-- [x] The ledger returns every change that an earlier attempt of the same message started,
-  including one with an unknown result, and only for its owner and message.
+- [x] The ledger returns every change of the failed replies since the last complete one,
+  including a change with an unknown result, and only for its owner and chat.
 - [x] A full budget of six reads plus an ambiguous failed terminal stays below 100 D1
   statements. Maximum 12-target create-chat ambiguous recovery uses 49. D1 Free allows
   1,000 queries per invocation.

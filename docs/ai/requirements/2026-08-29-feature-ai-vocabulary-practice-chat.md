@@ -65,7 +65,7 @@ reverse translation, or answer checks.
 
 - The chat and MCP use one tool registry, `lib/agent-tools`. The chat offers every tool
   in it, so a new or changed tool reaches both in the same deployment.
-- Changes take effect immediately. The learner decided on 2026-12-25 to remove the
+- Changes take effect immediately. The owner decided on 2026-12-25 to remove the
   earlier confirmation card. The prompt allows a change only on the learner's direct
   request, and a deleted personal card cannot be restored.
 - Lists have no overall size limit. `nextCursor` continues the same query and filters.
@@ -201,6 +201,9 @@ reverse translation, or answer checks.
 - A retry of a failed reply never repeats a change. If an earlier attempt for the same
   message started a change, the retry offers only read tools, and the prompt lists the
   earlier changes with their results. An unknown result is marked as unknown.
+- A new message after a failed reply keeps all tools. The prompt lists the changes of that
+  reply and tells the model to treat a repeated request as done.
+- Links in replies open only pages of this site.
 - The final answer keeps the text that the model wrote next to its tool calls.
 - `lib/mcp/server.ts` and `lib/ai-chat/tools.ts` adapt the shared tools. Every chat tool
   passes through one traced and budgeted wrapper.

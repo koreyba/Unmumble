@@ -327,7 +327,7 @@ test("a retry can see every earlier change that ran or may have run", async () =
     { tool: "delete_phrases", input: { id: "deleted" }, result: { ok: true, entries: ["run"] } },
     { tool: "add_phrases", input: { id: "crashed" }, result: null },
     { tool: "add_phrases", input: { id: "late" }, result: null },
-  ];
+  ].map((change) => ({ currentMessage: true, ...change }));
   assert.deepEqual(await read(), expected);
   expire({ ok: true });
   assert.deepEqual(await late, { ok: false, error: "stale_attempt" });

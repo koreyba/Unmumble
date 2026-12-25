@@ -169,6 +169,25 @@ it("does not repeat a change when the learner retries a failed reply", async () 
   `).bind(user.subject).first()).toEqual({ count: 1 });
 });
 
+it("shows the changes of a failed reply to the next message only", async () => {
+  script([
+    [{ toolName: "move_phrases", input: { phraseIds: ["card-1"], category: "learned" } }],
+    "",
+  ]);
+  expect((await send("moved")).answer).toMatchObject({ status: "failed" });
+
+  const next = script(["Карточка уже перенесена."]);
+  await send("moved-again");
+  const prompt = String(next.doStreamCalls[0].prompt[0].content);
+  expect(prompt).toContain("UNTRUSTED_EARLIER_CHANGES");
+  expect(prompt).toContain("card-1");
+  expect(next.doStreamCalls[0].tools!.map(({ name }) => name)).toContain("move_phrases");
+
+  const later = script(["Готово."]);
+  await send("something-else");
+  expect(later.doStreamCalls[0].prompt[0].content).not.toContain("UNTRUSTED_EARLIER_CHANGES");
+});
+
 it("runs a review: finds due cards, recovers from bad calls and records the answer", async () => {
   script([
     [{ toolName: "get_review_candidates", input: { limit: 500 } }],

@@ -184,7 +184,7 @@ test("turn preparation uses stored targets and canonical history only", async ()
   assert.equal(harness.calls.generation.pendingAssistant.id, "assistant-row");
   assert.equal(harness.calls.generation.abortSignal, request.abortSignal);
   assert.deepEqual(Object.keys(harness.calls.generation.tools), ["list_phrases", "delete_phrases"]);
-  assert.equal(harness.calls.earlierWrites, undefined);
+  assert.deepEqual(harness.calls.earlierWrites.writeTools, ["delete_phrases"]);
   assert.deepEqual(harness.calls.operationalEvents, [{
     event: "ai_chat_generation_started",
     attemptId: "attempt-row",
@@ -331,7 +331,7 @@ test("a retry after an earlier change can only read, and the prompt lists that c
     attempt: { id: "attempt-2", status: "pending", attemptNumber: 2 },
   };
   const change = { tool: "delete_phrases", input: { phraseIds: ["phrase-run"] }, result: null };
-  for (const earlierWrites of [[change], []]) {
+  for (const earlierWrites of [[{ ...change, currentMessage: true }], [{ ...change, currentMessage: false }], []]) {
     const harness = createHarness({ turn, earlierWrites });
     const result = await serviceModule.prepareAiChatGeneration({
       ...request,
@@ -345,7 +345,7 @@ test("a retry after an earlier change can only read, and the prompt lists that c
     assert.equal(harness.calls.earlierWrites.context.userMessageId, "user-row");
     assert.deepEqual(
       Object.keys(harness.calls.generation.tools),
-      earlierWrites.length ? ["list_phrases"] : ["list_phrases", "delete_phrases"],
+      earlierWrites[0]?.currentMessage ? ["list_phrases"] : ["list_phrases", "delete_phrases"],
     );
     assert.deepEqual(harness.calls.promptInput.earlierWrites, earlierWrites);
   }

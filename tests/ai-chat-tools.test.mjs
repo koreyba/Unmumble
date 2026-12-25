@@ -55,6 +55,27 @@ test("calls over the limit do not run and tell the model to answer", async () =>
   assert.equal(runs, AI_CHAT_MAX_TOOL_CALLS_PER_TURN);
 });
 
+test("a queued call does not start after its time limit", async () => {
+  let finishFirst;
+  let deleted = false;
+  const tools = createAiChatTools([
+    sharedTool({ run: () => new Promise((resolve) => { finishFirst = () => resolve({ ok: true, data: {} }); }) }),
+    sharedTool({ name: "delete_phrases", annotations: write, run: () => {
+      deleted = true;
+      return { ok: true, data: {} };
+    } }),
+  ], executor);
+  const limit = new AbortController();
+  const first = tools.list_phrases.execute({}, options("first"));
+  const second = tools.delete_phrases.execute({}, options("second", limit.signal));
+  limit.abort(new Error("time limit"));
+  await assert.rejects(second, /time limit/u);
+  finishFirst();
+  await first;
+  await new Promise((resolve) => { setImmediate(resolve); });
+  assert.equal(deleted, false);
+});
+
 test("calls of one step run one after another", async () => {
   const events = [];
   const slow = (name, ms) => sharedTool({

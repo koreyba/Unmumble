@@ -18,8 +18,10 @@ export type AiChatListContinuation = {
   input: Record<string, unknown>;
 };
 
-/** A change that ran, or may have run, before an earlier attempt at the same message failed. */
+/** A change that ran, or may have run, before its reply failed. */
 export type AiChatEarlierWrite = {
+  /** True when the learner is retrying the message that started the change. */
+  currentMessage: boolean;
   tool: string;
   input: unknown;
   /** Null when the outcome is unknown. */
@@ -502,21 +504,35 @@ export function createAiChatToolTraceRepository(
     return input && nextCursor ? { tool: row.tool_name, input: { ...input, cursor: nextCursor } } : null;
   }
 
+  /** Changes of failed replies since the last complete one. The learner may not know about them. */
   async function readEarlierWrites(
     context: Pick<AiChatToolTraceContext, "userId" | "chatId" | "userMessageId">,
     writeTools: readonly string[],
   ): Promise<AiChatEarlierWrite[]> {
     // A refused call changed nothing. Any other unfinished call may have saved its change.
     const { results } = await db.prepare(`
-      SELECT tool_name, args_json, CASE WHEN status = 'succeeded' THEN result_json END AS result_json
-      FROM ai_chat_tool_calls
-      WHERE user_id = ? AND chat_id = ? AND user_message_id = ?
-        AND tool_name IN (SELECT value FROM json_each(?))
-        AND NOT (status = 'rejected' AND error_code = 'tool_rejected')
-      ORDER BY created_at, id
-    `).bind(context.userId, context.chatId, context.userMessageId, JSON.stringify(writeTools))
-      .all<{ tool_name: string; args_json: string; result_json: string | null }>();
+      SELECT calls.tool_name, calls.args_json, calls.user_message_id,
+        CASE WHEN calls.status = 'succeeded' THEN calls.result_json END AS result_json
+      FROM ai_chat_messages AS current_message
+      JOIN ai_chat_messages AS requests
+        ON requests.chat_id = current_message.chat_id
+        AND requests.sequence <= current_message.sequence
+        AND requests.sequence > COALESCE((
+          SELECT MAX(replies.sequence)
+          FROM ai_chat_messages AS replies
+          WHERE replies.chat_id = current_message.chat_id
+            AND replies.role = 'assistant' AND replies.status = 'complete'
+            AND replies.sequence < current_message.sequence
+        ), 0)
+      JOIN ai_chat_tool_calls AS calls ON calls.user_message_id = requests.id
+      WHERE current_message.id = ? AND current_message.chat_id = ? AND calls.user_id = ?
+        AND calls.tool_name IN (SELECT value FROM json_each(?))
+        AND NOT (calls.status = 'rejected' AND calls.error_code = 'tool_rejected')
+      ORDER BY calls.created_at, calls.id
+    `).bind(context.userMessageId, context.chatId, context.userId, JSON.stringify(writeTools))
+      .all<{ tool_name: string; args_json: string; user_message_id: string; result_json: string | null }>();
     return results.map((row) => ({
+      currentMessage: row.user_message_id === context.userMessageId,
       tool: row.tool_name,
       input: parseJson(row.args_json),
       result: parseJson(row.result_json),

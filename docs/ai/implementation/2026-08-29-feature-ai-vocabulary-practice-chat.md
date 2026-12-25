@@ -179,8 +179,9 @@ successes and in-budget policy rejections receive terminal ledger rows like writ
 
 Tool calls of one model step run through one queue. The shared tools own their domain writes,
 so a change and its ledger row are not one transaction. A row without a result therefore
-means that the change may have happened. `readEarlierWrites` returns such rows, and a retry
-reports them instead of repeating the change.
+means that the change may have happened. `readEarlierWrites` returns the changes of every failed
+reply since the last complete one. A retry reports them instead of repeating the change. A new
+message keeps all tools, but the prompt tells the model to treat a repeated request as done.
 
 Migration 0017 selects the earliest owner-custom ASCII-`NOCASE` entry as canonical,
 merges legacy fields/progress, moves or deduplicates meanings/examples, rewrites

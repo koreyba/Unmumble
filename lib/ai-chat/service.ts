@@ -201,15 +201,13 @@ export async function prepareAiChatGeneration(
         input.chatId,
         { beforeSequence: turn.user.sequence },
       ).catch(() => null),
-      (turn.attempt?.attemptNumber || 1) > 1
-        ? input.toolTraceRepository.readEarlierWrites(
-            { userId: input.userId, chatId: input.chatId, userMessageId: turn.user.id },
-            input.sharedTools.filter(isWrite).map(({ name }) => name),
-          )
-        : [],
+      input.toolTraceRepository.readEarlierWrites(
+        { userId: input.userId, chatId: input.chatId, userMessageId: turn.user.id },
+        input.sharedTools.filter(isWrite).map(({ name }) => name),
+      ),
     ]);
     // Repeating a change can do harm: "delete my newest card" would delete the next one.
-    const sharedTools = earlierWrites.length
+    const sharedTools = earlierWrites.some(({ currentMessage }) => currentMessage)
       ? input.sharedTools.filter((tool) => !isWrite(tool))
       : input.sharedTools;
     const executor = createAiChatToolExecutor(input.toolTraceRepository, {

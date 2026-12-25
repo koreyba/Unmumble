@@ -15,6 +15,15 @@ import {
   segmentInteractiveEnglishText,
 } from "../../lib/interactive-english-text.ts";
 
+function isOwnSiteLink(href: string | undefined) {
+  if (!href || typeof window === "undefined") return false;
+  try {
+    return new URL(href, window.location.href).origin === window.location.origin;
+  } catch {
+    return false;
+  }
+}
+
 export type InteractiveEnglishTextProps = {
   text: string;
   markdown?: boolean;
@@ -292,6 +301,10 @@ export function InteractiveEnglishText({
       void node;
       return markdownLeaf("code", props, children);
     },
+    // Stored text from other sites could make the model print a harmful link.
+    a: ({ href, children }) => (
+      isOwnSiteLink(href) ? createElement("a", { href }, children) : createElement("span", null, children)
+    ),
   };
 
   const surfaceChildren = markdown

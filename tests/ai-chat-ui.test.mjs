@@ -40,27 +40,27 @@ test("retryable terminal failures explain exact safe causes and stopped response
   );
   assert.match(
     source,
-    /case "generation_cancelled":\s*return "You stopped this response\. Retry it if needed\.";/,
+    /case "generation_cancelled":\s*return "You stopped this response\. Some changes may already be saved\. Press Retry\.";/,
   );
   assert.match(
     source,
-    /case "generation_interrupted":\s*return "The live connection was interrupted before the response was saved\. You can retry safely\.";/,
+    /case "generation_interrupted":\s*return "The live connection was interrupted before the response was saved\. Some changes may already be saved\. Press Retry\.";/,
   );
   assert.match(
     source,
-    /case "tool_timeout":\s*return "The chat action timed out\. Some changes may already be saved\. You can continue or retry\.";/,
+    /case "tool_timeout":\s*return "The chat action timed out\. Some changes may already be saved\. Press Retry\.";/,
   );
   assert.match(
     source,
-    /case "tool_failed":\s*return "The chat action failed\. Some changes may already be saved\. You can continue or retry\.";/,
+    /case "tool_failed":\s*return "The chat action failed\. Some changes may already be saved\. Press Retry\.";/,
   );
   assert.match(
     source,
     /case "tool_budget_exceeded":\s*return "This request needed more vocabulary lookups than one response can safely run\. Nothing was changed\. Split it into smaller requests\.";/,
   );
-  assert.match(source, /case "length":\s*return "The model reached its response limit before finishing\. Retry with a shorter request\.";/);
-  assert.match(source, /case "content-filter":\s*return "The provider stopped this response because of its safety filter\. Try rephrasing the request\.";/);
-  assert.match(source, /case "tool-calls":\s*return "The model stopped before it finished the requested vocabulary action\. Some changes may already be saved\.";/);
+  assert.match(source, /case "length":\s*return "The model reached its response limit before finishing\. Some changes may already be saved\. Press Retry, or check your cards before you send a shorter request\.";/);
+  assert.match(source, /case "content-filter":\s*return "The provider stopped this response because of its safety filter\. Some changes may already be saved\. Check your cards before you rephrase the request\.";/);
+  assert.match(source, /case "tool-calls":\s*return "The model stopped before it finished the requested vocabulary action\. Some changes may already be saved\. Press Retry\.";/);
 });
 
 test("only explicit Stop cancels the server turn while transport errors reconcile quietly", async () => {

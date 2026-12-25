@@ -272,7 +272,8 @@ used. They stay in the schema because ledger rows reference receipts.
 5. Retry retains the same user, practice snapshot, and assistant message, expires
    any stale pending attempt, and inserts the next attempt number. If an earlier attempt started
    a change, the ledger returns it, the retry gets only read tools, and the prompt tells
-   the model to report the change instead of repeating it. Later target changes cannot rewrite an older turn's context.
+   the model to report the change instead of repeating it. A new message after a failed reply
+   keeps all tools, and its prompt lists the same changes. Later target changes cannot rewrite an older turn's context.
 
 Turn and retry IDs are allocated before their D1 batches. If a batch response is
 ambiguous after commit, readback accepts only those exact fresh user/assistant and

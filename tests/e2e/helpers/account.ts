@@ -54,6 +54,12 @@ export async function stubAccount(page: Page, seed: {
     return { ...card, created: true };
   }
 
+  function removePhrase(id: string) {
+    const index = phrases.findIndex(p => p.id === id);
+    if (index >= 0) phrases.splice(index, 1);
+    for (const clip of examples.filter(e => e.phraseId === id)) examples.splice(examples.indexOf(clip), 1);
+  }
+
   await page.route("**/api/session", route => route.fulfill({ json: { user } }));
   await page.route("**/api/practice-memory**", route => route.fulfill({
     json: makeReviewBoard({ dueToday: [], problematic: [], upcoming: [] }),
@@ -64,9 +70,7 @@ export async function stubAccount(page: Page, seed: {
     const now = new Date().toISOString();
     if (req.method() === "GET") return route.fulfill({ json: { user, phrases, examples: examples.filter(e => e.phraseId === id) } });
     if (req.method() === "DELETE") {
-      const index = phrases.findIndex(p => p.id === id);
-      if (index >= 0) phrases.splice(index, 1);
-      for (const clip of examples.filter(e => e.phraseId === id)) examples.splice(examples.indexOf(clip), 1);
+      if (id) removePhrase(id);
       return route.fulfill({ json: {} });
     }
     const data = req.postDataJSON();

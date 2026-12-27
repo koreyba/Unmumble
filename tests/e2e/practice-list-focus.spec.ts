@@ -67,23 +67,35 @@ test("empty Practice offers the Library and only shows phrases after saving", as
   await expect(page.locator(".phrase-row--practice")).toHaveCount(1);
 });
 
-test("an old Practice link to an unsaved phrase hides Add only until the next search", async ({ page, isMobile }) => {
-  await stubCatalog(page);
-  await page.route("https://youglish.com/**", route => route.fulfill({ contentType: "application/javascript", body: "" }));
-  await page.goto("/practice");
-  await page.locator(".guest-preview__login").waitFor();
-  await page.goto("/trainer?phrase=a+couple+of&phraseId=fixture-atom-2&play=1&from=practice");
-  await expect(page.locator("h1")).toHaveText("a couple of");
-  await expect(page.locator("#loginLink")).toHaveAttribute("href", /returnTo=/);
-  await expect(page.locator("#addViewerPhraseBtn")).toBeHidden();
-  if (isMobile) await page.getByRole("button", { name: "Search", exact: true }).tap();
-  const input = page.getByRole("searchbox");
-  await input.fill("something else");
-  await input.press("Enter");
-  await expect(page.getByRole("button", { name: "Add phrase" })).toBeEnabled();
-  await page.locator("#backBtn").click();
-  await expect(page.getByRole("main").getByRole("link", { name: "Sign in with Google" })).toBeVisible();
-});
+for (const signedIn of [false, true]) {
+  const who = signedIn ? "account" : "guest";
+  test(`an old Practice link hides Add and respects ${who} search access`, async ({ page, isMobile }) => {
+    if (signedIn) await stubAccount(page);
+    else await stubCatalog(page);
+    await page.route("https://youglish.com/**", route => route.fulfill({ contentType: "application/javascript", body: "" }));
+    await page.goto("/practice");
+    await page.locator(signedIn ? ".practice-start" : ".guest-preview__login").waitFor();
+    await page.goto("/trainer?phrase=a+couple+of&phraseId=fixture-atom-2&play=1&from=practice");
+    await expect(page.locator("h1")).toHaveText("a couple of");
+    await expect(page.locator("#loginLink")).toHaveAttribute("href", signedIn ? /logout/ : /returnTo=/);
+    await expect(page.locator("#addViewerPhraseBtn")).toBeHidden();
+    const search = page.getByRole("searchbox");
+    if (isMobile) await page.getByRole("button", { name: "Search", exact: true }).tap();
+    else await search.click();
+    if (signedIn) {
+      await search.fill("something else");
+      await search.press("Enter");
+      await expect(page.getByRole("button", { name: "Add phrase" })).toBeEnabled();
+    } else {
+      const dialog = page.getByRole("dialog", { name: "Sign in to continue" });
+      await dialog.getByRole("button", { name: "Close" }).click();
+      await expect(page.locator("h1")).toHaveText("a couple of");
+      await expect(page.locator("#addViewerPhraseBtn")).toBeHidden();
+    }
+    await page.locator("#backBtn").click();
+    await expect(page.locator(signedIn ? ".practice-start" : ".guest-preview__login")).toBeVisible();
+  });
+}
 
 test("actions move a long phrase through all three lists and remove it", async ({ page }) => {
   await stubAccount(page);

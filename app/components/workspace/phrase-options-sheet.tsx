@@ -34,6 +34,7 @@ export function PhraseOptionsSheet({
 
   return (
     <BottomSheet
+      data-tour="options-sheet"
       onClose={onClose}
       open={Boolean(phrase)}
       subtitle={phrase?.translation || phrase?.context || (focus ? phrase?.analysis?.ipa : undefined)}
@@ -56,7 +57,7 @@ export function PhraseOptionsSheet({
               {t(action.label)}
             </Button>
           ))}
-          <Button block disabled={busy} onClick={() => { onClose(); onEdit(phrase); }} size="lg">
+          <Button data-tour="phrase-edit" block disabled={busy} onClick={() => { onClose(); onEdit(phrase); }} size="lg">
             {t("phrase.edit")}
           </Button>
           <Button

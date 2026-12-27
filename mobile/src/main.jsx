@@ -20,7 +20,7 @@ import "./mobile.css";
 const searchParams = Promise.resolve(Object.fromEntries(new URLSearchParams(location.search)));
 const routes = {
   "/": HomeLanding,
-  "/practice": () => <PhraseWorkspace surface="practice" focus />,
+  "/practice": () => <PhraseWorkspace surface="practice" focus tour={new URLSearchParams(location.search).get("tour") === "1"} />,
   "/library": () => <PhraseWorkspace surface="library" focus />,
   "/videos": Videos, "/chat": () => <AiPracticeChat focus askBeforeChat={window.Capacitor?.isNativePlatform()} />,
   "/settings": Settings, "/integrations": Settings, "/logout": Logout,

@@ -34,8 +34,9 @@ export function PracticeForm({
     return (
       <form className="library-toolbar" onSubmit={onSubmit}>
         <h1>{t("library.practice")}</h1>
-        <div className="practice-search">
+        <div className="practice-search" data-tour="practice-search">
           <SearchField
+            data-tour="practice-input"
             aria-label={t("practice.searchAdd")}
             icon={<SearchIcon size={17} />}
             id={INPUT_ID}
@@ -45,7 +46,7 @@ export function PracticeForm({
             value={value}
           />
           {value.trim() && (
-            <IconButton className="practice-search__add" label={t("practice.addPhrase")} loading={busy} type="submit" variant="ghost">
+            <IconButton data-tour="practice-add" className="practice-search__add" label={t("practice.addPhrase")} loading={busy} type="submit" variant="ghost">
               <PlusIcon size={19} />
             </IconButton>
           )}

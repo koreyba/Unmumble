@@ -775,13 +775,13 @@
   <script type="text/javascript">window.unmumbleLanguage?.bindStatic(document.querySelector(".site-navigation"));</script>
   <main class="app">
     <header class="viewer-header">
-      <button id="backBtn" class="back-button ui-button" type="button">
+      <button id="backBtn" class="back-button ui-button" type="button" data-tour="trainer-back">
         <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M19 12H5M11 18l-6-6 6-6" /></svg></span>
         <span data-i18n class="button-label">Back</span>
       </button>
       <div class="viewer-heading">
         <span data-i18n>Now listening</span>
-        <h1 data-i18n lang="en" id="viewerPhrase" class="viewer-phrase">Loading phrase…</h1>
+        <h1 data-i18n lang="en" id="viewerPhrase" class="viewer-phrase" data-tour="trainer-phrase">Loading phrase…</h1>
       </div>
       <button id="addViewerPhraseBtn" class="ui-button focus-action" type="button" aria-label="Add phrase" title="Add phrase" hidden>
         <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></span>
@@ -832,7 +832,7 @@
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3z" /></svg></span>
               <span data-i18n class="button-label">Save clip</span>
             </button>
-            <button id="watchFullVideoBtn" class="media-full-video-btn ui-button" type="button" aria-label="Save to Videos" title="Save to Videos" disabled hidden>
+            <button id="watchFullVideoBtn" class="media-full-video-btn ui-button" type="button" aria-label="Save to Videos" title="Save to Videos" disabled hidden data-tour="save-video">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 19H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v4.5"/><path d="M9 8.5v6l5-3z" stroke-width="1.45" fill="currentColor"/><path class="video-action" d="M18.5 14.5v7m-3.5-3.5h7" stroke-width="2.1"/></svg></span>
               <span data-i18n class="button-label">Save to Videos</span>
             </button>
@@ -846,7 +846,7 @@
             <span data-i18n>Captions</span>
             <span data-i18n>Tap or click a word, or select a phrase</span>
           </div>
-          <div data-i18n lang="en" id="captionText" class="caption-text">Captions will appear during playback.</div>
+          <div data-i18n lang="en" id="captionText" class="caption-text" data-tour="caption-text">Captions will appear during playback.</div>
           <div id="selectionActions" class="caption-actions" hidden>
             <div id="selectionPreview" class="selection-preview"></div>
             <button id="translateSelectionBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 4h14M12 4v2M8 20l4-10 4 10M9.5 17h5M5 8h5M5 8c.7 4 3.1 6 7 7M19 8h-5" /></svg></span><span data-i18n class="button-label">Translate</span></button>
@@ -864,7 +864,7 @@
             <button id="translateLineBtn" class="ui-button ui-button--ghost" type="button" aria-label="Translate line" title="Translate line">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 8 6 6m-7 0 6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10M14 18h6"/></svg></span>
             </button>
-            <button id="translationAddBtn" class="ui-button" type="button" aria-label="To Learn" title="To Learn" disabled>
+            <button id="translationAddBtn" class="ui-button" type="button" aria-label="To Learn" title="To Learn" data-tour="add-word" disabled>
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24">
                 <path class="save-book" d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2ZM12 7.5v5M9.5 10h5"/>
                 <path class="save-check" d="m4 12 5 5L20 6"/>
@@ -888,27 +888,27 @@
 
         <div id="playerControls" class="player-controls player-toolbar" aria-label="Player navigation and controls">
           <div id="captionNavigation" class="control-group caption-navigation" aria-label="Caption navigation" hidden>
-            <button id="prevCaptionBtn" class="player-nav ui-button" type="button" aria-label="Previous caption" title="Previous caption" disabled>
+            <button id="prevCaptionBtn" class="player-nav ui-button" type="button" aria-label="Previous caption" title="Previous caption" disabled data-tour="previous-caption">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m15 18-6-6 6-6" /></svg></span>
               <span data-i18n class="button-label">Previous</span>
             </button>
-            <button id="nextCaptionBtn" class="player-nav ui-button" type="button" aria-label="Next caption" title="Next caption" disabled>
+            <button id="nextCaptionBtn" class="player-nav ui-button" type="button" aria-label="Next caption" title="Next caption" disabled data-tour="next-caption">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m9 18 6-6-6-6" /></svg></span>
               <span data-i18n class="button-label">Next</span>
             </button>
           </div>
           <div class="control-group video-navigation" aria-label="Video navigation">
-            <button id="prevVideoBtn" class="player-nav ui-button" type="button" aria-label="Previous video" title="Previous video">
+            <button id="prevVideoBtn" class="player-nav ui-button" type="button" aria-label="Previous video" title="Previous video" data-tour="previous-video">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M6 5v14M18 5l-7 7 7 7" /></svg></span>
               <span data-i18n class="button-label">Previous</span>
             </button>
-            <button id="nextVideoBtn" class="player-nav ui-button" type="button" aria-label="Next video" title="Next video">
+            <button id="nextVideoBtn" class="player-nav ui-button" type="button" aria-label="Next video" title="Next video" data-tour="next-video">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M18 5v14M6 5l7 7-7 7" /></svg></span>
               <span data-i18n class="button-label">Next</span>
             </button>
           </div>
           <div class="control-group media-navigation" aria-label="Playback controls">
-            <button id="playPauseBtn" class="player-play ui-button ui-button--primary" type="button" aria-label="Pause playback" title="Pause playback">
+            <button id="playPauseBtn" class="player-play ui-button ui-button--primary" type="button" aria-label="Pause playback" title="Pause playback" data-tour="play-pause">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M8 5v14M16 5v14" /></svg></span>
             </button>
             <button id="replayBtn" class="ui-button" type="button" aria-label="Replay phrase" title="Replay phrase">
@@ -938,7 +938,7 @@
         </div>
       </div>
 
-      <aside class="media-panel ui-card" aria-label="Media example">
+      <aside class="media-panel ui-card" aria-label="Media example" data-tour="trainer-media">
         <div id="mediaFrameSlot" class="media-frame-slot">
           <div id="widgetFrame" class="widget-frame">
           <div id="youglishPlayer" class="youglish-player">
@@ -1189,6 +1189,8 @@
     let accountVideosRequest = null;
     let pendingVideoSave = null;
     let fullVideoMode = initialViewerParams.get("fullVideo") === "1";
+    let tourMode = !fullVideoMode && initialViewerParams.get("tour") === "1";
+    let trainerTour;
     let phrasePlayPending = Boolean(practiceView && !fullVideoMode && initialViewerParams.get("play") === "1");
     let phrasePlayTimer = null;
     const phrasePlayDelays = [250, 750, 1500];
@@ -1633,7 +1635,7 @@
         }));
     }
 
-    let state = safeLoad();
+    let state = tourMode ? cloneDefaultState() : safeLoad();
     exampleMode = state.exampleMode;
     // A listening link affects this visit only, even when the player
     // subsequently persists a speed change.
@@ -1642,6 +1644,7 @@
     let linkedVideo = "";
 
     function saveState() {
+      if (tourMode) return;
       try {
         writeMigratedStorage(STORAGE_KEY, LEGACY_STORAGE_KEYS, JSON.stringify({ ...state, ...storedPreferences }));
       } catch (err) {
@@ -1738,7 +1741,7 @@
     }
 
     function videoIsSaved(videoId) {
-      return isAuthenticated && accountSavedVideoIds.has(videoId);
+      return (isAuthenticated || tourMode) && accountSavedVideoIds.has(videoId);
     }
 
     function renderVideoSaveHint() {
@@ -3051,6 +3054,7 @@
 
     function showNoResults(query) {
       cancelPhrasePlay();
+      trainerTour?.unavailable("No examples found.");
       const shorter = shorterSuggestion(query);
       setTrainerLabel(el.noResultsText, state.source === "youglish" && !usingSavedExamples()
         ? "YouGlish found no exact examples for “{query}”."
@@ -3119,6 +3123,7 @@
 
         const span = document.createElement("span");
         span.className = "caption-word" + (highlighted ? " query-word" : "");
+        span.dataset.tour = highlighted ? "caption-match" : "caption-word";
         span.textContent = part;
         span.tabIndex = 0;
         span.setAttribute("role", "button");
@@ -3260,7 +3265,9 @@
       button.setAttribute("aria-label", label);
       button.setAttribute("aria-busy", String(saving));
       button.classList.toggle("saved", saved);
-      button.disabled = saving || saved || Boolean(limit) || !meaning;
+      // The guide can still carry the example and its context when lookup fails.
+      const demoFallback = tourMode && activeTranslation.lookupFailed;
+      button.disabled = saving || saved || Boolean(limit) || (!meaning && !demoFallback);
       el.translationInput.readOnly = saving;
       el.translationFeedback.classList.toggle("error", Boolean(error || speechFailed || limit));
       el.translationFeedback.textContent = limit || (speechFailed ? uiText("Couldn’t play the pronunciation. Try again.") : message);
@@ -3298,12 +3305,14 @@
         el.translationInput.value = translated;
         el.translationInput.hidden = false;
         resizeTranslationInput();
-        renderTranslationSave();
       } catch (error) {
         if (signal.aborted) return;
+        activeTranslation.lookupFailed = true;
         el.translationResult.className = "translation-result error";
         el.translationResult.textContent = uiText("Translation failed: {error}", { error: error.message });
       }
+      renderTranslationSave();
+      trainerTour?.translated();
     }
 
     async function translateLine() {
@@ -3474,6 +3483,11 @@
       }
       const sourceContext = cleanCaptionText(context).slice(0, 1_000);
       const availableTranslation = String(translation).trim().replace(/\s+/g, " ").slice(0, 1_000);
+      if (tourMode) {
+        trainerTour?.addWord(phrase, sourceContext, availableTranslation);
+        notify("Added", "ok");
+        return;
+      }
       if (!isAuthenticated) {
         return requestAccountSave("/practice", { text: phrase, context: sourceContext, translation: availableTranslation });
       }
@@ -3812,6 +3826,12 @@
 
     function saveCurrentVideo() {
       if (el.watchFullVideoBtn.disabled || fullVideoMode || state.source !== "youglish") return;
+      if (tourMode) {
+        accountSavedVideoIds.add(currentYouglishVideoId);
+        renderSaveVideoButton();
+        trainerTour?.saved();
+        return;
+      }
       const origin = currentVideoOrigin();
       if (!/^[A-Za-z0-9_-]{11}$/.test(origin.videoId) || !origin.originQuery || !origin.restoreQuery) return;
       const entry = currentCaptionEntry();
@@ -4124,6 +4144,7 @@
         persistFullVideoProgress();
       }
       recordCaptionTrace("widget.caption-applied", { caption: tracedCaption });
+      trainerTour?.caption();
     }
 
     function onCaptionConsumed(event) {
@@ -4199,6 +4220,7 @@
       }
       renderPlaybackControl();
       if (pendingVideoSave) renderVideoSaveHint();
+      trainerTour?.playback();
       if (phrasePlayPending) requestPhrasePlay();
       if (fullVideoMode && nextState === 1) advanceFullVideoResume();
       if (fullVideoMode && nextState !== 1) {
@@ -4209,6 +4231,7 @@
 
     function showWidgetError(message) {
       cancelPhrasePlay();
+      trainerTour?.unavailable("YouGlish player error.");
       clearFullVideoResume();
       setTrainerLabel(el.status, message);
       el.status.classList.add("error");
@@ -4298,6 +4321,7 @@
       currentCaptionText = "";
       renderCaption("");
       hideTranslation();
+      trainerTour?.changedVideo();
       const n = Number(event.trackNumber);
       if (fullVideoResumePending) {
         advanceFullVideoResume();
@@ -4315,6 +4339,7 @@
     function onPlayerReady() {
       widgetReady = true;
       youglishPlayerReady = true;
+      trainerTour?.ready();
       if (playerState === null && !phrasePlayPending) playerState = fullVideoMode ? 2 : 1;
       requestPhrasePlay();
       renderPlaybackControl();
@@ -4457,6 +4482,8 @@
       document.addEventListener("pointercancel", release, true);
       document.addEventListener("selectionchange", syncSelection);
       document.addEventListener("click", event => {
+        // An off-target click must not dismiss the guide's To Learn button.
+        if (trainerTour) return;
         if (signInDialog.contains(event.target) || el.selectionActions.contains(event.target) || el.translationBox.contains(event.target)) return;
         if (!el.selectionActions.hidden && !nodeInsideCaption(event.target)) clearCaptionSelection();
         if (el.translationBox.classList.contains("visible")) hideTranslation();
@@ -4738,6 +4765,10 @@
     el.viewerPhrase.textContent = VIEWER_PHRASE;
     document.title = `${VIEWER_PHRASE} · Unmumble`;
     el.backBtn.addEventListener("click", () => {
+      if (tourMode && !fromPractice) {
+        window.location.replace("/practice?tour=1");
+        return;
+      }
       if (fullVideoMode && (history.length <= 1 || !document.referrer.startsWith(location.origin + "/"))) {
         window.location.href = "/videos";
       } else if (history.length > 1) history.back();
@@ -4903,6 +4934,40 @@
           sessionUser = sessionData.user;
         }
       } catch (_) {}
+
+      tourMode = tourMode && Boolean(sessionUser?.id);
+      // The guide uses the signed-in translation service but keeps examples,
+      // video history and playback preferences out of account sync.
+      if (tourMode) {
+        const { startTrainerTour } = await import("/trainer-tour.js");
+        trainerReady = true;
+        isAuthenticated = true;
+        updateAuthLink();
+        renderCaption("");
+        renderPlaybackSettings();
+        renderSource();
+        const guide = () => startTrainerTour({
+          uiText, pauseForCaption, fromPractice,
+          phrase: VIEWER_PHRASE, playing: () => playerState === 1, normalizeWordForTranslation,
+        });
+        const start = () => {
+          trainerTour = guide();
+          ensureYouglishApi();
+        };
+        if (window.unmumbleMediaBlocked) {
+          window.requestTrainerMedia?.(start, sessionUser.id);
+          const consent = document.getElementById("mediaConsent");
+          const checkConsent = () => {
+            if (window.unmumbleMediaBlocked) {
+              trainerTour = guide();
+              trainerTour.unavailable("Online examples are off.");
+            }
+          };
+          if (consent?.open) consent.addEventListener("close", checkConsent, { once: true });
+          else checkConsent();
+        } else start();
+        return;
+      }
 
       if (fullVideoMode && !sessionUser) {
         window.location.replace("/videos");

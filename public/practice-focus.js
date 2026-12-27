@@ -101,7 +101,7 @@
     const fullVideo = document.body.classList.contains("full-video-mode");
     const active = fullVideo ? "/videos" : "/practice";
     for (const link of nav.querySelectorAll("a")) {
-      if (link.getAttribute("href") === active) link.setAttribute("aria-current", "page");
+      if (link.pathname === active) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
     if (fullVideo) {

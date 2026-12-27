@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { BottomSheet, Button, Field, TextArea } from "@/app/components/ui";
 import { VOCABULARY_LIMITS } from "@/lib/vocabulary/contracts";
@@ -11,9 +11,10 @@ function clean(value: string) {
   return value.normalize("NFC").trim().replace(/\s+/gu, " ");
 }
 
-export function PhraseEditor({ phrase, adding = false, onSave, onClose }: Readonly<{
+export function PhraseEditor({ phrase, adding = false, renderTranslationGuide, onSave, onClose }: Readonly<{
   phrase: Phrase;
   adding?: boolean;
+  renderTranslationGuide?: (fill: (value: string) => void) => ReactNode;
   onSave: (edit: PhraseEdit) => Promise<void>;
   onClose: () => void;
 }>) {
@@ -30,7 +31,7 @@ export function PhraseEditor({ phrase, adding = false, onSave, onClose }: Readon
   const canSave = !saving && edit.text && (adding || changed) && validTranslation;
 
   useEffect(() => {
-    form.current?.querySelector("textarea")?.focus({ preventScroll: true });
+    form.current?.querySelector<HTMLTextAreaElement>("textarea:not([readonly])")?.focus({ preventScroll: true });
   }, []);
 
   async function submit(event: FormEvent) {
@@ -49,6 +50,7 @@ export function PhraseEditor({ phrase, adding = false, onSave, onClose }: Readon
 
   return (
     <BottomSheet
+      data-tour="editor-sheet"
       open
       onClose={() => { if (!saving) onClose(); }}
       title={t(adding ? "phrase.addTranslation" : "phrase.edit")}
@@ -69,7 +71,7 @@ export function PhraseEditor({ phrase, adding = false, onSave, onClose }: Readon
           <Field htmlFor="edit-text" label={t("practice.phrase")}
             hint={renamed && phrase.sourceType !== "custom" ? t("phrase.personalCopy") : undefined}>
             <TextArea
-              id="edit-text" lang="en" rows={1} required readOnly={saving}
+              id="edit-text" lang="en" rows={1} required readOnly={saving || Boolean(renderTranslationGuide)}
               maxLength={VOCABULARY_LIMITS.entryTextCharacters}
               onChange={(event) => setText(event.target.value)} value={text}
             />
@@ -78,6 +80,7 @@ export function PhraseEditor({ phrase, adding = false, onSave, onClose }: Readon
         <Field htmlFor="edit-translation" label={t("settings.translation")}>
           <TextArea
             id="edit-translation" rows={1} readOnly={saving} required={adding}
+            data-tour="phrase-translation"
             maxLength={VOCABULARY_LIMITS.meaningCharacters}
             onChange={(event) => setTranslation(event.target.value)} value={translation}
           />
@@ -85,9 +88,10 @@ export function PhraseEditor({ phrase, adding = false, onSave, onClose }: Readon
         {error && <p className="ui-field__error" role="alert">{t(error)}</p>}
         <div className="ui-sheet__actions">
           <Button disabled={saving} onClick={onClose}>{t("chat.cancel")}</Button>
-          <Button type="submit" variant="primary" loading={saving} disabled={!canSave}>{t("phrase.save")}</Button>
+          <Button data-tour="phrase-save" type="submit" variant="primary" loading={saving} disabled={!canSave}>{t("phrase.save")}</Button>
         </div>
       </form>
+      {renderTranslationGuide?.(setTranslation)}
     </BottomSheet>
   );
 }

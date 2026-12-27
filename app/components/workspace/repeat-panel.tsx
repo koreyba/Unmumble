@@ -20,7 +20,7 @@ import type {
 } from "@/lib/vocabulary/spaced-repetition";
 import type { Phrase } from "./model";
 import { PracticeTimeGroup } from "./practice-time-group";
-import { getBrowserTimeZone, requestPracticeJson as request } from "./practice-memory-client";
+import { getBrowserTimeZone, requestPracticeJson } from "./practice-memory-client";
 import {
   findBoardItem,
   formatDue,
@@ -88,6 +88,8 @@ export function RepeatPanel({
   onDepartGhost,
   onPhraseChange,
   onPrepareOpen,
+  onReveal,
+  request = requestPracticeJson,
   onSpeak,
   preview = false,
   speakingId = null,
@@ -103,6 +105,8 @@ export function RepeatPanel({
   onDepartGhost?: DepartGhostHandler;
   onPhraseChange: (phraseId: string, changes: Partial<Pick<Phrase, "status" | "translation" | "updated_at">>) => void;
   onPrepareOpen?: () => void;
+  onReveal?: () => void;
+  request?: typeof requestPracticeJson;
   onSpeak?: (phrase: SpeakablePhrase) => void;
   preview?: boolean;
   speakingId?: string | null;
@@ -216,6 +220,7 @@ export function RepeatPanel({
   }
 
   function toggleReveal(phraseId: string) {
+    if (!revealedIds.has(phraseId)) onReveal?.();
     toggleId(setRevealedIds, phraseId);
   }
 

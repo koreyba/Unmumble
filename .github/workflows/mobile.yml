@@ -53,6 +53,10 @@ jobs:
           node-version: 24.18.1
       - run: npm ci --ignore-scripts && npm ci --prefix mobile --ignore-scripts
       - run: npm test --prefix mobile
+      - name: Check signed OTA availability from the release runner
+        if: github.repository == 'koreyba/Unmumble'
+        working-directory: mobile
+        run: node scripts/live-release.mjs restore
       - run: ./node_modules/.bin/playwright install --with-deps chromium
       - run: node --test mobile/tests/browser.mjs
       - name: Assemble debug APK

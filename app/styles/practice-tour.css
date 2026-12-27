@@ -47,8 +47,8 @@ body:has(.practice-tour) :is([data-tour="editor-sheet"], [data-tour="options-she
   font-weight: 550;
   font-variant-numeric: tabular-nums;
 }
-.practice-tour__meter { gap: 4px; }
-.practice-tour__meter i { width: clamp(9px, 3.5vw, 14px); height: 4px; border-radius: 4px; background: var(--hairline); }
+.practice-tour__meter { gap: 3px; flex: 0 1 98px; }
+.practice-tour__meter i { flex: 1; min-width: 4px; height: 4px; border-radius: 4px; background: var(--hairline); }
 .practice-tour__meter [data-filled="true"] { background: var(--play); }
 .practice-tour a {
   font-size: 13px;
@@ -57,7 +57,8 @@ body:has(.practice-tour) :is([data-tour="editor-sheet"], [data-tour="options-she
   text-decoration: none;
   padding: 7px 0;
 }
-.practice-tour__top a { margin-left: auto; }
+.practice-tour__top span, .practice-tour__top a { white-space: nowrap; }
+.practice-tour__top a:first-of-type { margin-left: auto; }
 .practice-tour a:hover { color: var(--ink); text-decoration: underline; }
 .practice-tour__tip h2 {
   margin: 8px 0 5px;

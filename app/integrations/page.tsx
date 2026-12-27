@@ -5,7 +5,7 @@ import { InstallSettings } from "@/app/components/install-app";
 import { InterfaceLanguageSettings, useTranslate } from "@/app/components/interface-language";
 import { AppearanceSettings } from "@/app/components/appearance-settings";
 import { AccountSafety, DemoAccess } from "@/app/components/account-safety";
-import { isFocusView, type ViewPageProps } from "@/app/components/focus-view";
+import { isFocusView, listenHref, type ViewPageProps } from "@/app/components/focus-view";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { NativeLanguageCombobox, type NativeLanguageOption } from "@/app/components/native-language-combobox";
@@ -328,8 +328,11 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           <AppearanceSettings />
           <InterfaceLanguageSettings />
           <div className="settings-line">
-            <h2>{t("library.practice")}</h2>
-            <div><ButtonLink href="/practice?tour=1" native>{t("tour.replay")} <ArrowUpRightIcon size={16} /></ButtonLink></div>
+            <h2>{t("tour.settings")}</h2>
+            <div className="settings-tours">
+              <ButtonLink href="/practice?tour=1" native>{t("tour.practice")} <ArrowUpRightIcon size={16} /></ButtonLink>
+              <ButtonLink href={listenHref("figure out") + "&tour=1"} native>{t("tour.trainer")} <ArrowUpRightIcon size={16} /></ButtonLink>
+            </div>
           </div>
           <InstallSettings />
           <ExtensionLink />

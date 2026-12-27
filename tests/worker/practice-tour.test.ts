@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { beforeAll, expect, it } from "vitest";
 import { GET, PUT } from "../../app/api/settings/practice-tour/route";
+import { GET as getTrainer, PUT as putTrainer } from "../../app/api/settings/trainer-tour/route";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "../../lib/user-context";
 import { ensureUser } from "../../lib/auth";
 
@@ -25,8 +26,8 @@ function request(user: typeof alice | null, status?: string, accountId = user?.s
   });
 }
 
-async function current(user: typeof alice) {
-  const response = await GET(request(user));
+async function current(user: typeof alice, get = GET) {
+  const response = await get(request(user));
   expect(response.headers.get("cache-control")).toContain("no-store");
   return (await response.json<{ status: string }>()).status;
 }
@@ -50,4 +51,19 @@ it("rejects guest requests, cross-origin updates, a changed account and invalid 
   expect((await PUT(request(bob, "completed", alice.subject))).status).toBe(409);
   expect((await PUT(request(bob, "pending"))).status).toBe(400);
   expect(await current(bob)).toBe("pending");
+});
+
+it("keeps trainer results independent from Practice and preserves completion on replay", async () => {
+  const practice = await current(bob);
+  expect(await current(bob, getTrainer)).toBe("pending");
+  expect((await getTrainer(request(null))).status).toBe(401);
+  expect((await putTrainer(request(bob, "skipped", alice.subject))).status).toBe(409);
+  expect((await putTrainer(request(bob, "skipped"))).status).toBe(204);
+  await ensureUser(bob);
+  expect(await current(bob, getTrainer)).toBe("skipped");
+  expect(await current(alice, getTrainer)).toBe("pending");
+  await putTrainer(request(bob, "completed"));
+  await putTrainer(request(bob, "skipped"));
+  expect(await current(bob, getTrainer)).toBe("completed");
+  expect(await current(bob)).toBe(practice);
 });

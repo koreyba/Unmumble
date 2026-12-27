@@ -50,4 +50,95 @@ jobs:
   mobile_release:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.repository == 'koreyba/Unmumble'
     needs: validation
-    uses: ./.github/workflows/mobile-release.yml
+    name: Mobile release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: mobile-release
+    concurrency:
+      group: unmumble-production-release
+      cancel-in-progress: false
+    steps:
+      - name: Check release environment before building
+        env:
+          SIGNING_READY: ${{ secrets.UNMUMBLE_ANDROID_P12_B64 != '' && secrets.UNMUMBLE_ANDROID_PASSWORD_B64 != '' && secrets.UNMUMBLE_OTA_KEY_B64 != '' }}
+          DEPLOY_READY: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        run: |
+          [[ "$SIGNING_READY" == true ]] || { echo "::error::Missing mobile-release signing credentials"; exit 1; }
+          [[ "$DEPLOY_READY" == true ]] || { echo "::error::Missing mobile-release Cloudflare token"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24.18.1
+      - name: Prepare JDK and monotonically increasing Android version
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+          echo "ANDROID_VERSION_CODE=$(git rev-list --count HEAD)" >> "$GITHUB_ENV"
+      - run: npm ci --ignore-scripts && npm ci --prefix mobile --ignore-scripts
+      - run: npm run build
+      - run: ./node_modules/.bin/playwright install --with-deps chromium
+      - name: Build unsigned app and retain the current signed ZIP for in-flight downloads
+        working-directory: mobile
+        run: |
+          node scripts/live-release.mjs restore
+          npm run android
+          node --test tests/*.test.mjs tests/browser.mjs
+          (cd android && ./gradlew :app:assembleRelease :app:bundleRelease --console plain)
+      - name: Sign APK, AAB and OTA with the existing release keys
+        working-directory: mobile
+        env:
+          ANDROID_P12: ${{ secrets.UNMUMBLE_ANDROID_P12_B64 }}
+          ANDROID_PASSWORD: ${{ secrets.UNMUMBLE_ANDROID_PASSWORD_B64 }}
+          OTA_KEY: ${{ secrets.UNMUMBLE_OTA_KEY_B64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          UNMUMBLE_KEYS="$(mktemp -d "$RUNNER_TEMP/unmumble.XXXXXXXX")"
+          export UNMUMBLE_KEYS
+          trap 'rm -rf -- "$UNMUMBLE_KEYS"' EXIT
+          export UNMUMBLE_OTA_KEY="$UNMUMBLE_KEYS/ota.pem"
+          printf %s "${ANDROID_P12:?}" | base64 --decode > "$UNMUMBLE_KEYS/android.p12"
+          printf %s "${ANDROID_PASSWORD:?}" | base64 --decode > "$UNMUMBLE_KEYS/android.pass"
+          printf %s "${OTA_KEY:?}" | base64 --decode > "$UNMUMBLE_OTA_KEY"
+          unset ANDROID_P12 ANDROID_PASSWORD OTA_KEY
+          bash scripts/apk.sh --sign-only
+          node scripts/publish.mjs
+      - name: Verify the signed release
+        working-directory: mobile
+        run: TEST_RELEASE=1 TEST_APK=1 node --test tests/*.test.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Unmumble-Android-${{ env.ANDROID_VERSION_CODE }}
+          path: |
+            mobile/release/mobile/unmumble.apk
+            mobile/release/mobile/unmumble.aab
+            mobile/release/mobile/v2/*.zip
+            mobile/release/mobile/v2/latest.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Refuse to deploy an obsolete run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - name: Deploy verified assets and matching Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: 20ef61a0b94039e643976fb9a3309b04
+          ALLOW_PRODUCTION_DEPLOY: "1"
+          UNMUMBLE_PREPARED_OTA: "1"
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Add CLOUDFLARE_API_TOKEN to the mobile-release environment}"
+          npm run deploy:production -- --keep-vars
+      - name: Verify public manifest, signature and ZIP
+        working-directory: mobile
+        run: |
+          for attempt in 1 2 3 4 5; do
+            echo "Checking release (attempt $attempt)"
+            if node scripts/live-release.mjs verify; then exit 0; fi
+            sleep 6
+          done
+          exit 1

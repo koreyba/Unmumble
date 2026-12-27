@@ -17,7 +17,7 @@ export function PracticeTimeGroup({
   label: string;
   count: number;
   collapsed?: boolean;
-  onToggle: () => void;
+  onToggle?: () => void;
   children: ReactNode;
 }>) {
   return (
@@ -26,6 +26,8 @@ export function PracticeTimeGroup({
         <button
           aria-expanded={!collapsed}
           className="practice-time-group__toggle"
+          aria-hidden={!onToggle || undefined}
+          inert={!onToggle}
           onClick={onToggle}
           type="button"
         >

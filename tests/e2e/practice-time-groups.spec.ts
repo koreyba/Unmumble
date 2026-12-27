@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { stubCatalog } from "./helpers/catalog";
+import { makeReviewBoard } from "./helpers/review";
+import { stubAccount } from "./helpers/account";
 
 async function center(locator: Locator) {
   await expect(locator).toBeInViewport();
@@ -35,25 +36,16 @@ function daysAgoIso(days: number) {
 }
 
 test("Practice groups phrases by time, collapses persistently, and supports bucket drag-and-drop", async ({ page, isMobile }) => {
-  await stubCatalog(page);
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
-  await page.addInitScript(({ today, week, month, earlier }) => {
-    const key = "unmumble-guest-library-v1";
-    if (localStorage.getItem(key)) return;
-    localStorage.setItem(key, JSON.stringify({
-      customPhrases: [
-        { id: "p-today", text: "today phrase", status: "learning_now", translation: "сегодня", createdAt: today, updatedAt: today },
-        { id: "p-week", text: "week phrase", status: "learning_now", translation: "неделя", createdAt: week, updatedAt: week },
-        { id: "p-month", text: "month phrase", status: "learning_now", translation: "месяц", createdAt: month, updatedAt: month },
-        { id: "p-earlier", text: "earlier phrase", status: "learning_now", translation: "раньше", createdAt: earlier, updatedAt: earlier },
-      ],
-    }));
-  }, {
-    today: daysAgoIso(0),
-    week: daysAgoIso(3),
-    month: daysAgoIso(15),
-    earlier: daysAgoIso(60),
-  });
+  const today = daysAgoIso(0);
+  const week = daysAgoIso(3);
+  const month = daysAgoIso(15);
+  const earlier = daysAgoIso(60);
+  await stubAccount(page, { phrases: [
+    { id: "p-today", text: "today phrase", status: "learning_now", translation: "сегодня", createdAt: today, updatedAt: today },
+    { id: "p-week", text: "week phrase", status: "learning_now", translation: "неделя", createdAt: week, updatedAt: week },
+    { id: "p-month", text: "month phrase", status: "learning_now", translation: "месяц", createdAt: month, updatedAt: month },
+    { id: "p-earlier", text: "earlier phrase", status: "learning_now", translation: "раньше", createdAt: earlier, updatedAt: earlier },
+  ] });
 
   await page.goto("/practice");
   const groups = page.locator(".practice-time-group");
@@ -144,25 +136,16 @@ test("signed-in account bucket drag persists updated_at and rolls back on failur
 });
 
 test("reordering within a time bucket stays inside that bucket and pairs with the sort toggle", async ({ page, isMobile }) => {
-  await stubCatalog(page);
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
-  await page.addInitScript(({ today, e1, e2, e3 }) => {
-    const key = "unmumble-guest-library-v1";
-    if (localStorage.getItem(key)) return;
-    localStorage.setItem(key, JSON.stringify({
-      customPhrases: [
-        { id: "p-today", text: "today phrase", status: "learning_now", translation: "", createdAt: today, updatedAt: today },
-        { id: "p-e1", text: "earlier first", status: "learning_now", translation: "", createdAt: e1, updatedAt: e1 },
-        { id: "p-e2", text: "earlier second", status: "learning_now", translation: "", createdAt: e2, updatedAt: e2 },
-        { id: "p-e3", text: "earlier third", status: "learning_now", translation: "", createdAt: e3, updatedAt: e3 },
-      ],
-    }));
-  }, {
-    today: daysAgoIso(0),
-    e1: daysAgoIso(40),
-    e2: daysAgoIso(55),
-    e3: daysAgoIso(70),
-  });
+  const today = daysAgoIso(0);
+  const e1 = daysAgoIso(40);
+  const e2 = daysAgoIso(55);
+  const e3 = daysAgoIso(70);
+  await stubAccount(page, { phrases: [
+    { id: "p-today", text: "today phrase", status: "learning_now", translation: "", createdAt: today, updatedAt: today },
+    { id: "p-e1", text: "earlier first", status: "learning_now", translation: "", createdAt: e1, updatedAt: e1 },
+    { id: "p-e2", text: "earlier second", status: "learning_now", translation: "", createdAt: e2, updatedAt: e2 },
+    { id: "p-e3", text: "earlier third", status: "learning_now", translation: "", createdAt: e3, updatedAt: e3 },
+  ] });
 
   await page.goto("/practice");
   const earlierSection = page.locator('.practice-time-group[data-practice-group="earlier"]');
@@ -228,23 +211,18 @@ test("reordering within a time bucket stays inside that bucket and pairs with th
 });
 
 test("a long group keeps rows of different heights apart while the page scrolls", async ({ page }) => {
-  await stubCatalog(page);
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
-  await page.addInitScript(({ today, week }) => {
-    // More than 50 words in a group turns on the virtual list, which positions every row itself.
-    // The word in Today makes the page show groups, so the list does not start at a fixed place.
-    localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
-      customPhrases: Array.from({ length: 80 }, (_, index) => ({
-        id: `p-${index}`,
-        text: `long list phrase ${index}`,
-        status: "learning_now",
-        translation: index % 3 ? "a translation that is long enough to take two lines on a phone" : "short",
-        context: index % 4 ? `Someone used long list phrase ${index} in a sentence and nobody noticed.` : "",
-        createdAt: index ? week : today,
-        updatedAt: index ? week : today,
-      })),
-    }));
-  }, { today: daysAgoIso(0), week: daysAgoIso(3) });
+  const today = daysAgoIso(0);
+  const week = daysAgoIso(3);
+  // Over 50 entries in a group enables virtualization. Today offsets the start of the large group.
+  await stubAccount(page, { phrases: Array.from({ length: 80 }, (_, index) => ({
+    id: `p-${index}`,
+    text: `long list phrase ${index}`,
+    status: "learning_now",
+    translation: index % 3 ? "a translation that is long enough to take two lines on a phone" : "short",
+    context: index % 4 ? `Someone used long list phrase ${index} in a sentence and nobody noticed.` : "",
+    createdAt: index ? week : today,
+    updatedAt: index ? week : today,
+  })) });
   await page.goto("/practice");
   await page.getByRole("tab", { name: /Learning Now/ }).click();
   await expect(page.locator(".practice-virtual-list")).toHaveAttribute("data-total-count", "79");
@@ -265,16 +243,13 @@ test("a long group keeps rows of different heights apart while the page scrolls"
 });
 
 test("group headings sit centered in their hover frame on every tab", async ({ page }) => {
-  await stubCatalog(page);
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
-  await page.addInitScript(({ today, week }) => {
-    localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
-      customPhrases: [
-        { id: "p-today", text: "today phrase", status: "learning_now", translation: "", createdAt: today, updatedAt: today },
-        { id: "p-week", text: "week phrase", status: "learning_now", translation: "", createdAt: week, updatedAt: week },
-      ],
-    }));
-  }, { today: daysAgoIso(0), week: daysAgoIso(3) });
+  const today = daysAgoIso(0);
+  const week = daysAgoIso(3);
+  await stubAccount(page, { phrases: [
+    { id: "p-today", text: "today phrase", status: "learning_now", translation: "", createdAt: today, updatedAt: today },
+    { id: "p-week", text: "week phrase", status: "learning_now", translation: "", createdAt: week, updatedAt: week },
+  ] });
+  await page.route("**/api/practice-memory**", route => route.fulfill({ json: makeReviewBoard() }));
   await page.goto("/practice");
 
   for (const tab of [/Learning Now/, /^Review/]) {

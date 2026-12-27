@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { stubCatalog } from "./helpers/catalog";
+import { stubAccount } from "./helpers/account";
 
 async function addFirstCatalogPhrase(page: Page) {
   await page.goto("/library");
@@ -8,9 +8,9 @@ async function addFirstCatalogPhrase(page: Page) {
   await expect(page.locator(".phrase-row__added")).toHaveCount(1);
 }
 
-test.describe("Library and Practice workspace (guest)", () => {
+test.describe("Library and Practice workspace (account)", () => {
   test.beforeEach(async ({ page }) => {
-    await stubCatalog(page);
+    await stubAccount(page);
   });
 
   test("a first visit opens Learning Now even when only To Learn has phrases", async ({ page }) => {

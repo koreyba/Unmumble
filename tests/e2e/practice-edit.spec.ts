@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { stubAccount } from "./helpers/account";
 import { stubCatalog } from "./helpers/catalog";
 
 test("edit a saved phrase in place, cancel, and edit a catalog translation via Options", async ({ page, isMobile }) => {
-  await stubCatalog(page);
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await stubAccount(page);
   await page.goto("/practice");
   await page.getByRole("link", { name: "Browse Library" }).waitFor();
   const search = page.getByRole("searchbox");
@@ -116,18 +116,11 @@ test("a failed account edit keeps the draft for retry and stays in the same queu
   await expect(editor.getByLabel("Translation", { exact: true })).toHaveValue("");
 });
 
-test("adding another translation creates a distinct guest card and matches variants across queues", async ({ page }) => {
-  await stubCatalog(page);
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
-  await page.addInitScript(() => {
-    const key = "unmumble-guest-library-v1";
-    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({
-      customPhrases: [{
-        id: "original", text: "run", status: "learning_now", translation: "управлять, руководить",
-        context: "They run a café.", updatedAt: "2025-01-01T00:00:00Z",
-      }],
-    }));
-  });
+test("adding another translation creates a distinct card and matches variants across queues", async ({ page }) => {
+  await stubAccount(page, { phrases: [{
+    id: "original", text: "run", status: "learning_now", translation: "управлять, руководить",
+    context: "They run a café.", updatedAt: "2025-01-01T00:00:00Z",
+  }] });
   await page.goto("/practice");
   const words = page.locator(".phrase-row__text");
   await expect(words).toHaveText("run");
@@ -160,17 +153,11 @@ test("adding another translation creates a distinct guest card and matches varia
   await expect(page.locator('[data-practice-id="original"]')).toBeVisible();
 });
 
-test("the first translation fills the blank guest card without renaming it", async ({ page }) => {
-  await stubCatalog(page);
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
-  await page.addInitScript(() => {
-    localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
-      customPhrases: [
-        { id: "translated", text: "run", status: "learning_now", translation: "бегать" },
-        { id: "blank", text: "Run", status: "learnt", context: "They run a café." },
-      ],
-    }));
-  });
+test("the first translation fills the blank card without renaming it", async ({ page }) => {
+  await stubAccount(page, { phrases: [
+    { id: "translated", text: "run", status: "learning_now", translation: "бегать" },
+    { id: "blank", text: "Run", status: "learnt", context: "They run a café." },
+  ] });
   await page.goto("/practice");
   await expect(page.locator('[data-practice-id="translated"]')).toBeVisible();
   const search = page.getByRole("searchbox");
@@ -185,7 +172,7 @@ test("the first translation fills the blank guest card without renaming it", asy
   await expect(card.locator(".phrase-row__text")).toHaveText("Run");
 });
 
-test("activating a catalog suggestion cannot duplicate a renamed guest card", async ({ page }) => {
+test("a legacy guest card does not bypass login from the Library", async ({ page }) => {
   await stubCatalog(page);
   await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
   await page.addInitScript(() => {
@@ -195,7 +182,7 @@ test("activating a catalog suggestion cannot duplicate a renamed guest card", as
   });
   await page.goto("/library");
   await page.locator(".phrase-row--catalog").first().getByRole("button", { name: "Add to Learn" }).click();
-  await expect(page.getByText("This phrase is already in your library.")).toBeVisible();
+  await expect(page.locator(".guest-preview__login")).toContainText("Sign in to save");
   await expect(page.locator(".phrase-row__added")).toHaveCount(0);
 });
 

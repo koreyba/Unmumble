@@ -49,7 +49,7 @@ test("the callback must match the pending flow and is consumed just once", async
   await complete(callback + "x");
   await complete(callback.replace("app:", "app.stage:"));
   assert.equal(calls.length, 1);
-  assert.equal(await complete(callback), true);
+  assert.deepEqual(await complete(callback), { savePath: null });
   assert.equal(await complete(callback), undefined);
   assert.equal(calls.length, 2);
   assert.equal(createHash("sha256").update(calls[1].verifier).digest("base64url"), challenge);
@@ -82,4 +82,23 @@ test("limits match the Chrome companion, including a split next to a surrogate p
   assert.equal(vocabularyLimitMessage("x".repeat(240), "x".repeat(1000)), null);
   assert.match(vocabularyLimitMessage("x".repeat(241), "word"), /240/);
   assert.match(vocabularyLimitMessage("word", "x".repeat(1001)), /1000/);
+});
+
+test("a native trainer login resumes only local Practice or Videos saves", async () => {
+  const id = crypto.randomUUID();
+  const scheme = "online.unmumble.app";
+  for (const [returnTo, allowed] of [
+    ["/practice?save=" + id, true], ["/videos?save=" + id, true],
+    ["//other.example/videos?save=" + id, false], ["/videos?save=" + id + "&extra=1", false],
+    ["/trainer?phrase=listening", false],
+  ]) {
+    const storage = {
+      getItem() { return this.value; }, setItem(_, value) { this.value = value; }, removeItem() { this.value = null; },
+    };
+    let state;
+    const api = { openLogin: args => { state = args.state; }, exchange: async () => {} };
+    await beginLogin(api, storage, returnTo);
+    const callback = scheme + "://login?code=" + "a".repeat(43) + "&state=" + state;
+    assert.deepEqual(await finishLogin(api, storage, callback, scheme), { savePath: allowed ? returnTo : null });
+  }
 });

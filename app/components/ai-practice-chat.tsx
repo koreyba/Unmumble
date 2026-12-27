@@ -4,51 +4,35 @@ import "../styles/chat.css";
 import "../styles/chat-focus.css";
 import { useTranslate } from "@/app/components/interface-language";
 import { type ReactNode, useEffect, useState } from "react";
-import { BookmarkPlusIcon, MessageIcon, TranslateIcon } from "@/app/components/ai-chat-icons";
+import { BookmarkPlusIcon, TranslateIcon } from "@/app/components/ai-chat-icons";
+import { GuestSignInCard } from "./guest-sign-in-card";
 import { ChatExamples } from "./chat-examples";
 import { ChatWorkspace } from "@/app/components/ai-chat-workspace";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { SiteNavigation } from "@/app/components/site-navigation";
 import { Button, ButtonLink, Spinner, buttonClassName } from "@/app/components/ui";
-import { accountSession, signInHref, type AccountSessionUser } from "@/lib/client-session";
+import { accountSession, type AccountSessionUser } from "@/lib/client-session";
 
-function SignInCard({ returnTo }: Readonly<{ returnTo: string }>) {
+function ClassicChatExample() {
   const t = useTranslate();
   return (
-    <section aria-labelledby="ai-chat-sign-in-title" className="ai-chat-sign-in">
-      <div className="ai-chat-sign-in-copy">
-        <span aria-hidden="true" className="ai-chat-sign-in-icon"><MessageIcon /></span>
-        <h2 id="ai-chat-sign-in-title">{t("auth.keepProgress")}</h2>
-        <p>{t("auth.signInHint")}</p>
-        <ButtonLink
-          className="ai-chat-sign-in-action"
-          href={signInHref(returnTo)}
-          native
-          pill
-          size="lg"
-          variant="primary"
-        >
-          {t("auth.google")}
-        </ButtonLink>
+    <div aria-hidden="true" className="ai-chat-sign-in-preview">
+      <div className="ai-chat-message user">
+        <span className="ai-chat-message-role">{t("chat.you")}</span>
+        <span lang="en">Teach me <b>resilient</b> with an example.</span>
       </div>
-      <div aria-hidden="true" className="ai-chat-sign-in-preview">
-        <div className="ai-chat-message user">
-          <span className="ai-chat-message-role">{t("chat.you")}</span>
-          <span lang="en">Teach me <b>resilient</b> with an example.</span>
-        </div>
-        <div className="ai-chat-message assistant">
-          <span className="ai-chat-message-role">Unmumble AI</span>
-          <span lang="en">
-            She is a <b>resilient</b> leader: she bounces back after every setback.
-          </span>
-        </div>
-        <div className="ai-chat-sign-in-preview-actions">
-          <span className={buttonClassName({ size: "sm" })}><TranslateIcon /> {t("chat.translate")}</span>
-          <span className={buttonClassName({ size: "sm", variant: "primary" })}><BookmarkPlusIcon /> {t("chat.addLearning")}</span>
-        </div>
+      <div className="ai-chat-message assistant">
+        <span className="ai-chat-message-role">Unmumble AI</span>
+        <span lang="en">
+          She is a <b>resilient</b> leader: she bounces back after every setback.
+        </span>
       </div>
-    </section>
+      <div className="ai-chat-sign-in-preview-actions">
+        <span className={buttonClassName({ size: "sm" })}><TranslateIcon /> {t("chat.translate")}</span>
+        <span className={buttonClassName({ size: "sm", variant: "primary" })}><BookmarkPlusIcon /> {t("chat.addLearning")}</span>
+      </div>
+    </div>
   );
 }
 
@@ -121,7 +105,12 @@ export function AiPracticeChat({ focus = false, askBeforeChat = false }: Readonl
   } else if (viewer) {
     content = <ChatWorkspace />;
   } else {
-    content = focus ? <ChatExamples returnTo={returnTo} /> : <SignInCard returnTo={returnTo} />;
+    content = (
+      <div className="chat-guest">
+        {focus ? <ChatExamples /> : <ClassicChatExample />}
+        <GuestSignInCard section="chat" returnTo={returnTo} />
+      </div>
+    );
   }
 
   return (

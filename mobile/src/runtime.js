@@ -26,13 +26,14 @@ if (Capacitor.isNativePlatform()) {
     const link = event.target.closest("a[href]");
     if (link?.host === location.host && link.protocol === location.protocol && link.pathname === "/login") {
       event.preventDefault();
-      void beginLogin(api, localStorage).catch(failed);
+      void beginLogin(api, localStorage, link.searchParams.get("returnTo")).catch(failed);
     }
   }, true);
   const callback = async info => {
     try {
       const connected = await finishLogin(api, localStorage, info?.url, scheme);
-      if (connected) location.reload();
+      if (connected?.savePath) location.replace(connected.savePath);
+      else if (connected) location.reload();
     } catch { failed(); }
   };
   void App.addListener("appUrlOpen", callback);

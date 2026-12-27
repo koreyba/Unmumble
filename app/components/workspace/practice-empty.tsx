@@ -1,22 +1,34 @@
 import { useTranslate } from "@/app/components/interface-language";
-import type { ReactNode } from "react";
-import { Button, ButtonLink, EmptyState } from "@/app/components/ui";
-import { CatalogGroup } from "./catalog-group";
-import { practiceTabs, type Phrase, type PhraseStatus } from "./model";
+import { Button, ButtonLink, ChevronRightIcon, EmptyState } from "@/app/components/ui";
+import { practiceTabs, type PhraseStatus } from "./model";
 
 export function PracticeEmpty({
-  active, counts, filtered, search, phrases, renderRow, onReset, onTabChange,
+  active, hasPhrases, hasToLearn, filtered, search, onReset, onTabChange,
 }: Readonly<{
   active: PhraseStatus;
-  counts: Record<PhraseStatus, number>;
+  hasPhrases: boolean;
+  hasToLearn: boolean;
   filtered: boolean;
   search: string;
-  phrases: Phrase[];
-  renderRow: (phrase: Phrase) => ReactNode;
   onReset: () => void;
   onTabChange: (tab: PhraseStatus) => void;
 }>) {
   const t = useTranslate();
+  if (!hasPhrases && !filtered) {
+    return (
+      <EmptyState
+        className="practice-start"
+        title={t("practice.first")}
+        description={t("practice.firstHint")}
+        action={(
+          <ButtonLink native href="/library" variant="soft">
+            {t("home.browse")} <ChevronRightIcon size={16} />
+          </ButtonLink>
+        )}
+      />
+    );
+  }
+
   if (filtered || search.trim()) {
     const queue = practiceTabs.find((tab) => tab.id === active);
     return (
@@ -29,22 +41,6 @@ export function PracticeEmpty({
   }
 
   const browse = <ButtonLink native href="/library" variant="soft">{t("home.browse")}</ButtonLink>;
-  if (active !== "learnt" && !counts.to_learn && !counts.learning_now && !counts.learnt) {
-    const suggestions = phrases.filter((phrase) => phrase.analysis?.kind === "stack").slice(0, 4);
-    if (suggestions.length) {
-      return (
-        <CatalogGroup
-          count={suggestions.length}
-          help={null}
-          helpOpen={false}
-          hint={t("practice.playHint")}
-          title={t("practice.first")}
-        >
-          {suggestions.map(renderRow)}
-        </CatalogGroup>
-      );
-    }
-  }
   if (active === "to_learn") {
     return <EmptyState title={t("practice.add")} description={t("practice.typeHint")} action={browse} />;
   }
@@ -53,7 +49,7 @@ export function PracticeEmpty({
     return (
       <EmptyState
         title={t("practice.ready")}
-        action={counts.to_learn
+        action={hasToLearn
           ? <Button onClick={() => onTabChange("to_learn")} variant="soft">{t("practice.choose")}</Button>
           : browse}
       />

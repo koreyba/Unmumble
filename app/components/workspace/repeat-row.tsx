@@ -1,7 +1,7 @@
 import { useTranslate } from "@/app/components/interface-language";
-import { cx, InfoPopover, PlayIcon } from "@/app/components/ui";
+import { cx, InfoPopover } from "@/app/components/ui";
 import type { PracticeRating, ReviewBoardItem, ReviewNewItem } from "@/lib/vocabulary/spaced-repetition";
-import { buildTrainerHref } from "./model";
+import { PhrasePlayLink } from "./phrase-play-link";
 import { PhraseSpeakButton } from "./phrase-speak-button";
 import { FIRST_REVIEW_RATING, formatDue, ratingOptions } from "./repeat-format";
 import type { SpeakablePhrase } from "./use-phrase-speech";
@@ -24,6 +24,7 @@ export function RepeatRow({
   onOpenHistory,
   onPrepareOpen,
   onSpeak,
+  preview = false,
   speaking = false,
   timeZone,
 }: Readonly<{
@@ -44,6 +45,7 @@ export function RepeatRow({
   onOpenHistory?: () => void;
   onPrepareOpen?: () => void;
   onSpeak?: (phrase: SpeakablePhrase) => void;
+  preview?: boolean;
   speaking?: boolean;
   timeZone?: string;
 }>) {
@@ -56,14 +58,12 @@ export function RepeatRow({
       className={cx("repeat-row", !practice && "repeat-row--new", restored && "is-just-landed")}
       data-phrase-id={item.phraseId}
     >
-      <a
-        aria-label={`${t("phrase.open")}: ${item.text}`}
-        className="ui-button ui-button--soft ui-button--icon ui-button--sm ui-button--pill phrase-row__play repeat-row__play"
-        href={buildTrainerHref(item.phraseId, item.text, true)}
-        onClick={() => onPrepareOpen?.()}
-      >
-        <PlayIcon size={14} />
-      </a>
+      <PhrasePlayLink
+        className="repeat-row__play"
+        text={item.text}
+        phraseId={preview ? undefined : item.phraseId}
+        onOpen={onPrepareOpen}
+      />
 
       <div className="repeat-row__body">
         <div className="repeat-row__heading">
@@ -151,7 +151,7 @@ export function RepeatRow({
           </div>
         )}
 
-        <div className="repeat-row__actions">
+        <div className="repeat-row__actions" aria-hidden={preview || undefined} inert={preview}>
           <button
             aria-controls={revealed ? answerId : undefined}
             aria-expanded={revealed}
@@ -184,7 +184,7 @@ export function RepeatRow({
       </div>
 
       {!practice && (
-        <div className="repeat-row__schedule">
+        <div className="repeat-row__schedule" aria-hidden={preview || undefined} inert={preview}>
           <button
             aria-label={`${t("repeat.addToReview")}: ${item.text}`}
             className="repeat-rating-btn"

@@ -68,13 +68,12 @@ test("AI Chat has a public shell with an explicit account boundary", async () =>
   assert.match(chat, /<SiteNavigation active="chat"/);
   assert.match(chat, /accountSession\(\)/);
   assert.match(chat, /setReturnTo\(`\$\{window\.location\.pathname\}\$\{window\.location\.search\}`\)/);
-  assert.match(chat, /signInHref\(returnTo\)/);
+  assert.match(chat, /<GuestSignInCard section="chat" returnTo=\{returnTo\}/);
   assert.ok(chat.includes('"chat.intro"'));
   assert.ok(english["chat.intro"].includes("Turn words into conversation"));
   assert.ok(chat.includes('"chat.introHint"'));
   assert.match(english["chat.introHint"], /select any useful phrase to translate or add to learning/i);
-  assert.ok(chat.includes('"auth.signInHint"'));
-  assert.match(english["auth.signInHint"], /Sign in with Google to start and keep your practice chats/);
+  assert.match(english["preview.chat"], /ask your own questions/i);
   assert.match(styles, /\.ai-chat-shell \{/);
   assert.match(styles, /@media \(max-width: 760px\)[\s\S]*?\.ai-chat-shell \{/);
 });
@@ -330,12 +329,12 @@ test("Continue watching opens viewed videos in the shared YouGlish trainer", asy
   assert.match(page, /videos\.empty/);
   assert.doesNotMatch(page, /Saved videos|Watch later|No videos saved yet/i);
   assert.match(page, /fetch\("\/api\/videos"/);
-  assert.match(page, /GUEST_LIBRARY_STORAGE_KEY/);
-  assert.match(page, /removeGuestSavedVideo/);
+  assert.match(page, /<GuestPreview tab="videos"/);
+  assert.doesNotMatch(page, /GUEST_LIBRARY_STORAGE_KEY|removeGuestSavedVideo/);
   assert.match(page, /buildFullVideoTrainerUrl/);
   assert.match(page, /readYouTubeResume/);
   assert.match(page, /window\.location\.assign\(fullVideoUrl\)/);
-  // Watching history is recorded by the trainer; this page only ever POSTs to undo a removal.
+  // The hook can restore a removed video and resumes a pending save through the shared login helper.
   const posts = [...page.matchAll(/method:\s*"POST"/g)];
   assert.equal(posts.length, 1);
   assert.ok(page.indexOf('method: "POST"') > page.indexOf("async function undoRemove()"));
@@ -372,7 +371,7 @@ test("Full Video Mode keeps learning controls and removes result-only controls",
   assert.match(trainer, /el\.accentControl\.hidden = tatoeba \|\| fullVideoMode;/);
   assert.doesNotMatch(trainer, /history\.pushState\(\{ fullVideo: true \}/);
 
-  const listenTransition = trainer.match(/function listenToText\(text\) \{([\s\S]*?)\n    \}\n\n    async function addTextToLearn/)?.[1] || "";
+  const listenTransition = trainer.match(/function listenToText\(text\) \{([\s\S]*?)\n    \}/)?.[1] || "";
   assert.match(listenTransition, /persistFullVideoProgress\(\{ flush: true \}\)/);
   assert.match(listenTransition, /history\.pushState\(\{ listenFromFullVideo: true \}/);
   assert.match(trainer, /window\.addEventListener\("popstate"[\s\S]*?fetchPhrase\(fullVideoOrigin\.originalQuery/);
@@ -410,7 +409,7 @@ test("YouGlish results keep clip filters aligned and save videos without navigat
   assert.match(trainer, /\^\[A-Za-z0-9_-\]\{11\}\$/);
   assert.match(trainer, /const itemLabel = state\.source === "tatoeba" \? "example" : "clip"/);
   assert.match(trainer, /function recordCurrentVideoHistory\(origin, progress\)/);
-  assert.match(trainer, /saveGuestVideo\(origin\)/);
+  assert.match(trainer, /requestAccountSave\("\/videos", \{ \.\.\.origin, progress \}\)/);
   assert.equal(
     [...trainer.matchAll(/recordCurrentVideoHistory\(/g)].length,
     2,
@@ -786,7 +785,7 @@ test("Save clip works for a phrase outside the library and Back falls back to th
     "utf8",
   );
 
-  assert.match(trainer, /el\.saveExampleBtn\.disabled = !currentExternalId \|\| saveExampleBusy;/);
+  assert.match(trainer, /el\.saveExampleBtn\.disabled = !currentExternalId \|\| saveExampleBusy \|\| Boolean\(saved && !isAuthenticated\);/);
   assert.doesNotMatch(trainer, /learningPhrase|To save examples, first add the phrase to To Learn/);
   assert.match(trainer, /async function addViewerPhraseToLearn\(\)/);
   assert.match(trainer, /if \(!VIEWER_PHRASE_ID\) \{\s*showExampleMessage\(`Adding phrase to To Learn and saving \$\{itemLabel\}…`\);/);

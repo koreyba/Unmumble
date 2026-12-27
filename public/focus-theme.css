@@ -154,3 +154,49 @@
   .feedback-heading h2 { font: 650 24px/1.15 var(--app-ui-font); letter-spacing: -.04em; }
   .feedback-dialog .ui-button { box-shadow: none; border: 0; font-weight: 600; }
 }
+
+/* Shared sign-in card for site previews and the standalone listening player. */
+.guest-preview__login {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 10px;
+  width: min(460px, 100%);
+  margin-inline: auto;
+  padding: 28px 26px;
+  border: 1px solid var(--hairline);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--paper) 89%, transparent);
+  backdrop-filter: blur(9px);
+  box-shadow: 0 12px 36px #16120e09;
+}
+.guest-preview__login h2 {
+  margin: 0;
+  font-size: clamp(21px, 3vw, 25px);
+  line-height: 1.2;
+  letter-spacing: -.035em;
+  font-weight: 650;
+  text-wrap: balance;
+}
+.guest-preview__login p {
+  margin: 0;
+  color: var(--quiet);
+  font-size: 15px;
+  line-height: 1.45;
+  max-width: 39ch;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.guest-preview__login .ui-button {
+  margin-top: 9px;
+  --ui-bg: #d33a2a;
+  --ui-bg-hover: #bc3022;
+  --ui-fg: white;
+  border: 0;
+  box-shadow: none;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .guest-preview__login { padding: 22px 14px; }
+}

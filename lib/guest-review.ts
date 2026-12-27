@@ -1,3 +1,4 @@
+import { REVIEW_EXAMPLES } from "./review-examples.ts";
 import type { BrowserStorage } from "./browser-storage.ts";
 import type { WorkspacePhrase } from "./catalog/guest-catalog.ts";
 import {
@@ -28,54 +29,6 @@ type GuestReviewPhrase = Pick<
 /** A status change the guest library has to save. */
 export type GuestReviewMove = { phraseId: string; status: "learning_now" | "learnt"; updatedAt: string };
 export type GuestReviewReply = { data: unknown; move?: GuestReviewMove };
-
-type ReviewExample = {
-  id: string;
-  text: string;
-  /** Message id: the meaning is shown in the interface language. */
-  translation: string;
-  context: string;
-  history: ReadonlyArray<readonly [daysAgo: number, rating: PracticeRating]>;
-};
-
-/** Histories are relative to today, so a first visit always finds words that are due, struggling and upcoming. */
-const REVIEW_EXAMPLES: readonly ReviewExample[] = [
-  {
-    id: "example-run-into",
-    text: "run into",
-    translation: "repeat.exampleRunInto",
-    context: "I ran into an old friend at the airport.",
-    history: [[9, "good"], [7, "again"], [5, "again"]],
-  },
-  {
-    id: "example-figure-out",
-    text: "figure out",
-    translation: "repeat.exampleFigureOut",
-    context: "I can't figure out how this works.",
-    history: [[6, "good"], [4, "good"]],
-  },
-  {
-    id: "example-put-off",
-    text: "put off",
-    translation: "repeat.examplePutOff",
-    context: "Stop putting off that phone call.",
-    history: [[2, "good"]],
-  },
-  {
-    id: "example-get-rid-of",
-    text: "get rid of",
-    translation: "repeat.exampleGetRidOf",
-    context: "We finally got rid of the old couch.",
-    history: [[3, "good"], [1, "good"]],
-  },
-  {
-    id: "example-look-forward-to",
-    text: "look forward to",
-    translation: "repeat.exampleLookForwardTo",
-    context: "I'm looking forward to the weekend.",
-    history: [[6, "good"], [4, "good"], [1, "good"]],
-  },
-];
 
 function object(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -133,8 +86,12 @@ function eventId() {
  * code path. Until the guest reviews a word of their own, it adds sample cards.
  * Grades given to those stay in memory and start over on the next visit.
  */
-export function createGuestReview(storage: BrowserStorage | null, createdAt = new Date(), includeExamples = true) {
-  let saved = normalizeGuestReview(null);
+export function createGuestReview(
+  storage: BrowserStorage | null,
+  createdAt = new Date(),
+  { includeExamples = true, autoMoveToLearned = true } = {},
+) {
+  let saved = normalizeGuestReview({ autoMoveToLearned });
 
   // Another tab may have saved since the last call, so storage wins over memory.
   function read(): GuestReviewState {

@@ -75,11 +75,12 @@ const MOUSE_DRAG_THRESHOLD_PX = 9;
 const TOUCH_HOLD_TOLERANCE_PX = 12;
 const LONG_PRESS_MS = 200;
 
-function swipeAt(start: Gesture, dx: number, dy: number): Swipe | null {
+function swipeAt(start: Gesture, dx: number, dy: number, swipeOnly?: Swipe["direction"]): Swipe | null {
   const { phrase, width } = start;
   const index = practiceTabs.findIndex(tab => tab.id === phrase.status);
   if (index < 0 || Math.abs(dx) <= 1.5 * Math.abs(dy)) return null;
   const direction = dx > 0 ? "right" : "left";
+  if (swipeOnly && direction !== swipeOnly) return null;
   const target = direction === "right" && phrase.status === "learnt"
     ? { id: "remove" as const, label: "settings.delete" }
     : practiceTabs[index + (dx > 0 ? 1 : -1)];
@@ -270,6 +271,7 @@ export function usePracticeDrag(
   visible: Phrase[],
   onMove: (phrase: Phrase, to: PracticeMoveAction, origin?: DropOrigin) => void,
   canReorder = true,
+  swipeOnly?: Swipe["direction"],
 ) {
   const gesture = useRef<Gesture | null>(null);
   const suppressClick = useRef(false);
@@ -352,14 +354,14 @@ export function usePracticeDrag(
   };
 
   const updateSwipe = (start: Gesture, dx: number, dy: number) => {
-    const next = swipeAt(start, dx, dy);
+    const next = swipeAt(start, dx, dy, swipeOnly);
     const offset = next ? Math.sign(dx) * Math.min(Math.abs(dx), 148) : 0;
     start.row.style.setProperty("--swipe-x", `${offset}px`);
     if (next?.action !== swipe?.action || next?.ready !== swipe?.ready) setSwipe(next);
   };
 
   const finishGesture = (start: Gesture, clientX: number, clientY: number) => {
-    const end = start.mode === "swipe" ? swipeAt(start, clientX - start.x, clientY - start.y) : null;
+    const end = start.mode === "swipe" ? swipeAt(start, clientX - start.x, clientY - start.y, swipeOnly) : null;
     const target: PracticeMoveAction | undefined = start.mode === "drag"
       ? destinationAt(clientX, clientY, start, canReorder)
       : end?.ready
@@ -520,7 +522,7 @@ export function usePracticeDrag(
       for (const anim of row.getAnimations()) anim.finish();
     }
     const rect = row.getBoundingClientRect();
-    const isGrip = Boolean(element.closest(".phrase-row__grip"));
+    const isGrip = !swipeOnly && Boolean(element.closest(".phrase-row__grip"));
     const next: Gesture = {
       kind: "touch",
       id: touch.identifier,
@@ -540,7 +542,7 @@ export function usePracticeDrag(
       longPressTimer: null,
       mode: isGrip ? "grip" : "pending",
     };
-    if (!isGrip) {
+    if (!isGrip && !swipeOnly) {
       next.longPressTimer = window.setTimeout(() => activateTouchLongPress(next), LONG_PRESS_MS);
     }
     gesture.current = next;
@@ -580,7 +582,7 @@ export function usePracticeDrag(
       lastX: event.clientX,
       lastY: event.clientY,
       longPressTimer: null,
-      mode: element.closest(".phrase-row__grip") ? "grip" : "pending",
+      mode: !swipeOnly && element.closest(".phrase-row__grip") ? "grip" : "pending",
     };
   }
 
@@ -598,13 +600,15 @@ export function usePracticeDrag(
         start.mode = "swipe";
         suppressClick.current = true;
         event.currentTarget.setPointerCapture(event.pointerId);
+      } else if (swipeOnly) {
+        return;
       } else {
         enterDragMode(start);
       }
     }
     if (start.mode === "swipe") {
       // A mouse drag towards the tabs can start horizontally.
-      if (Math.abs(dy) > 30) {
+      if (!swipeOnly && Math.abs(dy) > 30) {
         resetSwipe(start.row);
         setSwipe(null);
         enterDragMode(start);

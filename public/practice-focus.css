@@ -9,6 +9,12 @@ body { padding: 0; }
   padding: clamp(14px, 3svh, 42px) 0 max(12px, env(safe-area-inset-bottom));
 }
 
+#backBtn.tour-back {
+  color: var(--accent-ink);
+  background: var(--mark);
+  outline: 2px solid var(--play);
+  outline-offset: -2px;
+}
 .viewer-header {
   container: viewer / inline-size;
   gap: 4px;

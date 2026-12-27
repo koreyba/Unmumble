@@ -90,6 +90,7 @@ export function RepeatPanel({
   onDepartGhost,
   onPhraseChange,
   onPrepareOpen,
+  onReveal,
   onSpeak,
   request = requestPracticeJson,
   speakingId = null,
@@ -106,6 +107,7 @@ export function RepeatPanel({
   onDepartGhost?: DepartGhostHandler;
   onPhraseChange: (phraseId: string, changes: Partial<Pick<Phrase, "status" | "translation" | "updated_at">>) => void;
   onPrepareOpen?: () => void;
+  onReveal?: () => void;
   onSpeak?: (phrase: SpeakablePhrase) => void;
   /** Guests have no account to save to, so their Review answers these requests in the browser. */
   request?: PracticeRequest;
@@ -220,6 +222,7 @@ export function RepeatPanel({
   }
 
   function toggleReveal(phraseId: string) {
+    if (!revealedIds.has(phraseId)) onReveal?.();
     toggleId(setRevealedIds, phraseId);
   }
 

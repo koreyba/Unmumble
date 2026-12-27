@@ -51,6 +51,10 @@
   const back = find("#backBtn");
   back.setAttribute("aria-label", "Back");
   back.title = "Back";
+  const tourParams = new URLSearchParams(location.search);
+  const resumeWord = tourParams.get("tour") === "1" && tourParams.get("from") === "practice"
+    ? tourParams.get("phrase") : null;
+  if (resumeWord) back.classList.add("tour-back");
   save.querySelector(".button-icon").outerHTML = icon("M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4Z");
   speed.innerHTML = '<span class="normal-rate">1×</span><span class="slow-rate">0.75×</span>';
   find("#prevVideoBtn .button-icon").outerHTML = icon("M5 5v14m14-14L9 12l10 7Z");
@@ -101,7 +105,10 @@
     const fullVideo = document.body.classList.contains("full-video-mode");
     const active = fullVideo ? "/videos" : "/practice";
     for (const link of nav.querySelectorAll("a")) {
-      if (link.getAttribute("href") === active) link.setAttribute("aria-current", "page");
+      if (resumeWord && link.pathname === "/practice") {
+        link.href = "/practice?tour=1#" + new URLSearchParams({ resume: resumeWord });
+      }
+      if (link.pathname === active) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
     if (fullVideo) {

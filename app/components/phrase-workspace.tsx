@@ -5,6 +5,7 @@ import "../styles/library-focus.css";
 import "../styles/repeat.css";
 import { type Translate, useTranslate } from "@/app/components/interface-language";
 import { type CSSProperties, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { listenHref } from "@/app/components/focus-view";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { PracticePhraseGrid } from "@/app/components/practice-phrase-grid";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
@@ -33,7 +34,7 @@ import { usePhraseSpeech } from "@/app/components/workspace/use-phrase-speech";
 import { PhraseRow } from "@/app/components/workspace/phrase-row";
 import { PracticeEmpty } from "@/app/components/workspace/practice-empty";
 import { PracticeForm } from "@/app/components/workspace/practice-form";
-import { PracticeTour } from "@/app/components/workspace/practice-tour";
+import { currentTourStep, PracticeTour, swipeDirection, TOUR_EXAMPLE, tourEntry } from "@/app/components/workspace/practice-tour";
 import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
 import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
 import { openGuestReview } from "@/app/components/workspace/guest-review-client";
@@ -123,7 +124,10 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
   const [reviewBoard, setReviewBoard] = useState<ReviewBoard | null>(null);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState("");
-  const [loading, setLoading] = useState(!tour);
+  const [loading, setLoading] = useState(true);
+  const [listened, setListened] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const [tourRevealed, setTourRevealed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [noticeText, setNotice] = useState("");
@@ -153,7 +157,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
   const getGuestReview = useCallback(() => {
     if (!tour) return openGuestReview();
     tourReview.current ??= import("@/lib/guest-review").then(({ createGuestReview }) =>
-      createGuestReview(null, new Date(), false));
+      createGuestReview(null, new Date(), { includeExamples: false, autoMoveToLearned: false }));
     return tourReview.current;
   }, [tour]);
 
@@ -329,13 +333,49 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
     }
   }, [catalogCards, tour]);
 
+  // Back from the standalone trainer may restore a cached page or mount a fresh one.
+  // A fragment survives both paths without storing the demo word in the guest library.
+  useEffect(() => {
+    if (!tour) return;
+    const timer = window.setTimeout(() => {
+      const text = new URLSearchParams(window.location.hash.slice(1)).get("resume")?.trim().slice(0, 240);
+      if (text) {
+        persistGuestState(addGuestPhrase(createGuestLibrary(), tourEntry(text, t)).state);
+        setListened(true);
+        history.replaceState(history.state, "", location.pathname + location.search);
+      }
+      setLoading(false);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [persistGuestState, t, tour]);
+
   const requestGuestReview: PracticeRequest = async <T,>(url: string, init: RequestInit | undefined, fallbackError: string) => {
-    const reply = (await getGuestReview()).handle(url, init, allPhrases);
+    const now = tour && reviewBoard ? new Date(reviewBoard.evaluatedAt) : undefined;
+    const reply = (await getGuestReview()).handle(url, init, allPhrases, now);
     if (!reply) throw new Error(fallbackError);
     const { move } = reply;
     if (move) persistGuestState(setGuestPhraseStatus(guestLibrary, move.phraseId, move.status, move.updatedAt));
     return reply.data as T;
   };
+
+  // Jump to the next scheduled day only in the isolated demo. The first event
+  // enrolled the word, so the two actual ratings are events two and three.
+  async function nextTourReview(board: ReviewBoard) {
+    const item = board.upcoming[0] ?? board.problematic[0];
+    if (!item) return;
+    const review = await getGuestReview();
+    // Advance across a calendar day even on a 25-hour daylight-saving transition.
+    const due = new Date(Math.max(Date.parse(board.evaluatedAt) + 25 * 60 * 60 * 1000,
+      Date.parse(item.practice.nextReviewAt)));
+    setTourRevealed(false);
+    handleReviewBoardChange(review.board(allPhrases, getBrowserTimeZone(), due));
+  }
+
+  function onTourBoardChange(board: ReviewBoard) {
+    const item = board.upcoming[0] ?? board.problematic[0];
+    if (item && item.practice.practiceCount < 3) void nextTourReview(board);
+    else handleReviewBoardChange(board);
+  }
 
   const loadGuestState = useCallback(async () => {
     setLoading(true);
@@ -464,7 +504,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
       await Promise.all(batch.map(phrase => removePhrase(phrase, true)));
     }
   });
-  const notice = pending.length ? "" : noticeText;
+  const notice = tour || pending.length ? "" : noticeText;
 
   const counts = useMemo(() => Object.fromEntries(
     ["pick", ...practiceTabs.map((tab) => tab.id)].map((status) => [
@@ -638,9 +678,29 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
     queueRemoval(phrase);
   }
 
+  const tourStep = tour && !loading ? currentTourStep({
+    tab: reviewOpen ? "review" : activeTab,
+    phrase: phrases[0], board: reviewBoard, search: practiceSearch, listened, restored, revealed: tourRevealed,
+  }) : null;
+  const direction = swipeDirection(tourStep);
+
+  function moveTourWord(origin?: DropOrigin) {
+    const phrase = phrases[0];
+    if (!phrase || !direction) return;
+    const next = tourStep === "mark" ? "learnt" : "learning_now";
+    void changeStatus(phrase.id, next, origin ? phrase : undefined, origin);
+    if (direction === "left") {
+      setRestored(true);
+      selectPracticeTab(next);
+    }
+  }
+
   const { drag, swipe, handlers, previewRef } = usePracticeDrag(visible, (phrase, action, origin) => {
     if (busyId) return;
-    if (tour && (action.kind !== "tab" || action.status !== (phrase.status === "to_learn" ? "learning_now" : "learnt"))) return;
+    if (tour) {
+      if (action.kind === "tab") moveTourWord(origin);
+      return;
+    }
     if (action.kind === "remove") {
       scheduleRemoval(phrase, origin?.swipeX ?? 0);
     } else if (action.kind === "tab") {
@@ -655,7 +715,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
       const insertIndex = phraseSort === "added_asc" ? siblingsCount : 0;
       void reorderInTimeBucket(phrase, action.bucket, insertIndex, origin);
     }
-  }, canGroupByTime);
+  }, canGroupByTime, direction);
 
   const dragShifts = useMemo(() => {
     const shifts = new Map<string, number>();
@@ -940,7 +1000,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
           showSavedPhrase(nextStatus);
           setNotice(existing.status === "pick" || fill ? "practice.saved" : "practice.alreadySaved");
         } else {
-          const result = addGuestPhrase(guestLibrary, { text, translation });
+          const result = addGuestPhrase(guestLibrary, tour ? tourEntry(text, t) : { text, translation });
           if (result.phrase) {
             persistGuestState(result.state);
             showSavedPhrase(result.phrase.status);
@@ -1066,6 +1126,12 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
 
   function openPhrase(phrase: Phrase) {
     speech.stop();
+    if (tour) {
+      setListened(true);
+      history.replaceState(history.state, "", "#" + new URLSearchParams({ resume: phrase.text }));
+      window.location.assign(listenHref(phrase.text) + "&from=practice&tour=1");
+      return;
+    }
     // /trainer is a static public HTML application outside the Next.js router
     window.location.assign(buildTrainerHref(phrase.id, phrase.text, surface === "practice"));
   }
@@ -1247,7 +1313,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
               <span aria-hidden="true" key={pending.length} style={{ animationDuration: `${UNDO_MS}ms` }} />
             </Notice>
           )}
-          {notice && !tour && surface !== "library" && (
+          {notice && surface !== "library" && (
             <Notice
               action={recentlyAdded ? <Button onClick={undoAdded} size="sm" variant="ghost">{t("library.undo")}</Button> : undefined}
               tone="success"
@@ -1268,7 +1334,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
             className="workspace-main"
             data-dragging={drag ? true : undefined}
             ref={practiceSectionRef}
-            {...(surface === "practice" ? handlers : {})}
+            {...(surface === "practice" && (!tour || direction) ? handlers : {})}
           >
             {!focus && (
               <div className="workspace-top-heading">
@@ -1367,7 +1433,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
                   focus={focus}
                   onChange={selectPracticeTab}
                   pulseId={pulseTabId}
-                  reviewCount={reviewBoard && !reviewBoard.exampleIds ? reviewBoard.dueToday.length : null}
+                  reviewCount={reviewBoard && !reviewBoard.exampleIds && (!tour || anyPhrases) ? reviewBoard.dueToday.length : null}
                 />
                 <div
                   aria-hidden="true"
@@ -1434,10 +1500,12 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
 
                 {reviewOpen ? (
                   <RepeatPanel
+                    key={tour ? reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0 : undefined}
+                    onReveal={tour ? () => setTourRevealed(true) : undefined}
                     board={shownReviewBoard}
                     error={reviewError ? t(reviewError) : ""}
                     loading={reviewLoading || loading || (mode === "guest" && !reviewError)}
-                    onBoardChange={handleReviewBoardChange}
+                    onBoardChange={tour ? onTourBoardChange : handleReviewBoardChange}
                     onBoardPatch={patchReviewBoard}
                     onDepartGhost={launchRowGhost}
                     onPhraseChange={applyReviewChange}
@@ -1469,7 +1537,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
 
                 {loading ? (
                   <ListSkeleton label={t("library.loadingPhrases")} rows={4} />
-                ) : focus && !visible.length ? (
+                ) : tour && !visible.length ? null : focus && !visible.length ? (
                   <PracticeEmpty
                     active={activeTab}
                     counts={counts}
@@ -1546,15 +1614,18 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
           )}
         </BottomSheet>
 
-        {tour && (
+        {tourStep && (
           <PracticeTour
-            tab={reviewOpen ? "review" : activeTab}
-            phrase={phrases[0]}
-            board={reviewBoard}
-            search={practiceSearch}
-            menuOpen={Boolean(openMenuPhraseId)}
-            canSpeak={Boolean(speech.toggle)}
-            dragging={Boolean(drag)}
+            step={tourStep}
+            reviewVersion={reviewOpen ? reviewBoard?.evaluatedAt : undefined}
+            onNext={() => setListened(true)}
+            onSwipe={() => moveTourWord()}
+            onRepeat={() => reviewBoard && void nextTourReview(reviewBoard)}
+            round={reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0}
+            onExample={() => {
+              setPracticeSearch(TOUR_EXAMPLE);
+              document.getElementById("practice-search-input")?.focus();
+            }}
           />
         )}
         <PhraseOptionsSheet

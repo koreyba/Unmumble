@@ -358,7 +358,7 @@ test("the translation row saves the edited word meaning separately from the line
   const save = card.getByRole("button", { name: "To Learn" });
   await expect(word).toHaveAttribute("aria-expanded", "true");
   await expect(input).toHaveValue("Могу");
-  await expect(card.getByRole("heading")).toBeHidden();
+  await expect(card.locator("#translationSource")).toBeHidden();
   expect((await card.boundingBox())!.height).toBeLessThan(60);
   await input.fill("я".repeat(1_001));
   await expect(save).toBeDisabled();

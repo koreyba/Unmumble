@@ -854,12 +854,12 @@
             <button id="addSelectionBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14" /></svg></span><span data-i18n class="button-label">To Learn</span></button>
           </div>
           <div id="selectionMessage" class="selection-message" role="status"></div>
-          <div id="translationBox" class="translation-box" role="region" aria-labelledby="translationSource">
-            <h2 id="translationSource" lang="en"></h2>
+          <section id="translationBox" class="translation-box" aria-labelledby="translationSource">
+            <span id="translationSource" lang="en"></span>
             <button id="speakTranslationBtn" class="ui-button ui-button--ghost" type="button" aria-pressed="false" hidden>
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></span>
             </button>
-            <div id="translationResult" class="translation-result" role="status"></div>
+            <output id="translationResult" class="translation-result"></output>
             <textarea id="translationInput" rows="1" dir="auto" aria-label="Translation" hidden></textarea>
             <button id="translateLineBtn" class="ui-button ui-button--ghost" type="button" aria-label="Translate line" title="Translate line">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 8 6 6m-7 0 6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10M14 18h6"/></svg></span>
@@ -874,9 +874,9 @@
             <button id="clearTranslationBtn" class="ui-button ui-button--ghost" type="button" aria-label="Hide translation" title="Hide translation">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></span>
             </button>
-            <div id="lineTranslation" dir="auto" role="status"></div>
-            <div id="translationFeedback" role="status"></div>
-          </div>
+            <output id="lineTranslation" dir="auto"></output>
+            <output id="translationFeedback"></output>
+          </section>
         </div>
 
         <output data-i18n id="status" class="status" aria-live="polite">Preparing audio examples…</output>
@@ -3456,6 +3456,15 @@
       renderSaveVideoButton();
     });
 
+    function phraseSaveMessage(data) {
+      if (data.created === false && data.status !== "to_learn") {
+        const labels = { learning_now: "Learning Now", learnt: "Learnt" };
+        return uiText("Phrase is already in {category}.", { category: uiText(labels[data.status] || "To Learn") });
+      }
+      const message = data.created === false ? uiText("Phrase was already in To Learn.") : uiText("Added to To Learn.");
+      return data.translationPending ? message + " " + uiText("Translation is not available yet.") : message;
+    }
+
     async function addTextToLearn(text, context = currentCaptionText, translation = "", notify = showSelectionMessage) {
       const phrase = cleanCaptionText(text).slice(0, 240);
       if (!phrase) return;
@@ -3478,19 +3487,7 @@
         });
         const data = await response.json().catch(() => null);
         if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
-        const labels = {
-          to_learn: "To Learn",
-          learning_now: "Learning Now",
-          learnt: "Learnt"
-        };
-        const statusLabel = labels[data.status] || "To Learn";
-        const translationMessage = data.translationPending ? " " + uiText("Translation is not available yet.") : "";
-        const message = data.created === false && data.status !== "to_learn"
-          ? uiText("Phrase is already in {category}.", { category: uiText(statusLabel) })
-          : data.created === false
-          ? uiText("Phrase was already in To Learn.") + translationMessage
-          : uiText("Added to To Learn.") + translationMessage;
-        notify(message, "ok");
+        notify(phraseSaveMessage(data), "ok");
         if (phrase.toLocaleLowerCase("en") === VIEWER_PHRASE.toLocaleLowerCase("en")) {
           VIEWER_PHRASE_ID = data.id || VIEWER_PHRASE_ID;
           VIEWER_PHRASE_STATUS = data.status || "to_learn";

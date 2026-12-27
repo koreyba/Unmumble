@@ -291,7 +291,7 @@ mark {
 #lineTranslation { grid-area: sentence; }
 #translationFeedback { grid-area: status; font-size: 13px; }
 .translation-result, #translationFeedback { color: var(--quiet); }
-.translation-box [role="status"]:empty { display: none; }
+.translation-box output:empty { display: none; }
 #translationBox .error { color: var(--accent-ink); }
 #translationAddBtn {
   grid-area: save;

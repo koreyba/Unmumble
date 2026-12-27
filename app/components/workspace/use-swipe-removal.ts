@@ -14,7 +14,7 @@ export function useSwipeRemoval(all: Phrase[], remove: (batch: Phrase[]) => Prom
   }, [all, pending, deleting]);
 
   const commit = useEffectEvent(async () => {
-    // Guest storage may have been updated in another tab during the grace period.
+    // Only delete entries that still match the version that was swiped.
     const batch = pending.filter(item => all.some(current =>
       current.id === item.id && current.status === item.status && current.updated_at === item.updated_at
     ));

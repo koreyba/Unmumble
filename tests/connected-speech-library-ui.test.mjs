@@ -162,7 +162,7 @@ test("MobileFilterButton component is reused across Library and Practice with ac
 
   // One instance, handed to both toolbars.
   assert.equal((workspace.match(/<MobileFilterButton activeCount=\{activeFiltersCount\}/g) ?? []).length, 1);
-  assert.equal((workspace.match(/filterButton=\{(?:reviewOpen \? null : )?filterButton\}/g) ?? []).length, 2, "Library and Practice both render the filter trigger");
+  assert.equal((workspace.match(/filterButton=\{(?:filterButton|showPracticeTools \? filterButton : null)\}/g) ?? []).length, 2, "Library and Practice both render the filter trigger");
 });
 
 test("Library preserves added phrases with green checkmark badge and suppresses undo banner", async () => {

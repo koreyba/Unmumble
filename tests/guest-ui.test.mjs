@@ -3,15 +3,15 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { readVideosSource, readWorkspaceSource } from "./helpers/sources.mjs";
 
-test("library page has a local guest mode and an explicit Google entry point", async () => {
+test("public library offers sign-in before adding any word", async () => {
   const [page, account] = await Promise.all([
     readWorkspaceSource(),
     readFile(new URL("../app/components/default-account-widget.tsx", import.meta.url), "utf8"),
   ]);
 
-  assert.match(page, /GUEST_LIBRARY_STORAGE_KEY/);
-  assert.match(page, /addGuestPhrase/);
-  assert.match(page, /setGuestPhraseStatus/);
+  assert.match(page, /requestPhraseSave/);
+  assert.match(page, /<GuestPreview/);
+  assert.doesNotMatch(page, /addGuestPhrase|setGuestPhraseStatus/);
   assert.match(page, /<GuestSignInLink returnTo=\{returnTo\} \/>/);
   assert.match(account, /Sign in with Google/);
   // Guest progress is never wiped from a hidden control: there is no "Clear guest data" action.
@@ -23,7 +23,7 @@ test("trainer derives account mode from the optional session and never sends gue
 
   assert.match(trainer, /GUEST_LIBRARY_STORAGE_KEY/);
   assert.match(trainer, /isAuthenticated/);
-  assert.match(trainer, /toggleGuestSavedExample/);
+  assert.doesNotMatch(trainer, /toggleGuestSavedExample|saveGuestLibrary|addGuestPhrase/);
   assert.match(trainer, /guestLibrary/);
   assert.match(trainer, /Sign in with Google/);
   assert.match(trainer, /localStorage/);
@@ -35,7 +35,7 @@ test("trainer derives account mode from the optional session and never sends gue
   const sessionProbe = trainer.indexOf('fetch("/api/session"');
   const accountProbe = trainer.lastIndexOf("fetch(`/api/phrases${query}`");
   assert.ok(sessionProbe >= 0 && accountProbe > sessionProbe, "account data must follow verified session discovery");
-  assert.match(trainer, /if \(!isAuthenticated\) \{[\s\S]*?toggleGuestSavedExample/);
+  assert.match(trainer, /if \(!isAuthenticated\) \{\s+return requestAccountSave/);
 });
 
 test("React learning surfaces use optional session discovery instead of a local auth hint", async () => {
@@ -157,7 +157,9 @@ test("all pages consistently use 'Sign in with Google' and SiteNavigation provid
 
   // AI chat uses 'Sign in with Google' in header instead of bare 'Sign in'
   assert.match(chat, /GuestSignInLink/);
-  assert.match(chat, /<ButtonLink[\s\S]*?>\s*\{t\("auth\.google"\)\}\s*<\/ButtonLink>/);
+  assert.match(chat, /<GuestSignInCard section="chat" returnTo=\{returnTo\}/);
+  const card = await readFile(new URL("../app/components/guest-sign-in-card.tsx", import.meta.url), "utf8");
+  assert.match(card, /<ButtonLink[\s\S]*?>\s*\{t\("auth\.google"\)\}\s*<\/ButtonLink>/);
   assert.doesNotMatch(chat, />Sign in<\/(?:a|ButtonLink)>/);
 
   // Phrase workspace mobile guest card uses 'Sign in with Google'
@@ -171,28 +173,17 @@ test("all pages consistently use 'Sign in with Google' and SiteNavigation provid
   assert.match(logout, /<SiteNavigation active="library" account=\{null\} \/>/);
 });
 
-test("the standalone trainer saves translated guest selections to the matching card", async t => {
+test("the trainer carries a translated selection to sign-in without creating guest progress", async t => {
   const { createTrainer } = await import("./helpers/trainer-harness.mjs");
   const trainer = await createTrainer({ url: "https://listen-to-learn.test/trainer?phrase=run" });
   t.after(() => trainer.close());
   const win = trainer.document.defaultView;
-  const cards = () => JSON.parse(win.localStorage.getItem("unmumble-guest-library-v1")).customPhrases;
-
-  await win.addTextToLearn("run", "I run daily.", "");
-  const first = cards()[0];
   await win.addTextToLearn("run", "I run today.", "бегать");
-  await win.addTextToLearn("run", "They run a café.", "управлять, руководить");
-  assert.equal(cards().length, 2);
-  assert.equal(cards()[1].id, first.id);
-  assert.equal(cards()[1].translation, "бегать");
-  assert.equal(cards()[1].context, "I run daily.");
-  const [second] = cards();
-  await win.addTextToLearn("RUN", "They run a business.", "РУКОВОДИТЬ");
-  assert.equal(cards().length, 2);
-  assert.deepEqual(cards()[0], second);
-  assert.equal(new URL(trainer.location()).searchParams.get("phraseId"), second.id);
-  await win.addTextToLearn("run", "I run again.", "бегать");
-  assert.equal(new URL(trainer.location()).searchParams.get("phraseId"), first.id);
+  assert.equal(win.localStorage.getItem("unmumble-guest-library-v1"), null);
+  const draft = trainer.pendingSave();
+  assert.equal(draft.destination, "/practice");
+  assert.deepEqual(draft.payload, { text: "run", context: "I run today.", translation: "бегать" });
+  assert.equal(new URL(trainer.location()).searchParams.has("phraseId"), false);
 });
 
 test("trainer account fallback prefers a saved card to a catalog suggestion with the same text", async t => {

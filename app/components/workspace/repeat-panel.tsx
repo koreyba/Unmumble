@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { useTranslate } from "@/app/components/interface-language";
 import {
   Button,
@@ -21,7 +20,7 @@ import type {
 } from "@/lib/vocabulary/spaced-repetition";
 import type { Phrase } from "./model";
 import { PracticeTimeGroup } from "./practice-time-group";
-import { getBrowserTimeZone, type PracticeRequest, requestPracticeJson } from "./practice-memory-client";
+import { getBrowserTimeZone, requestPracticeJson as request } from "./practice-memory-client";
 import {
   findBoardItem,
   formatDue,
@@ -79,7 +78,6 @@ function outcomeMessage(t: ReturnType<typeof useTranslate>, outcome: RecentOutco
 }
 
 export function RepeatPanel({
-  returnTo,
   board,
   loading,
   error,
@@ -91,10 +89,8 @@ export function RepeatPanel({
   onPhraseChange,
   onPrepareOpen,
   onSpeak,
-  request = requestPracticeJson,
   speakingId = null,
 }: Readonly<{
-  returnTo: string;
   board: ReviewBoard | null;
   loading: boolean;
   error: string;
@@ -107,8 +103,6 @@ export function RepeatPanel({
   onPhraseChange: (phraseId: string, changes: Partial<Pick<Phrase, "status" | "translation" | "updated_at">>) => void;
   onPrepareOpen?: () => void;
   onSpeak?: (phrase: SpeakablePhrase) => void;
-  /** Guests have no account to save to, so their Review answers these requests in the browser. */
-  request?: PracticeRequest;
   speakingId?: string | null;
 }>) {
   const t = useTranslate();
@@ -586,14 +580,6 @@ export function RepeatPanel({
 
   return (
     <div className="practice-time-groups repeat-board" ref={listRef}>
-      {board?.exampleIds && (
-        <Notice
-          action={<GuestSignInLink abbreviate={false} returnTo={returnTo} />}
-          className="repeat-examples"
-        >
-          {t("repeat.examplesNotice")}
-        </Notice>
-      )}
       <div className="repeat-toolbar">
         <div className="repeat-hint-wrap">
           <p className="repeat-hint">{t("repeat.hint")}</p>

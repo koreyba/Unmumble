@@ -1,22 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
-import { stubCatalog } from "./helpers/catalog";
+import { stubAccount } from "./helpers/account";
 
-const storageKey = "unmumble-guest-library-v1";
-
-async function openGuest(page: Page, count = 2) {
-  await stubCatalog(page);
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
-  await page.addInitScript(({ key, count }) => {
-    if (localStorage.getItem(key)) return;
-    const customPhrases = Array.from({ length: count }, (_, i) => ({
-      id: String(i), text: i ? "Other " + i : "sleep like a log", status: i ? "learnt" : "learning_now",
-      translation: i ? "" : "спать как сурок", updatedAt: "2025-01-01T00:00:00Z",
-    }));
-    const savedExamples = [{ id: "clip", phraseId: "0", query: "sleep", provider: "youglish", externalId: "abc" }];
-    localStorage.setItem(key, JSON.stringify({ customPhrases, savedExamples }));
-  }, { key: storageKey, count });
+async function openPractice(page: Page, count = 2) {
+  const customPhrases = Array.from({ length: count }, (_, i) => ({
+    id: String(i), text: i ? "Other " + i : "sleep like a log", status: i ? "learnt" : "learning_now",
+    translation: i ? "" : "спать как сурок", updatedAt: "2025-01-01T00:00:00Z",
+  }));
+  const savedExamples = [{ id: "clip", phraseId: "0", query: "sleep", provider: "youglish", externalId: "abc" }];
+  const account = await stubAccount(page, { phrases: customPhrases, examples: savedExamples });
   await page.goto("/practice");
   await expect(page.locator(".phrase-row__text").first()).toHaveText("sleep like a log");
+  return account;
 }
 
 async function swipe(page: Page, touch: boolean, dx: number, label?: string, cancel = false) {
@@ -52,7 +46,7 @@ async function swipe(page: Page, touch: boolean, dx: number, label?: string, can
 }
 
 test("swipes move one tab at a time, keeping tap, cancellation and the first boundary safe", async ({ page, isMobile }) => {
-  await openGuest(page);
+  await openPractice(page);
   const words = page.locator(".phrase-row--practice .phrase-row__text");
   const learning = page.getByRole("tab", { name: /Learning Now/ });
   await swipe(page, isMobile, 42);
@@ -80,13 +74,13 @@ test("swipes move one tab at a time, keeping tap, cancellation and the first bou
 });
 
 test("Learned requires a longer swipe and Undo preserves translations and saved examples", async ({ page, isMobile }) => {
-  await openGuest(page);
+  const account = await openPractice(page);
   const words = page.locator(".phrase-row--practice .phrase-row__text");
   const undo = page.getByRole("button", { name: "Undo" });
-  const state = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)!), storageKey);
+  const state = () => structuredClone(account);
   await swipe(page, isMobile, 140, "Learned");
   await page.getByRole("tab", { name: /Learned/ }).click();
-  const before = await state();
+  const before = state();
   await swipe(page, isMobile, 90);
   await swipe(page, isMobile, 140, "Delete", true);
   await expect(undo).toHaveCount(0);
@@ -101,13 +95,13 @@ test("Learned requires a longer swipe and Undo preserves translations and saved 
   else await undo.click();
   await expect(words).toHaveText(["sleep like a log", "Other 1"]);
   await expect(page.locator(".phrase-row__ipa").first()).toHaveText("спать как сурок");
-  expect(await state()).toEqual(before);
+  expect(state()).toEqual(before);
   await swipe(page, isMobile, 140, "Delete");
   await expect(undo).toBeVisible();
   await expect(undo).toBeHidden({ timeout: 5000 });
   await page.reload();
   await expect(words).toHaveText("Other 1");
-  expect((await state()).savedExamples).toEqual([]);
+  expect(state().examples).toEqual([]);
 });
 
 test("account deletes wait for Undo, then persist or restore a failed swipe", async ({ page, isMobile }) => {
@@ -148,7 +142,7 @@ test("account deletes wait for Undo, then persist or restore a failed swipe", as
 
 test("touch scrolling over regular rows does not drag or remove them", async ({ page, isMobile }) => {
   test.skip(!isMobile, "Touch scrolling");
-  await openGuest(page, 62);
+  await openPractice(page, 62);
   await page.getByRole("tab", { name: /Learned/ }).click();
   const row = page.locator(".phrase-row--practice").nth(4);
   await expect(row).toBeInViewport();

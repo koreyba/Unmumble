@@ -220,6 +220,7 @@ export async function createTrainer({
       const raw = dom.window.localStorage.getItem("unmumble-youtube-progress-v1:anonymous");
       return raw ? JSON.parse(raw).videos?.[videoId] || null : null;
     },
+    pendingSave: () => JSON.parse(dom.window.sessionStorage.getItem("unmumble.pendingSave")),
     storedVideos: () => {
       const raw = dom.window.localStorage.getItem("unmumble-guest-library-v1");
       return raw ? JSON.parse(raw).savedVideos || [] : [];

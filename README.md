@@ -36,9 +36,9 @@ a focused loop for closing that gap:
 - **Videos** — save YouTube videos and continue from a remembered position.
 - **Settings** — manage account data and optional integrations.
 
-You can use the core learning flow without an account. Guest progress stays in
-the current browser. Signing in with Google stores account progress in
-Cloudflare D1 so it can be restored across sessions.
+Anyone can browse the Library, listen to examples and preview Practice and
+Videos. Sign in to save words, clips and videos, use Review or chat with AI.
+An item selected before sign-in can be saved on return in the same tab.
 
 ## Thank you, YouGlish
 
@@ -242,8 +242,8 @@ the bot token in source code, Wrangler vars, screenshots, or logs.
 
 ### Large-list demo data
 
-Create deterministic local-only catalog data for Library and a matching guest
-state file for a large Practice list:
+Create deterministic local-only catalog data for Library and a matching
+legacy guest fixture. Practice now reads signed-in lists only.
 
 ```bash
 npm run demo:seed-practice -- 200
@@ -325,7 +325,7 @@ safeguards before using them in a fork.
   `app/components/ui`) shared by the app and the static Trainer; see
   [`docs/ui-kit.md`](./docs/ui-kit.md).
 
-Guest state is stored in browser storage. Signed-in phrases, examples, videos,
+Browser storage keeps interface and playback preferences. Phrases, examples, videos,
 progress, sessions, and encrypted integration credentials are stored in D1.
 
 ## Development

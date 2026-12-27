@@ -7,7 +7,7 @@ import { catalogFixture } from "../../tests/e2e/helpers/catalog.ts";
 import { testMedia } from "./media.mjs";
 
 const www = fileURLToPath(new URL("../www/", import.meta.url));
-// Library starts on single sounds. Empty Practice suggests whole phrases.
+// Library starts on single sounds and offers whole phrases on the next tab.
 const [single, pair] = catalogFixture;
 const cards = [single, { ...pair, analysis: { ...pair.analysis, kind: "stack", rank: 1 } }];
 
@@ -75,6 +75,14 @@ test("the packaged home continues past Try a phrase to the final action and foot
 
 test("Library and Practice keep text between the play and action buttons on phones", async t => {
   const page = await packagedPhone(t, "ru-RU");
+  const user = { id: "learner" };
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/phrases", route => route.fulfill({
+    json: { user, phrases: cards.map(card => ({
+      ...card, status: "learning_now", pattern: card.analysis.pattern, ipa: card.analysis.ipa,
+      context: "", translation: "", updated_at: new Date().toISOString(),
+    })) },
+  }));
   for (const width of [320, 412]) {
     await page.setViewportSize({ width, height: 740 });
     for (const path of ["/library", "/practice"]) {
@@ -215,12 +223,16 @@ test("saved-video thumbnails respect media consent for the active account", asyn
   }));
   await page.addInitScript(() => {
     localStorage.setItem("unmumble.mediaConsent.v1:another-user", "allow");
-    localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
-      version: 2, statuses: {}, customPhrases: [], savedExamples: [],
-      savedVideos: [{ id: "v1", videoId: "abcdefghijk", originQuery: "tell him", restoreQuery: "tell him", restoreAnchorTime: 4, language: "english", accent: "us",
-        updatedAt: new Date().toISOString(), createdAt: new Date().toISOString() }],
-    }));
   });
+  const user = { id: "learner" };
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/videos", route => route.fulfill({
+    json: { videos: [{
+      id: "v1", videoId: "abcdefghijk", originQuery: "tell him", restoreQuery: "tell him",
+      restoreAnchorTime: 4, language: "english", accent: "us",
+      updatedAt: new Date().toISOString(), createdAt: new Date().toISOString(),
+    }] },
+  }));
   const images = [];
   page.on("request", req => { if (new URL(req.url()).host === "i.ytimg.com") images.push(req.url()); });
   await page.goto("https://localhost/videos");
@@ -228,7 +240,7 @@ test("saved-video thumbnails respect media consent for the active account", asyn
   await frame.waitFor();
   assert.equal(await frame.evaluate(el => getComputedStyle(el).backgroundImage), "none");
   assert.deepEqual(images, []);
-  await page.evaluate(() => localStorage.setItem("unmumble.mediaConsent.v1:anonymous", "allow"));
+  await page.evaluate(() => localStorage.setItem("unmumble.mediaConsent.v1:learner", "allow"));
   await Promise.all([page.waitForRequest("https://i.ytimg.com/**"), page.reload()]);
   assert.deepEqual(images, ["https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"]);
 });

@@ -11,14 +11,8 @@ import {
   readMigratedStorage,
   writeMigratedStorage,
 } from "@/lib/browser-storage";
-import {
-  GUEST_LIBRARY_STORAGE_KEY,
-  LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
-  normalizeGuestLibrary,
-  removeGuestSavedVideo,
-  type GuestLibraryState,
-  type GuestSavedVideo,
-} from "@/lib/guest-library";
+import type { GuestSavedVideo } from "@/lib/guest-library";
+import { finishPendingSave, pendingSave, type PendingSave } from "@/lib/pending-save";
 import {
   clearYouTubeProgress,
   mergeYouTubeProgress,
@@ -31,19 +25,6 @@ import { isYouTubeVideoId } from "@/lib/youtube-player";
 
 export type SavedVideo = GuestSavedVideo & { progress?: YouTubeProgressEntry };
 type VideosResponse = { videos?: SavedVideo[]; error?: string };
-
-function readGuestLibrary() {
-  try {
-    const raw = readMigratedStorage(
-      window.localStorage,
-      GUEST_LIBRARY_STORAGE_KEY,
-      LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
-    );
-    return normalizeGuestLibrary(raw ? JSON.parse(raw) : null);
-  } catch {
-    return normalizeGuestLibrary(null);
-  }
-}
 
 function readProgressState(storageKey: string, legacyKeys: readonly string[]) {
   try {
@@ -86,9 +67,8 @@ function openLegacyDirectLink(progress: Record<string, YouTubeProgressEntry>) {
 }
 
 export function useSavedVideos(focus = false) {
-  const [mode, setMode] = useState<"guest" | "account">("guest");
+  const [pendingSaveItem, setPendingSaveItem] = useState<PendingSave | null>(null);
   const [viewer, setViewer] = useState<AccountSessionUser | null>(null);
-  const [guestLibrary, setGuestLibrary] = useState<GuestLibraryState>(() => normalizeGuestLibrary(null));
   const [videos, setVideos] = useState<SavedVideo[]>([]);
   const [progress, setProgress] = useState<Record<string, YouTubeProgressEntry>>({});
   const [progressStorageKey, setProgressStorageKey] = useState(() => youtubeProgressStorageKey(null));
@@ -99,29 +79,12 @@ export function useSavedVideos(focus = false) {
   const [busy, setBusy] = useState(false);
   const mutationInFlight = useRef(false);
   const [notice, setNotice] = useState("");
-  const [undoRemoval, setUndoRemoval] = useState<{ video: SavedVideo; index: number; progress?: YouTubeProgressEntry } | null>(null);
+  const [undoRemoval, setUndoRemoval] = useState<{ video: SavedVideo; progress?: YouTubeProgressEntry } | null>(null);
   const [error, setError] = useState("");
-
-  const loadGuest = useCallback(() => {
-    const next = readGuestLibrary();
-    const storageKey = youtubeProgressStorageKey(null);
-    const legacyKeys = legacyYoutubeProgressStorageKeys(null);
-    const guestProgress = readProgressState(storageKey, legacyKeys);
-    setMode("guest");
-    setViewer(null);
-    setProgressStorageKey(storageKey);
-    setProgressLegacyStorageKeys(legacyKeys);
-    setGuestLibrary(next);
-    setVideos(next.savedVideos);
-    setProgress(guestProgress.videos);
-    setLoading(false);
-    openLegacyDirectLink(guestProgress.videos);
-  }, []);
 
   const loadAccount = useCallback(async (sessionUser: AccountSessionUser) => {
     const storageKey = youtubeProgressStorageKey(sessionUser.id);
     const legacyKeys = legacyYoutubeProgressStorageKeys(sessionUser.id);
-    setMode("account");
     setViewer(sessionUser);
     setProgressStorageKey(storageKey);
     setProgressLegacyStorageKeys(legacyKeys);
@@ -142,7 +105,6 @@ export function useSavedVideos(focus = false) {
       setLoading(false);
       openLegacyDirectLink(mergedProgress.videos);
     } catch (reason) {
-      setMode("account");
       setError(reason instanceof Error ? reason.message : "Could not load account videos.");
       setLoading(false);
     }
@@ -150,49 +112,41 @@ export function useSavedVideos(focus = false) {
 
   useEffect(() => {
     const initializationTimer = window.setTimeout(() => {
-      void accountSession().then((sessionUser) => {
-        if (sessionUser) void loadAccount(sessionUser);
-        else loadGuest();
+      void accountSession().then(async (sessionUser) => {
+        const { save, unavailable } = pendingSave("/videos", Boolean(sessionUser));
+        if (!sessionUser) {
+          setPendingSaveItem(save);
+          setLoading(false);
+          return;
+        }
+        if (unavailable) setError("preview.saveUnavailable");
+        if (save) {
+          try {
+            await finishPendingSave(save);
+          } catch {
+            setError("trainer.historyError");
+          }
+        }
+        void loadAccount(sessionUser);
       });
     }, 0);
-    return () => {
-      window.clearTimeout(initializationTimer);
-    };
-  }, [loadAccount, loadGuest]);
+    return () => window.clearTimeout(initializationTimer);
+  }, [loadAccount]);
 
   useEffect(() => {
+    if (!viewer) return;
     const onStorage = (event: StorageEvent) => {
-      if (
-        [GUEST_LIBRARY_STORAGE_KEY, ...LEGACY_GUEST_LIBRARY_STORAGE_KEYS].includes(event.key || "")
-        && mode === "guest"
-      ) loadGuest();
-      if (
-        [progressStorageKey, ...progressLegacyStorageKeys].includes(event.key || "")
-      ) setProgress(readProgressState(progressStorageKey, progressLegacyStorageKeys).videos);
+      if ([progressStorageKey, ...progressLegacyStorageKeys].includes(event.key || "")) {
+        setProgress(readProgressState(progressStorageKey, progressLegacyStorageKeys).videos);
+      }
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [loadGuest, mode, progressLegacyStorageKeys, progressStorageKey]);
+  }, [viewer, progressLegacyStorageKeys, progressStorageKey]);
 
   function clearCurrentProgress(videoId: string) {
     const next = clearYouTubeProgress({ version: 1, videos: progress }, videoId);
     writeProgress(next.videos);
-  }
-
-  function persistGuest(next: GuestLibraryState) {
-    const normalized = normalizeGuestLibrary(next);
-    setGuestLibrary(normalized);
-    setVideos(normalized.savedVideos);
-    try {
-      writeMigratedStorage(
-        window.localStorage,
-        GUEST_LIBRARY_STORAGE_KEY,
-        LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
-        JSON.stringify(normalized),
-      );
-    } catch {
-      setError("Could not update the guest video library in this browser.");
-    }
   }
 
   function selectVideo(video: SavedVideo) {
@@ -214,7 +168,7 @@ export function useSavedVideos(focus = false) {
   }
 
   // Removal is immediate and reversible: a short-lived notice offers Undo instead of a browser dialog.
-  function offerUndo(removal: { video: SavedVideo; index: number; progress?: YouTubeProgressEntry }) {
+  function offerUndo(removal: { video: SavedVideo; progress?: YouTubeProgressEntry }) {
     setUndoRemoval(removal);
     setNotice(focus ? "Video removed" : "Video removed from Continue watching. Its phrase clips were not changed.");
   }
@@ -230,7 +184,7 @@ export function useSavedVideos(focus = false) {
   }, [notice, busy, undoRemoval, error]);
 
   async function removeVideo(video: SavedVideo) {
-    if (mutationInFlight.current) return;
+    if (!viewer || mutationInFlight.current) return;
     mutationInFlight.current = true;
     setBusy(true);
     setError("");
@@ -238,18 +192,8 @@ export function useSavedVideos(focus = false) {
     setUndoRemoval(null);
     const removal = {
       video,
-      index: Math.max(0, videos.findIndex((item) => item.id === video.id)),
       progress: progress[video.videoId],
     };
-    if (mode === "guest") {
-      persistGuest(removeGuestSavedVideo(guestLibrary, video.id));
-      clearCurrentProgress(video.videoId);
-      offerUndo(removal);
-      mutationInFlight.current = false;
-      setBusy(false);
-      return;
-    }
-
     try {
       const response = await fetch(`/api/videos?id=${encodeURIComponent(video.id)}`, { method: "DELETE" });
       const data = await response.json() as { error?: string };
@@ -266,33 +210,24 @@ export function useSavedVideos(focus = false) {
   }
 
   async function undoRemove() {
-    if (!undoRemoval || mutationInFlight.current) return;
+    if (!viewer || !undoRemoval || mutationInFlight.current) return;
     mutationInFlight.current = true;
     setBusy(true);
-    const { video, index, progress: savedProgress } = undoRemoval;
+    const { video, progress: savedProgress } = undoRemoval;
     setError("");
 
     try {
-      let restoredProgress = savedProgress;
-      if (mode === "guest") {
-        const record = { ...video };
-        delete record.progress;
-        const restored = guestLibrary.savedVideos.filter((item) => item.videoId !== video.videoId);
-        restored.splice(Math.min(index, restored.length), 0, record);
-        persistGuest({ ...guestLibrary, savedVideos: restored });
-      } else {
-        const response = await fetch("/api/videos", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ ...video, progress: savedProgress ?? video.progress }),
-        });
-        const data = await response.json() as { video?: SavedVideo; error?: string };
-        const restored = data.video;
-        if (!response.ok || !restored) throw new Error(data.error || "Could not restore the video.");
-        // POST returns the canonical record, including its new id and progress.
-        setVideos((items) => [restored, ...items.filter((item) => item.videoId !== restored.videoId)]);
-        restoredProgress = restored.progress ?? savedProgress;
-      }
+      const response = await fetch("/api/videos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...video, progress: savedProgress ?? video.progress }),
+      });
+      const data = await response.json() as { video?: SavedVideo; error?: string };
+      const restored = data.video;
+      if (!response.ok || !restored) throw new Error(data.error || "Could not restore the video.");
+      // POST returns the canonical record, including its new id and progress.
+      setVideos((items) => [restored, ...items.filter((item) => item.videoId !== restored.videoId)]);
+      const restoredProgress = restored.progress ?? savedProgress;
       if (restoredProgress) writeProgress({ ...progress, [video.videoId]: restoredProgress });
       setUndoRemoval(null);
       setNotice("Video restored.");
@@ -305,7 +240,7 @@ export function useSavedVideos(focus = false) {
   }
 
   return {
-    mode, viewer, videos, progress, loading, busy, error, notice,
+    pendingSaveItem, viewer, videos, progress, loading, busy, error, notice,
     canUndo: undoRemoval !== null,
     selectVideo, removeVideo, undoRemove,
   };

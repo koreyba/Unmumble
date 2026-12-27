@@ -1446,19 +1446,6 @@
       return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : new Date().toISOString();
     }
 
-    function guestId(prefix) {
-      const cryptoApi = window.crypto;
-      let uuid;
-      if (cryptoApi && typeof cryptoApi.randomUUID === "function") {
-        uuid = cryptoApi.randomUUID();
-      } else {
-        // Insecure contexts lack randomUUID but still provide getRandomValues.
-        const bytes = cryptoApi.getRandomValues(new Uint8Array(12));
-        uuid = `${Date.now().toString(36)}-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
-      }
-      return `${prefix}-${uuid}`;
-    }
-
     function safeLoadGuestLibrary() {
       const empty = createGuestLibrary();
       try {
@@ -1562,21 +1549,6 @@
       }
     }
 
-    function saveGuestLibrary() {
-      try {
-        writeMigratedStorage(
-          GUEST_LIBRARY_STORAGE_KEY,
-          LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
-          JSON.stringify(guestLibrary)
-        );
-        return true;
-      } catch (error) {
-        console.warn("Could not write guest library:", error);
-        showExampleMessage("Could not save to this browser's storage.", "error");
-        return false;
-      }
-    }
-
     function guestPhraseRecord(id) {
       const phraseId = guestText(id, 120);
       const presetMatch = /^(?:preset|base)-(\d+)$/.exec(phraseId);
@@ -1652,49 +1624,6 @@
       return phrase.source === "custom" ? phrase.status : guestLibrary.statuses[phrase.id] || "pick";
     }
 
-    function setGuestPhraseStatus(phraseId, status) {
-      if (!GUEST_STATUSES.has(status)) return;
-      const id = guestText(phraseId, 120);
-      if (!id) return;
-      guestLibrary.statuses[id] = status;
-      const timestamp = new Date().toISOString();
-      guestLibrary.statusUpdatedAt[id] = timestamp;
-      guestLibrary.customPhrases = guestLibrary.customPhrases.map((phrase) =>
-        phrase.id === id ? { ...phrase, status, updatedAt: timestamp } : phrase
-      );
-    }
-
-    function addGuestPhrase(text, context = "", translation = "") {
-      const phraseText = guestText(text, 240);
-      if (!phraseText) return { id: "", created: false };
-      const existing = guestPhraseByText(phraseText, translation);
-      if (existing) {
-        if (guestPhraseStatus(existing.id) === "pick") setGuestPhraseStatus(existing.id, "to_learn");
-        const custom = guestLibrary.customPhrases.find(phrase => phrase.id === existing.id);
-        if (custom) {
-          custom.translation ||= guestText(translation, 1_000);
-          custom.context ||= guestText(context, 1_000);
-        } else if (translation && !existing.translation) {
-          guestLibrary.catalogTranslations[existing.id] = guestText(translation, 1_000);
-        }
-        return { id: existing.id, created: false, status: guestPhraseStatus(existing.id) };
-      }
-      const timestamp = new Date().toISOString();
-      const phrase = {
-        id: guestId("guest-custom"),
-        text: phraseText,
-        pattern: `[${phraseText}]`,
-        ipa: "",
-        context: guestText(context, 1_000),
-        translation: guestText(translation, 1_000),
-        status: "to_learn",
-        createdAt: timestamp,
-        updatedAt: timestamp
-      };
-      guestLibrary.customPhrases = [phrase, ...guestLibrary.customPhrases].slice(0, 200);
-      return { id: phrase.id, created: true, status: phrase.status };
-    }
-
     function guestSavedExamplesForCurrentPhrase() {
       return guestLibrary.savedExamples
         .filter((example) => example.phraseId === VIEWER_PHRASE_ID)
@@ -1709,75 +1638,6 @@
           metadata: example.metadata,
           created_at: example.createdAt
         }));
-    }
-
-    function toggleGuestSavedExample(input) {
-      const phraseId = guestText(input.phraseId, 120);
-      const provider = input.provider;
-      const externalId = guestText(input.externalId, 120);
-      const query = guestText(input.query, 240);
-      if (!phraseId || !GUEST_PROVIDERS.has(provider) || !externalId || !query) {
-        return { saved: false, example: null };
-      }
-      const existing = guestLibrary.savedExamples.find((example) =>
-        example.phraseId === phraseId && example.provider === provider && example.externalId === externalId
-      );
-      if (existing) {
-        guestLibrary.savedExamples = guestLibrary.savedExamples.filter((example) => example.id !== existing.id);
-        return { saved: false, example: existing };
-      }
-      const metadata = {};
-      if (input.metadata && typeof input.metadata === "object") {
-        Object.entries(input.metadata).slice(0, 8).forEach(([key, value]) => {
-          const safeKey = guestText(key, 80);
-          const safeValue = guestText(value, 500);
-          if (safeKey && safeValue) metadata[safeKey] = safeValue;
-        });
-      }
-      const example = {
-        id: guestId("guest-example"),
-        phraseId,
-        provider,
-        externalId,
-        query,
-        caption: guestText(input.caption, 1_000),
-        accent: guestText(input.accent, 20),
-        metadata,
-        createdAt: new Date().toISOString()
-      };
-      guestLibrary.savedExamples = [example, ...guestLibrary.savedExamples].slice(0, 500);
-      return { saved: true, example };
-    }
-
-    function saveGuestVideo(input) {
-      const videoId = guestText(input.videoId, 20);
-      const originQuery = guestText(input.originQuery, 240);
-      const restoreQuery = guestText(input.restoreQuery, 240);
-      const restoreAnchorTime = normalizeFullVideoRestoreAnchorTime(input.restoreAnchorTime);
-      if (!/^[A-Za-z0-9_-]{11}$/.test(videoId) || !originQuery || !restoreQuery
-          || restoreAnchorTime === null) return null;
-      const timestamp = new Date().toISOString();
-      const existing = guestLibrary.savedVideos.find((video) => video.videoId === videoId);
-      const video = {
-        id: existing ? existing.id : guestId("guest-video"),
-        videoId,
-        originPhraseId: guestText(input.originPhraseId, 120) || (existing ? existing.originPhraseId : ""),
-        originQuery,
-        restoreQuery,
-        restoreAnchorTime,
-        originCaption: guestText(input.originCaption, 1_000) || (existing ? existing.originCaption : ""),
-        language: "english",
-        accent: ["us", "uk"].includes(guestText(input.accent, 20).toLowerCase())
-          ? guestText(input.accent, 20).toLowerCase()
-          : "",
-        createdAt: existing ? existing.createdAt : timestamp,
-        updatedAt: timestamp
-      };
-      guestLibrary.savedVideos = [
-        video,
-        ...guestLibrary.savedVideos.filter((item) => item.videoId !== videoId)
-      ].slice(0, 200);
-      return video;
     }
 
     let state = safeLoad();
@@ -1847,7 +1707,7 @@
     function renderViewerPhraseButton() {
       const button = el.addViewerPhraseBtn;
       const saved = Boolean(VIEWER_PHRASE_STATUS && VIEWER_PHRASE_STATUS !== "pick");
-      // Practice also offers previews. Keep their save action on the list until a new search.
+      // Links opened from Practice already have their own list actions.
       button.hidden = fullVideoMode || !trainerReady || VIEWER_PHRASE_STATUS === null || (fromPractice && !saved);
       if (button.hidden) return;
       button.disabled = saved || saveExampleBusy;
@@ -1879,15 +1739,13 @@
       const saveLabel = uiText(saved ? `Remove current ${itemLabel} from saved` : `Save current ${itemLabel}`);
       el.saveExampleBtn.setAttribute("aria-label", saveLabel);
       el.saveExampleBtn.title = saveLabel;
-      el.saveExampleBtn.disabled = !currentExternalId || saveExampleBusy;
+      el.saveExampleBtn.disabled = !currentExternalId || saveExampleBusy || Boolean(saved && !isAuthenticated);
 
       renderSaveVideoButton();
     }
 
     function videoIsSaved(videoId) {
-      return isAuthenticated
-        ? accountSavedVideoIds.has(videoId)
-        : guestLibrary.savedVideos.some(video => video.videoId === videoId);
+      return isAuthenticated && accountSavedVideoIds.has(videoId);
     }
 
     function renderVideoSaveHint() {
@@ -3495,6 +3353,21 @@
       void (isAuthenticated ? resolveViewerPhrase() : resolveGuestViewerPhrase());
     }
 
+    // Same short-lived, per-tab handoff as lib/pending-save.ts.
+    function requestAccountSave(destination, payload, example) {
+      let id;
+      try {
+        id = crypto.randomUUID();
+        sessionStorage.setItem("unmumble.pendingSave", JSON.stringify({
+          id, destination, expires: Date.now() + 10 * 60_000, payload, example
+        }));
+      } catch {
+        window.location.assign(destination);
+        return;
+      }
+      window.location.assign(destination + "?save=" + id);
+    }
+
     async function addTextToLearn(text, context = currentCaptionText, translation = "") {
       const phrase = cleanCaptionText(text).slice(0, 240);
       if (!phrase) return;
@@ -3504,31 +3377,12 @@
       }
       const sourceContext = cleanCaptionText(context).slice(0, 1_000);
       const availableTranslation = cleanCaptionText(translation).slice(0, 1_000);
+      if (!isAuthenticated) {
+        return requestAccountSave("/practice", { text: phrase, context: sourceContext, translation: availableTranslation });
+      }
       el.addSelectionBtn.disabled = true;
       showSelectionMessage("Adding to To Learn…");
       try {
-        if (!isAuthenticated) {
-          const result = addGuestPhrase(phrase, sourceContext, availableTranslation);
-          if (!result.id) throw new Error("Phrase is missing.");
-          saveGuestLibrary();
-          const labels = { to_learn: "To Learn", learning_now: "Learning Now", learnt: "Learnt" };
-          const statusLabel = labels[result.status] || "To Learn";
-          const message = result.created
-            ? uiText("Added to {category}. In guest mode, translation is saved only if it was already available.", { category: uiText(statusLabel) })
-            : uiText("Phrase is already in {category}.", { category: uiText(statusLabel) });
-          showSelectionMessage(message, "ok");
-          if (phrase.toLocaleLowerCase("en") === VIEWER_PHRASE.toLocaleLowerCase("en")) {
-            VIEWER_PHRASE_ID = result.id;
-            VIEWER_PHRASE_STATUS = result.status || "to_learn";
-            const url = new URL(window.location.href);
-            url.searchParams.set("phraseId", VIEWER_PHRASE_ID);
-            history.replaceState(null, "", url);
-            showExampleMessage("");
-            await loadSavedExamples();
-          }
-          return;
-        }
-
         const response = await fetch("/api/phrases", {
           method: "POST",
           headers: { "Content-Type": "application/json; charset=utf-8" },
@@ -3583,26 +3437,20 @@
       const phrase = cleanCaptionText(phraseAtRequest).slice(0, 240);
       if (!phrase) throw new Error("Phrase is missing.");
       const context = matchingCaptionContext(phrase);
-      let id = "";
-      let status = "";
       if (!isAuthenticated) {
-        const result = addGuestPhrase(phrase, context, "");
-        if (!result.id) throw new Error("Phrase is missing.");
-        saveGuestLibrary();
-        id = result.id;
-        status = result.status || "to_learn";
-      } else {
-        const response = await fetch("/api/phrases", {
-          method: "POST",
-          headers: { "Content-Type": "application/json; charset=utf-8" },
-          body: JSON.stringify({ text: phrase, context, translation: "" })
-        });
-        const data = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
-        if (!data || !data.id) throw new Error("The phrase could not be added.");
-        id = data.id;
-        status = data.status || "to_learn";
+        requestAccountSave("/practice", { text: phrase, context });
+        return false;
       }
+      const response = await fetch("/api/phrases", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ text: phrase, context, translation: "" })
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
+      if (!data || !data.id) throw new Error("The phrase could not be added.");
+      const id = data.id;
+      const status = data.status || "to_learn";
       if (phraseAtRequest !== VIEWER_PHRASE) return false;
       VIEWER_PHRASE_ID = id;
       VIEWER_PHRASE_STATUS = status;
@@ -3624,6 +3472,24 @@
         ? currentYouglishVideoId
         : String(tatoebaTrack?.audioId || "");
       if (!VIEWER_PHRASE || !externalId) return;
+      const example = {
+        provider: state.source,
+        externalId,
+        query: currentQueryOverride || VIEWER_PHRASE,
+        caption: currentCaptionText,
+        accent: state.source === "youglish" ? state.accent : "",
+        metadata: state.source === "tatoeba" && tatoebaTrack ? {
+          sentenceId: String(tatoebaTrack.sentenceId || ""),
+          author: tatoebaTrack.author || "",
+          license: tatoebaTrack.license || "",
+          attributionUrl: tatoebaTrack.attributionUrl || ""
+        } : {}
+      };
+      if (!isAuthenticated) {
+        return requestAccountSave("/practice", {
+          text: VIEWER_PHRASE, context: matchingCaptionContext(VIEWER_PHRASE)
+        }, example);
+      }
       const phraseAtRequest = VIEWER_PHRASE;
       const wasSavedMode = usingSavedExamples();
       const itemLabel = state.source === "tatoeba" ? "example" : "clip";
@@ -3666,56 +3532,25 @@
         else savingMessage = `Saving ${itemLabel}…`;
         showExampleMessage(savingMessage);
 
-        if (!isAuthenticated) {
-          toggleGuestSavedExample({
-            phraseId: VIEWER_PHRASE_ID,
-            provider: state.source,
-            externalId,
-            query: currentQueryOverride || VIEWER_PHRASE,
-            caption: currentCaptionText,
-            accent: state.source === "youglish" ? state.accent : "",
-            metadata: state.source === "tatoeba" && tatoebaTrack ? {
-              sentenceId: String(tatoebaTrack.sentenceId || ""),
-              author: tatoebaTrack.author || "",
-              license: tatoebaTrack.license || "",
-              attributionUrl: tatoebaTrack.attributionUrl || ""
-            } : {}
-          });
-          if (promoteStatus) setGuestPhraseStatus(VIEWER_PHRASE_ID, "to_learn");
-          saveGuestLibrary();
-          savedExamples = guestSavedExamplesForCurrentPhrase();
-          savedExampleSequenceKey = "";
-        } else {
-          const response = existing
-            ? await fetch(`/api/examples?id=${encodeURIComponent(existing.id)}`, { method: "DELETE" })
-            : await fetch("/api/examples", {
-                method: "POST",
-                headers: { "Content-Type": "application/json; charset=utf-8" },
-                body: JSON.stringify({
-                  phraseId: VIEWER_PHRASE_ID,
-                  provider: state.source,
-                  externalId,
-                  query: currentQueryOverride || VIEWER_PHRASE,
-                  caption: currentCaptionText,
-                  accent: state.source === "youglish" ? state.accent : "",
-                  metadata: state.source === "tatoeba" && tatoebaTrack ? {
-                    sentenceId: String(tatoebaTrack.sentenceId || ""),
-                    author: tatoebaTrack.author || "",
-                    license: tatoebaTrack.license || "",
-                    attributionUrl: tatoebaTrack.attributionUrl || ""
-                  } : {}
-                })
-              });
-          const data = await response.json().catch(() => null);
-          if (phraseAtRequest !== VIEWER_PHRASE) return;
-          if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
-          savedExamples = existing
-            ? savedExamples.filter(example => example.id !== existing.id)
-            : data && data.example
-            ? [data.example, ...savedExamples.filter(example => example.id !== data.example.id)]
-            : savedExamples;
-          savedExampleSequenceKey = "";
-        }
+        const response = existing
+          ? await fetch(`/api/examples?id=${encodeURIComponent(existing.id)}`, { method: "DELETE" })
+          : await fetch("/api/examples", {
+              method: "POST",
+              headers: { "Content-Type": "application/json; charset=utf-8" },
+              body: JSON.stringify({
+                phraseId: VIEWER_PHRASE_ID,
+                ...example
+              })
+            });
+        const data = await response.json().catch(() => null);
+        if (phraseAtRequest !== VIEWER_PHRASE) return;
+        if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
+        savedExamples = existing
+          ? savedExamples.filter(example => example.id !== existing.id)
+          : data && data.example
+          ? [data.example, ...savedExamples.filter(example => example.id !== data.example.id)]
+          : savedExamples;
+        savedExampleSequenceKey = "";
         if (promoteStatus) VIEWER_PHRASE_STATUS = "to_learn";
         showExampleMessage(savedMessage);
         if (existing && wasSavedMode) {
@@ -3771,7 +3606,7 @@
     }
 
     function persistFullVideoProgress(options = {}) {
-      if (!fullVideoMode || !/^[A-Za-z0-9_-]{11}$/.test(fullVideoOrigin.videoId)) return;
+      if (!isAuthenticated || !fullVideoMode || !/^[A-Za-z0-9_-]{11}$/.test(fullVideoOrigin.videoId)) return;
       if (fullVideoResumePending || fullVideoResumeProgressBlocked) return;
       const entry = currentCaptionEntry();
       const seconds = entry ? estimatedCaptionTime(entry) : Number(fullVideoOrigin.resumeTime || 0);
@@ -3781,7 +3616,7 @@
         entry ? entry.id : fullVideoOrigin.resumeCaptionId,
         entry ? entry.text : (currentCaptionText || fullVideoOrigin.resumeCaption)
       );
-      if (progress && isAuthenticated && accountVideoProgressSync) {
+      if (progress && accountVideoProgressSync) {
         accountVideoProgressSync.update({
           origin: {
             videoId: fullVideoOrigin.videoId,
@@ -3830,7 +3665,7 @@
     function currentVideoOrigin() {
       return {
         videoId: currentYouglishVideoId,
-        originPhraseId: VIEWER_PHRASE_ID || "",
+        originPhraseId: isAuthenticated ? VIEWER_PHRASE_ID || "" : "",
         originQuery: currentQueryOverride || VIEWER_PHRASE,
         restoreQuery: currentYouglishRestoreQuery,
         restoreAnchorTime: currentYouglishRestoreAnchorTime,
@@ -3853,28 +3688,21 @@
     }
 
     async function recordCurrentVideoHistory(origin, progress) {
+      if (!isAuthenticated) return requestAccountSave("/videos", { ...origin, progress });
       const { videoId } = origin;
       savingVideoIds.add(videoId);
       renderSaveVideoButton();
       try {
-        if (isAuthenticated) {
-          await accountVideosRequest;
-          if (accountSavedVideoIds.has(videoId)) return;
-          const response = await fetch("/api/videos", {
-            method: "POST",
-            headers: { "Content-Type": "application/json; charset=utf-8" },
-            body: JSON.stringify({ ...origin, progress }),
-            keepalive: true
-          });
-          if (!response.ok) throw new Error("Video save failed");
-          accountSavedVideoIds.add(videoId);
-        } else {
-          const previous = guestLibrary.savedVideos;
-          if (!saveGuestVideo(origin) || !saveGuestLibrary()) {
-            guestLibrary.savedVideos = previous;
-            return;
-          }
-        }
+        await accountVideosRequest;
+        if (accountSavedVideoIds.has(videoId)) return;
+        const response = await fetch("/api/videos", {
+          method: "POST",
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+          body: JSON.stringify({ ...origin, progress }),
+          keepalive: true
+        });
+        if (!response.ok) throw new Error("Video save failed");
+        accountSavedVideoIds.add(videoId);
         writeFullVideoProgress(videoId, progress.seconds, progress.captionId, progress.captionText);
       } catch {
         if (currentYouglishVideoId === videoId) showExampleMessage("Could not save the video. Try again.", "error");
@@ -4946,6 +4774,11 @@
           sessionUser = sessionData.user;
         }
       } catch (_) {}
+
+      if (fullVideoMode && !sessionUser) {
+        window.location.replace("/videos");
+        return;
+      }
 
       if (sessionUser) {
         isAuthenticated = true;

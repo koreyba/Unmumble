@@ -1,55 +1,78 @@
 import { expect, test } from "@playwright/test";
+import { stubAccount } from "./helpers/account";
 import { catalogFixture, stubCatalog } from "./helpers/catalog";
 import { defaultDueItem, makeReviewBoard } from "./helpers/review";
 
-test("the first visit suggests real phrases without saving them, then keeps the focused navigation", async ({ page, isMobile }) => {
-  const suggested = {
-    ...catalogFixture[0],
-    id: "preset-0",
-    text: "I don't know if it's",
-    analysis: { ...catalogFixture[0].analysis, kind: "stack", pattern: "[I don't know] [if it's]" },
-  };
-  await page.route("**/api/catalog", route => route.fulfill({ json: { cards: [suggested] } }));
+test("empty account hides every tab count until the first word is saved", async ({ page }) => {
+  const user = { id: "learner", email: "practice@example.com", name: "Learner" };
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/phrases", route => route.fulfill({
+    json: route.request().method() === "GET" ? { user, phrases: [] } : { id: "first", status: "to_learn" },
+  }));
+  await page.route("**/api/practice-memory**", route => route.fulfill({
+    json: makeReviewBoard({ dueToday: [], problematic: [], upcoming: [] }),
+  }));
+  await page.goto("/practice");
+  await page.getByRole("tab", { name: /Review/ }).click();
+  await expect(page.getByText("Nothing to review yet")).toBeVisible();
+  const counts = page.getByRole("tablist").locator(".library-format-count");
+  await expect(counts).toHaveCount(0);
+
+  await page.getByRole("tab", { name: "Learning Now" }).click();
+  const input = page.getByRole("searchbox");
+  await input.fill("hello");
+  await expect(page.getByText(/No matches|Nothing found/i)).toHaveCount(0);
+  await page.getByRole("button", { name: "Add phrase", exact: true }).click();
+  await expect(page.getByRole("tab", { selected: true })).toContainText("To Learn");
+  await expect(page.locator(".phrase-row__text")).toHaveText("hello");
+  await expect(counts).toHaveText(["1", "0", "0", "0"]);
+});
+
+test("empty Practice offers the Library and only shows phrases after saving", async ({ page, isMobile }) => {
+  const stack = { ...catalogFixture[1], analysis: { ...catalogFixture[1].analysis, kind: "stack" } };
+  await stubAccount(page, { catalog: [catalogFixture[0], stack] });
   await page.route("https://youglish.com/public/emb/widget.js", route => route.fulfill({
     contentType: "application/javascript", body: "",
   }));
   await page.goto("/practice");
-  await expect(page.getByText("Pick your first phrase")).toBeVisible();
   await expect(page.getByRole("tab", { selected: true })).toContainText("Learning Now");
-  await expect(page.locator(".phrase-row--practice")).toHaveCount(0);
+  const browse = page.getByRole("link", { name: "Browse Library" });
+  for (const name of ["Learning Now", "Learned", "To Learn"]) {
+    await page.getByRole("tab", { name, exact: true }).click();
+    await expect(page.getByText("What would you like to learn?")).toBeVisible();
+    await expect(browse).toHaveAttribute("href", "/library");
+    await expect(page.getByRole("article")).toHaveCount(0);
+    await expect(page.getByRole("tablist").locator(".library-format-count")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Open filters/ })).toHaveCount(0);
+  }
   const nav = page.getByRole("navigation", { name: "Primary navigation" });
   await expect(nav.getByRole("link", { name: "Practice" })).toHaveAttribute("aria-current", "page");
   const box = (await nav.boundingBox())!;
   if (isMobile) expect(box.y + box.height).toBeCloseTo(page.viewportSize()!.height, 0);
   else expect(box.y).toBeLessThan(80);
 
-  const preview = page.getByRole("article").filter({ hasText: suggested.text });
-  await preview.getByRole("button", { name: "Open in trainer" }).click();
-  await expect(page.locator("#loginLink")).toHaveAttribute("href", /returnTo=/);
-  await expect(page.locator("#addViewerPhraseBtn")).toBeHidden();
+  await browse.click();
+  await expect(page).toHaveURL(/\/library$/);
+  await page.getByRole("article").filter({ hasText: "tell him" }).getByRole("button", { name: "Add to Learn" }).click();
+  await expect(page.locator(".phrase-row__added")).toHaveCount(1);
   await nav.getByRole("link", { name: "Practice" }).click();
-  await preview.getByRole("button", { name: "Add to Learn" }).click();
-  await expect(page.locator(".phrase-row--practice")).toHaveCount(1);
+  await expect(page.locator(".phrase-row__text")).toHaveText("tell him");
   await expect(page.getByRole("tab", { selected: true })).toContainText("To Learn");
   await page.getByRole("button", { name: "Open in trainer" }).click();
   await expect(page).toHaveURL(/\/trainer\?.*play=1/);
   await expect(page.getByRole("button", { name: "Phrase saved" })).toBeDisabled();
-  await expect(page).toHaveURL(/phraseId=preset-0/);
+  await expect(page).toHaveURL(/phraseId=fixture-atom-1/);
   await nav.getByRole("link", { name: "Practice" }).click();
   await expect(page).toHaveURL(/\/practice/);
   await expect(page.locator(".phrase-row--practice")).toHaveCount(1);
-  await nav.getByRole("link", { name: "Library" }).click();
-  await expect(page).toHaveURL(/\/library/);
-  await nav.getByRole("link", { name: "Practice" }).click();
-  await expect(page).toHaveURL(/\/practice/);
 });
 
-test("playing a Practice suggestion hides Add only until the next search", async ({ page, isMobile }) => {
-  const phrase = { ...catalogFixture[1], id: "s004", analysis: { ...catalogFixture[1].analysis, kind: "stack" } };
-  await page.route("**/api/catalog", route => route.fulfill({ json: { cards: [phrase] } }));
+test("an old Practice link to an unsaved phrase hides Add only until the next search", async ({ page, isMobile }) => {
+  await stubCatalog(page);
   await page.route("https://youglish.com/**", route => route.fulfill({ contentType: "application/javascript", body: "" }));
   await page.goto("/practice");
-  await page.getByRole("article").filter({ hasText: phrase.text }).getByRole("button", { name: "Open in trainer" }).click();
+  await page.locator(".guest-preview__login").waitFor();
+  await page.goto("/trainer?phrase=a+couple+of&phraseId=fixture-atom-2&play=1&from=practice");
   await expect(page.locator("h1")).toHaveText("a couple of");
   await expect(page.locator("#loginLink")).toHaveAttribute("href", /returnTo=/);
   await expect(page.locator("#addViewerPhraseBtn")).toBeHidden();
@@ -59,11 +82,11 @@ test("playing a Practice suggestion hides Add only until the next search", async
   await input.press("Enter");
   await expect(page.getByRole("button", { name: "Add phrase" })).toBeEnabled();
   await page.locator("#backBtn").click();
-  await expect(page.getByText("Pick your first phrase")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Sign in with Google" })).toBeVisible();
 });
 
 test("actions move a long phrase through all three lists and remove it", async ({ page }) => {
-  await stubCatalog(page);
+  await stubAccount(page);
   await page.goto("/practice");
   await page.getByRole("link", { name: "Browse Library" }).waitFor();
   const search = page.getByRole("searchbox", { name: "Search or add a phrase" });
@@ -91,13 +114,15 @@ test("actions move a long phrase through all three lists and remove it", async (
     await expect(page.locator(".phrase-row__text")).toHaveText(phrase);
   }
   await menu.click();
+  const removed = page.waitForResponse(response => response.request().method() === "DELETE" && response.url().includes("/api/phrases"));
   await sheet.getByRole("button", { name: "Remove from Practice" }).click();
+  await removed;
   await page.reload();
   await expect(page.getByRole("link", { name: "Browse Library" })).toBeVisible();
 });
 
 test("search, source filters and sort work on saved and custom phrases", async ({ page }) => {
-  await stubCatalog(page);
+  await stubAccount(page);
   await page.goto("/practice");
   await page.getByRole("link", { name: "Browse Library" }).waitFor();
   const search = page.getByRole("searchbox");

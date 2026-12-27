@@ -72,8 +72,6 @@ export function PracticeTabs({
     { ...reviewTab, droppable: false },
   ];
   const countFor = (id: PracticeTabId) => (id === "review" ? (reviewCount ?? 0) : (counts[id] || 0));
-  const showCountFor = (id: PracticeTabId, hasManualPhrases: boolean) =>
-    id === "review" ? reviewCount != null : hasManualPhrases;
   const dropProps = (id: PracticeTabId, droppable: boolean) => ({
     disabled: active === null,
     ...(droppable ? {
@@ -82,7 +80,7 @@ export function PracticeTabs({
     } : {}),
   });
   if (focus) {
-    const hasPhrases = practiceTabs.some(({ id }) => counts[id] > 0);
+    const showCounts = tabs.some(({ id }) => countFor(id) > 0);
     return (
       <div className="practice-queues-sticky">
         <div aria-label={t("practice.tabs")} className="library-formats practice-queues" role="tablist">
@@ -110,7 +108,9 @@ export function PracticeTabs({
               type="button"
             >
               {t(tab.label)}
-              {showCountFor(tab.id, hasPhrases) && <span className="library-format-count">{countFor(tab.id)}</span>}
+              {showCounts && (tab.id !== "review" || reviewCount != null) && (
+                <span className="library-format-count">{countFor(tab.id)}</span>
+              )}
             </button>
           ))}
         </div>

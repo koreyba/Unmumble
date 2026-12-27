@@ -209,7 +209,6 @@ body:has(.site-navigation[data-focus]) .videos-shell {
   .saved-videos-section:has(.ui-empty) .section-heading { display: none; }
   .ui-empty { padding: 10svh 0; gap: 13px; }
   .ui-empty__text { max-width: 39ch; }
-  .video-history-note { color: var(--quiet); font-size: 13px; text-align: center; margin: 20px 0 0; }
   .ui-notice--success {
     position: fixed;
     bottom: 24px;

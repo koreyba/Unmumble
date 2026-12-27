@@ -3,6 +3,8 @@
 import { useTranslate } from "@/app/components/interface-language";
 import { use } from "react";
 import { isFocusView, type ViewPageProps } from "@/app/components/focus-view";
+import { GuestPreview } from "@/app/components/guest-preview";
+import { saveReturnTo } from "@/lib/pending-save";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { SiteNavigation } from "@/app/components/site-navigation";
@@ -14,7 +16,7 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
   const t = useTranslate();
   const focus = isFocusView(use(searchParams).view);
   const {
-    mode, viewer, videos, progress, loading, busy, error, notice,
+    pendingSaveItem, viewer, videos, progress, loading, busy, error, notice,
     canUndo, selectVideo, removeVideo, undoRemove,
   } = useSavedVideos(focus);
 
@@ -23,8 +25,8 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
       <SiteNavigation
         active="videos"
         focus={focus}
-        account={mode === "guest" || !viewer ? (
-          <GuestSignInLink returnTo="/videos" />
+        account={!viewer ? (
+          <GuestSignInLink returnTo={pendingSaveItem ? saveReturnTo(pendingSaveItem) : "/videos"} />
         ) : (
           <SignedInSiteAccount />
         )}
@@ -37,7 +39,6 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
         </header>
 
         <div className="page-notices">
-          {!focus && mode === "guest" && <Notice>{t("videos.guest")}</Notice>}
           {error && <Notice tone="danger">{t(error)}</Notice>}
           {notice && (
             <Notice
@@ -52,25 +53,27 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
         <section aria-labelledby="continue-watching-heading" className="saved-videos-section">
           <div className="section-heading">
             <h2 id="continue-watching-heading">{t("videos.continueWatching")}</h2>
-            {focus
+            {!viewer && !loading && <span className="preview-label">{t("preview.label")}</span>}
+            {viewer && (focus
               ? videos.length > 0 && <span>{videos.length}</span>
-              : <p>{t(videos.length === 1 ? "videos.watchedOne" : "videos.watched", { count: videos.length })}</p>}
+              : <p>{t(videos.length === 1 ? "videos.watchedOne" : "videos.watched", { count: videos.length })}</p>)}
           </div>
 
-          <SavedVideoGrid
-            viewerId={viewer?.id}
-            focus={focus}
-            videos={videos}
-            progress={progress}
-            loading={loading}
-            busy={busy}
-            onSelect={selectVideo}
-            onRemove={removeVideo}
-          />
+          {!viewer && !loading ? (
+            <GuestPreview tab="videos" pending={pendingSaveItem} />
+          ) : (
+            <SavedVideoGrid
+              viewerId={viewer?.id}
+              focus={focus}
+              videos={videos}
+              progress={progress}
+              loading={loading}
+              busy={busy}
+              onSelect={selectVideo}
+              onRemove={removeVideo}
+            />
+          )}
         </section>
-        {focus && !loading && videos.length > 0 && mode === "guest" && (
-          <p className="video-history-note">{t("videos.guestHistory")}</p>
-        )}
       </main>
     </>
   );

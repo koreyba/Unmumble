@@ -110,10 +110,17 @@ test("deleting the only grade takes the word out of review", () => {
   assert.equal(review.handle("/api/practice-memory/history", request, phrases, start), null);
 });
 
-test("automatic move to Learned works for a guest and can be undone", () => {
+test("guests can turn off automatic moves and keep that choice after a reload", () => {
+  const storage = memoryStorage();
+  const review = createGuestReview(storage, start);
+  review.handle("/api/practice-memory/settings", { method: "PUT", body: JSON.stringify({ autoMoveToLearned: false }) }, []);
+  assert.equal(createGuestReview(storage, start).board([], "UTC", start).autoMoveToLearned, false);
+});
+
+test("automatic move to Learned is on by default for a guest and can be undone", () => {
   let phrases = [phrase("p")];
   const review = createGuestReview(memoryStorage(), start);
-  review.handle("/api/practice-memory/settings", { method: "PUT", body: JSON.stringify({ autoMoveToLearned: true }) }, phrases);
+  assert.equal(review.board(phrases, "UTC", start).autoMoveToLearned, true);
   let now = start;
   let reply = rate(review, phrases, "p", "easy", now);
   for (let round = 0; round < 6 && !reply.move; round += 1) {

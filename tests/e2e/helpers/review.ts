@@ -88,7 +88,7 @@ export function makeReviewBoard(overrides?: Partial<{
 }>) {
   return {
     evaluatedAt: reviewEvaluatedAt,
-    autoMoveToLearned: overrides?.autoMoveToLearned ?? false,
+    autoMoveToLearned: overrides?.autoMoveToLearned ?? true,
     unpracticed: overrides?.unpracticed ?? [],
     dueToday: overrides?.dueToday ?? [defaultDueItem],
     problematic: overrides?.problematic ?? [defaultProblematicItem],

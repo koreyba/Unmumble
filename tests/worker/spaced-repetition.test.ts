@@ -977,7 +977,7 @@ it("forecasts upcoming reviews by local day with counts, paging and strict MCP i
   }
 });
 
-it("moves a card to Learned once its gap reaches the threshold, only when the user turned that on", async () => {
+it("moves a card to Learned at the threshold unless automatic moves are disabled", async () => {
   const userId = "auto-user";
   const at = "2026-01-01T00:00:00.000Z";
   await db.batch([
@@ -1007,7 +1007,7 @@ it("moves a card to Learned once its gap reaches the threshold, only when the us
     return { last, when };
   };
 
-  // Off by default: the schedule passes the threshold, but the card stays in review.
+  await setAutoMoveToLearned(db, userId, false);
   expect((await getReviewBoard(db, userId)).autoMoveToLearned).toBe(false);
   expect((await answerGood("m-off", 5)).last.movedToLearned).toBeUndefined();
   expect((await progress("m-off"))?.status).toBe("learning_now");

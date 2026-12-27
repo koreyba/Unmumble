@@ -1189,7 +1189,15 @@
     let accountVideosRequest = null;
     let pendingVideoSave = null;
     let fullVideoMode = initialViewerParams.get("fullVideo") === "1";
-    let tourMode = !fullVideoMode && initialViewerParams.get("tour") === "1";
+    let tourMode = false;
+    // Leaving the isolated demo reopens the original phrase with real account
+    // settings. Consume the bypass now so a later visit can offer the tour again.
+    const tourRequest = initialViewerParams.get("tour");
+    if (tourRequest === "off" || tourRequest === "failed") {
+      const url = new URL(location.href);
+      url.searchParams.delete("tour");
+      history.replaceState(history.state, "", url);
+    }
     let trainerTour;
     let phrasePlayPending = Boolean(practiceView && !fullVideoMode && initialViewerParams.get("play") === "1");
     let phrasePlayTimer = null;
@@ -1635,7 +1643,7 @@
         }));
     }
 
-    let state = tourMode ? cloneDefaultState() : safeLoad();
+    let state = safeLoad();
     exampleMode = state.exampleMode;
     // A listening link affects this visit only, even when the player
     // subsequently persists a speed change.
@@ -3484,7 +3492,7 @@
       const sourceContext = cleanCaptionText(context).slice(0, 1_000);
       const availableTranslation = String(translation).trim().replace(/\s+/g, " ").slice(0, 1_000);
       if (tourMode) {
-        trainerTour?.addWord(phrase, sourceContext, availableTranslation);
+        trainerTour?.addWord();
         notify("Added", "ok");
         return;
       }
@@ -4255,6 +4263,7 @@
       }
 
       hideNoResults();
+      if (exactSearchTotalResults === 1) trainerTour?.singleVideo();
       el.status.classList.remove("error");
       if (fullVideoMode) {
         if (!showFullVideoRestoreStatus()) {
@@ -4765,10 +4774,6 @@
     el.viewerPhrase.textContent = VIEWER_PHRASE;
     document.title = `${VIEWER_PHRASE} · Unmumble`;
     el.backBtn.addEventListener("click", () => {
-      if (tourMode && !fromPractice) {
-        window.location.replace("/practice?tour=1");
-        return;
-      }
       if (fullVideoMode && (history.length <= 1 || !document.referrer.startsWith(location.origin + "/"))) {
         window.location.href = "/videos";
       } else if (history.length > 1) history.back();
@@ -4925,6 +4930,23 @@
       return "saved";
     }
 
+    async function loadTrainerTour(accountId) {
+      // Direct links to saved clips, full videos and specific providers must
+      // resolve exactly as requested, without a demo taking over.
+      if (!accountId || fullVideoMode || !VIEWER_PHRASE || viewerParams.has("exampleId")
+          || viewerParams.get("saved") === "1" || viewerParams.has("provider") || viewerParams.has("save")
+          || (tourRequest !== null && tourRequest !== "1")) return;
+      try {
+        const { needsTour } = await import("/tour-status.js");
+        if (tourRequest === "1" || await needsTour("trainer", accountId)) {
+          const { startTrainerTour } = await import("/trainer-tour.js");
+          return startTrainerTour;
+        }
+      } catch {
+        // The player works even when the optional guide is unavailable.
+      }
+    }
+
     async function initializeTrainer() {
       let sessionUser = null;
       try {
@@ -4935,11 +4957,13 @@
         }
       } catch (_) {}
 
-      tourMode = tourMode && Boolean(sessionUser?.id);
+      const startTrainerTour = await loadTrainerTour(sessionUser?.id);
       // The guide uses the signed-in translation service but keeps examples,
       // video history and playback preferences out of account sync.
-      if (tourMode) {
-        const { startTrainerTour } = await import("/trainer-tour.js");
+      if (startTrainerTour) {
+        tourMode = true;
+        state = cloneDefaultState();
+        exampleMode = state.exampleMode;
         trainerReady = true;
         isAuthenticated = true;
         updateAuthLink();
@@ -4947,7 +4971,7 @@
         renderPlaybackSettings();
         renderSource();
         const guide = () => startTrainerTour({
-          uiText, pauseForCaption, fromPractice,
+          uiText, pauseForCaption, accountId: sessionUser.id,
           phrase: VIEWER_PHRASE, playing: () => playerState === 1, normalizeWordForTranslation,
         });
         const start = () => {
@@ -5065,7 +5089,10 @@
       };
       if (window.unmumbleMediaBlocked) window.requestTrainerMedia?.(startMedia, sessionUser?.id);
       else startMedia();
-      if (launch === "ordinary") void (isAuthenticated ? resolveViewerPhrase(accountPhraseData) : resolveGuestViewerPhrase());
+      if (launch === "ordinary") await (isAuthenticated ? resolveViewerPhrase(accountPhraseData) : resolveGuestViewerPhrase());
+      if (tourRequest === "failed") {
+        showExampleMessage("We couldn’t save your tour progress. The tour may appear again.", "error");
+      }
     }
 
     if (phrasePlayPending) renderPlaybackControl();

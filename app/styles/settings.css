@@ -93,6 +93,7 @@
 .native-language-empty { padding: 10px 12px; }
 .native-language-error { margin: 0; color: var(--color-danger); font-size: 13px; }
 
+.settings-tours { display: flex; flex-wrap: wrap; gap: 10px; }
 .settings-line .ui-select { width: 100%; min-height: 48px; font-size: 16px; }
 .settings-line #interface-language-status:not(:empty) { display: block; margin-top: 8px; color: var(--quiet); font-size: 14px; line-height: 1.45; }
 

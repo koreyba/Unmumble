@@ -1,7 +1,9 @@
+import { saveResult } from "./tour-status.js";
+
 // The trainer is a standalone page. Reuse the Practice guide's visuals, but
 // follow the live player: caption timing and available words vary by clip.
 export function startTrainerTour({
-  uiText: t, pauseForCaption, fromPractice, phrase, playing, normalizeWordForTranslation,
+  uiText: t, pauseForCaption, accountId, phrase, playing, normalizeWordForTranslation,
 }) {
   const control = name => document.querySelector(`[data-tour="${name}"]`);
   const nextVideo = control("next-video");
@@ -12,7 +14,6 @@ export function startTrainerTour({
   const captionText = control("caption-text");
   const addWordButton = control("add-word");
   const saveVideo = control("save-video");
-  const backButton = control("trainer-back");
   const viewerPhrase = control("trainer-phrase");
 
   const style = document.createElement("link");
@@ -36,18 +37,21 @@ export function startTrainerTour({
     <aside class="practice-tour__tip" aria-labelledby="tour-title">
       <div class="practice-tour__top">
         <div class="practice-tour__meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
-        <span></span><a href="#back"></a>
+        <span></span><a href="#later"></a><a href="#skip"></a>
       </div>
       <div aria-live="polite" aria-atomic="true" class="practice-tour__copy">
         <h2 id="tour-title"></h2><p id="tour-instruction"></p>
       </div>
       <a class="trainer-tour__skip" href="#word"></a>
       <div class="practice-tour__mcp"><a href="/ai" target="_blank" rel="noopener noreferrer"></a> <span></span></div>
+      <footer hidden><a class="practice-tour__finish" href="#finish"></a></footer>
     </aside>`;
   document.body.append(overlay);
   const find = selector => overlay.querySelector(selector);
   const tip = find("aside");
-  const skip = find(".practice-tour__top a");
+  const later = find('a[href="#later"]');
+  const skip = find('a[href="#skip"]');
+  const finish = find(".practice-tour__finish");
   const skipCaptions = find(".trainer-tour__skip");
   const meter = overlay.querySelectorAll("i");
   let targets = [];
@@ -58,6 +62,9 @@ export function startTrainerTour({
   let pausing = false;
   let switchTimeout;
   let awaitingWord = false;
+  let completion;
+  let leaving = false;
+  let issue;
 
   function revealTarget(node, height, entering) {
     const area = node.getBoundingClientRect();
@@ -72,6 +79,12 @@ export function startTrainerTour({
     const width = window.innerWidth;
     const height = window.visualViewport?.height ?? innerHeight;
     tip.toggleAttribute("data-compact", height < 620 || width < 380);
+    if (!targets.length) {
+      tip.dataset.side = "center";
+      tip.style.top = Math.max(8, (height - tip.offsetHeight) / 2) + "px";
+      tip.style.left = (width - tip.offsetWidth) / 2 + "px";
+      return;
+    }
     // The browser can adjust the scroll position after the translation panel changes size.
     revealTarget(targets[0], height, false);
     const rects = targets.map(node => node.getBoundingClientRect());
@@ -108,15 +121,24 @@ export function startTrainerTour({
       word: [4, "Translate a word", "Tap “{word}” in the subtitles. You can look up any word, even outside the highlighted phrase.", word],
       add: [4, "To Learn", "Tap “{learn}” to add “{word}” to your practice list.", addWordButton],
       save: [5, "Want to watch the full video?", "Tap “{save}” to find it later in Videos.", saveVideo],
-      back: [5, "Back to Practice", "Tap the arrow to continue the Practice tour. This demo leaves your library unchanged.", backButton],
+      done: [5, "You’re all set", "This demo didn’t save any words or videos. Try it now with your own phrase."],
+      unavailable: [1, issue, "Choose Not now to try the tour next time."],
     }[step];
     for (const target of targets) target.removeAttribute("aria-describedby");
     targets = controls;
-    backButton.classList.toggle("tour-back", step === "back");
+    const complete = step === "done";
+    if (complete) completion ??= saveResult("trainer", accountId, "completed");
+    if (!targets.length) {
+      find("#tour-target").setAttribute("width", "0");
+      find("#tour-other").setAttribute("width", "0");
+    }
     meter.forEach((dot, i) => { dot.dataset.filled = String(i < stage); });
     find(".practice-tour__top span").textContent = stage + " / " + meter.length;
     skip.textContent = t("Skip tour");
-    skip.hidden = step === "back";
+    later.textContent = t("Not now");
+    later.hidden = skip.hidden = complete;
+    finish.textContent = t("Finish");
+    find("footer").hidden = !complete;
     skipCaptions.textContent = t("Skip captions");
     skipCaptions.hidden = step !== "captions";
     find("h2").textContent = t(title);
@@ -127,9 +149,9 @@ export function startTrainerTour({
     find(".practice-tour__mcp a").textContent = t("MCP connected?");
     find(".practice-tour__mcp span").textContent = t("Just ask your agent.");
     for (const target of targets) target.setAttribute("aria-describedby", "tour-instruction");
-    const focus = controls.find(node => !node.disabled) ?? (step === "captions" ? skipCaptions : skip);
+    const focus = controls.find(node => !node.disabled) ?? (complete ? finish : step === "captions" ? skipCaptions : later);
     focus.focus({ preventScroll: true });
-    revealTarget(controls[0], innerHeight, true);
+    if (controls.length) revealTarget(controls[0], innerHeight, true);
     position();
   }
 
@@ -150,19 +172,30 @@ export function startTrainerTour({
     show("word");
   }
 
-  function back() {
+  async function leave(action) {
+    if (leaving) return;
+    leaving = true;
     clearTimeout(switchTimeout);
-    switching = "";
-    awaitingWord = false;
-    pauseForCaption();
-    show("back");
+    let saved = true;
+    if (action === "skipped") saved = await saveResult("trainer", accountId, "skipped");
+    if (action === "completed") saved = await completion || await saveResult("trainer", accountId, "completed");
+    const url = new URL(location.href);
+    url.searchParams.set("tour", saved ? "off" : "failed");
+    location.replace(url);
   }
-  skip.onclick = event => { event.preventDefault(); back(); };
+
+  function finishDemo() {
+    pauseForCaption();
+    show("done");
+  }
+  later.onclick = event => { event.preventDefault(); void leave("later"); };
+  skip.onclick = event => { event.preventDefault(); void leave("skipped"); };
+  finish.onclick = event => { event.preventDefault(); void leave("completed"); };
   skipCaptions.onclick = event => { event.preventDefault(); chooseWord(); };
   const allowed = () => step === "captions" ? [...targets, playPause] : targets;
   function guard(event) {
     if (tip.contains(event.target)) return;
-    if (!switching && allowed().some(node => node.contains(event.target))) {
+    if (!leaving && !switching && allowed().some(node => node.contains(event.target))) {
       if (event.type === "click" && (step === "next" || step === "previous")) {
         // The provider may ignore an early command. Wait for a new clip and
         // its first subtitle before asking the user to switch again.
@@ -180,8 +213,8 @@ export function startTrainerTour({
   document.addEventListener("keydown", event => {
     if (event.key === "Escape") {
       event.preventDefault();
-      if (step === "back") backButton.click();
-      else back();
+      event.stopPropagation();
+      void leave(step === "done" ? "completed" : "later");
     } else if (event.key === "Tab") {
       const items = [...allowed(), ...tip.querySelectorAll("a")].filter(node => !node.disabled && node.getClientRects().length);
       const i = items.indexOf(document.activeElement);
@@ -203,7 +236,7 @@ export function startTrainerTour({
   for (const node of [document.body, tip, captionText, viewerPhrase]) observer.observe(node);
   window.addEventListener("unmumble-language", () => show(step));
   style.onload = () => { overlay.hidden = false; position(); };
-  style.onerror = back;
+  style.onerror = () => leave("later");
   document.head.append(style);
   nextVideo.disabled = true;
   show("next");
@@ -216,6 +249,11 @@ export function startTrainerTour({
   }
 
   return {
+    singleVideo() {
+      if (step !== "next") return;
+      nextVideo.disabled = false;
+      show("playback");
+    },
     ready() {
       ready = true;
       enableNavigation();
@@ -237,23 +275,21 @@ export function startTrainerTour({
       if (step === "playback") show(step);
     },
     unavailable(reason) {
-      if (step !== "next" && step !== "previous") return;
-      back();
-      find("h2").textContent = t(reason);
+      if (step === "done" || step === "unavailable") return;
+      clearTimeout(switchTimeout);
+      switching = "";
+      awaitingWord = false;
+      issue = reason;
+      show("unavailable");
     },
     translated() {
       if (step === "word") show("add");
     },
-    addWord(text, context, translation) {
+    addWord() {
       if (step !== "add") return;
-      if (fromPractice) {
-        try {
-          sessionStorage.setItem("unmumble:tour-word", JSON.stringify({ phrase, text, context, translation }));
-        } catch { /* The guide can still finish with browser storage disabled. */ }
-      }
-      if (saveVideo.hidden) back();
+      if (saveVideo.hidden) finishDemo();
       else show("save");
     },
-    saved: back,
+    saved: finishDemo,
   };
 }

@@ -5,7 +5,6 @@ import "../styles/library-focus.css";
 import "../styles/repeat.css";
 import { type Translate, useTranslate } from "@/app/components/interface-language";
 import { type CSSProperties, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { listenHref } from "@/app/components/focus-view";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { PracticePhraseGrid } from "@/app/components/practice-phrase-grid";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
@@ -126,8 +125,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
   const [reviewBoard, setReviewBoard] = useState<ReviewBoard | null>(null);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [listened, setListened] = useState(false);
+  const [loading, setLoading] = useState(!tour);
   const [restored, setRestored] = useState(false);
   const [tourRevealed, setTourRevealed] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -302,40 +300,6 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     }
   }, [phraseSort]);
   const [viewer, setViewer] = useState<Viewer | null>(tour ? sessionUser ?? null : null);
-
-  // Back from the standalone trainer may restore a cached page or mount a fresh one.
-  // The fragment restores the original word. Consume any extra word selected
-  // in the trainer once, without touching the guest or account library.
-  useEffect(() => {
-    if (!tour) return;
-    function resumeTour() {
-      const resume = new URLSearchParams(window.location.hash.slice(1));
-      const text = resume.get("resume")?.trim().slice(0, 240);
-      const translation = resume.get("translation")?.trim().slice(0, 1000);
-      if (text && translation) {
-        const entries = [tourEntry(text, translation)];
-        try {
-          const value = sessionStorage.getItem("unmumble:tour-word");
-          sessionStorage.removeItem("unmumble:tour-word");
-          const extra = value && JSON.parse(value);
-          if (extra?.phrase === text && typeof extra.text === "string" && extra.text &&
-            typeof extra.translation === "string" && typeof extra.context === "string") {
-            entries.push({ ...tourEntry(extra.text, extra.translation), id: "tour-caption", context: extra.context });
-          }
-        } catch { /* Continue with the original word if session storage is disabled. */ }
-        setPhrases(entries);
-        setListened(true);
-        history.replaceState(history.state, "", location.pathname + location.search);
-      }
-      setLoading(false);
-    }
-    const timer = window.setTimeout(resumeTour, 0);
-    window.addEventListener("pageshow", resumeTour);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("pageshow", resumeTour);
-    };
-  }, [tour]);
 
   const requestTourReview: typeof requestPracticeJson = async <T,>(url: string, init: RequestInit | undefined, fallbackError: string) => {
     const now = tour && reviewBoard ? new Date(reviewBoard.evaluatedAt) : undefined;
@@ -643,7 +607,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
 
   const tourStep = tour && !loading ? currentTourStep({
     tab: reviewOpen ? "review" : activeTab,
-    phrase: phrases[0], board: reviewBoard, search: practiceSearch, listened, restored, revealed: tourRevealed,
+    phrase: phrases[0], board: reviewBoard, search: practiceSearch, restored, revealed: tourRevealed,
     menuOpen: Boolean(openMenuPhraseId), editing: Boolean(editor),
   }) : null;
   const direction = swipeDirection(tourStep);
@@ -1039,13 +1003,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
 
   function openPhrase(phrase: Phrase) {
     speech.stop();
-    if (tour) {
-      setListened(true);
-      try { sessionStorage.removeItem("unmumble:tour-word"); } catch { /* Storage is optional. */ }
-      history.replaceState(history.state, "", "#" + new URLSearchParams({ resume: phrase.text, translation: phrase.translation }));
-      window.location.assign(listenHref(phrase.text) + "&from=practice&tour=1");
-      return;
-    }
+    if (tour) return;
     // /trainer is a static public HTML application outside the Next.js router
     window.location.assign(buildTrainerHref(phrase.id, phrase.text, surface === "practice"));
   }

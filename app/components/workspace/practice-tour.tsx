@@ -10,10 +10,10 @@ import { useTourResult } from "./practice-onboarding";
 const sampleWord = "figure out";
 const exampleFor = (text: string) => REVIEW_EXAMPLES.find(item => item.text === text.toLowerCase());
 
-export function tourEntry(text: string, translation = ""): Phrase {
+export function tourEntry(text: string): Phrase {
   const now = new Date().toISOString();
   return {
-    id: TOUR_WORD_ID, text, translation, context: exampleFor(text)?.context ?? "",
+    id: TOUR_WORD_ID, text, translation: "", context: exampleFor(text)?.context ?? "",
     status: "to_learn", sourceType: "custom", source_type: "custom", pattern: text, ipa: "",
     analysis: null, catalog_order: null, created_at: now, updated_at: now,
   };
@@ -30,28 +30,26 @@ const steps = {
   options: [2, row + " " + tourTarget("phrase-options"), "tour.translate", "tour.options"],
   edit: [2, tourTarget("phrase-edit"), "tour.translate", "tour.edit"],
   translate: [2, tourTarget("phrase-translation"), "tour.translate", "tour.meaning"],
-  listen: [3, row + " " + tourTarget("phrase-play"), "tour.listen", "tour.play"],
-  move: [4, row, "practice.learning", "tour.move"],
-  learning: [4, learning, "practice.learning", "tour.openLearning"],
-  review: [5, tourTarget("tab-review"), "practice.review", "tour.review"],
-  schedule: [5, tourTarget("review-add"), "repeat.addToReview", "tour.schedule"],
-  recall: [5, reveal, "tour.recall", "tour.recallHint"],
-  rate: [5, tourTarget("review-answer"), "tour.rate", "tour.rateHint"],
-  back: [6, learning, "tour.scheduled", "tour.back"],
-  mark: [6, row, "practice.learned", "tour.mark"],
-  learned: [7, tourTarget("tab-learnt"), "practice.learned", "tour.openLearned"],
-  restore: [7, row, "tour.restore", "tour.left"],
-  done: [7, row, "tour.done", "tour.summary"],
+  move: [3, row, "practice.learning", "tour.move"],
+  learning: [3, learning, "practice.learning", "tour.openLearning"],
+  review: [4, tourTarget("tab-review"), "practice.review", "tour.review"],
+  schedule: [4, tourTarget("review-add"), "repeat.addToReview", "tour.schedule"],
+  recall: [4, reveal, "tour.recall", "tour.recallHint"],
+  rate: [4, tourTarget("review-answer"), "tour.rate", "tour.rateHint"],
+  back: [5, learning, "tour.scheduled", "tour.back"],
+  mark: [5, row, "practice.learned", "tour.mark"],
+  learned: [6, tourTarget("tab-learnt"), "practice.learned", "tour.openLearned"],
+  restore: [6, row, "tour.restore", "tour.left"],
+  done: [6, row, "tour.done", "tour.summary"],
 } as const;
 
 export type TourStep = keyof typeof steps;
 
-export function currentTourStep({ tab, phrase, board, search, listened, restored, revealed, menuOpen, editing }: {
+export function currentTourStep({ tab, phrase, board, search, restored, revealed, menuOpen, editing }: {
   tab: PhraseStatus | "review";
   phrase?: Phrase;
   board: ReviewBoard | null;
   search: string;
-  listened: boolean;
   restored: boolean;
   revealed: boolean;
   menuOpen: boolean;
@@ -62,7 +60,7 @@ export function currentTourStep({ tab, phrase, board, search, listened, restored
   if (menuOpen) return "edit";
   if (!phrase.translation) return "options";
   if (restored) return "done";
-  if (phrase.status === "to_learn") return listened ? "move" : "listen";
+  if (phrase.status === "to_learn") return "move";
   if (phrase.status === "learnt") return tab === "learnt" ? "restore" : "learned";
   if (tab === "review") {
     const due = board?.dueToday[0];
@@ -198,7 +196,7 @@ export function PracticeTour({ step, word, onExample, round, reviewVersion, acco
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        tip?.querySelector<HTMLAnchorElement>('a[href="/practice"]')?.click();
+        tip?.querySelector<HTMLAnchorElement>("[data-tour-exit]")?.click();
         return;
       }
       // A focused field must not implicitly submit in place of + or Save.
@@ -236,7 +234,7 @@ export function PracticeTour({ step, word, onExample, round, reviewVersion, acco
       <svg aria-hidden="true" className="practice-tour__shade" width="100%" height="100%">
         <mask id="tour-shade">
           <rect width="100%" height="100%" fill="white" />
-          <rect id="tour-target" ref={ringRef} rx={step === "listen" || step === "options" ? 30 : 16} />
+          <rect id="tour-target" ref={ringRef} rx={step === "options" ? 30 : 16} />
           {(step === "translate" || step === "back") && <rect id="tour-secondary" ref={extraRef} rx="14" />}
         </mask>
         <rect width="100%" height="100%" fill="#09090e" opacity=".48" mask="url(#tour-shade)" />
@@ -251,7 +249,10 @@ export function PracticeTour({ step, word, onExample, round, reviewVersion, acco
             {Array.from({ length: steps.done[0] }, (_, i) => <i key={i} data-filled={i < index} />)}
           </div>
           <span>{index} / {steps.done[0]}</span>
-          {!complete && <a href="/practice" onClick={event => { event.preventDefault(); void leave(); }}>{t("tour.skip")}</a>}
+          {!complete && <>
+            <a data-tour-exit href="/practice" onClick={event => { event.preventDefault(); void leave("later"); }}>{t("tour.later")}</a>
+            <a href="/practice" onClick={event => { event.preventDefault(); void leave("skip"); }}>{t("tour.skip")}</a>
+          </>}
         </div>
         <div aria-live="polite" aria-atomic="true" className="practice-tour__copy">
           <h2 id="tour-title">{t(title, { round })}</h2>
@@ -276,8 +277,8 @@ export function PracticeTour({ step, word, onExample, round, reviewVersion, acco
         )}
         {complete && (
           <footer>
-            <a href="/practice?tour=1" onClick={event => { event.preventDefault(); void leave(true); }}>{t("tour.replay")}</a>
-            <a className="practice-tour__finish" href="/practice" onClick={event => { event.preventDefault(); void leave(); }}>{t("tour.finish")}</a>
+            <a href="/practice?tour=1" onClick={event => { event.preventDefault(); void leave("replay"); }}>{t("tour.replay")}</a>
+            <a className="practice-tour__finish" data-tour-exit href="/practice" onClick={event => { event.preventDefault(); void leave("finish"); }}>{t("tour.finish")}</a>
           </footer>
         )}
       </aside>

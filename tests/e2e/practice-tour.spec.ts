@@ -1,19 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
+import { tourResults } from "./helpers/tour";
 import { stubAccount } from "./helpers/account";
 
 async function newAccount(page: Page) {
   await stubAccount(page);
-  const results: string[] = [];
-  await page.route("**/api/settings/practice-tour", route => {
-    if (route.request().method() === "PUT") {
-      const { accountId, status } = route.request().postDataJSON();
-      expect(accountId).toBe("learner");
-      results.push(status);
-      return route.fulfill({ status: 204 });
-    }
-    return route.fulfill({ json: { accountId: "learner", status: results.at(-1) ?? "pending" } });
-  });
-  return results;
+  return tourResults(page, "practice");
 }
 
 async function swipe(page: Page, touch: boolean, dx: number) {
@@ -40,7 +31,7 @@ async function step(page: Page, name: string) {
   await expect(page.locator('[aria-describedby="tour-instruction"]:not([data-tour])')).toHaveCount(0);
   if (name !== "done") {
     await expect(page.getByRole("link", { name: "MCP connected?" })).toHaveAttribute("href", "/ai");
-    await expect(page.locator(".practice-tour__tip a")).toHaveText(["Skip tour", "MCP connected?"]);
+    await expect(page.locator(".practice-tour__tip a")).toHaveText(["Not now", "Skip tour", "MCP connected?"]);
     if (name !== "translate") await expect(page.locator(".practice-tour__tip button")).toHaveCount(name === "type" ? 1 : 0);
   }
 }
@@ -67,7 +58,7 @@ test("Practice stays above early feedback and follows the search controls after 
   await expect(page.locator('[data-tour="phrase-options"]')).toHaveAttribute("aria-describedby", "tour-instruction");
 });
 
-test("Practice tour uses the trainer, swipes and repeated ratings without saving to the real list", async ({ page, isMobile }) => {
+test("Practice stays on its page through swipes and repeated reviews without saving to the real list", async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 360, height: 720 });
   await page.route("https://youglish.com/**", route => route.fulfill({ contentType: "application/javascript", body: "" }));
   const results = await newAccount(page);
@@ -128,15 +119,12 @@ test("Practice tour uses the trainer, swipes and repeated ratings without saving
   await translation.press("Enter");
   await step(page, "translate");
   await save.click();
-  await step(page, "listen");
+  await step(page, "move");
+  await expect(page.locator(".practice-tour__top span")).toHaveText("3 / 6");
   await expect(page.locator(".phrase-row__ipa")).toHaveText("разобраться & понять");
   await expect(page.locator(".phrase-row__context")).toContainText("I can't figure out how this works.");
-  await page.getByRole("button", { name: "Open in trainer" }).click();
-  await expect(page).toHaveURL(/\/trainer\?.*play=1.*tour=1/);
-  await expect(page.locator("#viewerPhrase")).toHaveText("figure out");
-  await page.getByRole("link", { name: "Skip tour" }).click();
-  await expect(page.locator("#backBtn")).toHaveClass(/tour-back/);
-  await page.locator("#backBtn").click();
+  await page.locator('[data-tour="phrase-play"]').click({ force: true });
+  await expect(page).toHaveURL(/\/practice$/);
   await step(page, "move");
   await expect(page.locator(".phrase-row__text")).toHaveText("figure out");
   await expect(page.locator(".phrase-row__ipa")).toHaveText("разобраться & понять");
@@ -177,6 +165,7 @@ test("Practice tour uses the trainer, swipes and repeated ratings without saving
   await step(page, "restore");
   await swipe(page, isMobile, -120);
   await step(page, "done");
+  await expect(page.locator("#tour-instruction")).toContainText("▶");
   await expect.poll(() => results).toEqual(["completed"]);
   await expect(page.getByRole("link", { name: "Finish" })).toBeVisible();
   await expect(page.getByRole("tab", { selected: true })).toContainText("Learning Now");
@@ -217,14 +206,14 @@ test("the tour allows leaving the real translation editor without saving", async
   await expect(page.getByRole("searchbox")).toBeVisible();
   await expect(page.locator(".practice-tour")).toHaveCount(0);
   await page.goto("/settings");
-  await page.getByRole("link", { name: "Replay tour" }).click();
+  await page.getByRole("link", { name: "Practice tour" }).click();
   await step(page, "type");
 });
 
 test("guests cannot start either guide even with a replay link", async ({ page }) => {
   const requests: string[] = [];
   page.on("request", r => {
-    if (/practice-tour$|trainer-tour\.js/.test(r.url())) requests.push(r.url());
+    if (/(practice|trainer)-tour$|(trainer-tour|tour-status)\.js/.test(r.url())) requests.push(r.url());
   });
   await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
   await page.route("https://youglish.com/**", route => route.fulfill({ contentType: "application/javascript", body: "" }));
@@ -242,7 +231,21 @@ test("a failed preference write still lets the learner leave the tour", async ({
   await page.route("**/api/settings/practice-tour", route => route.fulfill({ status: 503 }));
   await page.goto("/practice?tour=1");
   await step(page, "type");
-  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Skip tour" }).click();
   await expect(page.getByText(/tour may appear again/)).toBeVisible();
   await expect(page.locator(".practice-tour")).toHaveCount(0);
+});
+
+test("Not now and Escape leave Practice pending until the next visit", async ({ page }) => {
+  const results = await newAccount(page);
+  await page.goto("/practice");
+  await step(page, "type");
+  await page.getByRole("link", { name: "Not now" }).click();
+  await expect(page.locator(".practice-tour")).toHaveCount(0);
+  await expect(page.getByRole("tab", { selected: true })).toContainText("Learning Now");
+  await page.goto("/practice");
+  await step(page, "type");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".practice-tour")).toHaveCount(0);
+  expect(results).toEqual([]);
 });

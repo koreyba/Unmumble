@@ -31,11 +31,15 @@ async function authorize() {
   const browser = await issueAppSession(new Request(origin), user, store);
   const Cookie = withToken(browser.token);
   const page = await login(new Request(url, { headers: { Cookie } }));
+  // Browsers send Origin: null on form submissions under no-referrer.
+  expect(page.headers.get("Referrer-Policy")).toBe("same-origin");
   expect(await page.text()).toContain(user.email);
   const post = (Origin: string) => login(new Request(url, { method: "POST", headers: { Origin, Cookie } }));
   expect((await post("https://elsewhere.test")).status).toBe(403);
+  expect((await post("null")).status).toBe(403);
   const response = await post(origin);
   expect(response.status).toBe(303);
+  expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
   const callback = new URL(response.headers.get("Location")!);
   expect(callback.protocol).toBe("online.unmumble.app:");
   expect(callback.searchParams.get("state")).toBe(state);

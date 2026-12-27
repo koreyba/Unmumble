@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
+import tailwind from "@tailwindcss/postcss";
 import { build } from "vite";
 import { mode, site, scheme } from "./target.mjs";
 
@@ -13,7 +14,12 @@ const common = () => ({
   resolve: { alias: { "@": resolve(".."), "next/link": resolve("src/link.jsx") } },
   build: { outDir: "www", target: ["chrome105", "safari15.4"] },
 });
-await build(common());
+await build({
+  ...common(),
+  // The standalone Vite project cannot discover the website's PostCSS config.
+  // Scan the shared components so accessibility and layout utilities ship together.
+  css: { postcss: { plugins: [tailwind({ base: resolve("../app") })] } },
+});
 // The standalone trainer needs the same adapter before its inline startup script.
 await build({
   ...common(),

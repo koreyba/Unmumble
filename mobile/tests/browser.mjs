@@ -3,12 +3,17 @@ import test from "node:test";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
+import { catalogFixture } from "../../tests/e2e/helpers/catalog.ts";
 
 const www = fileURLToPath(new URL("../www/", import.meta.url));
+// Library starts on single sounds. Empty Practice suggests whole phrases.
+const [single, pair] = catalogFixture;
+const cards = [single, { ...pair, analysis: { ...pair.analysis, kind: "stack", rank: 1 } }];
+
 async function phone(t) {
   const browser = await chromium.launch();
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 375, height: 740 }, isMobile: true });
+  const page = await browser.newPage({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true });
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
@@ -16,16 +21,22 @@ async function phone(t) {
   return page;
 }
 
-test("the packaged app renders its routes without a remote website", async t => {
+async function packagedPhone(t) {
   const page = await phone(t);
   await page.route("**/*", route => {
     const { pathname, host } = new URL(route.request().url());
     if (host !== "localhost") return route.abort();
+    if (pathname === "/api/catalog") return route.fulfill({ json: { cards, formats: {}, mechanisms: {} } });
     if (pathname.startsWith("/api/")) return route.fulfill({ json: { user: null, phrases: [] } });
     const path = www + (pathname.includes(".") ? pathname.slice(1) : "index.html");
     if (!existsSync(path)) return route.fulfill({ status: 404 });
     return route.fulfill({ path });
   });
+  return page;
+}
+
+test("the packaged app renders its routes without a remote website", async t => {
+  const page = await packagedPhone(t);
   for (const path of ["/", "/practice", "/library", "/chat", "/videos", "/settings", "/ai", "/extension", "/privacy"]) {
     await page.goto("https://localhost" + path);
     await page.locator("#root").getByRole("main").first().waitFor({ state: "attached" });
@@ -35,6 +46,27 @@ test("the packaged app renders its routes without a remote website", async t => 
   // The trainer may normalize %20 to + when it resolves a saved card.
   await page.waitForURL(url => url.pathname === "/trainer.html" && url.searchParams.get("phrase") === "hold off");
   await page.locator("#loginLink").waitFor({ state: "attached" });
+});
+
+test("Library and Practice keep text between the play and action buttons on phones", async t => {
+  const page = await packagedPhone(t);
+  for (const width of [320, 412]) {
+    await page.setViewportSize({ width, height: 740 });
+    for (const path of ["/library", "/practice"]) {
+      await page.goto("https://localhost" + path);
+      const first = page.locator(".phrase-row").first();
+      await first.locator(".phrase-row__term").waitFor();
+      const bounds = selector => first.locator(selector).first().boundingBox();
+      const label = await bounds(".sr-only");
+      assert.ok(label.width <= 1 && label.height <= 1, path + " exposes screen reader text");
+      const term = await bounds(".phrase-row__term");
+      const play = await bounds(".phrase-row__play");
+      const action = await bounds(".phrase-row__actions");
+      assert.ok(term.x >= play.x + play.width && term.x + term.width <= action.x + 1, path);
+      assert.ok(term.width > width * 0.4, path + " squeezes the term into a button column");
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+  }
 });
 
 for (const platform of ["android", "ios"]) {

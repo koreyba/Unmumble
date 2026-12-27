@@ -33,13 +33,19 @@ export async function mobileLogin(request: Request, db: D1Database) {
       return new Response(null, { status: 303, headers: { ...headers, Location: login.href } });
     }
     const label = (user.email || user.name || "your account").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    // Keep Origin on this same-site form POST. The external redirects still use no-referrer.
     return new Response(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>Connect Unmumble</title><style>body{font:18px/1.5 system-ui;max-width:26rem;margin:10vh auto;padding:1rem;color-scheme:light dark}
-      button{border:0;background:#bc382a;color:white;font:inherit;padding:.8em 1.4em;border-radius:2em}</style>
-      <h1>Sign in to Unmumble</h1><p>Connect the mobile app to <strong>${label}</strong> to access your vocabulary and account settings.</p>
-      <p>Continue only if you started sign-in in the Unmumble app on this device.</p>
-      <form method="post"><button>Open Unmumble</button></form></html>`,
-    { headers: { ...headers, "Content-Type": "text/html; charset=utf-8" } });
+      <title>Connect Unmumble</title><style>
+      :root{color-scheme:light dark;background:#fbfaf7;color:#232220}
+      @media(prefers-color-scheme:dark){:root{background:#1d1c1b;color:#faf8f4}}
+      body{font:16px/1.5 system-ui;max-width:25rem;margin:10vh auto;padding:0 1.5rem}
+      h1{font-size:1.75rem;line-height:1.2;letter-spacing:-.04em}strong{overflow-wrap:anywhere}
+      button{width:100%;border:0;background:#c53923;color:white;font:inherit;font-weight:650;padding:.85rem;border-radius:1rem}
+      small{display:block;opacity:.8;margin:1.5rem 0 1rem}
+      </style><main><h1>Sign in to Unmumble</h1><p>Connect the mobile app to <strong>${label}</strong> to access your vocabulary and account settings.</p>
+      <small>Continue only if you started sign-in in the Unmumble app on this device.</small>
+      <form method="post"><button>Open Unmumble</button></form></main></html>`,
+    { headers: { ...headers, "Referrer-Policy": "same-origin", "Content-Type": "text/html; charset=utf-8" } });
   }
   if (!user || request.method !== "POST" || request.headers.get("Origin") !== url.origin) return invalid(403);
   const bytes = crypto.getRandomValues(new Uint8Array(32));

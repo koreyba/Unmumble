@@ -11,7 +11,7 @@ test("the callback must match the pending flow and is consumed just once", async
   const storage = {
     value: null, getItem() { return this.value; }, setItem(_, value) { this.value = value; }, removeItem() { this.value = null; },
   };
-  await beginLogin(api, storage, "/practice?view=focus");
+  await beginLogin(api, storage);
   const { challenge, state } = calls[0];
   const code = "c".repeat(43);
   const callback = "online.unmumble.app://login?code=" + code + "&state=" + state;
@@ -19,7 +19,7 @@ test("the callback must match the pending flow and is consumed just once", async
   await complete(callback + "x");
   await complete(callback.replace("app:", "app.stage:"));
   assert.equal(calls.length, 1);
-  assert.equal(await complete(callback), "/practice?view=focus");
+  assert.equal(await complete(callback), true);
   assert.equal(await complete(callback), undefined);
   assert.equal(calls.length, 2);
   assert.equal(createHash("sha256").update(calls[1].verifier).digest("base64url"), challenge);

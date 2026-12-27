@@ -1,10 +1,14 @@
 import { copyFileSync, cpSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { build } from "vite";
-import { mode } from "./target.mjs";
+import { mode, site, scheme } from "./target.mjs";
 
 const common = () => ({
   configFile: false, publicDir: false, logLevel: "error", mode,
+  define: {
+    "import.meta.env.MOBILE_CHANNEL": JSON.stringify(site + "/mobile/v2/"),
+    "import.meta.env.MOBILE_SCHEME": JSON.stringify(scheme),
+  },
   resolve: { alias: { "@": resolve(".."), "next/link": resolve("src/link.jsx") } },
   build: { outDir: "www", target: ["chrome105", "safari15.4"] },
 });
@@ -28,7 +32,7 @@ const trainer = readFileSync("../public/trainer.html", "utf8")
   .replace('<script src="/trainer-labels.js"></script>', '<script src="/mobile-runtime.js"></script>')
   .replace(/.*(?:feedback-widget\.(?:js|css)|manifest\.webmanifest).*\n/g, "")
   .replace(", viewport-fit=cover", "");
-if (!trainer.includes('src="/mobile-runtime.js"')) throw Error("Trainer entry point changed");
+if (!trainer.includes('src="/mobile-runtime.js"')) throw new Error("Trainer entry point changed");
 writeFileSync("www/trainer.html", trainer);
 
 // No remote content, URL parameters or clipboard are involved in selection.

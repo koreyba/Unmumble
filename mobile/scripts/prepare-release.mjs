@@ -4,9 +4,9 @@ import { fileURLToPath } from "node:url";
 import { productionKey } from "./signing.mjs";
 import { mode } from "./target.mjs";
 
-if (mode !== "production") throw Error("Expected production mobile release.");
+if (mode !== "production") throw new Error("Expected production mobile release.");
 if (!existsSync(productionKey)) {
-  if (process.env.UNMUMBLE_OTA_KEY) throw Error("Configured OTA key not found.");
+  if (process.env.UNMUMBLE_OTA_KEY) throw new Error("Configured OTA key not found.");
   console.warn("OTA signing key unavailable. Web-only release, installed clients keep their last bundle.");
 } else {
   const options = { cwd: fileURLToPath(new URL("../", import.meta.url)), stdio: "inherit" };

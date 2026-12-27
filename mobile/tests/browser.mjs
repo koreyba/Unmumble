@@ -32,7 +32,8 @@ test("the packaged app renders its routes without a remote website", async t => 
     assert.ok((await page.locator("#root").innerText()).trim().length > 20, path);
   }
   await page.goto("https://localhost/trainer?phrase=hold%20off");
-  await page.waitForURL(/trainer\.html\?phrase=hold%20off/);
+  // The trainer may normalize %20 to + when it resolves a saved card.
+  await page.waitForURL(url => url.pathname === "/trainer.html" && url.searchParams.get("phrase") === "hold off");
   await page.locator("#loginLink").waitFor({ state: "attached" });
 });
 

@@ -15,11 +15,11 @@
     header { display:flex; align-items:center; justify-content:space-between; font-weight:750; letter-spacing:-.03em }
     svg { vertical-align:middle; margin-right:6px }
     h1 { margin:.4em 0 .65em; font-size:26px; letter-spacing:-.035em; overflow-wrap:anywhere; max-height:5.8em; overflow:auto }
-    label,p { color:var(--muted); font-size:14px }
+    label,output { color:var(--muted); font-size:14px }
     textarea { display:block; font:500 19px/1.35 system-ui; padding:12px; color:inherit; width:100%; margin-top:5px;
       background:transparent; border-radius:14px; border:1px solid var(--line); resize:vertical }
     textarea:focus { outline:2px solid #fc513b }
-    p { min-height:1.5em; margin:10px 0 }
+    output { display:block; min-height:1.5em; margin:10px 0 }
     button { font:650 16px system-ui; border:none; color:inherit; background:none; min-height:44px; cursor:pointer }
     #close { font-size:26px; width:44px; margin-right:-8px }
     #action { background:var(--accent); color:white; padding:12px; width:100%; border-radius:24px; min-height:48px }
@@ -29,10 +29,10 @@
 <body>
   <header><span><svg width="26" height="28" viewBox="0 0 26 28" aria-hidden="true"><path d="M2 12v4m5-9v14m6-18v22m6-17v12m5-9v6" stroke="#fc513b" stroke-width="3" stroke-linecap="round"/></svg>Unmumble</span>
     <button id="close" aria-label="Close">×</button></header>
-  <h1 id="term" dir="auto"></h1>
+  <h1 id="term" dir="auto">Selected text</h1>
   <label for="meaning">Translation</label>
   <textarea id="meaning" rows="2" dir="auto" disabled></textarea>
-  <p id="status" role="status">Translating…</p>
+  <output id="status" aria-live="polite">Translating…</output>
   <button id="action" disabled>Save to Unmumble</button>
   <script>/* selection-script */</script>
 </body>

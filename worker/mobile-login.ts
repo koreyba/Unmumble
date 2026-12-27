@@ -20,20 +20,7 @@ function invalid(status = 400) {
 export async function mobileLogin(request: Request, db: D1Database) {
   const url = new URL(request.url);
   const sessions = d1AppSessionStore(db);
-  if (url.pathname === "/api/mobile/exchange") {
-    if (request.method !== "POST" || !request.headers.get("Content-Type")?.startsWith("application/json")
-      || request.headers.has("Cookie") || request.headers.has("Origin")) return invalid(403);
-    const input = await request.json<{ code?: unknown; verifier?: unknown }>().catch(() => null);
-    if (!isToken(input?.code) || !isToken(input?.verifier)) return invalid();
-    const row = await db.prepare(`DELETE FROM mobile_login_codes
-      WHERE code_hash = ? AND challenge = ? AND expires_at > ? RETURNING session_hash`)
-      .bind(await hashAppSessionToken(input.code), await hashAppSessionToken(input.verifier), new Date().toISOString())
-      .first<{ session_hash: string }>();
-    if (!row) return invalid(401);
-    const browser = await sessions.find(row.session_hash);
-    if (!browser || Date.parse(browser.expiresAt) <= Date.now()) return invalid(401);
-    return Response.json(await issueAppSession(request, browser.user, sessions), { headers });
-  }
+  if (url.pathname === "/api/mobile/exchange") return exchange(request, db);
 
   const challenge = url.searchParams.get("challenge");
   const state = url.searchParams.get("state");
@@ -56,14 +43,35 @@ export async function mobileLogin(request: Request, db: D1Database) {
   }
   if (!user || request.method !== "POST" || request.headers.get("Origin") !== url.origin) return invalid(403);
   const bytes = crypto.getRandomValues(new Uint8Array(32));
-  const code = btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
+  const code = btoa(String.fromCodePoint(...bytes)).replaceAll("+", "-").replaceAll("/", "_").slice(0, 43);
   await db.batch([
     db.prepare("DELETE FROM mobile_login_codes WHERE expires_at <= ?").bind(new Date().toISOString()),
     db.prepare("INSERT INTO mobile_login_codes (code_hash, challenge, session_hash, expires_at) VALUES (?, ?, ?, ?)")
       .bind(await hashAppSessionToken(code), challenge, await hashAppSessionToken(appSessionTokenFromRequest(request)),
         new Date(Date.now() + 120_000).toISOString()),
   ]);
-  const scheme = url.hostname === "unmumble.online" ? "online.unmumble.app" :
-    ["localhost", "127.0.0.1"].includes(url.hostname) ? "online.unmumble.app.local" : "online.unmumble.app.stage";
+  const scheme = callbackScheme(url.hostname);
   return new Response(null, { status: 303, headers: { ...headers, Location: scheme + "://login?code=" + code + "&state=" + state } });
+}
+
+function callbackScheme(host: string) {
+  if (host === "unmumble.online") return "online.unmumble.app";
+  if (host === "localhost" || host === "127.0.0.1") return "online.unmumble.app.local";
+  return "online.unmumble.app.stage";
+}
+
+async function exchange(request: Request, db: D1Database) {
+  const sessions = d1AppSessionStore(db);
+  if (request.method !== "POST" || !request.headers.get("Content-Type")?.startsWith("application/json")
+    || request.headers.has("Cookie") || request.headers.has("Origin")) return invalid(403);
+  const input = await request.json<{ code?: unknown; verifier?: unknown }>().catch(() => null);
+  if (!isToken(input?.code) || !isToken(input?.verifier)) return invalid();
+  const row = await db.prepare(`DELETE FROM mobile_login_codes
+    WHERE code_hash = ? AND challenge = ? AND expires_at > ? RETURNING session_hash`)
+    .bind(await hashAppSessionToken(input.code), await hashAppSessionToken(input.verifier), new Date().toISOString())
+    .first<{ session_hash: string }>();
+  if (!row) return invalid(401);
+  const browser = await sessions.find(row.session_hash);
+  if (!browser || Date.parse(browser.expiresAt) <= Date.now()) return invalid(401);
+  return Response.json(await issueAppSession(request, browser.user, sessions), { headers });
 }

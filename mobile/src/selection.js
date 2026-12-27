@@ -24,14 +24,14 @@ async function request(operation, data = {}) {
     pending.set(id, resolve);
     send({ id, operation, data });
   });
-  if (status === 401 || status === 403) throw Error("account");
-  if (status !== 200 && status !== 201) throw Error("network");
+  if (status === 401 || status === 403) throw new Error("account");
+  if (status !== 200 && status !== 201) throw new Error("network");
   return JSON.parse(body);
 }
-function display(status, label = "Save to Unmumble", next) {
+function display(status, label, next) {
   byId("status").textContent = status;
   action.disabled = !next;
-  action.textContent = label;
+  action.textContent = label || "Save to Unmumble";
   action.onclick = next || null;
 }
 function failure(error, retry) {
@@ -52,7 +52,7 @@ async function save() {
   display("Saving…");
   try {
     const saved = await request("save", card);
-    if (!saved.id) throw Error("unconfirmed");
+    if (!saved.id) throw new Error("unconfirmed");
     if (saved.created === true && saved.updated_at) {
       display("✓ Saved to Unmumble", "Undo", () => undo(card, saved));
     } else display("✓ In your vocabulary", "Done", closePopup);
@@ -68,9 +68,9 @@ async function undo(card, saved) {
     const row = data.phrases?.length === 1 && data.phrases[0];
     if (data.user?.id !== owner || row?.id !== saved.id || row.updated_at !== saved.updated_at ||
       row.status !== "to_learn" || row.text?.toLowerCase() !== card.text.toLowerCase() ||
-      row.translation !== saved.translation) throw Error("changed");
+      row.translation !== saved.translation) throw new Error("changed");
     const result = await request("undo", { id: saved.id });
-    if (result.ok !== true) throw Error("unconfirmed");
+    if (result.ok !== true) throw new Error("unconfirmed");
     meaning.disabled = false;
     display("Removed", "Save to Unmumble", save);
   } catch {
@@ -92,7 +92,7 @@ async function lookup(delay = 0) {
       if (match === "saved") display("✓ Already in your vocabulary", "Done", closePopup);
       else if (match === "partial") display("Some meanings are already saved.", "Save separately in Unmumble", save);
       else if (match === "none") display("Edit the translation before saving.", "Save to Unmumble", save);
-      else throw Error("invalid");
+      else throw new Error("invalid");
     } catch (error) {
       if (check === revision) failure(error, () => lookup());
     }
@@ -107,7 +107,7 @@ async function translate() {
     const translations = [];
     for (const chunk of pageTextChunks(text)) {
       const result = await request("translate", { text: chunk });
-      if (!result.translation?.trim()) throw Error("empty");
+      if (!result.translation?.trim()) throw new Error("empty");
       translations.push(result.translation);
     }
     meaning.value = translations.join(" ");

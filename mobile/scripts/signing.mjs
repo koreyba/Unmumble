@@ -7,7 +7,7 @@ export const productionKey = process.env.UNMUMBLE_OTA_KEY || homedir() + "/.conf
 
 // Test builds must never trust the release key or produce release signatures.
 export function testKey() {
-  if (mode === "production") throw Error("Test-only signing key");
+  if (mode === "production") throw new Error("Test-only signing key");
   const path = ".local/" + mode + ".pem";
   if (!existsSync(path)) {
     mkdirSync(".local", { recursive: true, mode: 0o700 });

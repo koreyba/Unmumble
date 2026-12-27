@@ -49,12 +49,12 @@ final class ActionViewController: UIViewController, WKScriptMessageHandler, WKNa
         extensionContext?.completeRequest(returningItems: nil)
     }
 
-    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+    func webView(_: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         decisionHandler(navigationAction.request.url?.scheme == "about" ? .allow : .cancel)
     }
 
-    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+    func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let request = message.body as? [String: Any],
               let operation = request["operation"] as? String else { return }
         if operation == "close" { finish(); return }

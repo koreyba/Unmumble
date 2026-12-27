@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { pinnedKey } from "./signing.mjs";
-import { mode } from "./target.mjs";
+import { mode, site, scheme, label } from "./target.mjs";
 import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
 
 const platform = process.argv[2];
-if (!["android", "ios"].includes(platform)) throw Error("Choose android or ios.");
+if (!["android", "ios"].includes(platform)) throw new Error("Choose android or ios.");
 execFileSync("./node_modules/.bin/cap", [existsSync(platform) ? "sync" : "add", platform], { stdio: "inherit" });
 
 // Rasterize the existing brand mark at the native template's target sizes.
@@ -31,8 +31,7 @@ if (platform === "android") {
     await icon(path, width, height, Math.round(Math.min(width, height) * 0.24));
   }
   const code = process.env.ANDROID_VERSION_CODE || "2";
-  if (!/^[1-9]\d{0,8}$/.test(code)) throw Error("Invalid Android version code.");
-  const stage = mode === "stage";
+  if (!/^[1-9]\d{0,8}$/.test(code)) throw new Error("Invalid Android version code.");
   const local = mode === "device-test";
   const main = "android/app/src/main/";
   const configPath = main + "assets/capacitor.config.json";
@@ -40,16 +39,13 @@ if (platform === "android") {
   config.plugins.LiveUpdate.publicKey = pinnedKey();
   config.loggingBehavior = "none";
   writeFileSync(configPath, JSON.stringify(config));
-  const origin = local ? "http://localhost:8799" :
-    stage ? "https://unmumble-preview.koreybadenis.workers.dev" : "https://unmumble.online";
   for (const name of readdirSync("native/android").filter(name => name.endsWith(".java"))) {
     copyFileSync("native/android/" + name, main + "java/online/unmumble/app/" + name);
   }
   writeFileSync(main + "AndroidManifest.xml", readFileSync("native/android/AndroidManifest.xml", "utf8")
     .replace("<application ", local ? '<application android:usesCleartextTraffic="true" ' : '<application '));
   copyFileSync("native/android/selection.xml", res + "values/selection.xml");
-  writeFileSync(res + "values/origin.xml", '<resources><string name="api_origin">' + origin + '</string></resources>');
-  const label = local ? "Unmumble Local" : stage ? "Unmumble Stage" : "Unmumble";
+  writeFileSync(res + "values/origin.xml", '<resources><string name="api_origin">' + site + '</string></resources>');
   const strings = res + "values/strings.xml";
   writeFileSync(strings, readFileSync(strings, "utf8")
     .replace(/(<string name="(?:app_name|title_activity_main)">)[^<]*/g, "$1" + label));
@@ -58,7 +54,7 @@ if (platform === "android") {
   const build = readFileSync(gradle, "utf8");
   writeFileSync(gradle, (build.includes("com.squareup.okhttp3:okhttp:") ? build :
     build.replace("dependencies {", 'dependencies {\n    implementation "com.squareup.okhttp3:okhttp:5.3.2"'))
-    .replace(/applicationId "[^"]*"/, local ? 'applicationId "online.unmumble.app.local"' : stage ? 'applicationId "online.unmumble.app.stage"' : 'applicationId "online.unmumble.app"')
+    .replace(/applicationId "[^"]*"/, 'applicationId "' + scheme + '"')
     .replace(/versionCode \d+/, "versionCode " + code)
     .replace(/versionName "[^"]*"/, 'versionName "' + version + '"'));
 } else {

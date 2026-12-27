@@ -207,3 +207,28 @@ test("native AI waits for permission, remembers it only for the current account 
   await page.getByText(/OpenRouter/).waitFor();
   assert.ok(loads >= 1);
 });
+
+test("saved-video thumbnails respect media consent for the active account", async t => {
+  const page = await packagedPhone(t, "en-US");
+  await page.route("**/mobile-runtime.js", route => route.fulfill({
+    contentType: "text/javascript", body: "window.Capacitor = {isNativePlatform: () => true};",
+  }));
+  await page.addInitScript(() => {
+    localStorage.setItem("unmumble.mediaConsent.v1:another-user", "allow");
+    localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
+      version: 2, statuses: {}, customPhrases: [], savedExamples: [],
+      savedVideos: [{ id: "v1", videoId: "abcdefghijk", originQuery: "tell him", restoreQuery: "tell him", restoreAnchorTime: 4, language: "english", accent: "us",
+        updatedAt: new Date().toISOString(), createdAt: new Date().toISOString() }],
+    }));
+  });
+  const images = [];
+  page.on("request", req => { if (new URL(req.url()).host === "i.ytimg.com") images.push(req.url()); });
+  await page.goto("https://localhost/videos");
+  const frame = page.locator(".watch-frame").first();
+  await frame.waitFor();
+  assert.equal(await frame.evaluate(el => getComputedStyle(el).backgroundImage), "none");
+  assert.deepEqual(images, []);
+  await page.evaluate(() => localStorage.setItem("unmumble.mediaConsent.v1:anonymous", "allow"));
+  await Promise.all([page.waitForRequest("https://i.ytimg.com/**"), page.reload()]);
+  assert.deepEqual(images, ["https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"]);
+});

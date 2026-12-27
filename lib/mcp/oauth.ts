@@ -68,17 +68,21 @@ async function authorize(request: Request, env: Env, oauth: OAuthHelpers) {
     const { headers } = await oauth.denyConsent(request, handle);
     return new Response(null, { status: 303, headers });
   }
+  return completeConsent(request, env, oauth, handle, user.subject);
+}
+
+async function completeConsent(request: Request, env: Env, oauth: OAuthHelpers, handle: string, subject: string) {
   const approved = await oauth.approveConsent(request, handle);
   const account = await env.DB.prepare(`
     SELECT users.created_at FROM users JOIN app_sessions ON users.id = app_sessions.user_id
     WHERE users.id = ? AND app_sessions.token_hash = ? AND app_sessions.expires_at > ?
-  `).bind(user.subject, await hashAppSessionToken(appSessionTokenFromRequest(request)),
+  `).bind(subject, await hashAppSessionToken(appSessionTokenFromRequest(request)),
     new Date().toISOString()).first<{ created_at: string }>();
   if (!account) return new Response(null, { status: 401 });
   const { redirectTo } = await oauth.completeAuthorization({
-    request: approved.request, userId: encodeURIComponent(user.subject),
+    request: approved.request, userId: encodeURIComponent(subject),
     metadata: {}, scope: approved.request.scope,
-    props: { subject: user.subject, accountCreatedAt: account.created_at },
+    props: { subject, accountCreatedAt: account.created_at },
   });
   approved.headers.set("Location", redirectTo);
   return new Response(null, { status: 303, headers: approved.headers });

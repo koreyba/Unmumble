@@ -11,11 +11,11 @@ export function SupportEmail() {
   return <a lang="en" href="mailto:koreybadenis@gmail.com">koreybadenis@gmail.com</a>;
 }
 
-export function LegalDocument({ title, path, children }: {
+export function LegalDocument({ title, path, children }: Readonly<{
   title: string;
   path: "/terms" | "/privacy";
   children: ReactNode;
-}) {
+}>) {
   return (
     <main className="privacy-policy legal-document" lang="en">
       <header className="site-navigation" data-focus>

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslate } from "./interface-language";
 import { Button } from "./ui";
 
-export function ReportReply({ chatId, messageId }: { chatId: string; messageId: string }) {
+export function ReportReply({ chatId, messageId }: Readonly<{ chatId: string; messageId: string }>) {
   const t = useTranslate();
   const [state, setState] = useState<"idle" | "confirm" | "sending" | "sent" | "error">("idle");
   async function report() {
@@ -19,7 +19,7 @@ export function ReportReply({ chatId, messageId }: { chatId: string; messageId: 
   }
 
   return <div className="reply-report">
-    {state === "idle" ? (
+    {state === "idle" && (
       <button type="button" className="reply-flag" onClick={() => setState("confirm")}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
           strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
@@ -27,7 +27,9 @@ export function ReportReply({ chatId, messageId }: { chatId: string; messageId: 
         </svg>
         {t("report.title")}
       </button>
-    ) : state === "sent" ? <span role="status">{t("report.sent")}</span> : (
+    )}
+    {state === "sent" && <output>{t("report.sent")}</output>}
+    {state !== "idle" && state !== "sent" && (
       <div>
         <p>{t("report.explain")}</p>
         {state === "error" && <p role="alert">{t("report.failed")}</p>}

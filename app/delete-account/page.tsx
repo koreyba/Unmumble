@@ -38,7 +38,7 @@ export default function DeleteAccount() {
         const response = await fetch("/api/session", {
           signal: controller.signal, credentials: "same-origin", cache: "no-store",
         });
-        if (!response.ok) throw new Error();
+        if (!response.ok) throw new Error("Account session unavailable");
         const data = await response.json() as { user: AccountSessionUser | null };
         if (controller.signal.aborted) return;
         setUser(data.user);
@@ -62,7 +62,7 @@ export default function DeleteAccount() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ accountId: user.id, confirmation }),
       });
-      if (!response.ok || (await response.json<{ deleted: boolean }>()).deleted !== true) throw new Error();
+      if (!response.ok || (await response.json<{ deleted: boolean }>()).deleted !== true) throw new Error("Deletion failed");
     } catch {
       setStep("failed");
       return;
@@ -91,7 +91,7 @@ export default function DeleteAccount() {
     <main className="delete-account" lang={lang}>
       {step === "deleted" ? <>
         <h1>{t.success}</h1>
-        <p role="status">{t.done}</p>
+        <p><output>{t.done}</output></p>
         {localWarning && <p role="alert">{t.localWarning}</p>}
         <ButtonLink native href="/">{t.home}</ButtonLink>
       </> : <>
@@ -99,7 +99,7 @@ export default function DeleteAccount() {
         <p>{t.steps}</p>
         <p>{t.removed}</p>
         <Card padded className="delete-account-card">
-          {step === "checking" && <p role="status">{t.loading}</p>}
+          {step === "checking" && <p><output>{t.loading}</output></p>}
           {(step === "failed" || step === "unavailable") && <>
             <p role="alert">{step === "failed" ? t.failed : t.unavailable}</p>
             <Button onClick={() => setStep("checking")}>{t.retry}</Button>

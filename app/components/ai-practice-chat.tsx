@@ -52,6 +52,20 @@ function SignInCard({ returnTo }: Readonly<{ returnTo: string }>) {
   );
 }
 
+function consentFor(userId: string) {
+  const key = "unmumble.chatConsent.v1:" + encodeURIComponent(userId);
+  return {
+    hasPermission() {
+      try { return localStorage.getItem(key) === "yes"; }
+      catch { return false; }
+    },
+    remember() {
+      try { localStorage.setItem(key, "yes"); }
+      catch { /* Ask each time when local storage is unavailable. */ }
+    },
+  };
+}
+
 export function AiPracticeChat({ focus = false, askBeforeChat = false }: Readonly<{ focus?: boolean; askBeforeChat?: boolean }>) {
   const t = useTranslate();
   const [viewer, setViewer] = useState<AccountSessionUser | null>(null);
@@ -65,11 +79,7 @@ export function AiPracticeChat({ focus = false, askBeforeChat = false }: Readonl
       if (!active) return;
       setReturnTo(`${window.location.pathname}${window.location.search}`);
       setViewer(user);
-      if (user && askBeforeChat) {
-        try {
-          setApproved(localStorage.getItem("unmumble.chatConsent.v1:" + encodeURIComponent(user.id)) === "yes");
-        } catch { /* Ask each time when local storage is unavailable. */ }
-      }
+      if (user && askBeforeChat) setApproved(consentFor(user.id).hasPermission());
       setSessionReady(true);
     });
     return () => {
@@ -96,9 +106,7 @@ export function AiPracticeChat({ focus = false, askBeforeChat = false }: Readonl
     );
   } else if (viewer && !approved) {
     const accept = () => {
-      try {
-        localStorage.setItem("unmumble.chatConsent.v1:" + encodeURIComponent(viewer.id), "yes");
-      } catch { /* This session only. */ }
+      consentFor(viewer.id).remember();
       setApproved(true);
     };
     content = <section className="chat-consent" aria-labelledby="consent-title">

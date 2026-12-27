@@ -25,10 +25,10 @@ export function unauthorizedResponse() {
   );
 }
 
-export async function getCurrentUser(request: Request) {
+export function getCurrentUser(request: Request) {
   // The worker looked up the session by joining users. Only explicit sign-in
   // creates an account. A request still in flight must not recreate a deleted user.
-  return getAuthenticatedUser(request);
+  return Promise.resolve(getAuthenticatedUser(request));
 }
 
 export async function ensureUser(user: AuthenticatedUser) {

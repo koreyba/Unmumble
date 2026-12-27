@@ -29,7 +29,7 @@ export function DemoAccess() {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ access }), redirect: "error", cache: "no-store",
         });
-        if (!response.ok || (await response.json<{ ok?: boolean }>()).ok !== true) throw new Error();
+        if (!response.ok || (await response.json<{ ok?: boolean }>()).ok !== true) throw new Error("Demo sign-in failed");
       }
       window.location.replace("/settings");
     } catch {

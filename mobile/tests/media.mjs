@@ -85,6 +85,45 @@ export function testMedia(packagedPhone) {
     assert.deepEqual(requests, [provider, provider]);
   });
 
+  test("the player rejects unrelated frames, spoofed origins and malformed ports before its one handshake", async t => {
+    const page = await packagedPhone(t);
+    await monitor(page);
+    await page.goto(trainer);
+    await page.locator("#allowMedia").waitFor();
+    const accepted = await page.evaluate(() => {
+      // Exercise each check independently, including a trusted browser event
+      // from another opaque frame, before the real frame can answer.
+      const add = window.addEventListener;
+      const remove = window.removeEventListener;
+      let connect;
+      window.addEventListener = function(type, callback, options) {
+        if (type === "message") connect = callback;
+        return add.call(this, type, callback, options);
+      };
+      document.getElementById("allowMedia").click();
+      window.addEventListener = add;
+      window.removeEventListener = function(type, callback, options) {
+        if (type === "message" && callback === connect) {
+          document.body.dataset.handshakeClosed = "yes";
+          window.removeEventListener = remove;
+        }
+        return remove.call(this, type, callback, options);
+      };
+      const received = [];
+      const port = { postMessage: value => received.push(value) };
+      const source = document.querySelector("#youglishWidgetHost iframe").contentWindow;
+      const event = { source, isTrusted: true, origin: "null", data: "unmumble:youglish:connect", ports: [port] };
+      for (const invalid of [{ source: window }, { origin: location.origin }, { isTrusted: false },
+        { data: "wrong" }, { ports: [] }, { ports: [port, port] }]) {
+        connect({ ...event, ...invalid });
+      }
+      return received;
+    });
+    assert.deepEqual(accepted, []);
+    await page.locator("mark").waitFor();
+    assert.equal(await page.locator("body").getAttribute("data-handshake-closed"), "yes");
+  });
+
   test("a shared phone asks the next account before loading any media", async t => {
     const page = await packagedPhone(t);
     const requests = await monitor(page);

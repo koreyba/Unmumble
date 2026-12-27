@@ -58,6 +58,7 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
           </div>
 
           <SavedVideoGrid
+            viewerId={viewer?.id}
             focus={focus}
             videos={videos}
             progress={progress}

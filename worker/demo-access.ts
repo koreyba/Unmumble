@@ -5,7 +5,7 @@ import { readBoundedJsonObject } from "@/lib/ai-chat/contracts";
 
 const token = /^[a-zA-Z0-9_-]{43}$/;
 const encoder = new TextEncoder();
-const randomKey = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+const randomKey = () => btoa(String.fromCodePoint(...crypto.getRandomValues(new Uint8Array(32))))
   .replaceAll("+", "-").replaceAll("/", "_").slice(0, 43);
 
 // A separate synthetic user with normal limits and permissions. No user ID,

@@ -1215,6 +1215,8 @@
     let accountVideosRequest = null;
     let pendingVideoSave = null;
     let fullVideoMode = initialViewerParams.get("fullVideo") === "1";
+    const tourMode = !fullVideoMode && initialViewerParams.get("tour") === "1";
+    let trainerTour;
     let phrasePlayPending = Boolean(practiceView && !fullVideoMode && initialViewerParams.get("play") === "1");
     let phrasePlayTimer = null;
     const phrasePlayDelays = [250, 750, 1500];
@@ -1654,7 +1656,7 @@
         }));
     }
 
-    let state = safeLoad();
+    let state = tourMode ? cloneDefaultState() : safeLoad();
     exampleMode = state.exampleMode;
     // A listening link affects this visit only, even when the player
     // subsequently persists a speed change.
@@ -1663,6 +1665,7 @@
     let linkedVideo = "";
 
     function saveState() {
+      if (tourMode) return;
       try {
         writeMigratedStorage(STORAGE_KEY, LEGACY_STORAGE_KEYS, JSON.stringify({ ...state, ...storedPreferences }));
       } catch (err) {
@@ -1759,7 +1762,7 @@
     }
 
     function videoIsSaved(videoId) {
-      return isAuthenticated && accountSavedVideoIds.has(videoId);
+      return (isAuthenticated || tourMode) && accountSavedVideoIds.has(videoId);
     }
 
     function renderVideoSaveHint() {
@@ -3072,6 +3075,7 @@
 
     function showNoResults(query) {
       cancelPhrasePlay();
+      trainerTour?.unavailable("No examples found.");
       const shorter = shorterSuggestion(query);
       setTrainerLabel(el.noResultsText, state.source === "youglish" && !usingSavedExamples()
         ? "YouGlish found no exact examples for “{query}”."
@@ -3201,7 +3205,9 @@
       if (kind === "error") el.translationResult.classList.add("error");
       el.translationBox.classList.add("visible");
       el.clearTranslationBtn.hidden = false;
-      el.translationAddBtn.disabled = kind !== "ok";
+      // The demo can still keep the word and its context if translation fails.
+      el.translationAddBtn.disabled = kind !== "ok" && !(tourMode && kind === "error");
+      if (kind !== "loading") trainerTour?.translated();
     }
 
     function translationCacheKey(source, normalizedContext) {
@@ -3416,6 +3422,10 @@
       }
       const sourceContext = cleanCaptionText(context).slice(0, 1_000);
       const availableTranslation = cleanCaptionText(translation).slice(0, 1_000);
+      if (tourMode) {
+        trainerTour?.addWord(phrase, sourceContext, availableTranslation);
+        return;
+      }
       if (!isAuthenticated) {
         return requestAccountSave("/practice", { text: phrase, context: sourceContext, translation: availableTranslation });
       }
@@ -3766,6 +3776,12 @@
 
     function saveCurrentVideo() {
       if (el.watchFullVideoBtn.disabled || fullVideoMode || state.source !== "youglish") return;
+      if (tourMode) {
+        accountSavedVideoIds.add(currentYouglishVideoId);
+        renderSaveVideoButton();
+        trainerTour?.saved();
+        return;
+      }
       const origin = currentVideoOrigin();
       if (!/^[A-Za-z0-9_-]{11}$/.test(origin.videoId) || !origin.originQuery || !origin.restoreQuery) return;
       const entry = currentCaptionEntry();
@@ -4078,6 +4094,7 @@
         persistFullVideoProgress();
       }
       recordCaptionTrace("widget.caption-applied", { caption: tracedCaption });
+      trainerTour?.caption();
     }
 
     function onCaptionConsumed(event) {
@@ -4153,6 +4170,7 @@
       }
       renderPlaybackControl();
       if (pendingVideoSave) renderVideoSaveHint();
+      trainerTour?.playback();
       if (phrasePlayPending) requestPhrasePlay();
       if (fullVideoMode && nextState === 1) advanceFullVideoResume();
       if (fullVideoMode && nextState !== 1) {
@@ -4163,6 +4181,7 @@
 
     function showWidgetError(message) {
       cancelPhrasePlay();
+      trainerTour?.unavailable("YouGlish player error.");
       clearFullVideoResume();
       setTrainerLabel(el.status, message);
       el.status.classList.add("error");
@@ -4252,6 +4271,7 @@
       currentCaptionText = "";
       renderCaption("");
       hideTranslation();
+      trainerTour?.changedVideo();
       const n = Number(event.trackNumber);
       if (fullVideoResumePending) {
         advanceFullVideoResume();
@@ -4269,6 +4289,7 @@
     function onPlayerReady() {
       widgetReady = true;
       youglishPlayerReady = true;
+      trainerTour?.ready();
       if (playerState === null && !phrasePlayPending) playerState = fullVideoMode ? 2 : 1;
       requestPhrasePlay();
       renderPlaybackControl();
@@ -4479,7 +4500,7 @@
     });
     el.clearTranslationBtn.addEventListener("click", hideTranslation);
     el.translationAddBtn.addEventListener("click", () => {
-      if (lastTranslation.source && lastTranslation.translation) {
+      if (lastTranslation.source && (lastTranslation.translation || tourMode)) {
         addTextToLearn(lastTranslation.source, lastTranslation.context, lastTranslation.translation);
       }
     });
@@ -4664,6 +4685,10 @@
     el.viewerPhrase.textContent = VIEWER_PHRASE;
     document.title = `${VIEWER_PHRASE} · Unmumble`;
     el.backBtn.addEventListener("click", () => {
+      if (tourMode && !fromPractice) {
+        window.location.replace("/practice?tour=1");
+        return;
+      }
       if (fullVideoMode && (history.length <= 1 || !document.referrer.startsWith(location.origin + "/"))) {
         window.location.href = "/videos";
       } else if (history.length > 1) history.back();
@@ -4821,6 +4846,22 @@
     }
 
     async function initializeTrainer() {
+      // Use the live player and translation service without starting account sync
+      // or loading saved examples and preferences into a disposable tour.
+      if (tourMode) {
+        const { startTrainerTour } = await import("/trainer-tour.js");
+        trainerReady = true;
+        renderCaption("");
+        renderPlaybackSettings();
+        renderSource();
+        trainerTour = startTrainerTour({
+          el, uiText, setButtonLabel, pauseForCaption, fromPractice,
+          phrase: VIEWER_PHRASE, playing: () => playerState === 1, normalizeWordForTranslation,
+        });
+        if (window.unmumbleMediaBlocked) window.requestTrainerMedia?.(ensureYouglishApi);
+        else ensureYouglishApi();
+        return;
+      }
       let sessionUser = null;
       try {
         const sessionResponse = await fetch("/api/session", { cache: "no-store", credentials: "same-origin" });

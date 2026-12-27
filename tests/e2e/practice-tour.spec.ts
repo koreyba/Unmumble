@@ -96,6 +96,8 @@ test("Practice tour uses the trainer, swipes and repeated ratings without saving
   await page.getByRole("button", { name: "Open in trainer" }).click();
   await expect(page).toHaveURL(/\/trainer\?.*play=1.*tour=1/);
   await expect(page.locator("#viewerPhrase")).toHaveText("figure out");
+  await page.getByRole("link", { name: "Skip tour" }).click();
+  await expect(page.locator("#backBtn")).toHaveClass(/tour-back/);
   await page.locator("#backBtn").click();
   await step(page, "move");
   await expect(page.locator(".phrase-row__text")).toHaveText("figure out");

@@ -9,11 +9,26 @@ body { padding: 0; }
   padding: clamp(14px, 3svh, 42px) 0 max(12px, env(safe-area-inset-bottom));
 }
 
-#backBtn.tour-back {
+#backBtn.tour-back, #backBtn.tour-back:hover {
+  color: white;
+  background: #d33a2a;
+}
+.trainer-tour__shade { opacity: .46; }
+.trainer-tour[data-step="back"] .trainer-tour__shade { opacity: .66; }
+.trainer-tour .trainer-tour__skip:not([hidden]) {
+  display: inline-block;
   color: var(--accent-ink);
-  background: var(--mark);
-  outline: 2px solid var(--play);
-  outline-offset: -2px;
+  margin-top: 6px;
+}
+.trainer-tour[hidden], .trainer-tour [hidden] { display: none; }
+body:has(.trainer-tour) .media-panel { pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .trainer-tour[data-step="back"] use {
+    animation: tour-return 1.6s ease-out 3;
+  }
+  @keyframes tour-return {
+    45% { stroke-width: 7px; stroke-opacity: .55; }
+  }
 }
 .viewer-header {
   container: viewer / inline-size;

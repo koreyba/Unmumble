@@ -290,21 +290,37 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
   const [viewer, setViewer] = useState<Viewer | null>(null);
 
   // Back from the standalone trainer may restore a cached page or mount a fresh one.
-  // A fragment survives both paths without storing the demo word in the guest library.
+  // The fragment restores the original word. Consume any extra word selected
+  // in the trainer once, without touching the guest or account library.
   useEffect(() => {
     if (!tour) return;
-    const timer = window.setTimeout(() => {
+    function resumeTour() {
       const resume = new URLSearchParams(window.location.hash.slice(1));
       const text = resume.get("resume")?.trim().slice(0, 240);
       const translation = resume.get("translation")?.trim().slice(0, 1000);
       if (text && translation) {
-        setPhrases([tourEntry(text, translation)]);
+        const entries = [tourEntry(text, translation)];
+        try {
+          const value = sessionStorage.getItem("unmumble:tour-word");
+          sessionStorage.removeItem("unmumble:tour-word");
+          const extra = value && JSON.parse(value);
+          if (extra?.phrase === text && typeof extra.text === "string" && extra.text &&
+            typeof extra.translation === "string" && typeof extra.context === "string") {
+            entries.push({ ...tourEntry(extra.text, extra.translation), id: "tour-caption", context: extra.context });
+          }
+        } catch { /* Continue with the original word if session storage is disabled. */ }
+        setPhrases(entries);
         setListened(true);
         history.replaceState(history.state, "", location.pathname + location.search);
       }
       setLoading(false);
-    }, 0);
-    return () => window.clearTimeout(timer);
+    }
+    const timer = window.setTimeout(resumeTour, 0);
+    window.addEventListener("pageshow", resumeTour);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pageshow", resumeTour);
+    };
   }, [tour]);
 
   const requestTourReview: typeof requestPracticeJson = async <T,>(url: string, init: RequestInit | undefined, fallbackError: string) => {
@@ -631,10 +647,10 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
   const { drag, swipe, handlers, previewRef } = usePracticeDrag(visible, (phrase, action, origin) => {
     if (busyId) return;
     if (tour) {
-      if (!direction || action.kind !== "tab" || origin?.swipeX === undefined) return;
+      if (!direction || phrase.id !== "tour-word" || action.kind !== "tab" || origin?.swipeX === undefined) return;
       launchFlyToTarget(phrase.text, `[data-practice-tab="${action.status}"]`, origin);
       flashTab(action.status, 150);
-      setPhrases([{ ...phrase, status: action.status }]);
+      setPhrases(items => items.map(item => item.id === phrase.id ? { ...item, status: action.status } : item));
       setReviewBoard(null);
       if (direction === "left") {
         setRestored(true);
@@ -1010,6 +1026,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
     speech.stop();
     if (tour) {
       setListened(true);
+      try { sessionStorage.removeItem("unmumble:tour-word"); } catch { /* Storage is optional. */ }
       history.replaceState(history.state, "", "#" + new URLSearchParams({ resume: phrase.text, translation: phrase.translation }));
       window.location.assign(listenHref(phrase.text) + "&from=practice&tour=1");
       return;

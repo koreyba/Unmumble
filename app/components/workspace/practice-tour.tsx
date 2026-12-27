@@ -18,7 +18,7 @@ export function tourEntry(text: string, translation = ""): Phrase {
   };
 }
 
-const row = ".phrase-row--practice";
+const row = '[data-practice-id="tour-word"]';
 const learning = '[data-practice-tab="learning_now"]';
 const reveal = '.repeat-due [data-primary="true"]';
 const steps = {

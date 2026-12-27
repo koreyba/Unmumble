@@ -470,6 +470,7 @@
   "trainer.phrase": "Фраза целиком",
   "trainer.selection": "Выделенный текст",
   "trainer.clear": "Снять выделение",
+  "trainer.translateLine": "Перевести строку",
   "trainer.hideTranslation": "Скрыть перевод",
   "trainer.tip": "Нажмите на слово для перевода. Выделите фразу, чтобы послушать её или добавить в словарь.",
   "trainer.saveCurrentExample": "Сохранить текущий пример",

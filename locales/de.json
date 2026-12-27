@@ -470,6 +470,7 @@
   "trainer.phrase": "Ganzer Ausdruck",
   "trainer.selection": "Markierter Text",
   "trainer.clear": "Markierung aufheben",
+  "trainer.translateLine": "Zeile übersetzen",
   "trainer.hideTranslation": "Übersetzung ausblenden",
   "trainer.tip": "Tippe auf ein Wort, um es zu übersetzen. Markiere einen Ausdruck, um ihn anzuhören oder in deinen Wortschatz aufzunehmen.",
   "trainer.saveCurrentExample": "Aktuelles Beispiel speichern",

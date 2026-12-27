@@ -223,11 +223,6 @@
   actions.setAttribute("aria-describedby", "selectionPreview");
   find("#selectionPreview").classList.add("ui-visually-hidden");
   actions.append(button("Clear selection", "m6 6 12 12M6 18 18 6", "clearSelectionBtn"));
-  const dismiss = find("#clearTranslationBtn");
-  dismiss.classList.add("focus-action");
-  dismiss.setAttribute("aria-label", "Hide translation");
-  dismiss.title = "Hide translation";
-  dismiss.innerHTML = icon("m6 6 12 12M6 18 18 6");
   caption.querySelector(".caption-label").remove();
   caption.prepend(find("#captionNavigation"));
   const controls = find("#playerControls");

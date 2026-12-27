@@ -46,3 +46,8 @@ jobs:
         run: npm run test:preview
       - name: Run chat browser journeys
         run: npm run test:e2e
+
+  mobile_release:
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.repository == 'koreyba/Unmumble'
+    needs: validation
+    uses: ./.github/workflows/mobile-release.yml

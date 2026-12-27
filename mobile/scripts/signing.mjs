@@ -1,4 +1,4 @@
-import { createPublicKey, generateKeyPairSync } from "node:crypto";
+import { createHash, createPublicKey, generateKeyPairSync, verify } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { mode } from "./target.mjs";
@@ -20,4 +20,9 @@ export function testKey() {
 export function pinnedKey() {
   return mode === "production" ? JSON.parse(readFileSync("capacitor.config.json")).plugins.LiveUpdate.publicKey :
     createPublicKey(testKey()).export({ type: "spki", format: "pem" });
+}
+
+export function verifyBundle({ checksum, signature }, bytes) {
+  if (createHash("sha256").update(bytes).digest("hex") !== checksum ||
+      !verify("sha256", bytes, pinnedKey(), Buffer.from(signature, "base64"))) throw new Error("Invalid OTA archive");
 }

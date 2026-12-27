@@ -18,7 +18,7 @@ npm run android
 npm run ios
 ```
 
-Open `ios/App/App.xcodeproj` and select the same signing team for App and Translate. Both require Keychain Sharing for the session group in `Session.entitlements`. Run the app from Xcode. Use the npm scripts after changing shared screens, web assets or Android sources. A plain Capacitor sync skips the Android overlay.
+Open `ios/App/App.xcodeproj` and select the same signing team for App and Translate. Both require Keychain Sharing for the session group in `Session.entitlements` and App Groups with `group.online.unmumble.app` for the verified popup. Run the app from Xcode. Use the npm scripts after changing shared screens, web assets or Android sources. A plain Capacitor sync skips the Android overlay.
 
 ## Account and selected text
 
@@ -42,11 +42,19 @@ npm run ota
 PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH" TEST_APK=1 TEST_RELEASE=1 node --test tests/*.test.mjs
 ```
 
-The signed APK is `release/mobile/unmumble.apk`. The production web deployment script prepares the signed ZIP and manifest before uploading assets when the signing key is available. To rehearse locally, run the web build at the root and then `node scripts/prepare-release.mjs` from mobile. Inspect `../dist/client/mobile/v2/`. This preparation does not upload anything. A deployment host without a key runs web-only and will not serve new OTA assets. The release step retains the previous ZIP on persistent runners. The APK is distributed separately.
+The signed Android outputs are `release/mobile/unmumble.apk` and `release/mobile/unmumble.aab`. See the [Play checklist](GOOGLE_PLAY.md) before uploading. To rehearse locally, run the web build at the root and then `node scripts/prepare-release.mjs` from mobile. Inspect `../dist/client/mobile/v2/`. This preparation does not upload anything.
 
-On startup the app checks `/mobile/v2/latest.json`. The native plugin verifies SHA-256 and the signature before staging an update for the next launch. A failed boot without a ready signal within 15 seconds resets to bundled assets and blocks the failed bundle. To withdraw a working but unwanted release, rebuild and publish the last known good web revision. Use a new channel for incompatible native changes. Keep the existing PWA available throughout.
+On startup the app checks `/mobile/v2/latest.json`. The release scripts verify the archive digest and signature. The native plugin verifies the signature before staging an update for the next launch. A failed boot without a ready signal within 15 seconds resets to bundled assets and blocks the failed bundle. To withdraw a working but unwanted release, rebuild and publish the last known good web revision. Use a new channel for incompatible native changes.
 
-New native code, plugins, permissions, the embedded text action, application identifiers and signing-key changes require a native build. Bump Android versionCode (default 4 or set ANDROID_VERSION_CODE) and both iOS target versions when releasing a new binary.
+Starting with 0.2.2 (build 5), `selection.html` follows the signed bundle once the main app signals ready. Android reads the confirmed file from the app's private storage. iOS atomically shares the verified document with Translate through the App Group. Both check its SHA-256 against the digest compiled into the runtime and fall back to the embedded popup on rollback, an absent or damaged file, or a missing popup ready signal after three seconds. Opening a text action never fetches an update. Reopen the main app to apply a staged update, then open a fresh popup. Older binaries need one native upgrade.
+
+New native code, bridge capabilities, plugins, permissions, application identifiers and signing-key changes require a native build. For local builds override the fallback Android versionCode (5) with `ANDROID_VERSION_CODE` greater than every distributed build. Bump both iOS target versions before a new binary release.
+
+## GitHub releases
+
+The [Tests workflow](../.github/workflows/tests.yml) calls [Mobile release](../.github/workflows/mobile-release.yml) after validation of a push to main or a manual Tests run on main. The private environment `mobile-release` allows only the `main` branch. Store the Base64 bytes of `android.p12`, `android.pass` and `ota.pem` in `UNMUMBLE_ANDROID_P12_B64`, `UNMUMBLE_ANDROID_PASSWORD_B64` and `UNMUMBLE_OTA_KEY_B64`. The deploy step also requires `CLOUDFLARE_API_TOKEN` scoped to the production account. Keep signing keys out of preview builds.
+
+The runner derives the Android version code from the full commit count, signs and verifies both Android outputs and the OTA archive, and retains them in Actions for 14 days. The production deployment checks the main revision and publishes the tested OTA with the site. It verifies the public manifest and ZIP afterwards. A separate Workers Builds web deployment preserves the currently signed live files while tests run. If it cannot verify those files, it stops before publishing. Database migrations, store submission and iOS device signing are separate.
 
 ## Isolated Android testing
 

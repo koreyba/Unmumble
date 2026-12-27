@@ -1,8 +1,7 @@
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { createHash, verify } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { folder, mode } from "./target.mjs";
-import { pinnedKey } from "./signing.mjs";
+import { verifyBundle } from "./signing.mjs";
 
 // Run only after the web build has finished and before uploading its static assets.
 const dist = fileURLToPath(new URL("../../dist", import.meta.url));
@@ -17,9 +16,7 @@ const archives = manifests.map(file => {
   const { checksum, signature } = JSON.parse(readFileSync(source + file));
   if (!/^[a-f0-9]{64}$/.test(checksum)) throw new Error("Bad checksum");
   const zip = checksum + ".zip";
-  const bytes = readFileSync(source + zip);
-  if (createHash("sha256").update(bytes).digest("hex") !== checksum ||
-      !verify("sha256", bytes, pinnedKey(), Buffer.from(signature, "base64"))) throw new Error("Invalid OTA archive");
+  verifyBundle({ checksum, signature }, readFileSync(source + zip));
   return zip;
 });
 mkdirSync(dest, { recursive: true });

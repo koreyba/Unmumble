@@ -18,7 +18,7 @@ concurrency:
 jobs:
   ios:
     name: iOS app and Translate action
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -37,6 +37,8 @@ jobs:
             CODE_SIGNING_ALLOWED=NO build
           app="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/App.app"
           test -f "$app/PlugIns/Translate.appex/selection.html"
+          test -f "$app/PlugIns/Translate.appex/PrivacyInfo.xcprivacy"
+          cmp "$app/PlugIns/Translate.appex/selection.html" "$app/public/selection.html"
           test -f "$app/public/index.html"
   android:
     name: Mobile tests and Android build

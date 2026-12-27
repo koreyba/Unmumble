@@ -1,0 +1,28 @@
+/* The web layout normally places the page directly inside body. */
+#root { display: contents; }
+html { -webkit-text-size-adjust: 100%; }
+:root { overscroll-behavior-y: contain; }
+body { margin: 0; }
+input, textarea, select { font-size: max(16px, 1em); }
+
+/* Translations can be longer than a tab even when the English text fits. */
+@media (max-width: 760px) {
+  .library-focus fieldset.library-formats button {
+    flex-shrink: 1;
+    justify-content: center;
+    line-height: 1.2;
+  }
+  .library-focus fieldset.library-formats .mobile-only {
+    text-align: center;
+    text-wrap: balance;
+  }
+  .library-focus .ui-search input:placeholder-shown { text-overflow: ellipsis; }
+  .library-focus .ui-search input:placeholder-shown::-webkit-search-cancel-button { display: none; }
+}
+
+@media (max-width: 400px) {
+  .library-focus .library-toolbar { gap: 4px; }
+  .library-focus .ui-search { padding-inline: 10px; gap: 6px; }
+  .library-focus .practice-search .ui-search > svg { display: none; }
+  .library-focus .ui-search input::placeholder { font-size: min(14px, 3.8vw); }
+}

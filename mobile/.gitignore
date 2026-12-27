@@ -1,0 +1,14 @@
+node_modules/
+www/
+/android/
+ios/App/App/selection.html
+release/
+*.jks
+*.keystore
+*.p12
+*.key
+*.pem
+*.pass
+.local/
+*.mobileprovision
+*.xcuserstate

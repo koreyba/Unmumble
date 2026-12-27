@@ -98,6 +98,13 @@ if (deployment.applyMigrations) {
   }
 }
 
+if (target === "production") {
+  const prepare = spawnSync(process.execPath, ["mobile/scripts/prepare-release.mjs"], {
+    cwd: repositoryRoot, stdio: "inherit",
+  });
+  if (prepare.status !== 0) fail("mobile release preparation failed");
+}
+
 const result = spawnSync(
   wranglerBinary,
   [...deployment.wranglerCommand, "--config", configPath, ...extraArgs],

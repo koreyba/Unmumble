@@ -1,0 +1,43 @@
+import { createRoot } from "react-dom/client";
+import { useEffect } from "react";
+import "@/app/globals.css";
+import { HomeFocus } from "@/app/components/home-focus";
+import { PhraseWorkspace } from "@/app/components/phrase-workspace";
+import { AiPracticeChat } from "@/app/components/ai-practice-chat";
+import { InterfaceLanguageProvider } from "@/app/components/interface-language";
+import Videos from "@/app/videos/page";
+import Settings from "@/app/integrations/page";
+import Logout from "@/app/logout/page";
+import Privacy from "@/app/privacy/page";
+import Assistant from "@/app/ai/page";
+import Extension from "@/app/extension/page";
+import "./mobile.css";
+
+// Use the shared client components directly. The web page wrappers include
+// server-only metadata, headers and asynchronous search parameters.
+const searchParams = Promise.resolve(Object.fromEntries(new URLSearchParams(location.search)));
+const routes = {
+  "/": HomeFocus,
+  "/practice": () => <PhraseWorkspace surface="practice" focus />,
+  "/library": () => <PhraseWorkspace surface="library" focus />,
+  "/videos": Videos, "/chat": () => <AiPracticeChat focus />,
+  "/settings": Settings, "/integrations": Settings, "/logout": Logout,
+  "/privacy": Privacy, "/ai": Assistant, "/extension": Extension,
+};
+const path = location.pathname.replace(/\/$/, "") || "/";
+const Page = routes[path] ?? HomeFocus;
+
+function MobileApp() {
+  useEffect(() => {
+    window.dispatchEvent(new Event("unmumble:ready"));
+  }, []);
+  return <InterfaceLanguageProvider lang="en" catalog={null}>
+    <Page searchParams={searchParams} />
+  </InterfaceLanguageProvider>;
+}
+
+if (path === "/trainer") {
+  location.replace("/trainer.html" + location.search + location.hash);
+} else {
+  createRoot(document.getElementById("root")).render(<MobileApp />);
+}

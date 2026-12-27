@@ -1,0 +1,141 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync, existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { chromium } from "@playwright/test";
+import { catalogFixture } from "../../tests/e2e/helpers/catalog.ts";
+
+const www = fileURLToPath(new URL("../www/", import.meta.url));
+// Library starts on single sounds. Empty Practice suggests whole phrases.
+const [single, pair] = catalogFixture;
+const cards = [single, { ...pair, analysis: { ...pair.analysis, kind: "stack", rank: 1 } }];
+
+async function phone(t, locale = "en-US") {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 375, height: 740 }, locale, isMobile: true, hasTouch: true });
+  page.setDefaultTimeout(5000);
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  t.after(() => assert.deepEqual(errors, []));
+  return page;
+}
+
+async function packagedPhone(t, locale) {
+  const page = await phone(t, locale);
+  await page.route("**/*", route => {
+    const { pathname, host } = new URL(route.request().url());
+    if (host !== "localhost") return route.abort();
+    if (pathname === "/api/catalog") return route.fulfill({ json: { cards, formats: {}, mechanisms: {} } });
+    if (pathname.startsWith("/api/")) return route.fulfill({ json: { user: null, phrases: [] } });
+    const path = www + (pathname.includes(".") ? pathname.slice(1) : "index.html");
+    if (!existsSync(path)) return route.fulfill({ status: 404 });
+    return route.fulfill({ path });
+  });
+  return page;
+}
+
+test("the packaged app renders its routes without a remote website", async t => {
+  const page = await packagedPhone(t);
+  for (const path of ["/", "/practice", "/library", "/chat", "/videos", "/settings", "/ai", "/extension", "/privacy"]) {
+    await page.goto("https://localhost" + path);
+    await page.locator("#root").getByRole("main").first().waitFor({ state: "attached" });
+    assert.ok((await page.locator("#root").innerText()).trim().length > 20, path);
+  }
+  await page.goto("https://localhost/trainer?phrase=hold%20off");
+  // The trainer may normalize %20 to + when it resolves a saved card.
+  await page.waitForURL(url => url.pathname === "/trainer.html" && url.searchParams.get("phrase") === "hold off");
+  await page.locator("#loginLink").waitFor({ state: "attached" });
+});
+
+test("Library and Practice keep text between the play and action buttons on phones", async t => {
+  const page = await packagedPhone(t, "ru-RU");
+  for (const width of [320, 412]) {
+    await page.setViewportSize({ width, height: 740 });
+    for (const path of ["/library", "/practice"]) {
+      await page.goto("https://localhost" + path);
+      const tabs = page.locator('html[lang="ru"] .library-formats');
+      await tabs.waitFor();
+      assert.ok(await tabs.evaluate(el => el.scrollWidth <= el.clientWidth), path + " clips translated tabs");
+      const first = page.locator(".phrase-row").first();
+      await first.locator(".phrase-row__term").waitFor();
+      const bounds = selector => first.locator(selector).first().boundingBox();
+      const label = await bounds(".sr-only");
+      assert.ok(label.width <= 1 && label.height <= 1, path + " exposes screen reader text");
+      const term = await bounds(".phrase-row__term");
+      const play = await bounds(".phrase-row__play");
+      const action = await bounds(".phrase-row__actions");
+      assert.ok(term.x >= play.x + play.width && term.x + term.width <= action.x + 1, path);
+      assert.ok(term.width > width * 0.4, path + " squeezes the term into a button column");
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+  }
+});
+
+for (const platform of ["android", "ios"]) {
+  test(platform + " popup sends just the selection, rechecks edits, saves and guards Undo", async t => {
+    const page = await phone(t);
+    const system = platform === "ios" ? "dark" : "light";
+    const other = system === "dark" ? "light" : "dark";
+    await page.emulateMedia({ colorScheme: system });
+    await page.setViewportSize({ width: 320, height: 360 });
+    let preference = "";
+    const calls = [];
+    const selected = '  Hold   off <b> ';
+    await page.exposeFunction("nativeMessage", async message => {
+      const { operation, id, data } = message;
+      if (operation === "ready") return page.evaluate(([text, theme]) => window.showSelection(text, theme), [selected, preference]);
+      if (operation === "theme") {
+        preference = message.theme;
+        return;
+      }
+      calls.push({ operation, data });
+      const result = {
+        session: { user: { id: "owner" } },
+        translate: { translation: "подожди" },
+        lookup: { match: data.translation === "подожди" ? "saved" : "none" },
+        save: { id: "card", created: true, updated_at: "revision", translation: data.translation },
+        read: { user: { id: "changed" }, phrases: [] },
+      }[operation];
+      await page.evaluate(response => window.receiveSelectionResponse(response), {
+        id, status: operation === "save" ? 201 : 200, body: JSON.stringify(result),
+      });
+    });
+    await page.evaluate(platform => {
+      if (platform === "android") window.UnmumbleSelection = { postMessage: value => window.nativeMessage(JSON.parse(value)) };
+      else window.webkit = { messageHandlers: { selection: { postMessage: window.nativeMessage } } };
+    }, platform);
+    const html = readFileSync(www + "selection.html", "utf8");
+    const checkBrand = async theme => {
+      const logo = page.getByRole("img", { name: "Unmumble" });
+      await logo.waitFor();
+      const svg = readFileSync(new URL("../../public/brand/unmumble-logo-" + theme + ".svg", import.meta.url));
+      assert.ok(await logo.evaluate((img, expected) => img.complete && img.naturalWidth > 0 && img.currentSrc === expected,
+        "data:image/svg+xml;base64," + svg.toString("base64")));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    };
+    await page.setContent(html);
+    await page.getByText("Already in your vocabulary", { exact: false }).waitFor();
+    await checkBrand(system);
+    assert.equal(await page.locator("#term").textContent(), "Hold off <b>");
+    assert.equal(await page.locator("#term b").count(), 0);
+    assert.deepEqual(calls[1], { operation: "translate", data: { text: "Hold off <b>" } });
+    await page.locator("#meaning").fill("отложить");
+    await page.getByRole("button", { name: "Switch to " + other + " theme" }).click();
+    await checkBrand(other);
+    assert.equal(preference, other);
+    assert.equal(await page.locator("#meaning").inputValue(), "отложить");
+    assert.equal(calls.filter(c => c.operation === "translate").length, 1);
+    await page.getByRole("button", { name: "Save to Unmumble" }).click();
+    await page.getByRole("button", { name: "Undo" }).click();
+    await page.getByText(/Could not confirm removal/).waitFor();
+    assert.deepEqual(calls.find(c => c.operation === "save").data, { text: "Hold off <b>", translation: "отложить" });
+    assert.ok(!calls.some(c => c.operation === "undo"));
+    await page.setContent(html);
+    await page.getByText("Already in your vocabulary", { exact: false }).waitFor();
+    await checkBrand(other);
+    await page.getByRole("button", { name: "Switch to " + system + " theme" }).click();
+    await checkBrand(system);
+    assert.equal(preference, system);
+  });
+}

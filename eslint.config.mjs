@@ -13,6 +13,7 @@ const eslintConfig = defineConfig([
     "output/**",
     "outputs/**",
     "build/**",
+    "mobile/{www,android,ios,release}/**",
     "dist/**",
     ".wrangler/**",
     ".sites-runtime/**",

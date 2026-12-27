@@ -1,0 +1,65 @@
+package online.unmumble.app;
+
+import android.content.Context;
+import com.getcapacitor.JSObject;
+import java.io.IOException;
+import java.util.concurrent.TimeUnit;
+import okhttp3.ConnectionPool;
+import okhttp3.MediaType;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+import org.json.JSONObject;
+
+final class AccountApi {
+    private static final OkHttpClient client = new OkHttpClient.Builder()
+        // Retire idle sockets before the five-second keep-alive expires. Never replay a write.
+        .connectionPool(new ConnectionPool(5, 4, TimeUnit.SECONDS))
+        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+        .readTimeout(100, TimeUnit.SECONDS).build();
+    private static final OkHttpClient reads = client.newBuilder().retryOnConnectionFailure(true).build();
+    private static final MediaType JSON = MediaType.get("application/json");
+    private final DeviceSession session;
+    final String origin;
+
+    AccountApi(Context context) {
+        session = new DeviceSession(context);
+        origin = context.getString(R.string.api_origin);
+    }
+
+    String account() { return session.read(); }
+
+    void exchange(String code, String verifier) throws Exception {
+        JSONObject data = new JSONObject().put("code", code).put("verifier", verifier);
+        Request request = new Request.Builder().url(origin + "/api/mobile/exchange")
+            .post(RequestBody.create(data.toString(), JSON)).build();
+        try (Response response = client.newCall(request).execute()) {
+            if (!response.isSuccessful()) throw new IOException();
+            session.save(new JSONObject(response.body().string()).getString("token"));
+        }
+    }
+
+    JSObject request(String method, String path, String data, String token) throws Exception {
+        if (!path.startsWith("/api/") || path.contains("\\") || path.contains("..")
+            || path.contains("#") || path.startsWith("/api/mobile/")) throw new IllegalArgumentException();
+        Request.Builder builder = new Request.Builder().url(origin + path);
+        if (!token.isEmpty()) builder.header("Cookie", "__Host-unmumble_session=" + token);
+        builder.header("Origin", origin);
+        RequestBody body = data == null ? null : RequestBody.create(data, JSON);
+        if (body == null && (method.equals("POST") || method.equals("PUT") || method.equals("PATCH"))) {
+            body = RequestBody.create("", JSON);
+        }
+        OkHttpClient transport = method.equals("GET") ? reads : client;
+        try (Response response = transport.newCall(builder.method(method, body).build()).execute()) {
+            if (response.isRedirect()) throw new IOException();
+            if (path.equals("/api/logout") && method.equals("POST") && response.isSuccessful()
+                && token.equals(session.read())) session.clear();
+            JSObject result = new JSObject();
+            result.put("status", response.code());
+            result.put("contentType", response.header("Content-Type"));
+            result.put("body", response.body().string());
+            return result;
+        }
+    }
+}

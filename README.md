@@ -63,6 +63,10 @@ The hosted beta is intended for testing and feedback. If you prefer to inspect
 the code or control the infrastructure, run it locally or deploy your own
 Cloudflare Worker.
 
+## Mobile
+
+The [Capacitor client](mobile/README.md) shares screens with the PWA. It includes a text translation action for Android and iOS, account sign-in and signed web updates.
+
 ## Connect a chat assistant
 
 After deploying the Worker, add `https://<your-host>/mcp` as a remote

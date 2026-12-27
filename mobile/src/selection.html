@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; script-src 'sha256-SCRIPT_HASH'; style-src 'sha256-STYLE_HASH'; base-uri 'none'; form-action 'none'">
+  <title>Translate with Unmumble</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #fdfcf9; --ink: #20201f; --quiet: #676662; --wash: #f0efec;
+      --accent: #c93721; --focus: #e54632;
+      background: var(--paper); color: var(--ink);
+    }
+    :root:not([data-theme]) { visibility: hidden; background: transparent }
+    :root[data-theme=dark] {
+      color-scheme: dark;
+      --paper: #141416; --ink: #f7f5f2; --quiet: #b7b4b1; --wash: #242426;
+      --accent: #c53721; --focus: #ff8876;
+    }
+    * { box-sizing: border-box }
+    body {
+      font: 16px/1.4 system-ui, sans-serif;
+      margin: 0 auto; max-width: 32rem; padding: 14px 20px 20px;
+      display: flex; flex-direction: column; min-height: 100vh;
+    }
+    header { display: flex; align-items: center }
+    img { display: block; width: min(150px, 52vw); height: auto; margin-right: auto }
+    [data-theme=dark] .light, [data-theme=light] .dark { display: none }
+    svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+    button {
+      font: 650 16px/1.3 system-ui, sans-serif; border: 0; color: inherit; background: none;
+      min-height: 44px; cursor: pointer; display: flex; align-items: center; justify-content: center;
+    }
+    button:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px }
+    button:active:not(:disabled) { opacity: .8 }
+    header button { width: 44px; padding: 5px; border-radius: 50% }
+    header svg { background: var(--wash); border-radius: 50%; padding: 7px }
+    #close { margin-right: -5px }
+    h1 {
+      margin: 16px 0; font-size: 30px; line-height: 1.2; letter-spacing: -.04em;
+      overflow-wrap: anywhere; max-height: 2.4em; overflow: auto;
+    }
+    .translation { background: var(--wash); border-radius: 16px; padding: 12px 15px }
+    .translation:focus-within { outline: 2px solid var(--focus); outline-offset: 1px }
+    label { display: flex; justify-content: space-between; align-items: center; color: var(--quiet); font-size: 14px; cursor: text }
+    textarea {
+      display: block; width: 100%; margin-top: 6px; padding: 0; resize: none; background: none;
+      font: 550 20px/1.3 system-ui, sans-serif; color: inherit; border: 0; outline: none;
+    }
+    textarea:disabled { opacity: 1; -webkit-text-fill-color: currentColor }
+    .translation:has(textarea:disabled) svg { visibility: hidden }
+    output { display: block; margin-top: auto; padding: 10px 0; font-size: 14px; color: var(--quiet) }
+    #action { width: 100%; padding: 14px 12px; min-height: 50px; border-radius: 16px; background: var(--accent); color: white; gap: 8px }
+    #action:disabled { opacity: .62 }
+    #action:not([data-save=true]) svg { display: none }
+    #action[data-undo=true] { background: var(--wash); color: var(--ink) }
+    @media (max-height: 340px) {
+      h1 { margin: 12px 0; font-size: 26px }
+      .translation { padding-block: 10px }
+      output { padding-block: 7px }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <img class="light" alt="Unmumble" src="LOGO_LIGHT" width="1845" height="505">
+    <img class="dark" alt="Unmumble" src="LOGO_DARK" width="1845" height="505">
+    <button id="theme" aria-label="Switch to dark theme">
+      <svg class="light" width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13Z"/></svg>
+      <svg class="dark" width="34" height="34" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>
+      </svg>
+    </button>
+    <button id="close" aria-label="Close">
+      <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg>
+    </button>
+  </header>
+  <h1 id="term" dir="auto">Selected text</h1>
+  <div class="translation">
+    <label for="meaning">Translation
+      <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1z"/></svg>
+    </label>
+    <textarea id="meaning" rows="2" dir="auto" disabled></textarea>
+  </div>
+  <output id="status" aria-live="polite">Translating…</output>
+  <button id="action" disabled>
+    <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4-7 4zM9 10h6m-3-3v6"/></svg>
+    <span id="action-label">Save to Unmumble</span>
+  </button>
+  <script>/* selection-script */</script>
+</body>
+</html>

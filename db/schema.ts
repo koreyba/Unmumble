@@ -23,6 +23,16 @@ export const appSessions = sqliteTable("app_sessions", {
   index("idx_app_sessions_expires").on(table.expiresAt),
 ]);
 
+export const mobileLoginCodes = sqliteTable("mobile_login_codes", {
+  codeHash: text("code_hash").primaryKey(),
+  challenge: text("challenge").notNull(),
+  sessionHash: text("session_hash").notNull().references(() => appSessions.tokenHash, { onDelete: "cascade" }),
+  expiresAt: text("expires_at").notNull(),
+}, (table) => [
+  index("idx_mobile_login_expires").on(table.expiresAt),
+  index("idx_mobile_login_session").on(table.sessionHash),
+]);
+
 export const feedbackSubmissions = sqliteTable("feedback_submissions", {
   id: text("id").primaryKey(),
   category: text("category").notNull(),

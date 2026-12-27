@@ -19,3 +19,8 @@ node "${script_dir}/run-bounded.mjs" \
   --kill-after "${SITES_BUILD_KILL_AFTER:-10s}" \
   -- \
   "${vinext}" build
+
+# The linked production Worker may deploy the build output directly with Wrangler.
+if [[ "${WORKERS_CI:-}" == 1 && "${WORKERS_CI_BRANCH:-}" == main ]]; then
+  (cd "${SITES_PROJECT_ROOT}/mobile" && node scripts/live-release.mjs restore && node scripts/attach.mjs)
+fi

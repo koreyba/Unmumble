@@ -8,15 +8,19 @@ Use Node 24, JDK 21, Android SDK 36 with build-tools 36.0.0, or a recent Xcode w
 
 ```sh
 npm ci --ignore-scripts
+npm run build
 cd mobile
 npm ci
 npm test
 ../node_modules/.bin/playwright install chromium
 node --test tests/browser.mjs
+npm run test:pages
 npm run android
 (cd android && ./gradlew :app:assembleDebug)
 npm run ios
 ```
+
+`test:pages` compares the built website and packaged screens against the same test data. Rebuild both before running it. Include new routes in `tests/pages.spec.ts`.
 
 Open `ios/App/App.xcodeproj` and select the same signing team for App and Translate. Both require Keychain Sharing for the session group in `Session.entitlements` and App Groups with `group.online.unmumble.app` for the verified popup. Run the app from Xcode. Use the npm scripts after changing shared screens, web assets or Android sources. A plain Capacitor sync skips the Android overlay.
 

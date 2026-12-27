@@ -48,6 +48,28 @@ test("the packaged app renders its routes without a remote website", async t => 
   await page.locator("#loginLink").waitFor({ state: "attached" });
 });
 
+test("the packaged home continues past Try a phrase to the final action and footer", async t => {
+  const page = await packagedPhone(t);
+  for (const width of [320, 412]) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto("https://localhost/");
+    await page.locator("#home-try").waitFor();
+    const story = page.locator(".home-phrases + .home-story");
+    assert.ok(await story.isVisible(), "home ends after Try a phrase");
+    const browse = story.locator(".landing-final a");
+    assert.equal(await browse.getAttribute("href"), "/library");
+    await page.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
+    const privacy = page.locator('footer a[href="/privacy"]');
+    assert.ok(await privacy.evaluate(link => {
+      const { x, y, width, height } = link.getBoundingClientRect();
+      return link.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }), "footer must be reachable above the bottom navigation");
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await browse.click();
+    await page.waitForURL("https://localhost/library");
+  }
+});
+
 test("Library and Practice keep text between the play and action buttons on phones", async t => {
   const page = await packagedPhone(t, "ru-RU");
   for (const width of [320, 412]) {

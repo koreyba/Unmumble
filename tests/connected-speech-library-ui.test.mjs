@@ -64,7 +64,7 @@ test("guest catalog merge hides untouched retired presets from discovery", () =>
 
 test("dedicated Library exposes formats, mechanisms, search and Add with Undo", async () => {
   const [home, library, workspace, navigation] = await Promise.all([
-    readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/components/home-landing.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/library/page.tsx", import.meta.url), "utf8"),
     readWorkspaceSource(),
     readFile(new URL("../app/components/site-navigation.tsx", import.meta.url), "utf8"),

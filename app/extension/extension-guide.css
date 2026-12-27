@@ -487,6 +487,7 @@
     .ext-intro {
       display: flex;
       flex-direction: column;
+      align-items: stretch;
       gap: 20px;
       padding: 12px 0 22px;
       text-align: center;
@@ -499,12 +500,21 @@
       text-wrap: balance;
     }
     .ext-actions { align-items: center; margin-top: 20px; }
+    .ext-actions .ui-button {
+      max-width: 100%;
+      white-space: normal;
+      text-wrap: balance;
+      overflow-wrap: anywhere;
+      padding-block: 6px;
+    }
     .ext-demo {
       width: 100%;
       padding: 14px;
       min-height: 260px;
       text-align: left;
     }
+    .ext-popover-main { flex-wrap: wrap; }
+    .ext-save-btn { max-width: 100%; white-space: normal; }
     .ext-token { font-size: 14px; }
     .ext-section {
       display: block;

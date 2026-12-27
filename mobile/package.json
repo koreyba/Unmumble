@@ -6,6 +6,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "npm run build && node --test tests/*.test.mjs",
+    "test:pages": "playwright test --config ../playwright.mobile.config.ts",
     "android": "npm run build && node scripts/native.mjs android",
     "ios": "npm run build && node scripts/native.mjs ios",
     "ota": "npm run build && node scripts/publish.mjs",

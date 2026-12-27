@@ -20,7 +20,7 @@ test("unified site navigation exposes every primary section", async () => {
     new URL("../app/components/site-navigation.tsx", import.meta.url),
     "utf8",
   );
-  const home = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const home = await readFile(new URL("../app/components/home-landing.tsx", import.meta.url), "utf8");
   const library = await readFile(new URL("../app/library/page.tsx", import.meta.url), "utf8");
   const practice = await readFile(new URL("../app/practice/page.tsx", import.meta.url), "utf8");
   const workspace = await readWorkspaceSource();

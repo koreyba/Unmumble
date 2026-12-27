@@ -87,6 +87,7 @@ jobs:
           node scripts/live-release.mjs restore
           npm run android
           node --test tests/*.test.mjs tests/browser.mjs
+          npm run test:pages
           (cd android && ./gradlew :app:assembleRelease :app:bundleRelease --console plain)
       - name: Sign APK, AAB and OTA with the existing release keys
         working-directory: mobile

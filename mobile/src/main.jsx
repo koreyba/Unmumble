@@ -1,7 +1,7 @@
 import { createRoot } from "react-dom/client";
 import { useEffect } from "react";
 import "@/app/globals.css";
-import { HomeFocus } from "@/app/components/home-focus";
+import { HomeLanding } from "@/app/components/home-landing";
 import { PhraseWorkspace } from "@/app/components/phrase-workspace";
 import { AiPracticeChat } from "@/app/components/ai-practice-chat";
 import { InterfaceLanguageProvider } from "@/app/components/interface-language";
@@ -17,7 +17,7 @@ import "./mobile.css";
 // server-only metadata, headers and asynchronous search parameters.
 const searchParams = Promise.resolve(Object.fromEntries(new URLSearchParams(location.search)));
 const routes = {
-  "/": HomeFocus,
+  "/": HomeLanding,
   "/practice": () => <PhraseWorkspace surface="practice" focus />,
   "/library": () => <PhraseWorkspace surface="library" focus />,
   "/videos": Videos, "/chat": () => <AiPracticeChat focus />,
@@ -25,7 +25,7 @@ const routes = {
   "/privacy": Privacy, "/ai": Assistant, "/extension": Extension,
 };
 const path = location.pathname.replace(/\/$/, "") || "/";
-const Page = routes[path] ?? HomeFocus;
+const Page = routes[path] ?? HomeLanding;
 
 function MobileApp() {
   useEffect(() => {

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { pinnedKey } from "./signing.mjs";
 import { mode, site, scheme, label } from "./target.mjs";
-import { copyFileSync, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
 
 const platform = process.argv[2];
@@ -59,6 +59,10 @@ if (platform === "android") {
     .replace(/versionName "[^"]*"/, 'versionName "' + version + '"'));
 } else {
   if (mode !== "production") throw new Error("iOS requires the production target.");
+  // Xcode reads the app workspace's lockfile when the Swift package is local.
+  const swiftpm = "ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/";
+  mkdirSync(swiftpm, { recursive: true });
+  copyFileSync("ios/App/CapApp-SPM/Package.resolved", swiftpm + "Package.resolved");
   copyFileSync("www/selection.html", "ios/App/App/selection.html");
   const assets = "ios/App/App/Assets.xcassets/";
   await icon(assets + "AppIcon.appiconset/AppIcon-512@2x.png", 1024, 1024, 820);

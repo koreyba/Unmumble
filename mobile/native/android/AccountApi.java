@@ -4,6 +4,7 @@ import android.content.Context;
 import com.getcapacitor.JSObject;
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
+import okhttp3.ConnectionPool;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -13,6 +14,8 @@ import org.json.JSONObject;
 
 final class AccountApi {
     private static final OkHttpClient client = new OkHttpClient.Builder()
+        // Retire idle sockets before the five-second keep-alive expires. Never replay a write.
+        .connectionPool(new ConnectionPool(5, 4, TimeUnit.SECONDS))
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .readTimeout(100, TimeUnit.SECONDS).build();
     private static final OkHttpClient reads = client.newBuilder().retryOnConnectionFailure(true).build();

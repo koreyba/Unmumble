@@ -21,6 +21,10 @@ test("guest Review tab works on sample cards without an account", async ({ page 
   // The count would claim that a new visitor already has words to review.
   await expect(tab.locator(".library-format-count")).toHaveCount(0);
 
+  await page.getByRole("button", { name: "Review settings" }).click();
+  await expect(page.getByRole("switch", { name: "Move to Learned automatically" })).toBeChecked();
+  await page.keyboard.press("Escape");
+
   const card = due.locator('[data-phrase-id="example-figure-out"]');
   await card.getByRole("button", { name: "Show translation" }).click();
   await expect(card.locator(".repeat-row__translation")).toHaveText("find the answer, understand");
@@ -433,7 +437,7 @@ test("Add to learned keeps a board that loaded while it was saving", async ({ pa
 
 test("the automatic move setting is saved, explained and applied to the next review", async ({ page }) => {
   const due = { ...defaultDueItem, problematic: false, nextDays: { again: 1, hard: 80, good: 196, easy: 400 } };
-  let board = makeBoard({ dueToday: [due], problematic: [], upcoming: [] });
+  let board = makeBoard({ dueToday: [due], problematic: [], upcoming: [], autoMoveToLearned: false });
   let failNextSave = true;
   await stubCatalog(page);
   await page.route("**/api/session", (route) => route.fulfill({

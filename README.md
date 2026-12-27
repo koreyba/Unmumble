@@ -100,9 +100,9 @@ Existing connections keep their original access.
   timestamps, schedules day-level intervals at 90% target retention and
   collapses repeat logs for the same card inside a 20-minute window
   (preserving an existing error note on `again`/`hard` if omitted). Check
-  `results[i].ok` for per-entry errors. Card categories stay unchanged unless
-  the user turned on "Move to Learned automatically" in Review: then a
-  `learning` card whose next interval reaches 90 days moves to `learned`, and
+  `results[i].ok` for per-entry errors. Review enables "Move to Learned
+  automatically" by default for new accounts. With this setting on, a
+  `learning` card whose next interval reaches 90 days moves to `learned` and
   its result has `movedToLearned: true`.
 - `get_review_candidates` picks words from `learning` (never `to_learn`),
   ranking due cards by lowest recall probability first, then unpracticed

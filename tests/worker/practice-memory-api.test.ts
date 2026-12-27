@@ -159,8 +159,8 @@ it("saves the automatic move setting for the signed-in user only", async () => {
     expect((await putSettings(jsonReq(path, "PUT", bad))).status).toBe(400);
   }
   const readSetting = async () => (await (await getMemory(jsonReq("/api/practice-memory", "GET"))).json<{ autoMoveToLearned: boolean }>()).autoMoveToLearned;
-  expect(await readSetting()).toBe(false);
-  for (const autoMoveToLearned of [true, false]) {
+  expect(await readSetting()).toBe(true);
+  for (const autoMoveToLearned of [false, true]) {
     const saved = await putSettings(jsonReq(path, "PUT", { autoMoveToLearned }));
     expect(saved.status).toBe(200);
     expect(saved.headers.get("Cache-Control")).toBe("private, no-store");

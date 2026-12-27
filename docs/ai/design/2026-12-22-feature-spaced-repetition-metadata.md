@@ -146,5 +146,5 @@ All new tools are registered under the existing `vocabulary` OAuth scope.
 
 - Review, `get_review_candidates` and `get_upcoming_reviews` cover `learning` only. `includeLearned` now defaults to `false`; `category: "learned"` still works on request in both tools.
 - FSRS never stops scheduling a card, so "learned" needs a threshold: the next interval reaches 90 days (`LEARNED_INTERVAL_DAYS`). On-time Good answers give intervals of 1, 3, 14, 57 and 196 days, so the fifth practice crosses it.
-- `users.auto_move_to_learned` (off by default) lets that moment move a `learning_now` card to `learnt`. The move happens in the same D1 batch as the practice, from the site and from MCP.
+- `users.auto_move_to_learned` (on by default for new accounts) lets that moment move a `learning_now` card to `learnt`. The move happens in the same D1 batch as the practice, from the site and from MCP.
 - The move sets `phrase_progress.updated_at` to the event's `practiced_at`. Correcting, undoing or deleting that practice returns the card only while the two match, so a manual move is never reverted.

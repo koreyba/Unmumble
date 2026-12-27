@@ -103,11 +103,12 @@ function normalizeEvents(value: unknown): PracticeEventRow[] {
 
 export function normalizeGuestReview(value: unknown): GuestReviewState {
   const input = object(value);
+  const { autoMoveToLearned = true } = input;
   const events = Object.entries(object(input.events))
     .slice(0, MAX_REVIEWED_PHRASES)
     .map(([phraseId, list]) => [phraseId, normalizeEvents(list)] as const)
     .filter(([, list]) => list.length > 0);
-  return { version: 1, autoMoveToLearned: input.autoMoveToLearned === true, events: Object.fromEntries(events) };
+  return { version: 1, autoMoveToLearned: autoMoveToLearned === true, events: Object.fromEntries(events) };
 }
 
 function exampleEvents(now: Date): PracticeEvents {

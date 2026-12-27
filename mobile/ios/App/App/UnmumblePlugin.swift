@@ -11,7 +11,7 @@ final class MobileViewController: CAPBridgeViewController {
 public final class UnmumblePlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "UnmumblePlugin"
     public let jsName = "Unmumble"
-    public let pluginMethods = [
+    public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "request", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openLogin", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "exchange", returnType: CAPPluginReturnPromise)

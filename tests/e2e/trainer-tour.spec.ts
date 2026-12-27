@@ -217,9 +217,9 @@ test("saved clips and full videos bypass onboarding", async ({ page }) => {
   });
   await tourResults(page, "trainer");
   await page.goto(trainer + "&exampleId=missing");
-  await expect(page.locator("#exampleMessage")).toContainText("Could not load saved examples.");
-  await page.goto(trainer + "&fullVideo=1&video=example0001&query=figure+out");
-  await expect(page.locator("#viewerQuery")).toBeEditable();
+  await expect(page.locator("#status")).toContainText("Could not load saved examples.");
+  await page.goto("/trainer?fullVideo=1&video=example0001&query=figure+out&restoreQuery=figure+out&restoreAnchorTime=4");
+  await expect(page.locator("body")).toHaveClass(/full-video-mode/);
   await expect(page.locator(".trainer-tour")).toHaveCount(0);
   expect(requests).toEqual([]);
 });

@@ -242,6 +242,7 @@
   "practice.choose": "“Öğrenilecek” listesinden seç",
   "practice.noLearned": "Henüz öğrenilen ifade yok",
   "practice.markHint": "Bir ifadeyi burada görmek için “Öğreniyorum” bölümünde öğrenildi olarak işaretle.",
+  "tour.saveFailed": "Tur ilerlemesi kaydedilemedi. Tur tekrar görünebilir.",
   "tour.skip": "Atla",
   "tour.add": "İlk kelimeni ekle",
   "tour.type": "Arama kutusuna bir kelime yaz veya aşağıdaki örneğe dokun.",

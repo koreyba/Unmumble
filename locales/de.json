@@ -242,6 +242,7 @@
   "practice.choose": "Aus „Zu lernen“ auswählen",
   "practice.noLearned": "Noch keine Ausdrücke gelernt",
   "practice.markHint": "Markiere unter „In Arbeit“ einen Ausdruck als gelernt, damit er hier erscheint.",
+  "tour.saveFailed": "Der Fortschritt konnte nicht gespeichert werden. Die Tour wird möglicherweise erneut angezeigt.",
   "tour.skip": "Überspringen",
   "tour.add": "Dein erstes Wort",
   "tour.type": "Gib ein Wort in die Suche ein oder tippe auf das Beispiel unten.",

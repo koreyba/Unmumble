@@ -35,6 +35,7 @@ import { PhraseRow } from "@/app/components/workspace/phrase-row";
 import { PracticeEmpty } from "@/app/components/workspace/practice-empty";
 import { PracticeForm } from "@/app/components/workspace/practice-form";
 import { currentTourStep, PracticeTour, swipeDirection, tourEntry } from "@/app/components/workspace/practice-tour";
+import { useWorkspaceEntry } from "@/app/components/workspace/practice-onboarding";
 import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
 import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
 import { GuestPreview } from "@/app/components/guest-preview";
@@ -54,7 +55,7 @@ import {
   type ConnectedSpeechMechanism,
   type PracticeFormat,
 } from "@/lib/catalog/connected-speech-catalog";
-import { accountSession, type AccountSessionUser } from "@/lib/client-session";
+import type { AccountSessionUser } from "@/lib/client-session";
 import { createGuestLibrary } from "@/lib/guest-library";
 import { filterPracticePhrases } from "@/lib/practice-list";
 import {
@@ -98,7 +99,19 @@ function showResults(t: Translate, count: number, cards: boolean) {
   return t(count === 1 ? "library.showPhrase" : "library.showPhrases", { count });
 }
 
-export function PhraseWorkspace({ surface, focus = false, tour = false }: { surface: "library" | "practice"; focus?: boolean; tour?: boolean }) {
+type WorkspaceProps = { surface: "library" | "practice"; focus?: boolean; tour?: boolean };
+
+export function PhraseWorkspace({ surface, focus, tour: replay = false }: WorkspaceProps) {
+  const { entry, exitTour } = useWorkspaceEntry(surface === "practice", replay);
+  return <WorkspaceContent key={entry?.tour ? "tour" : "list"} surface={surface} focus={entry?.tour || focus}
+    sessionUser={entry?.user} tour={entry?.tour} onExitTour={exitTour} tourSaveFailed={entry?.saveFailed} />;
+}
+
+function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, onExitTour, tourSaveFailed }: WorkspaceProps & {
+  sessionUser?: AccountSessionUser | null;
+  onExitTour: (saved: boolean) => void;
+  tourSaveFailed?: boolean;
+}) {
   const t = useTranslate();
   const returnTo = `/${surface}`;
   const defaultSort = surface === "library" ? "recommended" : "added_desc";
@@ -287,7 +300,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
       // Browser storage is optional; the current selection still applies.
     }
   }, [phraseSort]);
-  const [viewer, setViewer] = useState<Viewer | null>(null);
+  const [viewer, setViewer] = useState<Viewer | null>(tour ? sessionUser ?? null : null);
 
   // Back from the standalone trainer may restore a cached page or mount a fresh one.
   // The fragment restores the original word. Consume any extra word selected
@@ -381,8 +394,8 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
 
 
   useEffect(() => {
-    if (tour) return;
-    const timer = window.setTimeout(() => {
+    if (tour || sessionUser === undefined) return;
+    const timer = window.setTimeout(async () => {
       if (surface === "practice") {
         try {
           const stored = window.sessionStorage.getItem(PRACTICE_TAB_STORAGE_KEY);
@@ -416,40 +429,39 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
         }
         setTabResolved(true);
       }
-      void accountSession().then(async (sessionUser) => {
-        const { save, unavailable } = surface === "practice"
-          ? pendingSave("/practice", Boolean(sessionUser))
-          : { save: null, unavailable: false };
-        if (!sessionUser) {
-          if (surface === "library") void loadGuestCatalog();
-          else {
-            setPendingSaveItem(save);
-            setLoading(false);
-          }
-          return;
+
+      const { save, unavailable } = surface === "practice"
+        ? pendingSave("/practice", Boolean(sessionUser))
+        : { save: null, unavailable: false };
+      if (!sessionUser) {
+        if (surface === "library") void loadGuestCatalog();
+        else {
+          setPendingSaveItem(save);
+          setLoading(false);
         }
-        if (unavailable) setError("preview.saveUnavailable");
-        if (new URLSearchParams(window.location.search).has("signedIn")) {
-          window.history.replaceState(null, "", returnTo);
+        return;
+      }
+      if (unavailable) setError("preview.saveUnavailable");
+      if (new URLSearchParams(window.location.search).has("signedIn")) {
+        window.history.replaceState(null, "", returnTo);
+      }
+      if (save) {
+        try {
+          const { status, exampleFailed, notice: savedNotice } = await finishPendingSave(save);
+          const tab = practiceTabs.find(({ id }) => id === status)?.id ?? "to_learn";
+          setActiveTab(tab);
+          setReviewOpen(false);
+          if (exampleFailed) setError("trainer.updateError");
+          else if (savedNotice) setNotice(savedNotice);
+          try { window.sessionStorage.setItem(PRACTICE_TAB_STORAGE_KEY, tab); } catch { /* Optional. */ }
+        } catch {
+          setError("practice.saveError");
         }
-        if (save) {
-          try {
-            const { status, exampleFailed, notice: savedNotice } = await finishPendingSave(save);
-            const tab = practiceTabs.find(({ id }) => id === status)?.id ?? "to_learn";
-            setActiveTab(tab);
-            setReviewOpen(false);
-            if (exampleFailed) setError("trainer.updateError");
-            else if (savedNotice) setNotice(savedNotice);
-            try { window.sessionStorage.setItem(PRACTICE_TAB_STORAGE_KEY, tab); } catch { /* Optional. */ }
-          } catch {
-            setError("practice.saveError");
-          }
-        }
-        void loadAccount(sessionUser);
-      });
+      }
+      void loadAccount(sessionUser);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadAccount, loadGuestCatalog, returnTo, surface, tour]);
+  }, [loadAccount, loadGuestCatalog, returnTo, surface, tour, sessionUser]);
 
   const { phrases, pending, queueRemoval, undoRemoval } = useSwipeRemoval(allPhrases, async batch => {
     await Promise.all(batch.map(phrase => removePhrase(phrase, true)));
@@ -634,8 +646,10 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
     menuOpen: Boolean(openMenuPhraseId), editing: Boolean(editor),
   }) : null;
   const direction = swipeDirection(tourStep);
-  const renderTour = (onExample: (value: string) => void) => tourStep && (
+  const renderTour = (onExample: (value: string) => void) => tourStep && sessionUser && (
     <PracticeTour
+      accountId={sessionUser.id}
+      onExit={onExitTour}
       step={tourStep}
       reviewVersion={reviewOpen ? reviewBoard?.evaluatedAt : undefined}
       word={phrases[0]?.text}
@@ -1210,6 +1224,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
         )}
 
         <div className="workspace-notices">
+          {tourSaveFailed && <Notice tone="warning">{t("tour.saveFailed")}</Notice>}
           {error && <Notice tone="danger">{t(error)}</Notice>}
           {speech.failed && <Notice className="phrase-speech-error" tone="warning">{t("phrase.speechError")}</Notice>}
           {pending.length > 0 && (

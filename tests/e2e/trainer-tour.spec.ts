@@ -8,6 +8,7 @@ async function step(page: Page, name: string) {
 }
 
 test.beforeEach(async ({ page }) => {
+  await page.route("**/api/session", route => route.fulfill({ json: { user: { id: "learner" } } }));
   await page.route("https://youglish.com/public/emb/widget.js", route => route.fulfill({
     contentType: "application/javascript",
     body: `

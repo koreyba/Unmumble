@@ -327,6 +327,10 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           </section>
           <AppearanceSettings />
           <InterfaceLanguageSettings />
+          <div className="settings-line">
+            <h2>{t("library.practice")}</h2>
+            <div><ButtonLink href="/practice?tour=1" native>{t("tour.replay")} <ArrowUpRightIcon size={16} /></ButtonLink></div>
+          </div>
           <InstallSettings />
           <ExtensionLink />
           <AssistantLink />

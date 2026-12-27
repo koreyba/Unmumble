@@ -7,10 +7,12 @@ export const users = sqliteTable("users", {
   displayName: text("display_name").notNull().default(""),
   nativeLanguage: text("native_language").notNull().default("ru"),
   autoMoveToLearned: integer("auto_move_to_learned", { mode: "boolean" }).notNull().default(true),
+  practiceTour: text("practice_tour", { enum: ["pending", "skipped", "completed"] }).notNull().default("pending"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (table) => [
   check("users_auto_move_to_learned_check", sql`${table.autoMoveToLearned} IN (0, 1)`),
+  check("users_practice_tour_check", sql`${table.practiceTour} IN ('pending', 'skipped', 'completed')`),
 ]);
 
 export const appSessions = sqliteTable("app_sessions", {

@@ -242,6 +242,7 @@
   "practice.choose": "Escolher em “Para estudar”",
   "practice.noLearned": "Nenhuma frase aprendida ainda",
   "practice.markHint": "Marque uma frase como aprendida na seção “Em estudo” para vê-la aqui.",
+  "tour.saveFailed": "Não foi possível salvar seu progresso. O tour pode aparecer novamente.",
   "tour.skip": "Pular",
   "tour.add": "Adicione sua primeira palavra",
   "tour.type": "Digite uma palavra na busca ou toque no exemplo abaixo.",

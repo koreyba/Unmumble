@@ -242,6 +242,7 @@
   "practice.choose": "Choose from To Learn",
   "practice.noLearned": "No learned phrases yet",
   "practice.markHint": "Mark a phrase as learned in Learning Now to see it here.",
+  "tour.saveFailed": "We couldn’t save your tour progress. The tour may appear again.",
   "tour.skip": "Skip tour",
   "tour.add": "Add your first word",
   "tour.type": "Type a word in the search box or tap the example below.",

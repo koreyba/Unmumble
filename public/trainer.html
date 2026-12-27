@@ -1215,7 +1215,7 @@
     let accountVideosRequest = null;
     let pendingVideoSave = null;
     let fullVideoMode = initialViewerParams.get("fullVideo") === "1";
-    const tourMode = !fullVideoMode && initialViewerParams.get("tour") === "1";
+    let tourMode = !fullVideoMode && initialViewerParams.get("tour") === "1";
     let trainerTour;
     let phrasePlayPending = Boolean(practiceView && !fullVideoMode && initialViewerParams.get("play") === "1");
     let phrasePlayTimer = null;
@@ -4846,22 +4846,6 @@
     }
 
     async function initializeTrainer() {
-      // Use the live player and translation service without starting account sync
-      // or loading saved examples and preferences into a disposable tour.
-      if (tourMode) {
-        const { startTrainerTour } = await import("/trainer-tour.js");
-        trainerReady = true;
-        renderCaption("");
-        renderPlaybackSettings();
-        renderSource();
-        trainerTour = startTrainerTour({
-          el, uiText, setButtonLabel, pauseForCaption, fromPractice,
-          phrase: VIEWER_PHRASE, playing: () => playerState === 1, normalizeWordForTranslation,
-        });
-        if (window.unmumbleMediaBlocked) window.requestTrainerMedia?.(ensureYouglishApi);
-        else ensureYouglishApi();
-        return;
-      }
       let sessionUser = null;
       try {
         const sessionResponse = await fetch("/api/session", { cache: "no-store", credentials: "same-origin" });
@@ -4870,6 +4854,40 @@
           sessionUser = sessionData.user;
         }
       } catch (_) {}
+
+      tourMode = tourMode && Boolean(sessionUser?.id);
+      // The guide uses the signed-in translation service but keeps examples,
+      // video history and playback preferences out of account sync.
+      if (tourMode) {
+        const { startTrainerTour } = await import("/trainer-tour.js");
+        trainerReady = true;
+        isAuthenticated = true;
+        updateAuthLink();
+        renderCaption("");
+        renderPlaybackSettings();
+        renderSource();
+        const guide = () => startTrainerTour({
+          el, uiText, setButtonLabel, pauseForCaption, fromPractice,
+          phrase: VIEWER_PHRASE, playing: () => playerState === 1, normalizeWordForTranslation,
+        });
+        const start = () => {
+          trainerTour = guide();
+          ensureYouglishApi();
+        };
+        if (window.unmumbleMediaBlocked) {
+          window.requestTrainerMedia?.(start, sessionUser.id);
+          const consent = document.getElementById("mediaConsent");
+          const checkConsent = () => {
+            if (window.unmumbleMediaBlocked) {
+              trainerTour = guide();
+              trainerTour.unavailable("Online examples are off.");
+            }
+          };
+          if (consent?.open) consent.addEventListener("close", checkConsent, { once: true });
+          else checkConsent();
+        } else start();
+        return;
+      }
 
       if (fullVideoMode && !sessionUser) {
         window.location.replace("/videos");

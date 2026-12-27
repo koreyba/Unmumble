@@ -242,6 +242,7 @@
   "practice.choose": "Choisir dans « À apprendre »",
   "practice.noLearned": "Aucune expression acquise pour le moment",
   "practice.markHint": "Dans « En cours », marquez une expression comme acquise pour la voir ici.",
+  "tour.saveFailed": "Impossible d’enregistrer votre progression. La visite pourra s’afficher à nouveau.",
   "tour.skip": "Passer",
   "tour.add": "Ajoutez votre premier mot",
   "tour.type": "Saisissez un mot dans la barre de recherche ou touchez l’exemple ci-dessous.",

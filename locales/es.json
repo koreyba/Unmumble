@@ -242,6 +242,7 @@
   "practice.choose": "Elegir de «Por aprender»",
   "practice.noLearned": "Aún no hay frases aprendidas",
   "practice.markHint": "Para ver una frase aquí, márcala como aprendida en «En curso».",
+  "tour.saveFailed": "No se pudo guardar tu progreso. Es posible que vuelvas a ver el recorrido.",
   "tour.skip": "Omitir",
   "tour.add": "Añade tu primera palabra",
   "tour.type": "Escribe una palabra en el buscador o pulsa el ejemplo de abajo.",

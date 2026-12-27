@@ -5,6 +5,7 @@ import { REVIEW_EXAMPLES } from "@/lib/review-examples";
 import type { ReviewBoard } from "@/lib/vocabulary/review-board";
 import type { Phrase, PhraseStatus } from "./model";
 import { findBoardItem } from "./repeat-format";
+import { useTourResult } from "./practice-onboarding";
 
 const sampleWord = "figure out";
 const exampleFor = (text: string) => REVIEW_EXAMPLES.find(item => item.text === text.toLowerCase());
@@ -86,7 +87,9 @@ function highlight(ring: SVGRectElement, area: DOMRect) {
   ring.setAttribute("height", String(area.height + 8));
 }
 
-export function PracticeTour({ step, word, onExample, round, reviewVersion }: Readonly<{
+export function PracticeTour({ step, word, onExample, round, reviewVersion, accountId, onExit }: Readonly<{
+  accountId: string;
+  onExit: (saved: boolean) => void;
   step: TourStep;
   word?: string;
   onExample: (word: string) => void;
@@ -101,6 +104,7 @@ export function PracticeTour({ step, word, onExample, round, reviewVersion }: Re
   const extraRef = useRef<SVGRectElement>(null);
   const direction = swipeDirection(step);
   const complete = step === "done";
+  const leave = useTourResult(accountId, complete, onExit);
   const example = step === "translate" && word ? exampleFor(word) : undefined;
   const suggestion = example ? t(example.translation) : step === "type" ? sampleWord : null;
   const instruction = t(example ? "tour.example" : copy, {
@@ -245,7 +249,7 @@ export function PracticeTour({ step, word, onExample, round, reviewVersion }: Re
             {Array.from({ length: steps.done[0] }, (_, i) => <i key={i} data-filled={i < index} />)}
           </div>
           <span>{index} / {steps.done[0]}</span>
-          {!complete && <a href="/practice">{t("tour.skip")}</a>}
+          {!complete && <a href="/practice" onClick={event => { event.preventDefault(); void leave(); }}>{t("tour.skip")}</a>}
         </div>
         <div aria-live="polite" aria-atomic="true" className="practice-tour__copy">
           <h2 id="tour-title">{t(title, { round })}</h2>
@@ -270,8 +274,8 @@ export function PracticeTour({ step, word, onExample, round, reviewVersion }: Re
         )}
         {complete && (
           <footer>
-            <a href="/practice?tour=1">{t("tour.replay")}</a>
-            <a className="practice-tour__finish" href="/practice">{t("tour.finish")}</a>
+            <a href="/practice?tour=1" onClick={event => { event.preventDefault(); void leave(true); }}>{t("tour.replay")}</a>
+            <a className="practice-tour__finish" href="/practice" onClick={event => { event.preventDefault(); void leave(); }}>{t("tour.finish")}</a>
           </footer>
         )}
       </aside>

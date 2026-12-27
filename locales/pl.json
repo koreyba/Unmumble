@@ -242,6 +242,7 @@
   "practice.choose": "Wybierz z listy „Do nauki”",
   "practice.noLearned": "Brak opanowanych fraz",
   "practice.markHint": "W sekcji „Uczę się” oznacz frazę jako opanowaną, a pojawi się tutaj.",
+  "tour.saveFailed": "Nie udało się zapisać postępu. Samouczek może pojawić się ponownie.",
   "tour.skip": "Pomiń",
   "tour.add": "Dodaj pierwsze słowo",
   "tour.type": "Wpisz słowo w polu wyszukiwania lub naciśnij poniższy przykład.",

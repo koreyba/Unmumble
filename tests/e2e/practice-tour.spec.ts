@@ -1,5 +1,20 @@
 import { expect, test, type Page } from "@playwright/test";
-import { stubCatalog } from "./helpers/catalog";
+import { stubAccount } from "./helpers/account";
+
+async function newAccount(page: Page) {
+  await stubAccount(page);
+  const results: string[] = [];
+  await page.route("**/api/settings/practice-tour", route => {
+    if (route.request().method() === "PUT") {
+      const { accountId, status } = route.request().postDataJSON();
+      expect(accountId).toBe("learner");
+      results.push(status);
+      return route.fulfill({ status: 204 });
+    }
+    return route.fulfill({ json: { accountId: "learner", status: results.at(-1) ?? "pending" } });
+  });
+  return results;
+}
 
 async function swipe(page: Page, touch: boolean, dx: number) {
   const box = (await page.locator(".phrase-row--practice").boundingBox())!;
@@ -32,12 +47,12 @@ async function step(page: Page, name: string) {
 test("Practice tour uses the trainer, swipes and repeated ratings without saving to the real list", async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 360, height: 720 });
   await page.route("https://youglish.com/**", route => route.fulfill({ contentType: "application/javascript", body: "" }));
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  const results = await newAccount(page);
   const writes: string[] = [];
   page.on("request", r => {
     if (r.method() !== "GET" && /\/api\/(phrases|practice-memory)/.test(r.url())) writes.push(r.url());
   });
-  await page.goto("/practice?tour=1");
+  await page.goto("/practice");
   await step(page, "type");
   await page.evaluate(() => {
     localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({ version: 2, statuses: { "preset-0": "learnt" } }));
@@ -139,6 +154,7 @@ test("Practice tour uses the trainer, swipes and repeated ratings without saving
   await step(page, "restore");
   await swipe(page, isMobile, -120);
   await step(page, "done");
+  await expect.poll(() => results).toEqual(["completed"]);
   await expect(page.getByRole("link", { name: "Finish" })).toBeVisible();
   await expect(page.getByRole("tab", { selected: true })).toContainText("Learning Now");
   await expect(page.locator(".phrase-row__text")).toHaveText("figure out");
@@ -147,11 +163,15 @@ test("Practice tour uses the trainer, swipes and repeated ratings without saving
   await page.getByRole("link", { name: "Replay tour" }).click();
   await step(page, "type");
   await expect(page.getByRole("article")).toHaveCount(0);
+  await page.goto("/practice");
+  await expect(page.getByRole("searchbox")).toBeVisible();
+  await expect(page.locator(".practice-tour")).toHaveCount(0);
+  expect(results).toEqual(["completed"]);
 });
 
 test("the tour allows leaving the real translation editor without saving", async ({ page }) => {
-  await stubCatalog(page);
-  await page.goto("/practice?tour=1");
+  const results = await newAccount(page);
+  await page.goto("/practice?signedIn=1");
   await step(page, "type");
   const search = page.getByRole("searchbox");
   await search.fill("another phrase");
@@ -169,4 +189,37 @@ test("the tour allows leaving the real translation editor without saving", async
   await expect(page.locator(".practice-tour")).toHaveCount(0);
   await expect(page.getByRole("tab", { selected: true })).toContainText("Learning Now");
   await expect(page.locator(".phrase-row--practice")).toHaveCount(0);
+  expect(results).toEqual(["skipped"]);
+  await page.reload();
+  await expect(page.getByRole("searchbox")).toBeVisible();
+  await expect(page.locator(".practice-tour")).toHaveCount(0);
+  await page.goto("/settings");
+  await page.getByRole("link", { name: "Replay tour" }).click();
+  await step(page, "type");
+});
+
+test("guests cannot start either guide even with a replay link", async ({ page }) => {
+  const requests: string[] = [];
+  page.on("request", r => {
+    if (/practice-tour$|trainer-tour\.js/.test(r.url())) requests.push(r.url());
+  });
+  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.route("https://youglish.com/**", route => route.fulfill({ contentType: "application/javascript", body: "" }));
+  await page.goto("/practice?tour=1");
+  await expect(page.locator(".guest-preview")).toBeVisible();
+  await expect(page.locator(".practice-tour")).toHaveCount(0);
+  await page.goto("/trainer?phrase=figure+out&tour=1");
+  await expect(page.locator("#viewerQuery")).toHaveAttribute("readonly", "");
+  await expect(page.locator(".trainer-tour")).toHaveCount(0);
+  expect(requests).toEqual([]);
+});
+
+test("a failed preference write still lets the learner leave the tour", async ({ page }) => {
+  await stubAccount(page);
+  await page.route("**/api/settings/practice-tour", route => route.fulfill({ status: 503 }));
+  await page.goto("/practice?tour=1");
+  await step(page, "type");
+  await page.keyboard.press("Escape");
+  await expect(page.getByText(/tour may appear again/)).toBeVisible();
+  await expect(page.locator(".practice-tour")).toHaveCount(0);
 });

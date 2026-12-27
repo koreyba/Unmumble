@@ -13,6 +13,7 @@ const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:
  * focus moves inside and returns to the opener, and Tab stays within the sheet.
  */
 export function BottomSheet({
+  "data-tour": tour,
   open,
   onClose,
   title,
@@ -21,6 +22,7 @@ export function BottomSheet({
   children,
   footer,
 }: Readonly<{
+  "data-tour"?: string;
   open: boolean;
   onClose: () => void;
   /** Visible heading. Omit and pass `label` when the content brings its own heading. */
@@ -89,6 +91,7 @@ export function BottomSheet({
         aria-label={title ? undefined : label}
         aria-modal="true"
         className="ui-sheet"
+        data-tour={tour}
         ref={sheetRef}
         role="dialog"
         tabIndex={-1}

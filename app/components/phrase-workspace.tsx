@@ -23,6 +23,7 @@ import {
   practiceFormatTabs,
   practiceSortOptions,
   practiceTabs,
+  TOUR_WORD_ID,
   type Phrase,
   type PhraseSort,
   type PhraseStatus,
@@ -661,7 +662,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
   const { drag, swipe, handlers, previewRef } = usePracticeDrag(visible, (phrase, action, origin) => {
     if (busyId) return;
     if (tour) {
-      if (!direction || phrase.id !== "tour-word" || action.kind !== "tab" || origin?.swipeX === undefined) return;
+      if (!direction || phrase.id !== TOUR_WORD_ID || action.kind !== "tab" || origin?.swipeX === undefined) return;
       launchFlyToTarget(phrase.text, `[data-practice-tab="${action.status}"]`, origin);
       flashTab(action.status, 150);
       setPhrases(items => items.map(item => item.id === phrase.id ? { ...item, status: action.status } : item));

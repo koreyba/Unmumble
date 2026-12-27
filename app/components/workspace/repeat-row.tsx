@@ -103,7 +103,7 @@ export function RepeatRow({
         )}
 
         {revealed && (
-          <div className="repeat-row__answer" id={answerId}>
+          <div className="repeat-row__answer" data-tour="review-answer" id={answerId}>
             <p className="repeat-row__translation">
               {item.translation || t("repeat.noTranslation")}
             </p>
@@ -116,6 +116,7 @@ export function RepeatRow({
                     <button
                       className="repeat-rating-btn"
                       data-rating={option.value}
+                      data-tour="review-rating"
                       disabled={busy}
                       key={option.value}
                       onClick={() => onRate(option.value)}
@@ -157,6 +158,7 @@ export function RepeatRow({
             aria-expanded={revealed}
             className="repeat-link-btn"
             data-primary="true"
+            data-tour="review-reveal"
             onClick={onToggleReveal}
             type="button"
           >
@@ -186,7 +188,7 @@ export function RepeatRow({
       {!practice && (
         <div className="repeat-row__schedule" aria-hidden={preview || undefined} inert={preview}>
           <button
-            data-add-to-review
+            data-tour="review-add"
             aria-label={`${t("repeat.addToReview")}: ${item.text}`}
             className="repeat-rating-btn"
             disabled={busy}

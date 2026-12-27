@@ -69,7 +69,8 @@ body:has(.site-navigation[data-focus]) {
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
-  [data-feedback-widget] { margin-top: auto; }
+  /* The widget can mount before the page when React replaces the loading view. */
+  [data-feedback-widget] { order: 1; margin-top: auto; }
   .ui-help__panel {
     --color-border-strong: var(--hairline);
     --color-phonetic: var(--accent-ink);

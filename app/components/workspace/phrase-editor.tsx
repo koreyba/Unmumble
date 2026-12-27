@@ -50,6 +50,7 @@ export function PhraseEditor({ phrase, adding = false, renderTranslationGuide, o
 
   return (
     <BottomSheet
+      data-tour="editor-sheet"
       open
       onClose={() => { if (!saving) onClose(); }}
       title={t(adding ? "phrase.addTranslation" : "phrase.edit")}
@@ -79,6 +80,7 @@ export function PhraseEditor({ phrase, adding = false, renderTranslationGuide, o
         <Field htmlFor="edit-translation" label={t("settings.translation")}>
           <TextArea
             id="edit-translation" rows={1} readOnly={saving} required={adding}
+            data-tour="phrase-translation"
             maxLength={VOCABULARY_LIMITS.meaningCharacters}
             onChange={(event) => setTranslation(event.target.value)} value={translation}
           />
@@ -86,7 +88,7 @@ export function PhraseEditor({ phrase, adding = false, renderTranslationGuide, o
         {error && <p className="ui-field__error" role="alert">{t(error)}</p>}
         <div className="ui-sheet__actions">
           <Button disabled={saving} onClick={onClose}>{t("chat.cancel")}</Button>
-          <Button type="submit" variant="primary" loading={saving} disabled={!canSave}>{t("phrase.save")}</Button>
+          <Button data-tour="phrase-save" type="submit" variant="primary" loading={saving} disabled={!canSave}>{t("phrase.save")}</Button>
         </div>
       </form>
       {renderTranslationGuide?.(setTranslation)}

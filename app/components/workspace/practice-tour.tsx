@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { REVIEW_EXAMPLES } from "@/lib/review-examples";
 import type { ReviewBoard } from "@/lib/vocabulary/review-board";
-import type { Phrase, PhraseStatus } from "./model";
+import { TOUR_WORD_ID, type Phrase, type PhraseStatus } from "./model";
 import { findBoardItem } from "./repeat-format";
 import { useTourResult } from "./practice-onboarding";
 
@@ -13,31 +13,33 @@ const exampleFor = (text: string) => REVIEW_EXAMPLES.find(item => item.text === 
 export function tourEntry(text: string, translation = ""): Phrase {
   const now = new Date().toISOString();
   return {
-    id: "tour-word", text, translation, context: exampleFor(text)?.context ?? "",
+    id: TOUR_WORD_ID, text, translation, context: exampleFor(text)?.context ?? "",
     status: "to_learn", sourceType: "custom", source_type: "custom", pattern: text, ipa: "",
     analysis: null, catalog_order: null, created_at: now, updated_at: now,
   };
 }
 
-const row = '[data-practice-id="tour-word"]';
-const learning = '[data-practice-tab="learning_now"]';
-const reveal = '.repeat-due [data-primary="true"]';
+// Keep these data-tour names on the controls when changing layout or styling.
+const tourTarget = (name: string) => `[data-tour="${name}"]`;
+const row = tourTarget("practice-word");
+const learning = tourTarget("tab-learning_now");
+const reveal = tourTarget("review-reveal");
 const steps = {
-  type: [1, ".practice-search", "tour.add", "tour.type"],
-  save: [1, ".practice-search", "practice.toLearn", "tour.save"],
-  options: [2, '.phrase-row--practice .phrase-row__actions [aria-haspopup="dialog"]', "tour.translate", "tour.options"],
-  edit: [2, "[data-edit-phrase]", "tour.translate", "tour.edit"],
-  translate: [2, "#edit-translation", "tour.translate", "tour.meaning"],
-  listen: [3, ".phrase-row--practice .phrase-row__play", "tour.listen", "tour.play"],
+  type: [1, tourTarget("practice-search"), "tour.add", "tour.type"],
+  save: [1, tourTarget("practice-search"), "practice.toLearn", "tour.save"],
+  options: [2, row + " " + tourTarget("phrase-options"), "tour.translate", "tour.options"],
+  edit: [2, tourTarget("phrase-edit"), "tour.translate", "tour.edit"],
+  translate: [2, tourTarget("phrase-translation"), "tour.translate", "tour.meaning"],
+  listen: [3, row + " " + tourTarget("phrase-play"), "tour.listen", "tour.play"],
   move: [4, row, "practice.learning", "tour.move"],
   learning: [4, learning, "practice.learning", "tour.openLearning"],
-  review: [5, "[data-review-tab]", "practice.review", "tour.review"],
-  schedule: [5, "[data-add-to-review]", "repeat.addToReview", "tour.schedule"],
+  review: [5, tourTarget("tab-review"), "practice.review", "tour.review"],
+  schedule: [5, tourTarget("review-add"), "repeat.addToReview", "tour.schedule"],
   recall: [5, reveal, "tour.recall", "tour.recallHint"],
-  rate: [5, ".repeat-due .repeat-row__answer", "tour.rate", "tour.rateHint"],
+  rate: [5, tourTarget("review-answer"), "tour.rate", "tour.rateHint"],
   back: [6, learning, "tour.scheduled", "tour.back"],
   mark: [6, row, "practice.learned", "tour.mark"],
-  learned: [7, '[data-practice-tab="learnt"]', "practice.learned", "tour.openLearned"],
+  learned: [7, tourTarget("tab-learnt"), "practice.learned", "tour.openLearned"],
   restore: [7, row, "tour.restore", "tour.left"],
   done: [7, row, "tour.done", "tour.summary"],
 } as const;
@@ -122,17 +124,17 @@ export function PracticeTour({ step, word, onExample, round, reviewVersion, acco
       return;
     }
 
-    const secondary = step === "translate" ? document.querySelector<HTMLElement>('.phrase-editor button[type="submit"]')
+    const secondary = step === "translate" ? document.querySelector<HTMLElement>(tourTarget("phrase-save"))
       : step === "back" ? document.querySelector<HTMLElement>(reveal) : null;
-    const field = target.querySelector("input");
-    const add = target.querySelector<HTMLElement>(".practice-search__add");
-    const controls = step === "rate" ? [...target.querySelectorAll<HTMLElement>(".repeat-rating-btn")]
+    const field = target.querySelector<HTMLElement>(tourTarget("practice-input"));
+    const add = target.querySelector<HTMLElement>(tourTarget("practice-add"));
+    const controls = step === "rate" ? [...target.querySelectorAll<HTMLElement>(tourTarget("review-rating"))]
       : direction || step === "done" ? [] : [field ?? target];
     if (add) controls.push(add);
     if (secondary) controls.push(secondary);
 
     const viewport = window.visualViewport;
-    const sheet = target.closest<HTMLElement>(".ui-sheet");
+    const sheet = target.closest<HTMLElement>(tourTarget("editor-sheet"));
     const position = () => {
       const top = viewport?.offsetTop ?? 0;
       const height = viewport?.height ?? window.innerHeight;

@@ -6,7 +6,7 @@ import {
 } from "@/lib/catalog/connected-speech-catalog";
 import { TrashIcon } from "@/app/components/ai-chat-icons";
 import { Badge, Button, CheckIcon, ChevronRightIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, cx } from "@/app/components/ui";
-import { phraseTranslationOrIpa, type Phrase, type PhraseStatus, type Surface } from "./model";
+import { phraseTranslationOrIpa, TOUR_WORD_ID, type Phrase, type PhraseStatus, type Surface } from "./model";
 import { PhraseContext } from "./phrase-context";
 import { PhraseSpeakButton } from "./phrase-speak-button";
 import type { DropPosition, Swipe } from "./use-practice-drag";
@@ -46,6 +46,7 @@ function PracticeAction({ onClick, highlighted }: Readonly<{ onClick: () => void
   return (
     <IconButton
       className="phrase-row__play"
+      data-tour="phrase-play"
       label={t("phrase.open")}
       onClick={onClick}
       pill
@@ -183,6 +184,7 @@ function PracticeActions({
       {phrase.status !== "pick" && (
         <IconButton
           aria-haspopup="dialog"
+          data-tour="phrase-options"
           className={focus ? undefined : "mobile-only"}
           disabled={busy}
           label={t("phrase.options")}
@@ -212,6 +214,7 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, landed, restor
     <article
       data-drop-position={dropPosition}
       data-practice-id={!isLibrary && !busy ? phrase.id : undefined}
+      data-tour={phrase.id === TOUR_WORD_ID ? "practice-word" : undefined}
       data-swipe={swipe?.direction}
       style={dragShiftY ? ({ "--drag-shift-y": `${dragShiftY}px` } as CSSProperties) : undefined}
       className={cx(

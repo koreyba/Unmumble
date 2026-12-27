@@ -9,7 +9,8 @@ body { padding: 0; }
   padding: clamp(14px, 3svh, 42px) 0 max(12px, env(safe-area-inset-bottom));
 }
 
-#backBtn.tour-back, #backBtn.tour-back:hover {
+body [data-tour="trainer-back"].tour-back,
+body [data-tour="trainer-back"].tour-back:hover {
   color: white;
   background: #d33a2a;
 }
@@ -21,7 +22,7 @@ body { padding: 0; }
   margin-top: 6px;
 }
 .trainer-tour[hidden], .trainer-tour [hidden] { display: none; }
-body:has(.trainer-tour) .media-panel { pointer-events: none; }
+body:has(.trainer-tour) [data-tour="trainer-media"] { pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
   .trainer-tour[data-step="back"] use {
     animation: tour-return 1.6s ease-out 3;

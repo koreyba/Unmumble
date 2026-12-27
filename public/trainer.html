@@ -812,13 +812,13 @@
   <script type="text/javascript">window.unmumbleLanguage?.bindStatic(document.querySelector(".site-navigation"));</script>
   <main class="app">
     <header class="viewer-header">
-      <button id="backBtn" class="back-button ui-button" type="button">
+      <button id="backBtn" class="back-button ui-button" type="button" data-tour="trainer-back">
         <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M19 12H5M11 18l-6-6 6-6" /></svg></span>
         <span data-i18n class="button-label">Back</span>
       </button>
       <div class="viewer-heading">
         <span data-i18n>Now listening</span>
-        <h1 data-i18n lang="en" id="viewerPhrase" class="viewer-phrase">Loading phrase…</h1>
+        <h1 data-i18n lang="en" id="viewerPhrase" class="viewer-phrase" data-tour="trainer-phrase">Loading phrase…</h1>
       </div>
       <button id="addViewerPhraseBtn" class="ui-button focus-action" type="button" aria-label="Add phrase" title="Add phrase" hidden>
         <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></span>
@@ -869,7 +869,7 @@
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3z" /></svg></span>
               <span data-i18n class="button-label">Save clip</span>
             </button>
-            <button id="watchFullVideoBtn" class="media-full-video-btn ui-button" type="button" aria-label="Save to Videos" title="Save to Videos" disabled hidden>
+            <button id="watchFullVideoBtn" class="media-full-video-btn ui-button" type="button" aria-label="Save to Videos" title="Save to Videos" disabled hidden data-tour="save-video">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 19H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v4.5"/><path d="M9 8.5v6l5-3z" stroke-width="1.45" fill="currentColor"/><path class="video-action" d="M18.5 14.5v7m-3.5-3.5h7" stroke-width="2.1"/></svg></span>
               <span data-i18n class="button-label">Save to Videos</span>
             </button>
@@ -883,7 +883,7 @@
             <span data-i18n>Captions</span>
             <span data-i18n>Tap or click a word, or select a phrase</span>
           </div>
-          <div data-i18n lang="en" id="captionText" class="caption-text">Captions will appear during playback.</div>
+          <div data-i18n lang="en" id="captionText" class="caption-text" data-tour="caption-text">Captions will appear during playback.</div>
           <div id="selectionActions" class="caption-actions" hidden>
             <div id="selectionPreview" class="selection-preview"></div>
             <button id="translateSelectionBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 4h14M12 4v2M8 20l4-10 4 10M9.5 17h5M5 8h5M5 8c.7 4 3.1 6 7 7M19 8h-5" /></svg></span><span data-i18n class="button-label">Translate</span></button>
@@ -898,7 +898,7 @@
             </div>
             <div id="translationResult" class="translation-result" role="status"></div>
             <div class="translation-actions">
-              <button id="translationAddBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14" /></svg></span><span data-i18n class="button-label">To Learn</span></button>
+              <button id="translationAddBtn" class="ui-button" type="button" data-tour="add-word"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14" /></svg></span><span data-i18n class="button-label">To Learn</span></button>
             </div>
           </div>
         </div>
@@ -912,27 +912,27 @@
 
         <div id="playerControls" class="player-controls player-toolbar" aria-label="Player navigation and controls">
           <div id="captionNavigation" class="control-group caption-navigation" aria-label="Caption navigation" hidden>
-            <button id="prevCaptionBtn" class="player-nav ui-button" type="button" aria-label="Previous caption" title="Previous caption" disabled>
+            <button id="prevCaptionBtn" class="player-nav ui-button" type="button" aria-label="Previous caption" title="Previous caption" disabled data-tour="previous-caption">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m15 18-6-6 6-6" /></svg></span>
               <span data-i18n class="button-label">Previous</span>
             </button>
-            <button id="nextCaptionBtn" class="player-nav ui-button" type="button" aria-label="Next caption" title="Next caption" disabled>
+            <button id="nextCaptionBtn" class="player-nav ui-button" type="button" aria-label="Next caption" title="Next caption" disabled data-tour="next-caption">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m9 18 6-6-6-6" /></svg></span>
               <span data-i18n class="button-label">Next</span>
             </button>
           </div>
           <div class="control-group video-navigation" aria-label="Video navigation">
-            <button id="prevVideoBtn" class="player-nav ui-button" type="button" aria-label="Previous video" title="Previous video">
+            <button id="prevVideoBtn" class="player-nav ui-button" type="button" aria-label="Previous video" title="Previous video" data-tour="previous-video">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M6 5v14M18 5l-7 7 7 7" /></svg></span>
               <span data-i18n class="button-label">Previous</span>
             </button>
-            <button id="nextVideoBtn" class="player-nav ui-button" type="button" aria-label="Next video" title="Next video">
+            <button id="nextVideoBtn" class="player-nav ui-button" type="button" aria-label="Next video" title="Next video" data-tour="next-video">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M18 5v14M6 5l7 7-7 7" /></svg></span>
               <span data-i18n class="button-label">Next</span>
             </button>
           </div>
           <div class="control-group media-navigation" aria-label="Playback controls">
-            <button id="playPauseBtn" class="player-play ui-button ui-button--primary" type="button" aria-label="Pause playback" title="Pause playback">
+            <button id="playPauseBtn" class="player-play ui-button ui-button--primary" type="button" aria-label="Pause playback" title="Pause playback" data-tour="play-pause">
               <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M8 5v14M16 5v14" /></svg></span>
             </button>
             <button id="replayBtn" class="ui-button" type="button" aria-label="Replay phrase" title="Replay phrase">
@@ -962,7 +962,7 @@
         </div>
       </div>
 
-      <aside class="media-panel ui-card" aria-label="Media example">
+      <aside class="media-panel ui-card" aria-label="Media example" data-tour="trainer-media">
         <div id="mediaFrameSlot" class="media-frame-slot">
           <div id="widgetFrame" class="widget-frame">
           <div id="youglishPlayer" class="youglish-player">
@@ -3144,6 +3144,7 @@
 
         const span = document.createElement("span");
         span.className = "caption-word" + (highlighted ? " query-word" : "");
+        span.dataset.tour = highlighted ? "caption-match" : "caption-word";
         span.textContent = part;
         span.tabIndex = 0;
         span.setAttribute("role", "button");
@@ -4867,7 +4868,7 @@
         renderPlaybackSettings();
         renderSource();
         const guide = () => startTrainerTour({
-          el, uiText, setButtonLabel, pauseForCaption, fromPractice,
+          uiText, setButtonLabel, pauseForCaption, fromPractice,
           phrase: VIEWER_PHRASE, playing: () => playerState === 1, normalizeWordForTranslation,
         });
         const start = () => {

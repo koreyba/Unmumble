@@ -17,7 +17,7 @@ async function newAccount(page: Page) {
 }
 
 async function swipe(page: Page, touch: boolean, dx: number) {
-  const box = (await page.locator(".phrase-row--practice").boundingBox())!;
+  const box = (await page.locator('[data-tour="practice-word"]').boundingBox())!;
   const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   const end = { x: start.x + dx, y: start.y };
   if (touch) {
@@ -37,12 +37,35 @@ async function swipe(page: Page, touch: boolean, dx: number) {
 async function step(page: Page, name: string) {
   await expect(page.locator(".practice-tour")).toHaveAttribute("data-step", name);
   await expect(page.locator(".practice-tour__tip")).toBeInViewport({ ratio: 0.99 });
+  await expect(page.locator('[aria-describedby="tour-instruction"]:not([data-tour])')).toHaveCount(0);
   if (name !== "done") {
     await expect(page.getByRole("link", { name: "MCP connected?" })).toHaveAttribute("href", "/ai");
     await expect(page.locator(".practice-tour__tip a")).toHaveText(["Skip tour", "MCP connected?"]);
     if (name !== "translate") await expect(page.locator(".practice-tour__tip button")).toHaveCount(name === "type" ? 1 : 0);
   }
 }
+
+test("Practice stays above early feedback and follows the search controls after restyling", async ({ page }) => {
+  await newAccount(page);
+  await page.goto("/practice");
+  await step(page, "type");
+  // Simulate the widget finishing before the page replaces its loading view.
+  const search = page.locator('[data-tour="practice-search"]');
+  const feedback = page.locator("[data-feedback-widget]");
+  await feedback.evaluate(widget => { document.body.insertBefore(widget, document.body.firstChild); });
+  expect((await search.boundingBox())!.y).toBeLessThan((await feedback.boundingBox())!.y);
+  await search.evaluate(node => {
+    node.setAttribute("class", "new-toolbar");
+    node.style.position = "relative";
+  });
+  await page.getByRole("searchbox").fill("figure out");
+  await step(page, "save");
+  const add = page.locator('[data-tour="practice-add"]');
+  await expect(add).toHaveAttribute("aria-describedby", "tour-instruction");
+  await add.click();
+  await step(page, "options");
+  await expect(page.locator('[data-tour="phrase-options"]')).toHaveAttribute("aria-describedby", "tour-instruction");
+});
 
 test("Practice tour uses the trainer, swipes and repeated ratings without saving to the real list", async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 360, height: 720 });
@@ -83,7 +106,7 @@ test("Practice tour uses the trainer, swipes and repeated ratings without saving
   await step(page, "edit");
   await page.getByRole("button", { name: "Edit phrase", exact: true }).click();
   await step(page, "translate");
-  const translation = page.locator("#edit-translation");
+  const translation = page.locator('[data-tour="phrase-translation"]');
   const save = page.getByRole("button", { name: "Save", exact: true });
   await expect(translation).toHaveValue("");
   await expect(save).toBeDisabled();
@@ -181,7 +204,7 @@ test("the tour allows leaving the real translation editor without saving", async
   await page.getByRole("button", { name: "Add phrase" }).click();
   await step(page, "options");
   await page.getByRole("button", { name: "Options", exact: true }).click();
-  await page.locator("[data-edit-phrase]").click();
+  await page.locator('[data-tour="phrase-edit"]').click();
   await step(page, "translate");
   await expect(page.locator(".practice-tour__tip button")).toHaveCount(0);
   await page.getByRole("link", { name: "Skip tour" }).click();

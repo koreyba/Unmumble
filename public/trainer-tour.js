@@ -1,8 +1,20 @@
 // The trainer is a standalone page. Reuse the Practice guide's visuals, but
 // follow the live player: caption timing and available words vary by clip.
 export function startTrainerTour({
-  el, uiText: t, setButtonLabel, pauseForCaption, fromPractice, phrase, playing, normalizeWordForTranslation,
+  uiText: t, setButtonLabel, pauseForCaption, fromPractice, phrase, playing, normalizeWordForTranslation,
 }) {
+  const control = name => document.querySelector(`[data-tour="${name}"]`);
+  const nextVideo = control("next-video");
+  const previousVideo = control("previous-video");
+  const playPause = control("play-pause");
+  const previousCaption = control("previous-caption");
+  const nextCaption = control("next-caption");
+  const captionText = control("caption-text");
+  const addWordButton = control("add-word");
+  const saveVideo = control("save-video");
+  const backButton = control("trainer-back");
+  const viewerPhrase = control("trainer-phrase");
+
   const style = document.createElement("link");
   style.rel = "stylesheet";
   style.href = "/practice-tour.css";
@@ -76,21 +88,21 @@ export function startTrainerTour({
 
   function show(next) {
     step = overlay.dataset.step = next;
-    const captions = [el.prevCaptionBtn, el.nextCaptionBtn];
-    if (el.prevCaptionBtn.disabled && !el.nextCaptionBtn.disabled) captions.reverse();
+    const captions = [previousCaption, nextCaption];
+    if (previousCaption.disabled && !nextCaption.disabled) captions.reverse();
     const [stage, title, copy, ...controls] = {
-      next: [1, "Next video", "Tap the right button to hear the same phrase in another video.", el.nextVideoBtn],
-      previous: [1, "Previous video", "Tap the left button to return to the first video.", el.prevVideoBtn],
-      playback: [2, playing() ? "Pause playback" : "Play playback", "Use the middle button to play or pause the video.", el.playPauseBtn],
+      next: [1, "Next video", "Tap to hear the same phrase in another video.", nextVideo],
+      previous: [1, "Previous video", "Tap to return to the first video.", previousVideo],
+      playback: [2, playing() ? "Pause playback" : "Play playback", "Tap to play or pause the video.", playPause],
       captions: [3, "Captions", "The arrows beside the subtitles jump between lines in this video. Try either arrow when it lights up.", ...captions],
       word: [4, "Translate a word", "Tap “{word}” in the subtitles. You can look up any word, even outside the highlighted phrase.", word],
-      add: [4, "To Learn", "Tap “{learn}” to add “{word}” to your practice list.", el.translationAddBtn],
-      save: [5, "Want to watch the full video?", "Tap “{save}” to find it later in Videos.", el.watchFullVideoBtn],
-      back: [5, "Back to Practice", "Tap the arrow to continue the Practice tour. This demo leaves your library unchanged.", el.backBtn],
+      add: [4, "To Learn", "Tap “{learn}” to add “{word}” to your practice list.", addWordButton],
+      save: [5, "Want to watch the full video?", "Tap “{save}” to find it later in Videos.", saveVideo],
+      back: [5, "Back to Practice", "Tap the arrow to continue the Practice tour. This demo leaves your library unchanged.", backButton],
     }[step];
     for (const target of targets) target.removeAttribute("aria-describedby");
     targets = controls;
-    el.backBtn.classList.toggle("tour-back", step === "back");
+    backButton.classList.toggle("tour-back", step === "back");
     meter.forEach((dot, i) => { dot.dataset.filled = String(i < stage); });
     find(".practice-tour__top span").textContent = stage + " / " + meter.length;
     skip.textContent = t("Skip tour");
@@ -98,7 +110,7 @@ export function startTrainerTour({
     skipCaptions.textContent = t("Skip captions");
     skipCaptions.hidden = step !== "captions";
     find("h2").textContent = t(title);
-    const waiting = step === "next" && el.nextVideoBtn.disabled;
+    const waiting = step === "next" && nextVideo.disabled;
     find("p").textContent = waiting ? t("YouGlish is still loading. The phrase will start when it is ready.") :
       t(copy, { word: normalizeWordForTranslation(word?.textContent), learn: t("To Learn"), save: t("Save to Videos") });
     find(".practice-tour__mcp").hidden = !["word", "add"].includes(step);
@@ -117,14 +129,14 @@ export function startTrainerTour({
   function chooseWord() {
     // Prefer a meaningful word over short function words. Never ask the
     // learner to add the search phrase again.
-    const options = [...el.captionText.querySelectorAll(".caption-word:not(.query-word)")];
+    const options = [...captionText.querySelectorAll('[data-tour="caption-word"]')];
     word = options.filter(node => /\p{L}/u.test(node.textContent) &&
       normalizeWordForTranslation(node.textContent).toLowerCase() !== phrase.toLowerCase())
       .sort((a, b) => b.textContent.length - a.textContent.length)[0];
     awaitingWord = !word;
     if (!word) {
       show("captions");
-      if (!playing()) el.playPauseBtn.click();
+      if (!playing()) playPause.click();
       return;
     }
     pauseForCaption();
@@ -140,7 +152,7 @@ export function startTrainerTour({
   }
   skip.onclick = event => { event.preventDefault(); back(); };
   skipCaptions.onclick = event => { event.preventDefault(); chooseWord(); };
-  const allowed = () => step === "captions" ? [...targets, el.playPauseBtn] : targets;
+  const allowed = () => step === "captions" ? [...targets, playPause] : targets;
   function guard(event) {
     if (tip.contains(event.target)) return;
     if (!switching && allowed().some(node => node.contains(event.target))) {
@@ -161,7 +173,7 @@ export function startTrainerTour({
   document.addEventListener("keydown", event => {
     if (event.key === "Escape") {
       event.preventDefault();
-      if (step === "back") el.backBtn.click();
+      if (step === "back") backButton.click();
       else back();
     } else if (event.key === "Tab") {
       const items = [...allowed(), ...tip.querySelectorAll("a")].filter(node => !node.disabled && node.getClientRects().length);
@@ -172,25 +184,26 @@ export function startTrainerTour({
   }, true);
   // When the clip was already playing, let the learner resume it after
   // pausing. The provider needs playback to discover neighboring lines.
-  el.playPauseBtn.addEventListener("click", () => {
+  playPause.addEventListener("click", () => {
     if (step === "playback" && !pausing) show("captions");
   });
-  el.captionNavigation.addEventListener("click", chooseWord);
+  previousCaption.addEventListener("click", chooseWord);
+  nextCaption.addEventListener("click", chooseWord);
   window.addEventListener("scroll", position, true);
   window.addEventListener("resize", position);
   window.visualViewport?.addEventListener("resize", position);
   const observer = new ResizeObserver(position);
-  for (const node of [document.body, tip, el.captionText, el.viewerPhrase]) observer.observe(node);
+  for (const node of [document.body, tip, captionText, viewerPhrase]) observer.observe(node);
   window.addEventListener("unmumble-language", () => show(step));
   style.onload = () => { overlay.hidden = false; position(); };
   style.onerror = back;
   document.head.append(style);
-  el.nextVideoBtn.disabled = true;
+  nextVideo.disabled = true;
   show("next");
 
   function enableNavigation() {
-    if (step === "next" && ready && el.nextVideoBtn.disabled && el.captionText.querySelector(".caption-word")) {
-      el.nextVideoBtn.disabled = false;
+    if (step === "next" && ready && nextVideo.disabled && captionText.querySelector('[data-tour="caption-word"], [data-tour="caption-match"]')) {
+      nextVideo.disabled = false;
       show("next");
     }
   }
@@ -231,9 +244,9 @@ export function startTrainerTour({
           sessionStorage.setItem("unmumble:tour-word", JSON.stringify({ phrase, text, context, translation }));
         } catch { /* The guide can still finish with browser storage disabled. */ }
       }
-      setButtonLabel(el.translationAddBtn, "Added");
-      el.translationAddBtn.disabled = true;
-      if (el.watchFullVideoBtn.hidden) back();
+      setButtonLabel(addWordButton, "Added");
+      addWordButton.disabled = true;
+      if (saveVideo.hidden) back();
       else show("save");
     },
     saved: back,

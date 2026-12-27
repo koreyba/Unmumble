@@ -7,7 +7,7 @@
   --tour-accent: #d33a2a;
 }
 .practice-tour__shade { display: block; }
-body:has(.practice-tour) .ui-sheet { animation: none; }
+body:has(.practice-tour) :is([data-tour="editor-sheet"], [data-tour="options-sheet"]) { animation: none; }
 .practice-tour__tip {
   position: absolute;
   width: min(332px, 100% - 24px);
@@ -81,7 +81,7 @@ body:has(.practice-tour) .ui-sheet { animation: none; }
   text-decoration: none;
 }
 .practice-tour a.practice-tour__finish:hover { background: #bc3022; }
-body:has(.practice-tour[data-step="save"]) .practice-search__add {
+body:has(.practice-tour[data-step="save"]) [data-tour="practice-add"] {
   box-shadow: inset 0 0 0 3px var(--mark);
   border-radius: 50%;
 }
@@ -90,12 +90,12 @@ body:has(.practice-tour[data-step="save"]) .practice-search__add {
   @keyframes tour-copy { from { opacity: 0; transform: translateY(3px); } }
 }
 
-body:has(.practice-tour[data-direction]) .phrase-row--practice {
+body:has(.practice-tour[data-direction]) [data-tour="practice-word"] {
   cursor: ew-resize;
   touch-action: pan-y;
 }
-body:has(.practice-tour[data-direction]) .phrase-row--practice * { pointer-events: none; }
-body:has(.practice-tour) .practice-search input { text-overflow: ellipsis; }
+body:has(.practice-tour[data-direction]) [data-tour="practice-word"] * { pointer-events: none; }
+body:has(.practice-tour) [data-tour="practice-input"] { text-overflow: ellipsis; }
 .practice-tour__example {
   display: inline-flex;
   align-items: center;

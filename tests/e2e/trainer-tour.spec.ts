@@ -4,7 +4,9 @@ const trainer = "/trainer?phrase=figure+out&tour=1";
 async function step(page: Page, name: string) {
   await expect(page.locator(".trainer-tour")).toHaveAttribute("data-step", name);
   await expect(page.locator(".practice-tour__tip")).toBeInViewport({ ratio: 0.99 });
-  await expect(page.locator('[aria-describedby="tour-instruction"]').first()).toBeInViewport({ ratio: 0.95 });
+  const targets = page.locator('[data-tour][aria-describedby="tour-instruction"]');
+  await expect(targets).toHaveCount(name === "captions" ? 2 : 1);
+  await expect(targets.first()).toBeInViewport({ ratio: 0.95 });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -51,13 +53,13 @@ async function navigate(page: Page) {
   await expect(page.locator("#captionText")).toContainText("puzzle");
   await page.locator("#saveExampleBtn").click({ force: true });
   await step(page, "next");
-  await page.locator("#nextVideoBtn").click();
+  await page.locator('[data-tour="next-video"]').click();
   await step(page, "previous");
   await expect(page.locator("#captionText")).toContainText("answer");
-  await page.locator("#prevVideoBtn").click();
+  await page.locator('[data-tour="previous-video"]').click();
   await step(page, "playback");
   await expect(page.locator("#captionText")).toContainText("puzzle");
-  await page.locator("#playPauseBtn").click();
+  await page.locator('[data-tour="play-pause"]').click();
   await step(page, "captions");
   await expect(page.locator("#captionText")).toContainText("clues");
 }
@@ -93,6 +95,7 @@ test("video guide uses real controls and returns to Practice with a second tempo
   await page.locator("#backBtn").click();
   await expect(page.locator(".practice-tour")).toHaveAttribute("data-step", "move");
   const extra = page.locator('[data-practice-id="tour-caption"]');
+  await expect(page.locator('[data-tour="practice-word"]')).toHaveAttribute("data-practice-id", "tour-word");
   await expect(extra.locator(".phrase-row__text")).toHaveText("puzzle");
   await expect(extra.locator(".phrase-row__ipa")).toHaveText("головоломка");
   await expect(extra.locator(".phrase-row__context")).toContainText("Can you figure out the puzzle?");

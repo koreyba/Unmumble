@@ -18,6 +18,8 @@ import { isMcpPath, serveMcp } from "@/lib/mcp/oauth";
 import { isMissingPageRequest, pageNotFoundResponse } from "@/lib/page-not-found";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context";
 import { mobileLogin } from "./mobile-login";
+import { demoAccess } from "./demo-access";
+import { deleteAccount } from "./delete-account";
 import { previewVideoResponse } from "./preview-video";
 
 const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
@@ -25,6 +27,8 @@ const backfillInFlight = new Map<string, Promise<void>>();
 
 const PUBLIC_DOCUMENT_PATHS = new Set([
   "/",
+  "/delete-account",
+  "/delete-account/",
   "/ai",
   "/ai/",
   "/extension",
@@ -46,6 +50,8 @@ const PUBLIC_DOCUMENT_PATHS = new Set([
   "/integrations/",
   "/privacy",
   "/privacy/",
+  "/terms",
+  "/terms/",
 ]);
 const PUBLIC_DISCOVERY_PATHS = new Set([
   "/robots.txt",
@@ -54,6 +60,7 @@ const PUBLIC_DISCOVERY_PATHS = new Set([
 ]);
 const PUBLIC_LONG_CACHE_PATHS = new Set([
   "/caption-navigation.js",
+  "/youglish-player.js",
   "/feedback-widget.css",
   "/feedback-widget.js",
   "/video-progress-sync.js",
@@ -176,6 +183,13 @@ const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const requestUrl = new URL(request.url);
     const pathname = requestUrl.pathname;
+    if (pathname === "/api/demo-access") {
+      try {
+        return await demoAccess(request, env.DB, (env as Env & { DEMO_CODE_SHA256?: string }).DEMO_CODE_SHA256);
+      } catch {
+        return sessionUnavailableResponse();
+      }
+    }
     if (pathname === "/mobile/connect" || pathname === "/api/mobile/exchange") {
       try {
         return await mobileLogin(request, env.DB);
@@ -243,6 +257,13 @@ const worker = {
       const response = pathname === "/og-video.mp4"
         ? await previewVideoResponse(request, await env.ASSETS.fetch(request))
         : await handler.fetch(new Request(request, { headers }), env, ctx);
+      if (pathname === "/delete-account" || pathname === "/delete-account/") {
+        const safe = new Response(response.body, response);
+        safe.headers.set("X-Frame-Options", "DENY");
+        safe.headers.append("Content-Security-Policy", "frame-ancestors 'none'");
+        safe.headers.set("Cache-Control", "private, no-store");
+        return safe;
+      }
       return withPublicCache(response, pathname);
     }
 
@@ -262,6 +283,7 @@ const worker = {
       return unauthorizedResponse();
     }
 
+    if (pathname === "/api/delete-account") return deleteAccount(request, identity, env);
     headers.set(AUTHENTICATED_USER_HEADER, encodeUserContext(identity));
     const forwardedRequest = new Request(request, { headers });
     const response = await handler.fetch(forwardedRequest, env, ctx);

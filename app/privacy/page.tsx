@@ -1,131 +1,193 @@
 import type { Metadata } from "next";
+import { ChromePrivacy } from "./chrome-privacy";
+import { LegalDocument, SupportEmail } from "./legal-document";
 
-const title = "Privacy Policy for Unmumble — Translate Subtitles as You Watch";
+const title = "Unmumble Privacy Policy";
 
 export const metadata: Metadata = {
   title,
-  description: "How the Unmumble Chrome extension handles subtitles, translations, and saved vocabulary.",
+  description: "How the Unmumble Android app, website and Chrome extension handle your data and how to delete it.",
 };
 
 export default function PrivacyPage() {
   return (
-    <main className="privacy-policy" lang="en">
-      <header className="site-navigation" data-focus>
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- The guest Worker serves / but rejects the /.rsc prefetch. */}
-        <a aria-label="Unmumble" className="site-brand" href="/">
-          <span aria-hidden="true" className="site-brand-logo" />
-        </a>
-      </header>
+    <LegalDocument title={title} path="/privacy">
+      <article lang="en">
+        <p>
+          This policy covers the Unmumble Android app, <a href="https://unmumble.online">unmumble.online</a>
+          {" "}and the <a href="#chrome-extension">Chrome extension</a>. Unmumble operates these services.
+          You can contact us at <SupportEmail />.
+        </p>
+        <p>
+          You can start learning as a guest. Connecting an account lets you save vocabulary online,
+          sync practice across devices and use AI Chat. We do not sell your personal data.
+        </p>
 
-      <h1>{title}</h1>
-      <p className="privacy-updated">Last updated: <time dateTime="2026-12-18">2026-12-18</time></p>
+        <h2 id="account">Accounts and practice</h2>
+        <ul>
+          <li>
+            <strong>Guest use.</strong> Guest cards, review progress and preferences use local storage
+            on your device. Features that fetch examples, play media or translate text still make
+            network requests.
+          </li>
+          <li>
+            <strong>Sign-in.</strong> When you sign in with Google through Cloudflare Access, we
+            receive an account identifier, email address and any supplied display name. We use them to
+            create or find your account and keep different learners’ records separate. We use a
+            session cookie on the website. On Android the system browser handles sign-in and the
+            app receives its own session. We never receive your Google password.
+          </li>
+          <li>
+            <strong>Saved learning activity.</strong> For signed-in learners, we store language and
+            practice preferences, cards, translations, meanings, review events, progress, saved examples,
+            captions, video IDs and playback positions. We use them to build your personal library,
+            schedule reviews and resume playback. We use your time zone for date-based requests.
+            Some preferences and playback information also remain on the device.
+          </li>
+          <li>
+            <strong>Demo access.</strong> If you enter a demo code, we check it on our server and
+            start a session in a shared test account. Other people with the code may see, change or
+            delete anything you enter there. Use only sample data.
+          </li>
+        </ul>
 
-      <h2>Overview</h2>
-      <p>
-        The Unmumble Chrome extension (&quot;the Extension&quot;) helps you learn languages from web videos by
-        making subtitles interactive, translating selected words or phrases with DeepL, and saving
-        vocabulary to your account on <a href="https://unmumble.online">https://unmumble.online</a>.
-      </p>
+        <h2 id="translation">Translation and selected text</h2>
+        <p>
+          When you choose “Translate with Unmumble” or share text with the Android app, Android
+          gives the app that text. The popup does not monitor your clipboard. Before sending your
+          first selection, the popup asks for permission. You can close it without sending the text.
+          If you agree, the app
+          sends the text to Unmumble, which forwards it to <a href="https://www.deepl.com/en/privacy">DeepL</a>
+          {" "}with the translation language. A translation in the trainer may include subtitle context.
+          Avoid sending passwords, private messages or confidential information.
+        </p>
+        <p>
+          For signed-in users, the popup can send the term and proposed or edited translation to
+          Unmumble to check for duplicates. Saving adds a card to your account. The browser
+          extension has <a href="#chrome-extension">separate translation settings</a>.
+        </p>
+        <p>
+          If you add a personal DeepL API key in Unmumble account settings, we store it encrypted
+          on our server and use it to authenticate requests to DeepL. Remove it in Settings. You
+          can also revoke the key directly with DeepL.
+        </p>
 
-      <h2>Limited Use</h2>
-      <p>
-        The Extension complies with the Chrome Web Store User Data Policy, including
-        its <a href="https://developer.chrome.com/docs/webstore/program-policies/limited-use">Limited Use requirements</a>.
-        We use your data only to verify your account, display interactive subtitles, translate text
-        you select, and manage your vocabulary. We share data only with the services described below
-        for these purposes. We do not sell or rent your data or use it for advertising, credit checks,
-        or lending decisions.
-      </p>
+        <h2 id="ai">AI Chat and connected assistants</h2>
+        <p>
+          On Android, AI Chat asks for permission before the first session on this device.
+          When you ask the assistant a question, we send your messages, relevant conversation history, language
+          preferences and learning context to <a href="https://openrouter.ai/privacy">OpenRouter</a>
+          {" "}and the model provider it routes the request to. Context can include vocabulary, examples,
+          practice history and results of actions the assistant takes. The current model is from DeepSeek.
+          We request zero-retention routing for model requests. Provider handling of operational metadata
+          can differ from handling of message content.
+        </p>
+        <p>
+          We save chats, replies, practice context and records of assistant actions so you can resume
+          a conversation and review changes. We also retain model, usage and error information to
+          operate and troubleshoot the service. When you report an answer, we record the flagged reply’s
+          identifier, category and time so we can review the content. Do not send sensitive information.
+        </p>
+        <p>
+          If you connect a separate assistant through MCP, that provider can access and change
+          vocabulary and practice data under the permissions you grant. An additional permission
+          covers saved examples and captions. We store the authorization so the connection can work.
+          Review the provider’s privacy policy before connecting. Disconnect in the provider’s settings
+          or contact us for help.
+        </p>
 
-      <h2>What Data Is Handled</h2>
-      <ol>
-        <li>
-          <strong>Unmumble Account:</strong> The Extension automatically checks whether you are
-          signed in (<code>GET /api/me</code>), even before you select text. It uses your existing
-          session cookie for <code>unmumble.online</code> to verify your account, access your vocabulary,
-          and use the built-in translator. Unmumble returns your account ID, name, and email address.
-          The popup shows your email address.
-        </li>
-        <li>
-          <strong>Extension Preferences (Stored Locally):</strong> Subtitle appearance settings
-          (font size, backdrop opacity, text color, width, position, freeze lock, auto-pause preference,
-          and target translation language) and the list of sites where you disable the Extension are
-          stored locally in your browser using Chrome local storage.
-        </li>
-        <li>
-          <strong>DeepL API Key (Stored Locally):</strong> If you enter your own DeepL API key in the
-          Extension, it is stored locally in your browser (<code>chrome.storage.local</code>) and is
-          sent only in the authorization header of translation requests to DeepL&apos;s official API
-          (<code>api-free.deepl.com</code> or <code>api.deepl.com</code>). It is never sent to Unmumble
-          or any other server.
-        </li>
-        <li>
-          <strong>Selected Subtitle Text (User-Initiated Only):</strong> When you select a word or
-          phrase or request a full-line translation, the Extension sends the selected text, nearby
-          subtitle lines for context, and your target language for translation. By default, it sends
-          this information to Unmumble (<code>POST /api/translate</code>), which forwards it to DeepL.
-          If you enter your own DeepL API key in the Extension, it sends the translation request
-          directly to DeepL instead.
-        </li>
-        <li>
-          <strong>Vocabulary lookup and saving.</strong> When you select a word or phrase, the
-          Extension sends it and the proposed translation to Unmumble to check your saved cards
-          (<code>POST /api/phrases/lookup</code>). It repeats this check when you edit the translation.
-          This also applies when you use your own DeepL key. The check does not save a card.
-          When you click Save, the Extension sends the selected text, translation and subtitle
-          sentence to your account (<code>POST /api/phrases</code>). Earlier versions check for
-          saved words locally after retrieving your vocabulary (<code>GET /api/phrases</code>).
-        </li>
-      </ol>
+        <h2 id="media">Search, video and audio</h2>
+        <p>
+          On Android, the trainer asks for permission before loading third-party media.
+          To find clips, the trainer sends search phrases and selected accent options to YouGlish.
+          Tatoeba receives phrases and recording IDs to find or play audio examples. Requests
+          can go directly from your device or through Unmumble. Search terms may also appear in
+          page addresses and technical logs.
+        </p>
+        <p>
+          Unmumble uses YouTube API Services. YouTube receives requests for videos, thumbnails
+          and playback. Embedded content from YouGlish, YouTube and other media providers may
+          include ads. Providers and their partners can receive IP addresses, device and browser
+          information, identifiers and interactions, and may use cookies or similar storage for
+          playback, security, measurement and advertising. Providers may infer a general location
+          from an IP address.
+        </p>
+        <p>
+          Read the <a href="https://policies.google.com/privacy">Google Privacy Policy</a> and
+          {" "}<a href="https://www.youtube.com/t/terms">YouTube Terms of Service</a>.
+          You can review or revoke connected app access in your
+          {" "}<a href="https://security.google.com/settings/security/permissions">Google account settings</a>.
+        </p>
 
-      <h2>What Data Is NOT Collected</h2>
-      <p>
-        The Extension does not collect browsing history, analytics, telemetry, or advertising identifiers.
-        It detects HTML5 video players and reads captions in your browser. If you open a local SRT or
-        VTT file, the file stays on your device. The same translation and vocabulary rules apply to
-        text you select from it. You can disable the Extension per site or globally at any time.
-      </p>
+        <h2 id="service">Hosting, updates and support</h2>
+        <ul>
+          <li>
+            <strong>Hosting.</strong> We use <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>
+            {" "}for hosting, access control, account storage and network security. Requests can include
+            IP address, requested URL, timestamps and device or browser details. Cloudflare may
+            derive an approximate location from the IP address. We use operational logs, abuse
+            limits, errors and timing data to protect accounts and resolve problems.
+          </li>
+          <li>
+            <strong>App updates.</strong> Android checks Unmumble for signed interface updates.
+            When downloading an update, the app sends an installation identifier and plugin platform
+            and version to our server. This lets the update service distinguish installations.
+          </li>
+          <li>
+            <strong>Website feedback.</strong> When you submit the web feedback form, we store the
+            category, message, page path and query, browser information, time and delivery status.
+            To investigate the issue, we may forward the report and any screenshot you attach to
+            our support chat on <a href="https://telegram.org/privacy">Telegram</a>. Remove private
+            details before submitting. If you email us, we use your address and message to respond.
+          </li>
+        </ul>
 
-      <h2>Third-Party Services</h2>
-      <ul>
-        <li>
-          <strong><a href="https://www.deepl.com/en/privacy">DeepL SE</a></strong> receives the text
-          you select for translation, subtitle context, and target language through Unmumble or directly
-          from the Extension when you use your own DeepL API key.
-        </li>
-        <li>
-          <strong><a href="https://unmumble.online">Unmumble</a></strong> verifies your account,
-          provides the default translation service through DeepL, and stores vocabulary you choose to save.
-        </li>
-      </ul>
+        <h2 id="security">Protection and retention</h2>
+        <p>
+          We use HTTPS for transfers to our servers. We store session token hashes on the server
+          and protect Android session credentials with a key in Android Keystore. Our providers
+          may process information in countries other than the one you live in.
+        </p>
+        <ul>
+          <li>
+            Account records remain while you keep your account. You can delete individual cards,
+            saved videos and chats. Deleting a chat removes its associated reports. Cards you saved
+            separately remain in your library until you delete them.
+          </li>
+          <li>
+            App sessions expire after 30 days unless ended earlier. Signing out of Android ends
+            the app session. A separate browser session may remain signed in.
+          </li>
+          <li>
+            Guest records and local preferences remain until you remove them or clear local storage.
+            Clear app data in Android settings or clear the website’s data in your browser.
+          </li>
+        </ul>
 
-      <h2>Data Retention and Deletion</h2>
-      <ul>
-        <li>
-          Local preferences and your DeepL API key remain in your browser until you uninstall the
-          Extension. You can also remove the key at any time in the Extension popup.
-        </li>
-        <li>
-          Saved phrases in your Unmumble account can be viewed or deleted anytime at{" "}
-          <a href="https://unmumble.online/library">https://unmumble.online/library</a>.
-        </li>
-        <li>
-          You can disable the Extension on a website from the popup or revoke website permissions
-          at <code>chrome://extensions</code>.
-        </li>
-      </ul>
+        <h2 id="deletion">Delete your account and data</h2>
+        <p>
+          Use the account deletion option in Settings or
+          {" "}<a href="/delete-account">delete your account on the website</a> without installing the app.
+          Sign in and confirm the account. This removes your profile and associated learning data,
+          saved videos, chats, integration keys, sessions and assistant permissions from our active
+          systems. Clearing app data or uninstalling alone leaves the online account intact.
+        </p>
+        <p>
+          Deletion does not remotely erase local copies on other devices. Cloudflare’s
+          {" "}<a href="https://developers.cloudflare.com/d1/platform/limits/">database recovery window</a>
+          {" "}is 7 or 30 days depending on the plan. Technical logs expire separately.
+          Website feedback is stored separately without
+          an account ID. To locate a submission, contact us with the approximate date and subject.
+          Independent providers may retain information they received according to their own policies.
+        </p>
+        <p>
+          You can request access, correction or deletion by emailing <SupportEmail />.
+          We may need to verify your identity. We publish changes to this policy here and update
+          the revision date.
+        </p>
 
-      <h2>Changes to This Policy</h2>
-      <p>
-        We may update this policy if the Extension&apos;s data practices change. The latest version
-        will always be published at this URL with an updated revision date.
-      </p>
-
-      <h2>Contact</h2>
-      <p>
-        For privacy questions or support, contact:{" "}
-        <a href="mailto:koreybadenis@gmail.com">koreybadenis@gmail.com</a>
-      </p>
-    </main>
+        <ChromePrivacy />
+      </article>
+    </LegalDocument>
   );
 }

@@ -1,3 +1,4 @@
+import { mobileApproval } from "./mobile-approval";
 import { appSessionTokenFromRequest, hashAppSessionToken, issueAppSession, resolveAppSession } from "@/lib/app-session";
 import { d1AppSessionStore } from "@/lib/d1-app-sessions";
 
@@ -7,7 +8,7 @@ const isToken = (value: unknown): value is string =>
 const headers = {
   "Cache-Control": "no-store",
   "Referrer-Policy": "no-referrer",
-  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; style-src 'unsafe-inline'; base-uri 'none'",
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'",
   "X-Content-Type-Options": "nosniff",
 };
 
@@ -26,28 +27,36 @@ export async function mobileLogin(request: Request, db: D1Database) {
   const state = url.searchParams.get("state");
   if (!isToken(challenge) || !isToken(state)) return invalid();
   const user = await resolveAppSession(request, sessions);
+
+  const signIn = (switched: boolean) => {
+    const login = new URL("/login", url);
+    const back = new URLSearchParams({ challenge, state });
+    if (switched) back.set("switched", "1");
+    login.searchParams.set("returnTo", "/mobile/connect?" + back);
+    return login;
+  };
+  const redirect = (to: URL) => new Response(null, { status: 303, headers: { ...headers, Location: to.href } });
   if (request.method === "GET") {
-    if (!user) {
-      const login = new URL("/login", url);
-      login.searchParams.set("returnTo", url.pathname + "?challenge=" + challenge + "&state=" + state);
-      return new Response(null, { status: 303, headers: { ...headers, Location: login.href } });
-    }
-    const label = (user.email || user.name || "your account").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-    // Keep Origin on this same-site form POST. The external redirects still use no-referrer.
-    return new Response(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width, initial-scale=1">
-      <title>Connect Unmumble</title><style>
-      :root{color-scheme:light dark;background:#fbfaf7;color:#232220}
-      @media(prefers-color-scheme:dark){:root{background:#1d1c1b;color:#faf8f4}}
-      body{font:16px/1.5 system-ui;max-width:25rem;margin:10vh auto;padding:0 1.5rem}
-      h1{font-size:1.75rem;line-height:1.2;letter-spacing:-.04em}strong{overflow-wrap:anywhere}
-      button{width:100%;border:0;background:#c53923;color:white;font:inherit;font-weight:650;padding:.85rem;border-radius:1rem}
-      small{display:block;opacity:.8;margin:1.5rem 0 1rem}
-      </style><main><h1>Sign in to Unmumble</h1><p>Connect the mobile app to <strong>${label}</strong> to access your vocabulary and account settings.</p>
-      <small>Continue only if you started sign-in in the Unmumble app on this device.</small>
-      <form method="post"><button>Open Unmumble</button></form></main></html>`,
-    { headers: { ...headers, "Referrer-Policy": "same-origin", "Content-Type": "text/html; charset=utf-8" } });
+    if (!user) return redirect(signIn(false));
+    const page = mobileApproval(user, request.headers.get("Accept-Language") || "", url.searchParams.get("switched") === "1");
+    return new Response(page, {
+      headers: { ...headers, "Referrer-Policy": "same-origin", "Content-Type": "text/html; charset=utf-8" },
+    });
   }
   if (!user || request.method !== "POST" || request.headers.get("Origin") !== url.origin) return invalid(403);
+  if (!request.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded")
+      || Number(request.headers.get("Content-Length")) > 2048) return invalid();
+  const form = await request.formData();
+  // Another tab may have changed profiles since this approval screen was drawn.
+  if (form.get("account") !== user.subject) return redirect(url);
+  if (form.get("intent") === "switch") {
+    // Only the explicit switch button resets Access. The website session
+    // rotates in /login once Cloudflare has verified the newly selected user.
+    const logout = new URL("/cdn-cgi/access/logout", url);
+    logout.searchParams.set("returnTo", signIn(true).href);
+    return redirect(logout);
+  }
+  if (form.get("intent") !== "approve") return invalid();
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   const code = btoa(String.fromCodePoint(...bytes)).replaceAll("+", "-").replaceAll("/", "_").slice(0, 43);
   await db.batch([

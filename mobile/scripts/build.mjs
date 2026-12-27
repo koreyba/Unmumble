@@ -51,18 +51,23 @@ await build({
 });
 for (const name of ["favicon.svg", "app-theme.css", "ui.css", "site-navigation.css", "focus-theme.css",
   "interface-language.js", "theme-controller.js", "caption-navigation.js", "practice-focus.css", "practice-focus.js",
-  "youglish-video-restore.js", "video-progress-sync.js"]) {
+  "youglish-player.js", "youglish-video-restore.js", "video-progress-sync.js"]) {
   copyFileSync("../public/" + name, "www/" + name);
 }
 cpSync("../locales", "www/locales", { recursive: true });
 cpSync("../public/brand", "www/brand", { recursive: true, filter: path =>
   !path.includes("brand/") || /\/(unmumble-logo-(dark|light)\.png|apple-180\.png)$/.test(path) });
+copyFileSync("src/trainer-media.js", "www/trainer-media.js");
 const trainer = readFileSync("../public/trainer.html", "utf8")
+  .replace('<script src="/practice-focus.js"></script>',
+    '$&<script>window.unmumbleMediaBlocked = true;</script><script src="/trainer-media.js"></script>')
   .replace('<script src="/trainer-labels.js"></script>', '<script src="/mobile-runtime.js"></script>')
   .replace('<link rel="manifest" href="/manifest.webmanifest" />', "")
   .replace('<link rel="stylesheet" href="/feedback-widget.css" />', "")
   .replace('<script src="/feedback-widget.js" defer></script>', "")
   .replace(", viewport-fit=cover", "");
-if (!trainer.includes('src="/mobile-runtime.js"')) throw new Error("Trainer entry point changed");
+if (!trainer.includes('src="/mobile-runtime.js"') || !trainer.includes('src="/trainer-media.js"')) {
+  throw new Error("Trainer entry point changed");
+}
 writeFileSync("www/trainer.html", trainer);
 writeFileSync("www/selection.html", popup);

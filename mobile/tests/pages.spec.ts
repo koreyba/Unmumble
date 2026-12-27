@@ -67,7 +67,10 @@ for (const [locale, width, signedIn] of [["ru-RU", 320, false], ["en-US", 412, t
           await current.goto(current === app ? packaged + path : path);
           await expect(current.locator("main").first()).toBeVisible();
           if (path === "/logout") await expect(current.locator(".page-actions button")).toBeVisible();
-          if (path.startsWith("/trainer")) await expect(current.locator("#viewerPhrase")).toHaveText("did you");
+          if (path.startsWith("/trainer")) {
+            await expect(current.locator("#viewerPhrase")).toHaveText("did you");
+            if (current === app) await current.locator("#allowMedia").click();
+          }
           if (path === "/chat") await expect(current.locator("main")).toHaveAttribute("data-chat-state", signedIn ? "signed-in" : "guest");
           if (path === "/ai" || path === "/extension") {
             await current.locator("main details").last().locator("summary").click();

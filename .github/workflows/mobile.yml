@@ -54,6 +54,7 @@ jobs:
           node-version: 24.18.1
       - run: npm ci --ignore-scripts && npm ci --prefix mobile --ignore-scripts
       - run: npm test --prefix mobile
+      - run: node mobile/play/listing/verify.mjs
       - name: Check signed OTA availability from the release runner
         if: github.repository == 'koreyba/Unmumble'
         working-directory: mobile

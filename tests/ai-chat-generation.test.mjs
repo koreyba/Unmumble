@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { toUIMessageStream } from "ai";
+import { MockLanguageModelV4, convertArrayToReadableStream } from "ai/test";
 
 const generationModule = await import("../lib/ai-chat/generation.ts").catch(() => ({}));
 const runtimeModule = await import("../lib/ai-chat/runtime.ts").catch(() => ({}));
@@ -353,6 +354,64 @@ test("tool timeout and failure results stop terminally with exact stable codes",
   }
 });
 
+test("the browser receives only the completed, saved answer after provider filtering", async () => {
+  for (const reason of ["content-filter", "length", "stop"]) {
+    const harness = createHarness();
+    harness.input.tools = {};
+    harness.input.runtime.model = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: convertArrayToReadableStream([
+          { type: "text-start", id: "provider-id" },
+          { type: "text-delta", id: "provider-id", delta: "  Example\r\n" },
+          { type: "text-delta", id: "provider-id", delta: "answer.  " },
+          { type: "text-end", id: "provider-id" },
+          {
+            type: "finish",
+            finishReason: { unified: reason, raw: "private" },
+            usage: { inputTokens: { total: 1 }, outputTokens: { total: 4 } },
+          },
+        ]),
+      }),
+    });
+
+    const chunks = [];
+    for await (const chunk of generationModule.startAiChatGeneration(harness.input)) {
+      if (chunk.type === "text-delta") {
+        assert.equal(harness.calls.completions?.[0]?.text, chunk.delta, "never preview uncommitted text");
+      }
+      chunks.push(chunk);
+    }
+
+    assert.equal(chunks[0].messageId, "assistant-stable-id");
+    assert.equal(chunks.at(-1).finishReason, reason);
+    if (reason === "stop") {
+      assert.deepEqual(chunks.map(chunk => chunk.type), ["start", "text-start", "text-delta", "text-end", "finish"]);
+      assert.equal(chunks[2].delta, "Example\nanswer.");
+      assert.equal(chunks[1].id, chunks[2].id);
+      assert.equal(chunks[2].id, chunks[3].id);
+    } else {
+      assert.deepEqual(chunks.map(chunk => chunk.type), ["start", "finish"]);
+      assert.equal(harness.calls.completions, undefined);
+      assert.equal(harness.calls.failures[0].errorCode, "response_incomplete");
+      assert.doesNotMatch(JSON.stringify([chunks, harness.calls.failures]), /Example|answer\./u);
+    }
+  }
+});
+
+test("a filtered tool step prevents any text being saved even if the last step reports success", async () => {
+  const harness = createHarness();
+  generationModule.startAiChatGeneration(harness.input, harness.dependencies);
+  const filtered = { text: "Filtered text", finishReason: "content-filter", toolCalls: [{}] };
+  assert.equal(harness.calls.streamText.stopWhen({ steps: [filtered] }), true);
+  await harness.calls.streamText.onEnd({
+    finishReason: "stop",
+    steps: [filtered, { text: "Final text", finishReason: "stop" }],
+    usage: {},
+  });
+  assert.equal(harness.calls.completions, undefined);
+  assert.equal(harness.calls.failures[0].errorCode, "response_incomplete");
+});
+
 test("browser stream exposes only assistant text and stable public failures", async () => {
   const harness = createHarness();
   const privateChunks = [
@@ -422,29 +481,39 @@ test("browser stream exposes only assistant text and stable public failures", as
       },
     },
   ];
-  const dependencies = {
+  const dependencies = (source) => ({
     scheduleTimeout: harness.dependencies.scheduleTimeout,
     clearScheduledTimeout: harness.dependencies.clearScheduledTimeout,
     streamText(options) {
       harness.calls.streamText = options;
       return {
         stream: new ReadableStream({
-          start(controller) {
-            for (const chunk of privateChunks) controller.enqueue(chunk);
+          async start(controller) {
+            for (const chunk of source) {
+              controller.enqueue(chunk);
+              if (chunk.type === "error") await options.onError(chunk);
+            }
+            await options.onEnd({ finishReason: "stop", usage: {}, steps: [{ text: "Safe answer" }] });
             controller.close();
           },
         }),
       };
     },
     toUIMessageStream,
+  });
+
+  const read = async (source) => {
+    const stream = generationModule.startAiChatGeneration(harness.input, dependencies(source));
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    return JSON.stringify(chunks);
   };
-
-  const stream = generationModule.startAiChatGeneration(harness.input, dependencies);
-  const chunks = [];
-  for await (const chunk of stream) chunks.push(chunk);
-
-  const serialized = JSON.stringify(chunks);
-  assert.match(serialized, /Safe answer/u);
+  const failed = await read(privateChunks);
+  assert.match(failed, /provider_failed/u);
+  assert.doesNotMatch(failed, /Safe answer/u);
+  const completed = await read(privateChunks.filter(chunk => chunk.type !== "error"));
+  assert.match(completed, /Safe answer/u);
+  const serialized = failed + completed;
   for (const privateValue of [
     "PRIVATE_PROVIDER_REQUEST",
     "PRIVATE_WARNING",

@@ -2,10 +2,27 @@ const key = "unmumble.pendingLogin";
 const base64url = bytes => btoa(String.fromCodePoint(...bytes)).replaceAll("+", "-").replaceAll("/", "_").slice(0, 43);
 const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
 
-export async function beginLogin(api, storage) {
+async function loginProof() {
   const verifier = random();
-  const state = random();
   const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+  return { verifier, challenge };
+}
+
+export async function demoLogin(api, access, storage) {
+  // Abandon an unfinished browser login before beginning a different sign-in.
+  storage.removeItem(key);
+  const { verifier, challenge } = await loginProof();
+  const response = await api.request({ method: "POST", path: "/api/demo-access", body: JSON.stringify({ access, challenge }) });
+  if (response.status !== 200) throw new Error("Demo sign-in failed");
+  const { code } = JSON.parse(response.body);
+  if (!/^[a-zA-Z0-9_-]{43}$/.test(code)) throw new Error("Missing sign-in code");
+  await api.exchange({ verifier, code });
+  storage.removeItem(key);
+}
+
+export async function beginLogin(api, storage) {
+  const { verifier, challenge } = await loginProof();
+  const state = random();
   storage.setItem(key, JSON.stringify({ verifier, state, expires: Date.now() + 10 * 60_000 }));
   await api.openLogin({ challenge, state });
 }

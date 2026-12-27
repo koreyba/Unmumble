@@ -95,3 +95,11 @@
 
 .settings-line .ui-select { width: 100%; min-height: 48px; font-size: 16px; }
 .settings-line #interface-language-status:not(:empty) { display: block; margin-top: 8px; color: var(--quiet); font-size: 14px; line-height: 1.45; }
+
+.preferences .demo-access { margin-top: 12px; }
+.preferences .demo-access summary { color: var(--quiet); font-size: 14px; cursor: pointer; }
+.preferences .demo-access form { display: grid; gap: 10px; margin-top: 12px; max-width: 24rem; }
+.preferences .demo-access input { min-width: 0; width: 100%; }
+.preferences .legal-links { display: grid; justify-items: start; gap: 6px; }
+.preferences .legal-links a { display: inline-flex; align-items: center; min-height: 40px; text-decoration: underline; text-underline-offset: 3px; }
+.preferences .legal-links a:last-child { color: var(--accent-ink); }

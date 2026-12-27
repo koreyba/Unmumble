@@ -83,6 +83,7 @@ type AiChatGenerationToolPart = {
 
 type AiChatGenerationStep = {
   text?: string;
+  finishReason?: string;
   toolCalls?: readonly unknown[];
   toolResults?: readonly AiChatGenerationToolPart[];
   content?: readonly AiChatGenerationToolPart[];
@@ -137,6 +138,7 @@ function errorIsTimeout(error: unknown, depth = 0): boolean {
 
 function toolLoopFailure(steps: readonly AiChatGenerationStep[]): AiChatErrorCode | null {
   for (const step of steps) {
+    if (step.finishReason === "content-filter") return AI_CHAT_ERROR_CODES.responseIncomplete;
     for (const part of toolParts(step)) {
       if (part.type === "tool-error") {
         // The model sees why the call never ran and can correct it.
@@ -160,17 +162,11 @@ function publicTokenCount(value: unknown): number | undefined {
     : undefined;
 }
 
-function publicAiChatProviderStream(stream: ReadableStream<TextStreamPart<ToolSet>>) {
-  const publicTextIds = new Map<string, string>();
-  let nextTextId = 0;
-  const publicTextId = (providerTextId: string) => {
-    const existing = publicTextIds.get(providerTextId);
-    if (existing) return existing;
-    nextTextId += 1;
-    const created = `text-${nextTextId}`;
-    publicTextIds.set(providerTextId, created);
-    return created;
-  };
+function publicAiChatProviderStream(
+  stream: ReadableStream<TextStreamPart<ToolSet>>,
+  savedAnswer: () => string | undefined,
+) {
+  let finish: Extract<TextStreamPart<ToolSet>, { type: "finish" }> | undefined;
 
   return stream.pipeThrough(new TransformStream<
     TextStreamPart<ToolSet>,
@@ -181,21 +177,8 @@ function publicAiChatProviderStream(stream: ReadableStream<TextStreamPart<ToolSe
         case "start":
           controller.enqueue({ type: "start" });
           return;
-        case "text-start":
-          controller.enqueue({ type: "text-start", id: publicTextId(part.id) });
-          return;
-        case "text-delta":
-          controller.enqueue({
-            type: "text-delta",
-            id: publicTextId(part.id),
-            text: part.text,
-          });
-          return;
-        case "text-end":
-          controller.enqueue({ type: "text-end", id: publicTextId(part.id) });
-          return;
         case "finish":
-          controller.enqueue({
+          finish = {
             type: "finish",
             finishReason: part.finishReason,
             rawFinishReason: undefined,
@@ -216,7 +199,7 @@ function publicAiChatProviderStream(stream: ReadableStream<TextStreamPart<ToolSe
               totalTokens: publicTokenCount(part.totalUsage.totalTokens),
               raw: undefined,
             },
-          });
+          };
           return;
         case "error":
           controller.enqueue({ type: "error", error: part.error });
@@ -225,10 +208,23 @@ function publicAiChatProviderStream(stream: ReadableStream<TextStreamPart<ToolSe
           controller.enqueue({ type: "abort" });
           return;
         default:
-          // Tool, reasoning, source, file, custom, step, and raw chunks are
-          // server-only. The browser receives only the assistant's final text.
+          // A provider can filter a reply after sending its text. Discard all
+          // provisional text, tool calls, reasoning and private metadata.
           return;
       }
+    },
+    flush(controller) {
+      // The SDK awaits onEnd after the finish chunk, before closing its stream.
+      // Reuse the canonical text instead of retaining a second buffer of deltas.
+      if (!finish) return;
+      const text = savedAnswer();
+      if (finish.finishReason === "stop" && text) {
+        const id = "text-1";
+        controller.enqueue({ type: "text-start", id });
+        controller.enqueue({ type: "text-delta", id, text });
+        controller.enqueue({ type: "text-end", id });
+      }
+      controller.enqueue(finish);
     },
   }));
 }
@@ -310,6 +306,7 @@ export function startAiChatGeneration(
       : { termination: options.termination }),
   });
   let terminalTransitionComplete = false;
+  let savedAnswer: string | undefined;
   let consumerCancellationStarted = false;
   let activeTerminalTransition: Promise<void> | null = null;
   const finalizeOnce = async (transition: () => Promise<void>) => {
@@ -389,7 +386,7 @@ export function startAiChatGeneration(
     onEnd: async ({ finishReason, usage, steps, finalStep }) => {
       clearInitialActivityTimeout();
       const completedSteps = steps || [];
-      // The learner saw the text of every step, including text written next to a tool call.
+      // Include text written alongside tool calls only if the whole reply succeeds.
       const text = completedSteps.map((step) => step.text?.trim()).filter(Boolean).join("\n\n");
       const terminal = terminalTelemetry({ finishReason, steps: completedSteps, text });
       const failure = toolLoopFailure(completedSteps)
@@ -405,8 +402,8 @@ export function startAiChatGeneration(
       }
       const configuredModel = normalizeModelId(input.runtime.provenance.model, "unknown");
       const telemetry = input.runtime.normalizeTelemetry(steps || []);
-      await finalizeOnce(
-        () => input.repository.completePendingAssistant({
+      await finalizeOnce(async () => {
+        await input.repository.completePendingAssistant({
           assistantId: input.pendingAssistant.id,
           text: normalizedText.value,
           provider: input.runtime.provenance.provider,
@@ -421,8 +418,9 @@ export function startAiChatGeneration(
             ...telemetry,
           },
           terminal,
-        }),
-      );
+        });
+        savedAnswer = normalizedText.value;
+      });
     },
     onError: async ({ error }) => {
       clearInitialActivityTimeout();
@@ -448,7 +446,7 @@ export function startAiChatGeneration(
   });
 
   const uiStream = dependencies.toUIMessageStream({
-    stream: publicAiChatProviderStream(result.stream),
+    stream: publicAiChatProviderStream(result.stream, () => savedAnswer),
     generateMessageId: () => input.pendingAssistant.id,
     onError: (error) => input.runtime.mapFailure(error).code,
     sendReasoning: false,

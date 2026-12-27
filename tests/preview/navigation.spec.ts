@@ -17,7 +17,7 @@ test.describe("extension privacy disclosure", () => {
 
   test("guests can reach the Limited Use statement in one click from home", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("link", { name: "Extension privacy policy" }).click();
+    await page.getByRole("link", { name: "Privacy policy", exact: true }).click();
     await expect(page).toHaveURL("/privacy");
     await expect(page.getByRole("heading", { name: "Limited Use", exact: true })).toBeVisible();
     await expect(page.getByText(/complies with the Chrome Web Store User Data Policy/)).toBeVisible();
@@ -28,7 +28,7 @@ test.describe("extension privacy disclosure", () => {
 });
 
 test("navigation always checks for the current HTML build", async ({ request }) => {
-  for (const path of ["/", "/settings", "/library", "/chat", "/practice", "/videos", "/privacy"]) {
+  for (const path of ["/", "/settings", "/library", "/chat", "/practice", "/videos", "/privacy", "/terms", "/delete-account"]) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
     const policy = response.headers()["cache-control"];

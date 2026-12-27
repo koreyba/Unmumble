@@ -479,7 +479,7 @@ test("a native start followed by a pause cancels any pending play command", asyn
   }));
   await page.clock.install();
   await page.goto("/trainer?phrase=tell+me&play=1");
-  await expect(page.locator("body")).toHaveAttribute("data-native-paused", "true");
+  await expect(page.frameLocator("#youglishWidgetHost iframe").locator("body")).toHaveAttribute("data-native-paused", "true");
   await page.clock.fastForward(2_000);
   await expect(page.locator("#playPauseBtn")).toHaveAttribute("aria-label", "Play playback");
 });

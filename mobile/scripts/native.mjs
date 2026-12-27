@@ -30,7 +30,7 @@ if (platform === "android") {
     const { width, height } = await sharp(path).metadata();
     await icon(path, width, height, Math.round(Math.min(width, height) * 0.24));
   }
-  const code = process.env.ANDROID_VERSION_CODE || "5";
+  const code = process.env.ANDROID_VERSION_CODE || "6";
   if (!/^[1-9]\d{0,8}$/.test(code)) throw new Error("Invalid Android version code.");
   const local = mode === "device-test";
   const main = "android/app/src/main/";

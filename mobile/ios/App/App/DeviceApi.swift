@@ -75,7 +75,8 @@ final class DeviceApi {
         let (data, raw) = try await client.data(for: request)
         guard let response = raw as? HTTPURLResponse, !(300..<400).contains(response.statusCode)
         else { throw URLError(.badServerResponse) }
-        if path == "/api/logout", method == "POST", response.statusCode == 200, account == token {
+        if (path == "/api/logout" || path == "/api/delete-account"),
+           method == "POST", response.statusCode == 200, account == token {
             SecItemDelete(item as CFDictionary)
         }
         return ["status": response.statusCode, "body": String(decoding: data, as: UTF8.self),

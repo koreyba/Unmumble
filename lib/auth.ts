@@ -8,10 +8,6 @@ import {
 export const LEGACY_OWNER_EMAIL = "koreybadenis@gmail.com";
 export const LEGACY_OWNER_ID = "legacy:" + LEGACY_OWNER_EMAIL;
 
-const USER_CACHE_TTL_MS = 5 * 60 * 1_000;
-const MAX_CACHED_USERS = 128;
-const ensuredUsers = new Map<string, { expiresAt: number; promise: Promise<void> }>();
-
 export function getAuthenticatedUser(request: Request) {
   return decodeUserContext(request.headers.get(AUTHENTICATED_USER_HEADER));
 }
@@ -30,35 +26,9 @@ export function unauthorizedResponse() {
 }
 
 export async function getCurrentUser(request: Request) {
-  const user = getAuthenticatedUser(request);
-  if (!user) return null;
-  await ensureUserOnce(user);
-  return user;
-}
-
-async function ensureUserOnce(user: AuthenticatedUser) {
-  const now = Date.now();
-  const cached = ensuredUsers.get(user.subject);
-  if (cached && cached.expiresAt > now) {
-    await cached.promise;
-    return;
-  }
-
-  const promise = ensureUser(user);
-  ensuredUsers.set(user.subject, { expiresAt: now + USER_CACHE_TTL_MS, promise });
-  if (ensuredUsers.size > MAX_CACHED_USERS) {
-    const oldest = ensuredUsers.keys().next().value;
-    if (oldest) ensuredUsers.delete(oldest);
-  }
-
-  try {
-    await promise;
-  } catch (error) {
-    if (ensuredUsers.get(user.subject)?.promise === promise) ensuredUsers.delete(user.subject);
-    throw error;
-  }
-
-  ensuredUsers.set(user.subject, { expiresAt: Date.now() + USER_CACHE_TTL_MS, promise: Promise.resolve() });
+  // The worker looked up the session by joining users. Only explicit sign-in
+  // creates an account. A request still in flight must not recreate a deleted user.
+  return getAuthenticatedUser(request);
 }
 
 export async function ensureUser(user: AuthenticatedUser) {

@@ -2,7 +2,7 @@ import { Capacitor, CapacitorHttp, registerPlugin } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { LiveUpdate } from "@capawesome/capacitor-live-update";
 import { activateBundle, channel, scheme, stageUpdate } from "./updates.js";
-import { beginLogin, finishLogin } from "./auth.js";
+import { beginLogin, demoLogin, finishLogin } from "./auth.js";
 import { nativeFetch } from "./transport.js";
 
 async function checkUpdates(api) {
@@ -17,6 +17,9 @@ async function checkUpdates(api) {
 
 if (Capacitor.isNativePlatform()) {
   const api = registerPlugin("Unmumble");
+  if (location.pathname.replace(/\/$/, "") === "/settings" || location.pathname === "/integrations") {
+    window.unmumbleDemoLogin = access => demoLogin(api, access, localStorage);
+  }
   window.fetch = nativeFetch(api, location, window.fetch.bind(window));
   const failed = () => window.alert("Sign-in failed. Please try again from Unmumble.");
   document.addEventListener("click", event => {

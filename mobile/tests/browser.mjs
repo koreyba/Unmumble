@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { catalogFixture } from "../../tests/e2e/helpers/catalog.ts";
+import { testMedia } from "./media.mjs";
 
 const www = fileURLToPath(new URL("../www/", import.meta.url));
 // Library starts on single sounds. Empty Practice suggests whole phrases.
@@ -34,6 +35,8 @@ async function packagedPhone(t, locale) {
   });
   return page;
 }
+
+testMedia(packagedPhone);
 
 test("the packaged app renders its routes without a remote website", async t => {
   const page = await packagedPhone(t);
@@ -102,11 +105,15 @@ for (const platform of ["android", "ios"]) {
     await page.emulateMedia({ colorScheme: system });
     await page.setViewportSize({ width: 320, height: 360 });
     let preference = "";
+    let approved = false;
+    let closed = false;
     const calls = [];
     const selected = '  Hold   off <b> ';
     await page.exposeFunction("nativeMessage", async message => {
       const { operation, id, data } = message;
-      if (operation === "ready") return page.evaluate(([text, theme]) => window.showSelection(text, theme), [selected, preference]);
+      if (operation === "ready") return page.evaluate(args => window.showSelection(...args), [selected, preference, approved]);
+      if (operation === "consent") { approved = true; return; }
+      if (operation === "close") { closed = true; return; }
       if (operation === "theme") {
         preference = message.theme;
         return;
@@ -137,7 +144,16 @@ for (const platform of ["android", "ios"]) {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     };
     await page.setContent(html);
+    await page.getByText(/sends the selected text to DeepL/).waitFor();
+    assert.deepEqual(calls, []);
+    await page.getByRole("button", { name: "Cancel" }).click();
+    assert.equal(closed, true);
+    assert.equal(approved, false);
+    assert.deepEqual(calls, []);
+    await page.setContent(html);
+    await page.getByRole("button", { name: "Allow and translate" }).click();
     await page.getByText("Already in your vocabulary", { exact: false }).waitFor();
+    assert.equal(approved, true);
     await checkBrand(system);
     assert.equal(await page.locator("#term").textContent(), "Hold off <b>");
     assert.equal(await page.locator("#term b").count(), 0);
@@ -161,3 +177,33 @@ for (const platform of ["android", "ios"]) {
     assert.equal(preference, system);
   });
 }
+
+test("native AI waits for permission, remembers it only for the current account and supports declining", async t => {
+  const page = await packagedPhone(t, "en-US");
+  // The runtime has already selected web transport. Only the native UI flag is needed here.
+  await page.route("**/mobile-runtime.js", route => route.fulfill({
+    contentType: "text/javascript", body: "window.Capacitor = {isNativePlatform: () => true};",
+  }));
+  let id = "demo-one";
+  let loads = 0;
+  await page.route("**/api/session", route => route.fulfill({ json: { user: { id, name: "Demo", email: "demo@example.org" } } }));
+  await page.route("**/api/ai/chats", route => {
+    loads++;
+    return route.fulfill({ json: { generationConfigured: true, chats: [] } });
+  });
+  const open = () => page.goto("https://localhost/chat");
+  await open();
+  await page.getByText(/OpenRouter/).waitFor();
+  await page.getByRole("link", { name: "Cancel" }).click();
+  await page.waitForURL("https://localhost/");
+  assert.equal(loads, 0);
+  await open();
+  await page.getByRole("button", { name: /Allow and open chat/ }).click();
+  await page.locator(".ai-chat-workspace").waitFor();
+  await page.reload();
+  await page.locator(".ai-chat-workspace").waitFor();
+  id = "demo-two";
+  await page.reload();
+  await page.getByText(/OpenRouter/).waitFor();
+  assert.ok(loads >= 1);
+});

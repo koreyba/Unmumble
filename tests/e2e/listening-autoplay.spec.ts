@@ -12,7 +12,9 @@ async function openListeningLink(page: Page, scenario: "unstarted" | "buffering"
       window.YG = { Widget: class {
         constructor(id, { events }) {
           this.events = events;
-          document.addEventListener("click", event => { this.activated = event.isTrusted; }, { capture: true });
+          window.addEventListener("message", event => {
+            if (event.source === parent && event.data === "trusted-play-click") this.activated = true;
+          });
         }
         fetch() {
           queueMicrotask(() => {
@@ -40,31 +42,38 @@ async function openListeningLink(page: Page, scenario: "unstarted" | "buffering"
     `,
   }));
   await page.goto("/trainer?phrase=serendipity&play=1");
-  await expect(page.locator("body")).toHaveAttribute("data-provider-state", /-1|3|5/);
+  const body = page.frameLocator("#youglishWidgetHost iframe").locator("body");
+  await expect(body).toHaveAttribute("data-provider-state", /-1|3|5/);
+  return body;
 }
 
 for (const scenario of ["unstarted", "buffering"] as const) {
   test(`a listening link starts a clip left ${scenario} by the player`, async ({ page }) => {
-    await openListeningLink(page, scenario);
+    const body = await openListeningLink(page, scenario);
     await page.clock.runFor(4_000);
-    const body = page.locator("body");
-    expect(await body.getAttribute("data-provider-state")).toBe("1");
+    await expect(body).toHaveAttribute("data-provider-state", "1");
     expect(await body.getAttribute("data-interrupted-buffering")).toBeNull();
     await page.getByRole("button", { name: "Pause playback" }).click();
     await page.clock.runFor(10_000);
-    expect(await body.getAttribute("data-provider-state")).toBe("2");
+    await expect(body).toHaveAttribute("data-provider-state", "2");
   });
 }
 
 test("a blocked listening link stops retrying and still accepts one tap", async ({ page }) => {
-  await openListeningLink(page, "blocked");
+  const body = await openListeningLink(page, "blocked");
   await page.clock.runFor(10_000);
-  const body = page.locator("body");
   const attempts = Number(await body.getAttribute("data-attempts"));
   expect(attempts).toBeGreaterThan(1);
   expect(attempts).toBeLessThanOrEqual(4);
   await page.clock.runFor(30_000);
   expect(Number(await body.getAttribute("data-attempts"))).toBe(attempts);
+  // The fake provider cannot observe trusted clicks in its parent anymore.
+  await page.locator("#playPauseBtn").evaluate(button => {
+    button.addEventListener("click", event => {
+      const frame = document.querySelector<HTMLIFrameElement>("#youglishWidgetHost iframe");
+      if (event.isTrusted) frame?.contentWindow?.postMessage("trusted-play-click", "*");
+    }, { capture: true, once: true });
+  });
   await page.getByRole("button", { name: "Play playback" }).click();
   await expect(body).toHaveAttribute("data-provider-state", "1");
 });

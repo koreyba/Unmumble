@@ -1,0 +1,3 @@
+Unmumble demo access
+
+Open Settings (gear, bottom right). Expand Demo access under Guest account. Paste the supplied password into Access code and tap Open demo. No username, Google sign-in or one-time code is needed. Use sample data only. This profile is shared. Translation works without a personal API key. Open AI Chat and accept the disclosure to test a lesson. Tap a Library phrase for media practice. If you delete the profile, use the same code to open a fresh one.

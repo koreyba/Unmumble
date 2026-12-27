@@ -1,0 +1,27 @@
+.delete-account {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  max-width: 660px;
+  margin: clamp(24px, 5vw, 64px) auto 0;
+  padding: 0 20px calc(124px + env(safe-area-inset-bottom));
+  color: var(--app-text);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.delete-account h1 {
+  margin: 0;
+  font: 700 clamp(1.75rem, 5vw, 2.5rem) / 1.13 var(--app-display-font);
+  letter-spacing: -.035em;
+}
+
+.delete-account p, .delete-account ul { margin: 0; }
+.delete-account ul { padding-inline-start: 1.25em; list-style: disc; color: var(--app-muted); }
+.delete-account li + li { margin-top: 8px; }
+.delete-account a:not(.ui-button) { color: var(--accent-2); text-decoration: underline; text-underline-offset: .2em; }
+.delete-account .ui-button { max-width: 100%; height: auto; min-height: 44px; white-space: normal; }
+.delete-account [role="alert"] { color: var(--danger); }
+.delete-account .delete-account-card, .delete-account form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.delete-account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.delete-account-actions button { flex: 1 1 max-content; }

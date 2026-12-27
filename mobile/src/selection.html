@@ -42,6 +42,8 @@
       margin: 16px 0; font-size: 30px; line-height: 1.2; letter-spacing: -.04em;
       overflow-wrap: anywhere; max-height: 2.4em; overflow: auto;
     }
+    [hidden] { display: none !important }
+    #cancel { width: 100%; padding: 10px 0; min-height: 44px }
     .translation { background: var(--wash); border-radius: 16px; padding: 12px 15px }
     .translation:focus-within { outline: 2px solid var(--focus); outline-offset: 1px }
     label { display: flex; justify-content: space-between; align-items: center; color: var(--quiet); font-size: 14px; cursor: text }
@@ -78,17 +80,18 @@
     </button>
   </header>
   <h1 id="term" dir="auto">Selected text</h1>
-  <div class="translation">
+  <div class="translation" hidden>
     <label for="meaning">Translation
       <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 4 4 4M4 16 17 3a2.83 2.83 0 0 1 4 4L8 20l-5 1z"/></svg>
     </label>
     <textarea id="meaning" rows="2" dir="auto" disabled></textarea>
   </div>
-  <output id="status" aria-live="polite">Translating…</output>
+  <output id="status" aria-live="polite"></output>
   <button id="action" disabled>
     <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16l-7-4-7 4zM9 10h6m-3-3v6"/></svg>
     <span id="action-label">Save to Unmumble</span>
   </button>
+  <button id="cancel" hidden>Cancel</button>
   <script>/* selection-script */</script>
 </body>
 </html>

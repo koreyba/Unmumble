@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+const trainer = "https://localhost/trainer.html?phrase=tell+me";
+const provider = "https://youglish.com/public/emb/widget.js";
+const player = "#youglishWidgetHost iframe";
+const widget = `
+  window.YG = { Widget: class {
+    constructor(id, { events }) { this.events = events; }
+    fetch(query, language) {
+      document.body.dataset.query = JSON.stringify([query, language]);
+      this.events.onFetchDone({ totalResult: 1 });
+      this.events.onVideoChange({ video: "example0001", trackNumber: 0 });
+      this.events.onPlayerReady();
+      this.events.onCaptionChange({ video: "example0001", id: 1, caption: "Please [[[tell me]]] more." });
+      this.events.onPlayerStateChange({ state: 2 });
+    }
+    play() { this.events.onPlayerStateChange({ state: 1 }); }
+    pause() { this.events.onPlayerStateChange({ state: 2 }); }
+  } };
+  window.onYouglishAPIReady();
+`;
+
+async function monitor(page) {
+  const requests = [];
+  page.on("request", request => {
+    if (new URL(request.url()).hostname !== "localhost") requests.push(request.url());
+  });
+  await page.route(provider, route => route.fulfill({ contentType: "application/javascript", body: widget }));
+  return requests;
+}
+
+export function testMedia(packagedPhone) {
+  test("online examples stay off after declining, including source changes and later launches", async t => {
+    const page = await packagedPhone(t, "ru-RU");
+    const requests = await monitor(page);
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(trainer + "&play=1");
+    const dialog = page.locator("#mediaConsent");
+    await page.getByRole("heading", { name: "Разрешить примеры из сети?" }).waitFor();
+    for (const word of ["YouGlish", "Tatoeba", "YouTube", "IP-адрес", "аналитики", "рекламы"]) {
+      assert.ok((await dialog.innerText()).includes(word));
+    }
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await page.locator("#declineMedia").click();
+    await page.locator("#practiceSettingsButton").click();
+    await page.locator('[data-source="tatoeba"]').click();
+    await page.locator('[data-source="youglish"]').click();
+    await page.reload();
+    await page.locator("#reviewMedia").waitFor();
+    assert.equal(await dialog.isVisible(), false);
+    assert.deepEqual(requests, []);
+    assert.equal(await page.locator(player).count(), 0);
+    await page.locator("#reviewMedia").click();
+    await page.keyboard.press("Escape");
+    assert.deepEqual(requests, []);
+  });
+
+  test("only the isolated player loads provider code, with captions, playback and revocation", async t => {
+    const page = await packagedPhone(t);
+    const requests = await monitor(page);
+    await page.goto(trainer);
+    await page.locator("#allowMedia").waitFor();
+    assert.deepEqual(requests, []);
+    await page.locator("#allowMedia").click();
+    await page.locator("mark").waitFor();
+    assert.deepEqual(requests, [provider]);
+    assert.equal(await page.locator('script[src*="youglish.com"]').count(), 0);
+    const frame = page.frameLocator(player).locator("body");
+    assert.equal(await frame.getAttribute("data-query"), JSON.stringify(['"tell me"', "english"]));
+    assert.deepEqual(await frame.evaluate(() => {
+      const blocked = read => { try { read(); return false; } catch { return true; } };
+      return [window.origin, blocked(() => parent.document), blocked(() => parent.Capacitor), blocked(() => localStorage)];
+    }), ["null", true, true, true]);
+    await page.getByRole("button", { name: "Play playback" }).click();
+    await page.getByRole("button", { name: "Pause playback" }).click();
+    await page.reload();
+    await page.locator("mark").waitFor();
+    assert.deepEqual(requests, [provider, provider]);
+    await page.locator("#practiceSettingsButton").click();
+    await page.locator("#mediaSettings").click();
+    await Promise.all([page.waitForEvent("domcontentloaded"), page.locator("#declineMedia").click()]);
+    await page.locator("#reviewMedia").waitFor();
+    assert.equal(await page.locator(player).count(), 0);
+    assert.deepEqual(requests, [provider, provider]);
+  });
+
+  test("a shared phone asks the next account before loading any media", async t => {
+    const page = await packagedPhone(t);
+    const requests = await monitor(page);
+    let id = "first";
+    await page.route("**/api/session", route => route.fulfill({ json: { user: { id } } }));
+    await page.goto(trainer);
+    await page.locator("#allowMedia").click();
+    await page.locator("mark").waitFor();
+    id = "second";
+    await page.reload();
+    await page.locator("#declineMedia").click();
+    assert.deepEqual(requests, [provider]);
+  });
+
+  test("an old WebView exposing androidBridge inside subframes cannot load third-party code", async t => {
+    const page = await packagedPhone(t);
+    const requests = await monitor(page);
+    await page.addInitScript(() => { if (parent !== window) window.androidBridge = {}; });
+    await page.goto(trainer);
+    await page.locator("#allowMedia").click();
+    await page.locator("#status.error").waitFor();
+    assert.match(await page.locator("#status").innerText(), /Android System WebView.*Tatoeba/);
+    assert.equal(await page.locator(player).count(), 0);
+    assert.deepEqual(requests, []);
+  });
+
+  test("a failed provider shows a recovery message and never loads in the parent", async t => {
+    const page = await packagedPhone(t, "ru-RU");
+    await page.route(provider, route => route.abort());
+    await page.goto(trainer);
+    await page.locator("#allowMedia").click();
+    await page.locator("#status.error").filter({ hasText: "Проверьте подключение" }).waitFor();
+    assert.equal(await page.locator('script[src*="youglish.com"], #youglishWidgetHost iframe').count(), 0);
+  });
+
+  test("Tatoeba search and audio wait for permission and never start the video service", async t => {
+    const page = await packagedPhone(t);
+    const requests = await monitor(page);
+    await page.addInitScript(() => {
+      localStorage.setItem("unmumble-trainer-v1:anonymous", JSON.stringify({ source: "tatoeba" }));
+      HTMLMediaElement.prototype.play = async function() {};
+    });
+    await page.route("https://api.tatoeba.org/v1/sentences?*", route => route.fulfill({
+      headers: { "Access-Control-Allow-Origin": "*" },
+      json: { data: [{ id: 1, text: "Please tell me.", audios: [{ id: 10, author: "Example", license: "CC BY" }] }] },
+    }));
+    await page.goto(trainer);
+    await page.locator("#declineMedia").click();
+    await page.locator("#reviewMedia").click();
+    assert.deepEqual(requests, []);
+    await page.locator("#allowMedia").click();
+    await page.locator("#tatoebaAudio[src]").waitFor({ state: "attached" });
+    assert.equal(new URL(requests[0]).searchParams.get("q"), "tell me");
+    assert.equal(await page.locator("#tatoebaAudio").getAttribute("src"), "https://api.tatoeba.org/v1/audios/10/file");
+    assert.ok(requests.every(url => url.startsWith("https://api.tatoeba.org/")));
+  });
+}

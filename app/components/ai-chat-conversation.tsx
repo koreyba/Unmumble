@@ -12,6 +12,7 @@ import {
 import { ArrowDownIcon, MenuIcon, RetryIcon, SparkleIcon } from "@/app/components/ai-chat-icons";
 import { ChatSelectionActions } from "@/app/components/ai-chat-selection-actions";
 import { AiChatComposer } from "@/app/components/ai-chat-composer";
+import { ReportReply } from "@/app/components/report-reply";
 import { InteractiveEnglishText } from "@/app/components/interactive-english-text";
 import { Badge, Button, EmptyState, Notice } from "@/app/components/ui";
 import {
@@ -203,6 +204,9 @@ export function ChatConversation({
               >
                 <span className="ai-chat-message-role">{message.role === "user" ? t("chat.you") : "Unmumble AI"}</span>
                 {body}
+                {message.role === "assistant" && text && (!turnBusy || message !== messages.at(-1)) && (
+                  <ReportReply chatId={chat.id} messageId={message.id} />
+                )}
                 {failed && (
                   <Notice
                     action={(

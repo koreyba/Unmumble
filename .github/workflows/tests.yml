@@ -121,6 +121,14 @@ jobs:
             mobile/release/mobile/v2/latest.json
           if-no-files-found: error
           retention-days: 14
+      - name: Prepare Play Console materials without publishing to Google
+        run: node mobile/scripts/play-package.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Unmumble-Play-${{ env.ANDROID_VERSION_CODE }}
+          path: mobile/release/play/
+          if-no-files-found: error
+          retention-days: 14
       - name: Refuse to deploy an obsolete run
         env:
           GH_TOKEN: ${{ github.token }}

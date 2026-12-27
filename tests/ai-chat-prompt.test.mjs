@@ -40,7 +40,9 @@ test("prompt keeps vocabulary practice learner-led and explains in Russian", () 
   const result = build();
 
   assert.equal(result.id, "unmumble.vocabulary-practice");
-  assert.equal(result.version, "8");
+  assert.equal(result.version, "9");
+  assert.match(result.system, /Safety rules take priority/);
+  assert.match(result.system, /child exploitation/);
   assert.match(result.system, /focused English vocabulary practice partner/);
   assert.match(result.system, /clear English-learning purpose/);
   assert.match(result.system, /Vocabulary operations in Unmumble are always in scope/);

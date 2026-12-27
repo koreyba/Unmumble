@@ -98,6 +98,10 @@ public final class TranslateActivity extends Activity {
             } catch (org.json.JSONException invalid) { return; }
             if (op.equals("close")) { runOnUiThread(TranslateActivity.this::finish); return; }
             if (op.equals("ready")) popupReady = true;
+            if (op.equals("consent")) {
+                preferences.edit().putBoolean("selectionConsentV1", true).apply();
+                return;
+            }
             if (op.equals("theme")) {
                 String theme = message.optString("theme");
                 if (theme.equals("light") || theme.equals("dark")) preferences.edit().putString("theme", theme).apply();
@@ -109,7 +113,8 @@ public final class TranslateActivity extends Activity {
                     if (op.equals("ready")) {
                         account = api.account();
                         String theme = preferences.getString("theme", "");
-                        evaluate("window.showSelection(" + JSONObject.quote(text) + "," + JSONObject.quote(theme) + ")");
+                        boolean approved = preferences.getBoolean("selectionConsentV1", false);
+                        evaluate("window.showSelection(" + JSONObject.quote(text) + "," + JSONObject.quote(theme) + "," + approved + ")");
                         return;
                     }
                     id = message.getInt("id");

@@ -7,6 +7,11 @@
  * Feedback button. Colours are semantic tokens only, so both themes follow.
  */
 
+.chat-consent { max-width: 34rem; margin: auto; line-height: 1.55; }
+.chat-consent h2 { line-height: 1.2; margin: 0 0 1rem; }
+.chat-consent a:not([class]) { color: inherit; text-decoration: underline; }
+.chat-consent div { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1.5rem; }
+
 .ai-chat-shell {
   /* Fixed chrome around the page, mirrored from public/site-navigation.css. */
   --ai-chat-top-nav: 67px;
@@ -845,3 +850,8 @@ body:has(.ai-chat-workspace) .feedback-trigger {
   .ai-chat-generation-status.busy::before { animation: none; }
   .ai-chat-typing i { animation: none; opacity: .6; }
 }
+
+.ai-chat-message .reply-report { margin-top: 6px; color: var(--color-text-secondary); font-size: 13px; line-height: 1.45; }
+.ai-chat-message .reply-flag { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; background: none; border: 0; color: inherit; padding: 0 6px; }
+.ai-chat-message .reply-flag:hover, .ai-chat-message .reply-flag:focus-visible { text-decoration: underline; }
+.ai-chat-message .reply-report p { margin: 0 0 8px; }

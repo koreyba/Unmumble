@@ -46,6 +46,7 @@ function closePopup() {
   send({ operation: "close" });
 }
 byId("close").onclick = closePopup;
+byId("cancel").onclick = closePopup;
 const themeButton = byId("theme");
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
@@ -111,6 +112,8 @@ async function lookup(delay = 0) {
   }, delay);
 }
 async function translate() {
+  byId("cancel").hidden = true;
+  document.querySelector(".translation").hidden = false;
   display("Translating…");
   meaning.disabled = true;
   try {
@@ -130,12 +133,21 @@ async function translate() {
   }
 }
 meaning.oninput = () => lookup(300);
-window.showSelection = (selection, preference) => {
+window.showSelection = (selection, preference, approved) => {
   const systemTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   applyTheme(preference === "light" || preference === "dark" ? preference : systemTheme);
   text = selection.normalize("NFC").trim().replace(/\s+/gu, " ");
   byId("term").textContent = text;
   if (!text || text.length > 5000) return display("Select between 1 and 5,000 characters.", "Close", closePopup);
-  void translate();
+  if (approved === true) return void translate();
+  byId("cancel").hidden = false;
+  const notice = approved === false
+    ? "When you use this shortcut, Unmumble sends the selected text to DeepL for translation. Allow this on this device?"
+    : "Unmumble will send this selection to DeepL for translation.";
+  display(notice, approved === false ? "Allow and translate" : "Translate", () => {
+    // Older OTA-compatible shells have no preference store for this permission.
+    if (approved === false) send({ operation: "consent" });
+    void translate();
+  });
 };
 send({ operation: "ready" });

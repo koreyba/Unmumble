@@ -5,6 +5,7 @@ import Security
 final class DeviceApi {
     static let origin = "https://unmumble.online"
     private static let service = "online.unmumble.app.session"
+    private static let sessionEndingPaths: Set<String> = ["/api/logout", "/api/delete-account"]
     private var item: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: Self.service,
@@ -75,7 +76,8 @@ final class DeviceApi {
         let (data, raw) = try await client.data(for: request)
         guard let response = raw as? HTTPURLResponse, !(300..<400).contains(response.statusCode)
         else { throw URLError(.badServerResponse) }
-        if path == "/api/logout", method == "POST", response.statusCode == 200, account == token {
+        if Self.sessionEndingPaths.contains(path),
+           method == "POST", response.statusCode == 200, account == token {
             SecItemDelete(item as CFDictionary)
         }
         return ["status": response.statusCode, "body": String(decoding: data, as: UTF8.self),

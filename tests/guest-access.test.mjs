@@ -42,6 +42,7 @@ test("guest allowlist exposes only UI, static assets and read-only Tatoeba", () 
     "/locales/pt-BR.json",
     "/feedback-widget.css",
     "/feedback-widget.js",
+    "/youglish-player.js",
     "/youglish-video-restore.js",
     "/video-progress-sync.js",
     "/manifest.webmanifest",

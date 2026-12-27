@@ -710,7 +710,7 @@ button.ui-chip:active { transform: scale(.96); }
 .ui-help__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ui-help__title { color: var(--color-text-primary); font-size: 13px; font-weight: 750; }
 .ui-help__text { margin: 0; color: var(--color-text-secondary); font-size: 12.5px; line-height: 1.5; }
-.ui-help__example { color: var(--color-phonetic); font-family: var(--app-phonetic-font); font-size: 12.5px; font-weight: 600; }
+.ui-help__example { color: var(--color-phonetic); font-family: var(--app-ui-font); font-size: 12.5px; font-weight: 600; }
 
 @keyframes ui-pop { from { opacity: 0; transform: translateY(-4px) scale(.97); } to { opacity: 1; transform: none; } }
 

@@ -111,7 +111,7 @@ export function hasSameOrigin(request: Request): boolean {
 
 export async function readBoundedJsonObject(
   request: Request,
-  maxBytes = AI_CHAT_LIMITS.bodyBytes,
+  maxBytes: number = AI_CHAT_LIMITS.bodyBytes,
 ): Promise<AiChatValidationResult<Record<string, unknown>>> {
   const declaredLength = request.headers.get("Content-Length");
   if (declaredLength !== null) {

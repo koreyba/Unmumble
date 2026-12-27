@@ -4,6 +4,7 @@ import { use, useCallback, useEffect, useState } from "react";
 import { InstallSettings } from "@/app/components/install-app";
 import { InterfaceLanguageSettings, useTranslate } from "@/app/components/interface-language";
 import { AppearanceSettings } from "@/app/components/appearance-settings";
+import { AccountSafety, DemoAccess } from "@/app/components/account-safety";
 import { isFocusView, type ViewPageProps } from "@/app/components/focus-view";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
@@ -216,6 +217,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
             <div>
               <p>{t("settings.signInSync")}</p>
               <ButtonLink href={signInHref("/settings")} native variant="primary">{t("auth.google")}</ButtonLink>
+              <DemoAccess />
             </div>
           </section>
           <AppearanceSettings />
@@ -223,6 +225,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           <InstallSettings />
           <ExtensionLink />
           <AssistantLink />
+          <AccountSafety />
         </main>
       </>
     );
@@ -275,6 +278,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
   );
   const keyForm = (
     <div className="settings-card__form">
+      {session.id.startsWith("demo:play-") && <Notice>{t("demo.shared")}</Notice>}
       <Field
         htmlFor="deepl-key"
         label={integration?.source === "default" ? t("settings.optionalKey") : t("settings.key")}
@@ -319,6 +323,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           <section className="settings-line settings-account" aria-labelledby="account-heading">
             <h2 id="account-heading">{t("settings.account")}</h2>
             <p className="settings-email">{session.email}</p>
+            {session.id.startsWith("demo:play-") && <Notice>{t("demo.shared")}</Notice>}
           </section>
           <AppearanceSettings />
           <InterfaceLanguageSettings />
@@ -343,6 +348,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
               </details>
             </div>
           </section>
+          <AccountSafety />
         </main>
       </>
     );

@@ -9,6 +9,8 @@ import Videos from "@/app/videos/page";
 import Settings from "@/app/integrations/page";
 import Logout from "@/app/logout/page";
 import Privacy from "@/app/privacy/page";
+import Terms from "@/app/terms/page";
+import DeleteAccount from "@/app/delete-account/page";
 import Assistant from "@/app/ai/page";
 import Extension from "@/app/extension/page";
 import "./mobile.css";
@@ -20,9 +22,10 @@ const routes = {
   "/": HomeLanding,
   "/practice": () => <PhraseWorkspace surface="practice" focus />,
   "/library": () => <PhraseWorkspace surface="library" focus />,
-  "/videos": Videos, "/chat": () => <AiPracticeChat focus />,
+  "/videos": Videos, "/chat": () => <AiPracticeChat focus askBeforeChat={window.Capacitor?.isNativePlatform()} />,
   "/settings": Settings, "/integrations": Settings, "/logout": Logout,
   "/privacy": Privacy, "/ai": Assistant, "/extension": Extension,
+  "/terms": Terms, "/delete-account": DeleteAccount,
 };
 const path = location.pathname.replace(/\/$/, "") || "/";
 const Page = routes[path] ?? HomeLanding;

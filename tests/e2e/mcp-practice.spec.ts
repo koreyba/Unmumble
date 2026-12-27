@@ -37,7 +37,7 @@ test("the chat widget autoplays unsaved text and opens its direct link", async (
   const app = page.frameLocator("#app");
   const trainer = app.frameLocator("iframe");
   await expect(trainer.locator("#viewerPhrase")).toHaveText("rock & roll?");
-  await expect(trainer.locator("body")).toHaveAttribute("data-played-query", '"rock & roll?"');
+  await expect(trainer.frameLocator("#youglishWidgetHost iframe").locator("body")).toHaveAttribute("data-played-query", '"rock & roll?"');
   expect(await trainer.locator("body").evaluate(() => localStorage.getItem("unmumble-guest-library-v1"))).toBeNull();
   await app.getByRole("link").click();
   await expect(page.locator("body")).toHaveAttribute("data-open", url);
@@ -47,6 +47,7 @@ const sessionKey = "unmumble-trainer-v1:learner";
 const savedUrl = "/trainer?phrase=example&phraseId=p1&play=1&saved=1";
 async function savedSession(page: import("@playwright/test").Page, guest = false) {
   await page.addInitScript(key => {
+    if (location.origin === "null") return;
     localStorage.setItem(key, JSON.stringify({ source: "youglish", accent: "uk", exampleMode: "all" }));
     HTMLMediaElement.prototype.play = async function() { document.body.dataset.audio = this.src; };
   }, sessionKey);
@@ -89,15 +90,16 @@ test("a link selects an exact saved audio in the widget without starting YouGlis
   await expect(app.locator("a")).toHaveAttribute("href", url);
   const trainer = app.frameLocator("iframe");
   await expect(trainer.locator("body")).toHaveAttribute("data-audio", /\/202\/file$/);
-  await expect(trainer.locator("script[data-unmumble-youglish]")).toHaveCount(0);
+  await expect(trainer.locator("script[src*='youglish.com'], #youglishWidgetHost iframe")).toHaveCount(0);
 });
 
 test("saved YouGlish links target the clip and keep the learner's settings", async ({ page }) => {
   await savedSession(page);
   await page.goto(savedUrl + "&provider=youglish&exampleId=video&accent=aus");
-  await expect(page.locator("body")).toHaveAttribute("data-request", JSON.stringify(["stored query #example0001", "english", "aus"]));
-  await expect(page.locator("body")).toHaveAttribute("data-played", "yes");
-  await expect(page.locator("body")).toHaveAttribute("data-fetch-count", "1");
+  const player = page.frameLocator("#youglishWidgetHost iframe").locator("body");
+  await expect(player).toHaveAttribute("data-request", JSON.stringify(["stored query #example0001", "english", "aus"]));
+  await expect(player).toHaveAttribute("data-played", "yes");
+  await expect(player).toHaveAttribute("data-fetch-count", "1");
   expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!), sessionKey))
     .toMatchObject({ source: "youglish", accent: "uk", exampleMode: "all", speed: 0.75 });
 });
@@ -107,7 +109,7 @@ for (const guest of [true, false]) {
     await savedSession(page, guest);
     await page.goto(savedUrl + "&exampleId=missing");
     await expect(page.locator("#status")).toHaveClass(/error/);
-    await expect(page.locator("script[data-unmumble-youglish]")).toHaveCount(0);
+    await expect(page.locator("script[src*='youglish.com'], #youglishWidgetHost iframe")).toHaveCount(0);
     await expect(page.locator("body")).not.toHaveAttribute("data-audio", /.+/);
   });
 }

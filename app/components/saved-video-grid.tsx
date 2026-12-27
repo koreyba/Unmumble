@@ -18,6 +18,7 @@ function formatProgress(secondsValue: number) {
 }
 
 type VideoGridProps = {
+  viewerId?: string;
   videos: SavedVideo[];
   progress: Record<string, YouTubeProgressEntry>;
   loading: boolean;
@@ -27,11 +28,24 @@ type VideoGridProps = {
   focus?: boolean;
 };
 
-export function SavedVideoGrid({ focus, videos, progress, loading, busy, onSelect, onRemove }: VideoGridProps) {
+function thumbnail(videoId: string, viewerId?: string) {
+  // A background image also contacts YouTube. Keep the local play button
+  // available when online examples haven't been enabled in the trainer.
+  const bridge = (globalThis as { Capacitor?: { isNativePlatform(): boolean } }).Capacitor;
+  if (bridge?.isNativePlatform()) {
+    try {
+      const key = "unmumble.mediaConsent.v1:" + encodeURIComponent(viewerId || "anonymous");
+      if (localStorage.getItem(key) !== "allow") return undefined;
+    } catch { return undefined; }
+  }
+  return { backgroundImage: `url(${youtubeThumbnailUrl(videoId)})` };
+}
+
+export function SavedVideoGrid({ viewerId, focus, videos, progress, loading, busy, onSelect, onRemove }: VideoGridProps) {
   const t = useTranslate();
   if (loading) return <ListSkeleton label={t("videos.loading")} rows={2} />;
   if (focus) {
-    return <WatchHistory videos={videos} progress={progress} busy={busy} onSelect={onSelect} onRemove={onRemove} />;
+    return <WatchHistory viewerId={viewerId} videos={videos} progress={progress} busy={busy} onSelect={onSelect} onRemove={onRemove} />;
   }
   if (videos.length === 0) {
     return (
@@ -52,7 +66,7 @@ export function SavedVideoGrid({ focus, videos, progress, loading, busy, onSelec
               aria-label={t("videos.continueTitle", { title: video.originQuery || t("videos.untitled") })}
               className="video-thumbnail"
               onClick={() => onSelect(video)}
-              style={{ backgroundImage: `url(${youtubeThumbnailUrl(video.videoId)})` }}
+              style={thumbnail(video.videoId, viewerId)}
               type="button"
             >
               <span aria-hidden="true" className="video-thumbnail__play"><PlayIcon size={22} /></span>
@@ -76,7 +90,7 @@ export function SavedVideoGrid({ focus, videos, progress, loading, busy, onSelec
   );
 }
 
-function WatchHistory({ videos, progress, busy, onSelect, onRemove }: Omit<VideoGridProps, "loading" | "focus">) {
+function WatchHistory({ viewerId, videos, progress, busy, onSelect, onRemove }: Omit<VideoGridProps, "loading" | "focus">) {
   const t = useTranslate();
   const [menuId, setMenuId] = useState<string | null>(null);
   const selected = videos.find(video => video.id === menuId);
@@ -99,7 +113,7 @@ function WatchHistory({ videos, progress, busy, onSelect, onRemove }: Omit<Video
         return (
           <article key={video.id}>
             <button type="button" className="watch-item" onClick={() => onSelect(video)} aria-label={t("videos.continueTitle", { title })}>
-              <span className="watch-frame" style={{ backgroundImage: `url(${youtubeThumbnailUrl(video.videoId)})` }}>
+              <span className="watch-frame" style={thumbnail(video.videoId, viewerId)}>
                 <span><PlayIcon size={20} /></span>
               </span>
               <span className="watch-copy">

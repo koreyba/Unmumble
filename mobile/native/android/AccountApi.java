@@ -53,7 +53,8 @@ final class AccountApi {
         OkHttpClient transport = method.equals("GET") ? reads : client;
         try (Response response = transport.newCall(builder.method(method, body).build()).execute()) {
             if (response.isRedirect()) throw new IOException();
-            if (path.equals("/api/logout") && method.equals("POST") && response.isSuccessful()
+            if ((path.equals("/api/logout") || path.equals("/api/delete-account"))
+                && method.equals("POST") && response.isSuccessful()
                 && token.equals(session.read())) session.clear();
             JSObject result = new JSObject();
             result.put("status", response.code());

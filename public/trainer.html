@@ -993,6 +993,7 @@
 
   <script type="text/javascript">window.unmumbleLanguage?.bindStatic(document.querySelector("main"));</script>
   <script src="/caption-navigation.js"></script>
+  <script src="/youglish-player.js"></script>
   <script src="/youglish-video-restore.js"></script>
   <script src="/video-progress-sync.js"></script>
   <script src="/practice-focus.js"></script>
@@ -2946,7 +2947,7 @@
     }
 
     function loadTatoebaTrack(index, autoplay = true) {
-      if (!tatoebaTracks.length) return;
+      if (window.unmumbleMediaBlocked || !tatoebaTracks.length) return;
       tatoebaIndex = (index + tatoebaTracks.length) % tatoebaTracks.length;
       const track = tatoebaTracks[tatoebaIndex];
       trainerLabels.delete(el.tatoebaSentence);
@@ -2991,6 +2992,7 @@
     }
 
     async function fetchTatoeba(query) {
+      if (window.unmumbleMediaBlocked) return;
       tatoebaAbortController?.abort();
       const controller = new AbortController();
       tatoebaAbortController = controller;
@@ -3049,24 +3051,31 @@
     }
 
     function ensureYouglishApi() {
-      if (widgetReady || youglishScriptLoading || document.querySelector("script[data-unmumble-youglish]")) return;
-      youglishScriptLoading = true;
-      const script = document.createElement("script");
-      script.src = "https://youglish.com/public/emb/widget.js";
-      script.async = true;
-      script.defer = true;
-      script.dataset.unmumbleYouglish = "true";
-      script.onload = () => { youglishScriptLoading = false; };
-      script.onerror = () => {
+      if (window.unmumbleMediaBlocked || widgetReady || youglishScriptLoading) return;
+      const failed = reason => {
         youglishScriptLoading = false;
+        widgetReady = false;
+        widget = null;
         if (state.source === "youglish") {
-          showWidgetError("Could not load the YouGlish Widget API. Check your connection or content blocker.");
+          showWidgetError(reason === "legacy"
+            ? "Video is unavailable on this device. Update Android System WebView or switch to Tatoeba for audio."
+            : "Could not load the YouGlish player. Check your connection or content blocker.");
         }
       };
-      document.head.appendChild(script);
+      if (!window.loadYouglishPlayer) {
+        if (!window.YG?.Widget) failed();
+        return;
+      }
+      youglishScriptLoading = true;
+      window.loadYouglishPlayer(api => {
+        youglishScriptLoading = false;
+        window.YG = api;
+        window.onYouglishAPIReady();
+      }, failed);
     }
 
     function fetchYouglish(query, displayQuery, savedLabel = "") {
+      if (window.unmumbleMediaBlocked) return false;
       ensureYouglishApi();
       if (!widgetReady || !widget) {
         if (!showFullVideoRestoreStatus()) {
@@ -5017,10 +5026,12 @@
         showWidgetError("Could not load saved examples.");
         return;
       }
-      if (state.source === "tatoeba") fetchPhrase(VIEWER_PHRASE, true);
-      if (state.source === "youglish") {
-        ensureYouglishApi();
-      }
+      const startMedia = () => {
+        if (state.source === "tatoeba") fetchPhrase(currentQueryOverride || VIEWER_PHRASE, true);
+        if (state.source === "youglish") ensureYouglishApi();
+      };
+      if (window.unmumbleMediaBlocked) window.requestTrainerMedia?.(startMedia, sessionUser?.id);
+      else startMedia();
       if (launch === "ordinary") void (isAuthenticated ? resolveViewerPhrase(accountPhraseData) : resolveGuestViewerPhrase());
     }
 

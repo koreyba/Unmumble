@@ -34,7 +34,10 @@ async function authorize() {
   // Browsers send Origin: null on form submissions under no-referrer.
   expect(page.headers.get("Referrer-Policy")).toBe("same-origin");
   expect(await page.text()).toContain(user.email);
-  const post = (Origin: string) => login(new Request(url, { method: "POST", headers: { Origin, Cookie } }));
+  const post = (Origin: string) => login(new Request(url, {
+    method: "POST", headers: { Origin, Cookie },
+    body: new URLSearchParams({ account: user.subject, intent: "approve" }),
+  }));
   expect((await post("https://elsewhere.test")).status).toBe(403);
   expect((await post("null")).status).toBe(403);
   const response = await post(origin);
@@ -64,6 +67,57 @@ it("binds browser approval to one verifier, consumes once and keeps browser logi
   await revokeAppSession(device, store);
   expect(await resolveAppSession(device, store)).toBeNull();
   expect(await resolveAppSession(new Request(origin, { headers: { Cookie: withToken(browser.token) } }), store)).toEqual(user);
+});
+
+it("offers an explicit Google account switch and rechecks the approved profile after sign-in", async () => {
+  const challenge = await hashAppSessionToken(verifier);
+  const state = "a".repeat(43);
+  const path = "/mobile/connect?challenge=" + challenge + "&state=" + state;
+  const url = origin + path + "&returnTo=https://wrong.example&switched=1";
+  const session = await issueAppSession(new Request(origin), user, store);
+  const Cookie = withToken(session.token);
+  const screen = await login(new Request(url, { headers: { Cookie, "Accept-Language": "ru-RU,ru" } }));
+  const body = await screen.text();
+  expect(body).toContain("Выбрать другой аккаунт Google");
+  expect(body).toContain("unmumble-logo-dark.svg");
+  expect(body).not.toContain(session.token);
+  const submit = (intent: string, account: string, Origin = origin) => login(new Request(url, {
+    method: "POST", headers: { Origin, Cookie }, body: new URLSearchParams({ intent, account }),
+  }));
+  expect((await submit("switch", user.subject, "https://wrong.example")).status).toBe(403);
+  expect((await submit("approve", "someone-else")).headers.get("Location")).toBe(url);
+  expect((await submit("unknown", user.subject)).status).toBe(400);
+  const logout = new URL((await submit("switch", user.subject)).headers.get("Location")!);
+  expect(logout.origin + logout.pathname).toBe(origin + "/cdn-cgi/access/logout");
+  const signIn = new URL(logout.searchParams.get("returnTo")!);
+  expect(signIn.origin + signIn.pathname).toBe(origin + "/login");
+  expect(guestLoginRedirect(new Request(signIn)).href).toBe(origin + path + "&switched=1&signedIn=1");
+  expect(logout.href).not.toContain("wrong.example");
+  expect(logout.href).not.toContain(session.token);
+  expect(await env.DB.prepare("SELECT * FROM mobile_login_codes").first()).toBeNull();
+
+  // Simulate /login after Access has verified a second Google identity.
+  const second = { subject: "second-test", email: "second@example.org", name: "Second" };
+  await env.DB.prepare("INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES (?, ?, ?, '', '')")
+    .bind(second.subject, second.email, second.name).run();
+  const rotated = await issueAppSession(new Request(signIn, { headers: { Cookie } }), second, store);
+  const next = guestLoginRedirect(new Request(signIn));
+  const current = withToken(rotated.token);
+  const approval = await login(new Request(next, { headers: { Cookie: current } }));
+  const text = await approval.text();
+  expect(text).toContain(second.email);
+  expect(text).not.toContain(user.email);
+  const confirm = (account: string) => login(new Request(next, {
+    method: "POST", headers: { Cookie: current, Origin: origin },
+    body: new URLSearchParams({ intent: "approve", account }),
+  }));
+  expect((await confirm(user.subject)).headers.get("Location")).toBe(next.href);
+  const approved = new URL((await confirm(second.subject)).headers.get("Location")!);
+  expect(approved.searchParams.get("state")).toBe(state);
+  const native = await exchange(approved.searchParams.get("code")!);
+  const { token } = await native.json<{ token: string }>();
+  const phone = new Request(origin, { headers: { Cookie: withToken(token) } });
+  expect(await resolveAppSession(phone, store)).toEqual(second);
 });
 
 it("rejects expired codes and codes whose approving session was revoked", async () => {

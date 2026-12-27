@@ -1,5 +1,8 @@
-import { AuthorizationError, OAuthProvider, insufficientScope, type OAuthHelpers, type OAuthResourceContext } from "@cloudflare/workers-oauth-provider";
-import { resolveAppSession } from "@/lib/app-session";
+import {
+  AuthorizationError, OAuthProvider, getOAuthApi, insufficientScope,
+  type OAuthHelpers, type OAuthProviderOptions, type OAuthResourceContext,
+} from "@cloudflare/workers-oauth-provider";
+import { appSessionTokenFromRequest, hashAppSessionToken, resolveAppSession } from "@/lib/app-session";
 import { d1AppSessionStore } from "@/lib/d1-app-sessions";
 import { handleMcp } from "./server";
 
@@ -48,6 +51,7 @@ async function authorize(request: Request, env: Env, oauth: OAuthHelpers) {
       ${client.redirectIsLoopback ? "<p>Only continue if you started this connection on this device.</p>" : ""}
       <p>Allow this app to read, add, edit, move and delete vocabulary, record practice history and open practice for
       <strong>${escapeHtml(user.email || user.name)}</strong>.</p>
+      ${user.subject.startsWith("demo:play-") ? "<p>This is a shared demo. Use only a test workspace with sample data.</p>" : ""}
       ${scope.includes("examples") ? "<p>Also allow this app to read, add, play and delete saved examples, including captions and audio or video references.</p>" : ""}
       <form method="post" action="${authorizePath}">
       <input type="hidden" name="handle" value="${escapeHtml(handle)}">
@@ -64,14 +68,86 @@ async function authorize(request: Request, env: Env, oauth: OAuthHelpers) {
     const { headers } = await oauth.denyConsent(request, handle);
     return new Response(null, { status: 303, headers });
   }
+  return completeConsent(request, env, oauth, handle, user.subject);
+}
+
+async function completeConsent(request: Request, env: Env, oauth: OAuthHelpers, handle: string, subject: string) {
   const approved = await oauth.approveConsent(request, handle);
+  const account = await env.DB.prepare(`
+    SELECT users.created_at FROM users JOIN app_sessions ON users.id = app_sessions.user_id
+    WHERE users.id = ? AND app_sessions.token_hash = ? AND app_sessions.expires_at > ?
+  `).bind(subject, await hashAppSessionToken(appSessionTokenFromRequest(request)),
+    new Date().toISOString()).first<{ created_at: string }>();
+  if (!account) return new Response(null, { status: 401 });
   const { redirectTo } = await oauth.completeAuthorization({
-    request: approved.request, userId: encodeURIComponent(user.subject),
+    request: approved.request, userId: encodeURIComponent(subject),
     metadata: {}, scope: approved.request.scope,
-    props: { subject: user.subject },
+    props: { subject, accountCreatedAt: account.created_at },
   });
   approved.headers.set("Location", redirectTo);
   return new Response(null, { status: 303, headers: approved.headers });
+}
+
+async function* userGrants(oauth: OAuthHelpers, userId: string) {
+  let cursor: string | undefined;
+  do {
+    const page = await oauth.listUserGrants(userId, { cursor, limit: 50 });
+    for (const grant of page.items) {
+      if (grant.userId !== userId) throw new Error("OAuth grant owner mismatch");
+      yield grant;
+    }
+    cursor = page.cursor;
+  } while (cursor);
+}
+
+export async function revokeMcpAccess(env: Env, origin: string, subject: string) {
+  const oauth = getOAuthApi(providerOptions(origin), env);
+  const userId = encodeURIComponent(subject);
+  for await (const grant of userGrants(oauth, userId)) {
+    await oauth.revokeGrant(grant.id, userId);
+  }
+}
+
+// Before account deletion was supported, grants only stored the Google subject.
+// Check the original grant time (not the most recent refresh) for those clients.
+async function validLegacyGrant(oauth: OAuthHelpers, token: string, subject: string, createdAt: string) {
+  const summary = await oauth.unwrapToken(token);
+  if (!summary) return false;
+  for await (const grant of userGrants(oauth, encodeURIComponent(subject))) {
+    if (grant.id === summary.grantId) return grant.createdAt * 1000 >= Date.parse(createdAt);
+  }
+  return false;
+}
+
+function providerOptions(origin: string): OAuthProviderOptions<Env> {
+  return {
+    apiRoute: "/mcp",
+    apiHandler: {
+      async fetch(req, bindings, context) {
+        const { auth, props } = context as OAuthResourceContext<{ subject: string; accountCreatedAt?: string }>;
+        if (!auth.scope.includes("vocabulary")) return insufficientScope(auth, ["vocabulary"]);
+        const { subject } = props;
+        const user = await bindings.DB.prepare("SELECT id AS subject, email, display_name AS name, created_at FROM users WHERE id = ?")
+          .bind(subject).first<{ subject: string; email: string; name: string; created_at: string }>();
+        if (!user) return new Response(null, { status: 401 });
+        // A recreated account has the same subject. A stale KV replica must
+        // never let a grant from the deleted account access the new one.
+        const { created_at, ...identity } = user;
+        const valid = props.accountCreatedAt === undefined
+          ? await validLegacyGrant(getOAuthApi(providerOptions(origin), bindings), auth.token, subject, created_at)
+          : props.accountCreatedAt === created_at;
+        if (!valid) return new Response(null, { status: 401 });
+        return handleMcp(req, bindings.DB, identity, auth.scope.includes("examples"));
+      },
+    },
+    defaultHandler: {
+      fetch: (req, bindings) => authorize(req, bindings, (bindings as Env & { OAUTH_PROVIDER: OAuthHelpers }).OAUTH_PROVIDER),
+    },
+    authorizeEndpoint: authorizePath, tokenEndpoint: "/oauth/token", clientRegistrationEndpoint: "/oauth/register",
+    scopesSupported: ["vocabulary", "examples", "offline_access"], requiredScopes: ["vocabulary"],
+    clientIdMetadataDocumentEnabled: true,
+    resourceMetadata: { resource: origin + "/mcp", authorization_servers: [origin] },
+  };
 }
 
 export async function serveMcp(request: Request, env: Env, ctx: ExecutionContext) {
@@ -83,27 +159,7 @@ export async function serveMcp(request: Request, env: Env, ctx: ExecutionContext
   if (pathname === "/mcp" && caller && ![origin, "https://claude.ai", "https://chatgpt.com", "https://www.meta.ai"].includes(caller)) {
     return new Response(null, { status: 403 });
   }
-  const provider = new OAuthProvider<Env>({
-    apiRoute: "/mcp",
-    apiHandler: {
-      async fetch(req, bindings, context) {
-        const { auth, props } = context as OAuthResourceContext<{ subject: string }>;
-        if (!auth.scope.includes("vocabulary")) return insufficientScope(auth, ["vocabulary"]);
-        const { subject } = props;
-        const user = await bindings.DB.prepare("SELECT id AS subject, email, display_name AS name FROM users WHERE id = ?")
-          .bind(subject).first<{ subject: string; email: string; name: string }>();
-        if (!user) return new Response(null, { status: 401 });
-        return handleMcp(req, bindings.DB, user, auth.scope.includes("examples"));
-      },
-    },
-    defaultHandler: {
-      fetch: (req, bindings) => authorize(req, bindings, (bindings as Env & { OAUTH_PROVIDER: OAuthHelpers }).OAUTH_PROVIDER),
-    },
-    authorizeEndpoint: authorizePath, tokenEndpoint: "/oauth/token", clientRegistrationEndpoint: "/oauth/register",
-    scopesSupported: ["vocabulary", "examples", "offline_access"], requiredScopes: ["vocabulary"],
-    clientIdMetadataDocumentEnabled: true,
-    resourceMetadata: { resource: origin + "/mcp", authorization_servers: [origin] },
-  });
+  const provider = new OAuthProvider<Env>(providerOptions(origin));
   try {
     return await provider.fetch(request, { ...env }, ctx);
   } catch (error) {

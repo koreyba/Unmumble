@@ -737,9 +737,13 @@ export function createAiChatRepository(
       LIMIT 1
     `).bind(chatId, userId, now()).first<{ active: number }>();
     if (active) repositoryError("turn_in_progress", "A reply is still being generated.");
-    const result = await db.prepare(`
-      DELETE FROM ai_chats WHERE id = ? AND user_id = ?
-    `).bind(chatId, userId).run();
+    const [, result] = await db.batch([
+      db.prepare(`DELETE FROM feedback_submissions WHERE id IN (
+        SELECT 'ai-report:' || m.id FROM ai_chat_messages m JOIN ai_chats c ON m.chat_id = c.id
+        WHERE c.id = ? AND c.user_id = ?
+      )`).bind(chatId, userId),
+      db.prepare("DELETE FROM ai_chats WHERE id = ? AND user_id = ?").bind(chatId, userId),
+    ]);
     if (Number(result.meta.changes || 0) === 0) repositoryError("not_found", "Chat not found.");
   }
 

@@ -10,7 +10,7 @@ import { ChatWorkspace } from "@/app/components/ai-chat-workspace";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { SiteNavigation } from "@/app/components/site-navigation";
-import { ButtonLink, Spinner, buttonClassName } from "@/app/components/ui";
+import { Button, ButtonLink, Spinner, buttonClassName } from "@/app/components/ui";
 import { accountSession, signInHref, type AccountSessionUser } from "@/lib/client-session";
 
 function SignInCard({ returnTo }: Readonly<{ returnTo: string }>) {
@@ -52,10 +52,25 @@ function SignInCard({ returnTo }: Readonly<{ returnTo: string }>) {
   );
 }
 
-export function AiPracticeChat({ focus = false }: Readonly<{ focus?: boolean }>) {
+function consentFor(userId: string) {
+  const key = "unmumble.chatConsent.v1:" + encodeURIComponent(userId);
+  return {
+    hasPermission() {
+      try { return localStorage.getItem(key) === "yes"; }
+      catch { return false; }
+    },
+    remember() {
+      try { localStorage.setItem(key, "yes"); }
+      catch { /* Ask each time when local storage is unavailable. */ }
+    },
+  };
+}
+
+export function AiPracticeChat({ focus = false, askBeforeChat = false }: Readonly<{ focus?: boolean; askBeforeChat?: boolean }>) {
   const t = useTranslate();
   const [viewer, setViewer] = useState<AccountSessionUser | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
+  const [approved, setApproved] = useState(!askBeforeChat);
   const [returnTo, setReturnTo] = useState("/chat");
 
   useEffect(() => {
@@ -64,12 +79,13 @@ export function AiPracticeChat({ focus = false }: Readonly<{ focus?: boolean }>)
       if (!active) return;
       setReturnTo(`${window.location.pathname}${window.location.search}`);
       setViewer(user);
+      if (user && askBeforeChat) setApproved(consentFor(user.id).hasPermission());
       setSessionReady(true);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [askBeforeChat]);
 
   let account: ReactNode;
   if (viewer) account = <SignedInSiteAccount />;
@@ -78,7 +94,7 @@ export function AiPracticeChat({ focus = false }: Readonly<{ focus?: boolean }>)
 
   let chatState = "guest";
   if (!sessionReady) chatState = "checking";
-  else if (viewer) chatState = "signed-in";
+  else if (viewer) chatState = approved ? "signed-in" : "consent";
 
   let content: ReactNode;
   if (!sessionReady) {
@@ -88,6 +104,20 @@ export function AiPracticeChat({ focus = false }: Readonly<{ focus?: boolean }>)
         <span>{t("auth.checkingHint")}</span>
       </div>
     );
+  } else if (viewer && !approved) {
+    const accept = () => {
+      consentFor(viewer.id).remember();
+      setApproved(true);
+    };
+    content = <section className="chat-consent" aria-labelledby="consent-title">
+      <h2 id="consent-title">{t("consent.chatTitle")}</h2>
+      <p>{t("consent.chatText")}</p>
+      <a href="/privacy">{t("legal.privacy")}</a>
+      <div>
+        <Button onClick={accept} variant="primary">{t("consent.chatAction")}</Button>
+        <ButtonLink native variant="ghost" href="/">{t("chat.cancel")}</ButtonLink>
+      </div>
+    </section>;
   } else if (viewer) {
     content = <ChatWorkspace />;
   } else {

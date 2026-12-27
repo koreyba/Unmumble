@@ -70,6 +70,32 @@ async function mockAuthenticatedChat(
   }));
 }
 
+test("reports the saved assistant reply by ID only, with cancellation and retry", async ({ page }) => {
+  const detail = chatDetail([
+    chatMessage({ id: "own", role: "user", sequence: 1, content: "Question", status: "complete", clientMessageId: "turn" }),
+    chatMessage({ id: "answer", role: "assistant", sequence: 2, content: "Reply", status: "complete", clientMessageId: "turn" }),
+  ]);
+  await mockAuthenticatedChat(page, () => detail);
+  const requests: unknown[] = [];
+  await page.route("**/api/ai/reports", route => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({ status: requests.length === 1 ? 503 : 200, json: { ok: requests.length > 1 } });
+  });
+  await page.goto("/chat?chat=chat-1");
+  const flag = page.getByRole("button", { name: "Report reply" });
+  await expect(flag).toHaveCount(1);
+  await flag.click();
+  await page.locator(".reply-report").getByRole("button", { name: "Cancel" }).click();
+  expect(requests).toEqual([]);
+  await flag.click();
+  const send = page.getByRole("button", { name: "Send report" });
+  await send.click();
+  await expect(page.getByText("Could not send your report.", { exact: false })).toBeVisible();
+  await send.click();
+  await expect(page.getByText("Report received. Thank you.")).toBeVisible();
+  expect(requests).toEqual(Array(2).fill({ chatId: "chat-1", messageId: "answer" }));
+});
+
 test("an interrupted Retry converges to the saved terminal response", async ({ page }) => {
   const user = chatMessage({
     id: "user-message-1",

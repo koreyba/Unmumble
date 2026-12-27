@@ -4,6 +4,7 @@ const publicAssetPaths = new Set([
   "/interface-language.js",
   "/feedback-widget.css",
   "/feedback-widget.js",
+  "/youglish-player.js",
   "/youglish-video-restore.js",
   "/video-progress-sync.js",
   "/manifest.webmanifest",
@@ -23,6 +24,8 @@ const publicAssetPaths = new Set([
 ]);
 
 const publicLoginReturnPaths = new Set([
+  "/delete-account",
+  "/delete-account/",
   "/oauth/authorize",
   "/mobile/connect",
   "/",
@@ -53,6 +56,8 @@ export function isPublicGuestRequest(request: Request) {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   if (
     pathname === "/"
+    || pathname === "/delete-account"
+    || pathname === "/delete-account/"
     || pathname === "/ai"
     || pathname === "/ai/"
     || pathname === "/extension"
@@ -74,6 +79,8 @@ export function isPublicGuestRequest(request: Request) {
     || pathname === "/integrations/"
     || pathname === "/privacy"
     || pathname === "/privacy/"
+    || pathname === "/terms"
+    || pathname === "/terms/"
     || pathname === "/logout"
     || pathname === "/api/session"
     || pathname === "/api/catalog"

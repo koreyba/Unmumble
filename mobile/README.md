@@ -52,7 +52,7 @@ On startup the app checks `/mobile/v2/latest.json`. The release scripts verify t
 
 Starting with 0.2.2 (build 5), `selection.html` follows the signed bundle once the main app signals ready. Android reads the confirmed file from the app's private storage. iOS atomically shares the verified document with Translate through the App Group. Both check its SHA-256 against the digest compiled into the runtime and fall back to the embedded popup on rollback, an absent or damaged file, or a missing popup ready signal after three seconds. Opening a text action never fetches an update. Reopen the main app to apply a staged update, then open a fresh popup. Older binaries need one native upgrade.
 
-New native code, bridge capabilities, plugins, permissions, application identifiers and signing-key changes require a native build. For local builds override the fallback Android versionCode (5) with `ANDROID_VERSION_CODE` greater than every distributed build. Bump both iOS target versions before a new binary release.
+New native code, bridge capabilities, plugins, permissions, application identifiers and signing-key changes require a native build. For local builds override the fallback Android versionCode (6) with `ANDROID_VERSION_CODE` greater than every distributed build. Bump both iOS target versions before a new binary release.
 
 ## GitHub releases
 

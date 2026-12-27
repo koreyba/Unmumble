@@ -1,0 +1,23 @@
+.privacy-policy.legal-document {
+  .legal-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 24px;
+    margin: 12px 0;
+  }
+  .legal-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  p + p, p + ul, p + ol, ol + p, ul + p {
+    margin-top: 12px;
+  }
+  h2, h3 { scroll-margin-top: 88px; }
+  h3 {
+    margin: 24px 0 8px;
+    font-size: 19px;
+    font-weight: 650;
+    line-height: 1.25;
+  }
+}

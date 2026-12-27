@@ -152,7 +152,8 @@ export function HomeLanding({ view, landing }: { view?: string; landing?: string
         <HomeLink href="/">Unmumble</HomeLink>
         <HomeLink href="/extension"><Message id="extension.link" /></HomeLink>
         <HomeLink href="/ai"><Message id="connect.link" /></HomeLink>
-        <HomeLink href="/privacy"><Message id="home.extensionPrivacy" /></HomeLink>
+        <HomeLink href="/privacy"><Message id="legal.privacy" /></HomeLink>
+        <HomeLink href="/terms"><Message id="legal.terms" /></HomeLink>
       </div>
       <span><Message id="home.trainer" /></span>
       <span><Message id="home.steps" /></span>

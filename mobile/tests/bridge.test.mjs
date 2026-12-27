@@ -1,9 +1,39 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { beginLogin, finishLogin } from "../src/auth.js";
+import { beginLogin, demoLogin, finishLogin } from "../src/auth.js";
 import { nativeFetch } from "../src/transport.js";
 import { pageTextChunks, vocabularyLimitMessage } from "../src/selection-limits.js";
 import { createHash } from "node:crypto";
+
+test("demo sign-in binds a one-use ticket to this device and does not forward the demo password", async () => {
+  const exchanges = [];
+  const code = "X".repeat(43);
+  let challenge;
+  const api = {
+    request: async ({ method, path, body }) => {
+      assert.equal(path, "/api/demo-access");
+      assert.equal(method, "POST");
+      const request = JSON.parse(body);
+      challenge = request.challenge;
+      return request.access === "demo" ? { status: 200, body: JSON.stringify({ code }) } : { status: 401 };
+    },
+    exchange: data => exchanges.push(data),
+  };
+  const pending = new Map();
+  const storage = {
+    getItem: key => pending.get(key), setItem: (key, value) => pending.set(key, value), removeItem: key => pending.delete(key),
+  };
+  await assert.rejects(demoLogin(api, "invalid", storage));
+  let state;
+  await beginLogin({ openLogin: data => { state = data.state; } }, storage);
+  await demoLogin(api, "demo", storage);
+  const callback = "online.unmumble.app://login?code=" + code + "&state=" + state;
+  assert.equal(await finishLogin(api, storage, callback, "online.unmumble.app"), undefined);
+  assert.equal(exchanges.length, 1);
+  const { verifier } = exchanges[0];
+  assert.deepEqual(exchanges[0], { code, verifier });
+  assert.equal(createHash("sha256").update(verifier).digest("base64url"), challenge);
+});
 
 test("the callback must match the pending flow and is consumed just once", async () => {
   const calls = [];

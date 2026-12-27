@@ -1,0 +1,117 @@
+package online.unmumble.app;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.stream.Collectors;
+import org.json.JSONObject;
+
+public final class TranslateActivity extends Activity {
+    private final ExecutorService queue = Executors.newSingleThreadExecutor();
+    private WebView popup;
+    private String text;
+    private AccountApi api;
+    private String account;
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        setResult(RESULT_CANCELED); // Never replace text in an editable host.
+        Intent intent = getIntent();
+        String key = Intent.ACTION_PROCESS_TEXT.equals(intent.getAction()) ? Intent.EXTRA_PROCESS_TEXT :
+            Intent.ACTION_SEND.equals(intent.getAction()) ? Intent.EXTRA_TEXT : null;
+        if (key == null || !"text/plain".equals(intent.getType())) { finish(); return; }
+        CharSequence value = intent.getCharSequenceExtra(key);
+        if (value == null || value.length() == 0) { finish(); return; }
+        text = value.length() > 5000 ? "" : value.toString();
+        api = new AccountApi(this);
+        popup = new WebView(this);
+        popup.setBackgroundColor(Color.TRANSPARENT);
+        popup.getSettings().setJavaScriptEnabled(true);
+        popup.getSettings().setAllowFileAccess(false);
+        popup.getSettings().setAllowContentAccess(false);
+        popup.getSettings().setBlockNetworkLoads(true);
+        popup.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; }
+        });
+        popup.addJavascriptInterface(new SelectionBridge(), "UnmumbleSelection");
+        setContentView(popup);
+        int width = Math.min((int)(getResources().getDisplayMetrics().widthPixels * 0.94), dp(480));
+        int height = Math.min((int)(getResources().getDisplayMetrics().heightPixels * 0.8), dp(400));
+        getWindow().setLayout(width, height);
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(getAssets().open("public/selection.html")))) {
+            popup.loadDataWithBaseURL(null, reader.lines().collect(Collectors.joining("\n")), "text/html", "utf-8", null);
+        } catch (Exception error) { finish(); }
+    }
+
+    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
+    private void evaluate(String script) {
+        runOnUiThread(() -> {
+            if (!isFinishing() && !isDestroyed()) popup.evaluateJavascript(script, null);
+        });
+    }
+
+    private final class SelectionBridge {
+        @JavascriptInterface public void postMessage(String raw) {
+            if (queue.isShutdown()) return;
+            queue.execute(() -> {
+                int id = 0;
+                try {
+                    JSONObject message = new JSONObject(raw);
+                    String op = message.getString("operation");
+                    if (op.equals("close")) { runOnUiThread(TranslateActivity.this::finish); return; }
+                    if (op.equals("ready")) {
+                        account = api.account();
+                        evaluate("window.showSelection(" + JSONObject.quote(text) + ")");
+                        return;
+                    }
+                    id = message.getInt("id");
+                    if (!api.account().equals(account)) {
+                        evaluate("window.receiveSelectionResponse({id:" + id + ",status:401})");
+                        return;
+                    }
+                    JSONObject data = message.getJSONObject("data");
+                    String method = "POST", path;
+                    switch (op) {
+                        case "session": path = "/api/session"; method = "GET"; break;
+                        case "translate": path = "/api/translate"; break;
+                        case "lookup": path = "/api/phrases/lookup"; break;
+                        case "save": path = "/api/phrases"; break;
+                        case "read":
+                        case "undo":
+                            path = "/api/phrases?id=" + Uri.encode(data.getString("id"));
+                            method = op.equals("read") ? "GET" : "DELETE";
+                            break;
+                        default: return;
+                    }
+                    JSONObject result = api.request(method, path, method.equals("POST") ? data.toString() : null, account);
+                    result.put("id", id);
+                    evaluate("window.receiveSelectionResponse(" + result + ")");
+                } catch (Exception error) {
+                    evaluate("window.receiveSelectionResponse({id:" + id + ",status:0})");
+                }
+            });
+        }
+    }
+
+    @Override protected void onDestroy() {
+        queue.shutdownNow();
+        if (popup != null) {
+            popup.removeJavascriptInterface("UnmumbleSelection");
+            popup.destroy();
+        }
+        super.onDestroy();
+    }
+}

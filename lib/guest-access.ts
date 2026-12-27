@@ -24,6 +24,7 @@ const publicAssetPaths = new Set([
 
 const publicLoginReturnPaths = new Set([
   "/oauth/authorize",
+  "/mobile/connect",
   "/",
   "/ai",
   "/ai/",

@@ -1,0 +1,63 @@
+name: Mobile
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - "app/**"
+      - "lib/**"
+      - "public/**"
+      - "locales/**"
+      - "package*.json"
+      - ".github/workflows/mobile.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mobile-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    name: iOS app and Translate action
+    runs-on: macos-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24.18.1
+      - run: npm ci --ignore-scripts && npm ci --prefix mobile --ignore-scripts
+      - run: npm run ios --prefix mobile
+      - name: Build both simulator targets without signing credentials
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/DerivedData" \
+            CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Debug-iphonesimulator/App.app"
+          test -f "$app/PlugIns/Translate.appex/selection.html"
+          test -f "$app/public/index.html"
+  android:
+    name: Mobile tests and Android build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: 24.18.1
+      - run: npm ci --ignore-scripts && npm ci --prefix mobile --ignore-scripts
+      - run: npm test --prefix mobile
+      - run: ./node_modules/.bin/playwright install --with-deps chromium
+      - run: node --test mobile/tests/browser.mjs
+      - name: Assemble debug APK
+        working-directory: mobile
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          npm run android
+          cd android
+          ./gradlew :app:assembleDebug --console plain

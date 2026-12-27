@@ -1,0 +1,42 @@
+import { copyFileSync, cpSync, readFileSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { build } from "vite";
+import { mode } from "./target.mjs";
+
+const common = () => ({
+  configFile: false, publicDir: false, logLevel: "error", mode,
+  resolve: { alias: { "@": resolve(".."), "next/link": resolve("src/link.jsx") } },
+  build: { outDir: "www", target: ["chrome105", "safari15.4"] },
+});
+await build(common());
+// The standalone trainer needs the same adapter before its inline startup script.
+await build({
+  ...common(),
+  build: { ...common().build, emptyOutDir: false,
+    lib: { entry: "src/runtime.js", formats: ["iife"], name: "Unmumble", fileName: () => "mobile-runtime.js" },
+  },
+});
+for (const name of ["favicon.svg", "app-theme.css", "ui.css", "site-navigation.css", "focus-theme.css",
+  "interface-language.js", "theme-controller.js", "caption-navigation.js", "practice-focus.css", "practice-focus.js",
+  "youglish-video-restore.js", "video-progress-sync.js"]) {
+  copyFileSync("../public/" + name, "www/" + name);
+}
+cpSync("../locales", "www/locales", { recursive: true });
+cpSync("../public/brand", "www/brand", { recursive: true, filter: path =>
+  !path.includes("brand/") || /\/(unmumble-logo-(dark|light)\.png|apple-180\.png)$/.test(path) });
+const trainer = readFileSync("../public/trainer.html", "utf8")
+  .replace('<script src="/trainer-labels.js"></script>', '<script src="/mobile-runtime.js"></script>')
+  .replace(/.*(?:feedback-widget\.(?:js|css)|manifest\.webmanifest).*\n/g, "")
+  .replace(", viewport-fit=cover", "");
+if (!trainer.includes('src="/mobile-runtime.js"')) throw Error("Trainer entry point changed");
+writeFileSync("www/trainer.html", trainer);
+
+// No remote content, URL parameters or clipboard are involved in selection.
+const selection = await build({
+  ...common(), build: { ...common().build, write: false, lib: {
+    entry: "src/selection.js", formats: ["iife"], name: "SelectionPopup",
+  } },
+});
+const script = selection[0].output[0].code;
+writeFileSync("www/selection.html", readFileSync("src/selection.html", "utf8")
+  .replace("/* selection-script */", () => script));

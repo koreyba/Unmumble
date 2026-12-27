@@ -1,0 +1,13 @@
+{
+  "appId": "online.unmumble.app",
+  "appName": "Unmumble",
+  "webDir": "www",
+  "plugins": {
+    "LiveUpdate": {
+      "publicKey": "-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAxzZrLvGFFdgcbfZdC+CG\n1TRsfSM3jFoyjncRJLQMfyoxyAqKz3nOYNzwstwK1+JWuy7hvSvvhQtFO2JDzLiX\nkX608De/7+jAZhH28xTyYlnSo/D7IruUmNgx5oJ58DVXaWowOaK1Nahh/8RF9/0c\ngnqM9QmdFiilgLv94Tv+xnbLmaP9siJht7mEjpcB4nbHvLtMQ1wVB1DU6mQliP8+\njzLniqZMdbcIjdxPQ6Jc3X/rAEoSmX2J9MF/eh5qTkHqii4TZNYBwFmgBaHzZe5b\n/Iej4mowVDkJ/9oJR5IbffWS/Jwo/FBnCGZfjy93Evyr8mtGHNnD4rFJGgswAOZe\nP73YY965uhN9sUILWWpJuxiqmgWfcD61d5oJNY2Sh2hNyrhbzrWplqI6uI+o+8cC\nDXUX2jAEsemWE6qbRUeLxGfd1zfeZpBgZpBLQWJzcUaaRkYtu59LoRdMWWc2wBmO\nhRzzixjOicEdXsnIWOUb8a8UOzvnQtQNCGWvN+zoIuJBAgMBAAE=\n-----END PUBLIC KEY-----\n",
+      "readyTimeout": 15000,
+      "autoBlockRolledBackBundles": true,
+      "autoDeleteBundles": true
+    }
+  }
+}

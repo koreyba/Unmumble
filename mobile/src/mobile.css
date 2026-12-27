@@ -1,0 +1,6 @@
+/* The web layout normally places the page directly inside body. */
+#root { display: contents; }
+html { -webkit-text-size-adjust: 100%; }
+:root { overscroll-behavior-y: contain; }
+body { margin: 0; }
+input, textarea, select { font-size: max(16px, 1em); }

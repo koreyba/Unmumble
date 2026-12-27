@@ -52,7 +52,7 @@ New native code, bridge capabilities, plugins, permissions, application identifi
 
 ## GitHub releases
 
-The [Tests workflow](../.github/workflows/tests.yml) calls [Mobile release](../.github/workflows/mobile-release.yml) after validation of a push to main or a manual Tests run on main. The private environment `mobile-release` allows only the `main` branch. Store the Base64 bytes of `android.p12`, `android.pass` and `ota.pem` in `UNMUMBLE_ANDROID_P12_B64`, `UNMUMBLE_ANDROID_PASSWORD_B64` and `UNMUMBLE_OTA_KEY_B64`. The deploy step also requires `CLOUDFLARE_API_TOKEN` scoped to the production account. Keep signing keys out of preview builds.
+The [Tests workflow](../.github/workflows/tests.yml) runs its Mobile release job directly after validation of a push to main or a manual Tests run on main. The private environment `mobile-release` allows only the `main` branch. Store the Base64 bytes of `android.p12`, `android.pass` and `ota.pem` in `UNMUMBLE_ANDROID_P12_B64`, `UNMUMBLE_ANDROID_PASSWORD_B64` and `UNMUMBLE_OTA_KEY_B64`. The deploy step also requires `CLOUDFLARE_API_TOKEN` scoped to the production account. Keep signing keys out of preview builds.
 
 The runner derives the Android version code from the full commit count, signs and verifies both Android outputs and the OTA archive, and retains them in Actions for 14 days. The production deployment checks the main revision and publishes the tested OTA with the site. It verifies the public manifest and ZIP afterwards. A separate Workers Builds web deployment preserves the currently signed live files while tests run. If it cannot verify those files, it stops before publishing. Database migrations, store submission and iOS device signing are separate.
 

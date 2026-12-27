@@ -105,9 +105,6 @@
     const fullVideo = document.body.classList.contains("full-video-mode");
     const active = fullVideo ? "/videos" : "/practice";
     for (const link of nav.querySelectorAll("a")) {
-      if (resumeWord && link.pathname === "/practice") {
-        link.href = "/practice?tour=1#" + new URLSearchParams({ resume: resumeWord });
-      }
       if (link.pathname === active) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }

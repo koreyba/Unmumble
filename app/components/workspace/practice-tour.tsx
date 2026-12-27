@@ -1,40 +1,44 @@
 import "../../styles/practice-tour.css";
 import { useLayoutEffect, useRef } from "react";
-import { type Translate, useTranslate } from "@/app/components/interface-language";
+import { useTranslate } from "@/app/components/interface-language";
 import { REVIEW_EXAMPLES } from "@/lib/review-examples";
 import type { ReviewBoard } from "@/lib/vocabulary/review-board";
 import type { Phrase, PhraseStatus } from "./model";
 import { findBoardItem } from "./repeat-format";
 
-export const TOUR_EXAMPLE = "figure out";
+const sampleWord = "figure out";
+const exampleFor = (text: string) => REVIEW_EXAMPLES.find(item => item.text === text.toLowerCase());
 
-export function tourEntry(text: string, t: Translate) {
-  const example = REVIEW_EXAMPLES.find(item => item.text === text.toLowerCase());
-  return example ? { text, translation: t(example.translation), context: example.context } : { text };
+export function tourEntry(text: string, translation = "") {
+  return { text, translation, context: exampleFor(text)?.context };
 }
 
 const row = ".phrase-row--practice";
 const learning = '[data-practice-tab="learning_now"]';
+const reveal = '.repeat-due [data-primary="true"]';
 const steps = {
   type: [1, ".practice-search", "tour.add", "tour.type"],
   save: [1, ".practice-search", "practice.toLearn", "tour.save"],
-  listen: [2, ".phrase-row--practice .phrase-row__play", "tour.listen", "tour.play"],
-  move: [3, row, "practice.learning", "tour.move"],
-  learning: [3, learning, "practice.learning", "tour.openLearning"],
-  review: [4, "[data-review-tab]", "practice.review", "tour.review"],
-  schedule: [4, "[data-add-to-review]", "repeat.addToReview", "tour.schedule"],
-  recall: [4, '.repeat-due [data-primary="true"]', "tour.recall", "tour.recallHint"],
-  rate: [4, ".repeat-due .repeat-row__answer", "tour.rate", "tour.rateHint"],
-  back: [5, learning, "tour.scheduled", "tour.back"],
-  mark: [5, row, "practice.learned", "tour.mark"],
-  learned: [6, '[data-practice-tab="learnt"]', "practice.learned", "tour.openLearned"],
-  restore: [6, row, "tour.restore", "tour.left"],
-  done: [6, row, "tour.done", "tour.summary"],
+  options: [2, '.phrase-row--practice .phrase-row__actions [aria-haspopup="dialog"]', "tour.translate", "tour.options"],
+  edit: [2, "[data-edit-phrase]", "tour.translate", "tour.edit"],
+  translate: [2, "#edit-translation", "tour.translate", "tour.meaning"],
+  listen: [3, ".phrase-row--practice .phrase-row__play", "tour.listen", "tour.play"],
+  move: [4, row, "practice.learning", "tour.move"],
+  learning: [4, learning, "practice.learning", "tour.openLearning"],
+  review: [5, "[data-review-tab]", "practice.review", "tour.review"],
+  schedule: [5, "[data-add-to-review]", "repeat.addToReview", "tour.schedule"],
+  recall: [5, reveal, "tour.recall", "tour.recallHint"],
+  rate: [5, ".repeat-due .repeat-row__answer", "tour.rate", "tour.rateHint"],
+  back: [6, learning, "tour.scheduled", "tour.back"],
+  mark: [6, row, "practice.learned", "tour.mark"],
+  learned: [7, '[data-practice-tab="learnt"]', "practice.learned", "tour.openLearned"],
+  restore: [7, row, "tour.restore", "tour.left"],
+  done: [7, row, "tour.done", "tour.summary"],
 } as const;
 
 export type TourStep = keyof typeof steps;
 
-export function currentTourStep({ tab, phrase, board, search, listened, restored, revealed }: {
+export function currentTourStep({ tab, phrase, board, search, listened, restored, revealed, menuOpen, editing }: {
   tab: PhraseStatus | "review";
   phrase?: Phrase;
   board: ReviewBoard | null;
@@ -42,14 +46,24 @@ export function currentTourStep({ tab, phrase, board, search, listened, restored
   listened: boolean;
   restored: boolean;
   revealed: boolean;
+  menuOpen: boolean;
+  editing: boolean;
 }): TourStep {
   if (!phrase) return search.trim() ? "save" : "type";
+  if (editing) return "translate";
+  if (menuOpen) return "edit";
+  if (!phrase.translation) return "options";
   if (restored) return "done";
   if (phrase.status === "to_learn") return listened ? "move" : "listen";
   if (phrase.status === "learnt") return tab === "learnt" ? "restore" : "learned";
-  if (tab === "review" && board?.dueToday.length) return revealed ? "rate" : "recall";
-  if (findBoardItem(board, phrase.id)) return tab === "review" ? "back" : "mark";
-  if (tab === "review") return "schedule";
+  if (tab === "review") {
+    const due = board?.dueToday[0];
+    if (!due) return "schedule";
+    if (revealed) return "rate";
+    // Enrollment is event one. After two ratings, let the learner keep reviewing or move on.
+    return due.practice.practiceCount >= 3 ? "back" : "recall";
+  }
+  if (findBoardItem(board, phrase.id)) return "mark";
   return tab === "learning_now" ? "review" : "learning";
 }
 
@@ -60,21 +74,32 @@ export function swipeDirection(step: TourStep | null) {
 
 const clamp = (x: number, min: number, max: number) => Math.max(min, Math.min(x, max));
 
-export function PracticeTour({ step, onExample, onNext, onSwipe, onRepeat, round, reviewVersion }: Readonly<{
+function highlight(ring: SVGRectElement, area: DOMRect) {
+  ring.setAttribute("x", String(area.left - 4));
+  ring.setAttribute("y", String(area.top - 4));
+  ring.setAttribute("width", String(area.width + 8));
+  ring.setAttribute("height", String(area.height + 8));
+}
+
+export function PracticeTour({ step, word, onExample, round, reviewVersion }: Readonly<{
   step: TourStep;
-  onExample: () => void;
-  onNext: () => void;
-  onSwipe: () => void;
-  onRepeat: () => void;
+  word?: string;
+  onExample: (word: string) => void;
   round: number;
   reviewVersion?: string;
 }>) {
   const t = useTranslate();
-  const [index, selector, title, copy] = steps[step];
+  const [stage, selector, title, copy] = steps[step];
+  const index = step === "rate" && round >= 3 ? steps.back[0] : stage;
   const tipRef = useRef<HTMLElement>(null);
-  const ringRef = useRef<HTMLDivElement>(null);
+  const ringRef = useRef<SVGRectElement>(null);
+  const extraRef = useRef<SVGRectElement>(null);
   const direction = swipeDirection(step);
-  const complete = step === "done" || step === "restore";
+  const complete = step === "done";
+  const example = step === "translate" && word ? exampleFor(word) : undefined;
+  const instruction = example
+    ? t("tour.example", { meaning: t(example.translation), save: t("phrase.save") })
+    : t(copy, { edit: t("phrase.edit"), save: t("phrase.save"), reveal: t("repeat.showTranslation") });
 
   useLayoutEffect(() => {
     const target = document.querySelector<HTMLElement>(selector);
@@ -87,38 +112,60 @@ export function PracticeTour({ step, onExample, onNext, onSwipe, onRepeat, round
       return;
     }
 
+    const secondary = step === "translate" ? document.querySelector<HTMLElement>('.phrase-editor button[type="submit"]')
+      : step === "back" ? document.querySelector<HTMLElement>(reveal) : null;
+    const field = target.querySelector("input");
+    const add = target.querySelector<HTMLElement>(".practice-search__add");
+    const controls = step === "rate" ? [...target.querySelectorAll<HTMLElement>(".repeat-rating-btn")]
+      : direction || step === "done" ? [] : [field ?? target];
+    if (add) controls.push(add);
+    if (secondary) controls.push(secondary);
+
     const viewport = window.visualViewport;
+    const sheet = target.closest<HTMLElement>(".ui-sheet");
     const position = () => {
-      const area = target.getBoundingClientRect();
-      const anchor = (step === "save" ? target.querySelector("button") : null)?.getBoundingClientRect() ?? area;
-      const center = anchor.left + anchor.width / 2;
       const top = viewport?.offsetTop ?? 0;
-      const bottom = top + (viewport?.height ?? window.innerHeight);
-      const left = clamp(center - tip.offsetWidth / 2, 12, window.innerWidth - tip.offsetWidth - 12);
-      const above = bottom - area.bottom < tip.offsetHeight + 32 && area.top - top > bottom - area.bottom;
-      const y = above ? area.top - tip.offsetHeight - 20 : area.bottom + 20;
-      Object.assign(ring.style, {
-        left: area.left - 4 + "px", top: area.top - 4 + "px",
-        width: area.width + 8 + "px", height: area.height + 8 + "px",
-      });
+      const height = viewport?.height ?? window.innerHeight;
+      const bottom = top + height;
+      tip.toggleAttribute("data-compact", height <= 620 || step === "back");
+      tip.toggleAttribute("data-keyboard", height < 400 && Boolean(field || step === "translate"));
+      if (sheet && step === "translate") {
+        // Keep the field and Save above the virtual keyboard.
+        sheet.style.top = top + "px";
+        sheet.style.bottom = Math.max(0, window.innerHeight - bottom) + "px";
+        sheet.style.maxHeight = height - 24 + "px";
+      }
+      const area = target.getBoundingClientRect();
+      highlight(ring, area);
+      const other = secondary?.getBoundingClientRect();
+      if (other && extraRef.current) highlight(extraRef.current, other);
+
+      // On narrow layouts put the hint below the card so the word and both choices stay visible.
+      const belowCard = step === "back" && other && other.left < tip.offsetWidth + 32 &&
+        bottom - other.bottom >= tip.offsetHeight + 28;
+      const anchor = belowCard ? other : add?.getBoundingClientRect() ?? area;
+      const center = anchor.left + anchor.width / 2;
+      const right = step === "back" && other && other.left >= tip.offsetWidth + 32 ? other.left - 16 : window.innerWidth - 12;
+      const left = clamp(center - tip.offsetWidth / 2, 12, right - tip.offsetWidth);
+      const above = step === "translate" || (!belowCard && bottom - area.bottom < tip.offsetHeight + 32 && area.top - top > bottom - area.bottom);
+      const y = above ? area.top - tip.offsetHeight - 20 : (belowCard ? other.bottom : area.bottom) + 20;
       tip.dataset.side = above ? "top" : "bottom";
       tip.style.left = left + "px";
       tip.style.top = clamp(y, top + 8, bottom - tip.offsetHeight - 8) + "px";
       tip.style.setProperty("--pointer", clamp(center - left, 22, tip.offsetWidth - 22) + "px");
     };
 
-    const field = target.querySelector("input");
-    const ratings = [...target.querySelectorAll<HTMLElement>(".repeat-rating-btn")];
-    const control = field ?? ratings[0] ?? (step === "done" || direction ? null : target);
     const rect = target.getBoundingClientRect();
     if (rect.left < 0 || rect.right > window.innerWidth || rect.top < 0 || rect.bottom > window.innerHeight - 65) {
       target.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
     }
-    control?.setAttribute("aria-describedby", "tour-instruction");
-    if (!field) (control ?? tip.querySelector("button") ?? tip.querySelector("a"))?.focus({ preventScroll: true });
+    for (const control of controls) control.setAttribute("aria-describedby", "tour-instruction");
+    if (add && document.activeElement !== field) add.focus({ preventScroll: true });
+    if (!field) (controls[0] ?? tip.querySelector("a"))?.focus({ preventScroll: true });
     position();
     const observer = new ResizeObserver(position);
     observer.observe(target);
+    if (secondary) observer.observe(secondary);
     observer.observe(tip);
     observer.observe(document.body);
     window.addEventListener("scroll", position, true);
@@ -127,32 +174,34 @@ export function PracticeTour({ step, onExample, onNext, onSwipe, onRepeat, round
     viewport?.addEventListener("scroll", position);
 
     function guardAction(event: MouseEvent) {
-      if (!(event.target instanceof Node) || tip?.contains(event.target)) return;
-      const allowed = step === "rate" ? ratings.some(button => button.contains(event.target as Node))
-        : step !== "done" && (!direction || event.type === "pointerdown");
-      if (allowed && target?.contains(event.target)) return;
+      const node = event.target;
+      if (!(node instanceof Node) || tip?.contains(node)) return;
+      if (direction && event.type === "pointerdown" && target?.contains(node)) return;
+      if (controls.some(control => control.contains(node))) return;
       event.preventDefault();
       event.stopPropagation();
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") tip?.querySelector<HTMLAnchorElement>('a[href="/practice"]')?.click();
-      if (direction && event.key === (direction === "right" ? "ArrowRight" : "ArrowLeft")) {
+      if (event.isComposing) return;
+      if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        tip?.querySelector<HTMLButtonElement>(".practice-tour__gesture")?.click();
+        tip?.querySelector<HTMLAnchorElement>('a[href="/practice"]')?.click();
+        return;
       }
-      if (event.key !== "Tab" || !tip || !target) return;
-      const controls = [
-        ...(control ? [control] : []),
-        ...ratings.slice(1),
-        ...target.querySelectorAll<HTMLElement>(".practice-search__add"),
-        ...tip.querySelectorAll<HTMLElement>("button,a"),
-      ];
-      const i = controls.findIndex(el => el === document.activeElement);
+      // A focused field must not implicitly submit in place of + or Save.
+      if (event.key === "Enter" && (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (event.key !== "Tab" || !tip) return;
+      const focusable = [...controls.filter(el => !el.matches(":disabled")), ...tip.querySelectorAll<HTMLElement>("button,a")];
+      const i = focusable.findIndex(el => el === document.activeElement);
       event.preventDefault();
       event.stopPropagation();
-      const next = i < 0 ? 0 : (i + (event.shiftKey ? -1 : 1) + controls.length) % controls.length;
-      controls[next]?.focus();
+      const next = i < 0 ? 0 : (i + (event.shiftKey ? -1 : 1) + focusable.length) % focusable.length;
+      focusable[next]?.focus();
     }
     document.addEventListener("pointerdown", guardAction, true);
     document.addEventListener("click", guardAction, true);
@@ -163,7 +212,7 @@ export function PracticeTour({ step, onExample, onNext, onSwipe, onRepeat, round
       window.removeEventListener("resize", position);
       viewport?.removeEventListener("resize", position);
       viewport?.removeEventListener("scroll", position);
-      control?.removeAttribute("aria-describedby");
+      for (const control of controls) control.removeAttribute("aria-describedby");
       document.removeEventListener("pointerdown", guardAction, true);
       document.removeEventListener("click", guardAction, true);
       document.removeEventListener("keydown", onKey, true);
@@ -172,39 +221,43 @@ export function PracticeTour({ step, onExample, onNext, onSwipe, onRepeat, round
 
   return (
     <div className="practice-tour" data-step={step} data-direction={direction}>
-      <div aria-hidden="true" className="practice-tour__ring" ref={ringRef} />
+      <svg aria-hidden="true" className="practice-tour__shade" width="100%" height="100%">
+        <mask id="tour-shade">
+          <rect width="100%" height="100%" fill="white" />
+          <rect id="tour-target" ref={ringRef} rx={step === "listen" || step === "options" ? 30 : 16} />
+          {(step === "translate" || step === "back") && <rect id="tour-secondary" ref={extraRef} rx="14" />}
+        </mask>
+        <rect width="100%" height="100%" fill="#09090e" opacity=".48" mask="url(#tour-shade)" />
+        <g fill="none" stroke="var(--play)" strokeWidth="2">
+          <use href="#tour-target" />
+          {(step === "translate" || step === "back") && <use href="#tour-secondary" />}
+        </g>
+      </svg>
       <aside className="practice-tour__tip" ref={tipRef} aria-labelledby="tour-title">
         <div className="practice-tour__top">
           <div className="practice-tour__meter" aria-hidden="true">
-            {Array.from({ length: 6 }, (_, i) => <i key={i} data-filled={i < index} />)}
+            {Array.from({ length: steps.done[0] }, (_, i) => <i key={i} data-filled={i < index} />)}
           </div>
-          <span>{index} / 6</span>
+          <span>{index} / {steps.done[0]}</span>
           {!complete && <a href="/practice">{t("tour.skip")}</a>}
         </div>
         <div aria-live="polite" aria-atomic="true" className="practice-tour__copy">
           <h2 id="tour-title">{t(title, { round })}</h2>
-          <p id="tour-instruction" key={step}>{t(copy)}</p>
+          <p id="tour-instruction" key={step}>{instruction}</p>
         </div>
         {step === "type" && (
-          <button type="button" className="practice-tour__example" onClick={onExample}>
-            <span lang="en">{TOUR_EXAMPLE}</span> <span aria-hidden="true">↗</span>
+          <button type="button" className="practice-tour__example" onClick={() => onExample(sampleWord)}>
+            <span lang="en">{sampleWord}</span> <span aria-hidden="true">↗</span>
           </button>
         )}
         {direction && (
-          <button type="button" className="practice-tour__gesture" aria-label={t(copy)} onClick={onSwipe}>
-            <svg aria-hidden="true" width="104" height="28" viewBox="0 0 104 28" fill="none" stroke="currentColor">
-              <path d="M14 14H95M87 6L95 14L87 22" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              <g><circle cx="14" cy="14" r="13" fill="currentColor" fillOpacity=".15" stroke="none" />
-                <circle cx="14" cy="14" r="7" fill="currentColor" stroke="var(--paper)" strokeWidth="2" /></g>
-            </svg>
-          </button>
+          <svg className="practice-tour__gesture" aria-hidden="true" width="104" height="28" viewBox="0 0 104 28" fill="none" stroke="currentColor">
+            <path d="M14 14H95M87 6L95 14L87 22" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            <g><circle cx="14" cy="14" r="13" fill="currentColor" fillOpacity=".15" stroke="none" />
+              <circle cx="14" cy="14" r="7" fill="currentColor" stroke="var(--paper)" strokeWidth="2" /></g>
+          </svg>
         )}
-        {step === "listen" && (
-          <footer><button type="button" onClick={onNext}>{t("trainer.next")} <span aria-hidden="true">→</span></button></footer>
-        )}
-        {step === "back" && (
-          <footer><button type="button" onClick={onRepeat}>{t("tour.repeat")}</button></footer>
-        )}
+        {!complete && <div className="practice-tour__mcp"><strong>{t("tour.connected")}</strong> {t("tour.agent")}</div>}
         {complete && (
           <footer>
             <a href="/practice?tour=1">{t("tour.replay")}</a>

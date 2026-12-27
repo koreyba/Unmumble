@@ -6,14 +6,8 @@
   color: var(--ink);
   --tour-accent: #d33a2a;
 }
-.practice-tour__ring {
-  position: absolute;
-  border-radius: 16px;
-  box-shadow: 0 0 0 2px var(--play), 0 0 0 100vmax rgb(9 9 14 / 48%);
-}
-.practice-tour[data-step="listen"] .practice-tour__ring {
-  border-radius: 50%;
-}
+.practice-tour__shade { display: block; }
+body:has(.practice-tour) .ui-sheet { animation: none; }
 .practice-tour__tip {
   position: absolute;
   width: min(332px, 100% - 24px);
@@ -31,7 +25,7 @@
 }
 .practice-tour__tip[data-side="pending"] :is(.practice-tour__copy, footer),
 .practice-tour__tip[data-side="pending"]::before,
-.practice-tour:has([data-side="pending"]) .practice-tour__ring { display: none; }
+.practice-tour:has([data-side="pending"]) .practice-tour__shade { display: none; }
 .practice-tour__tip::before {
   content: "";
   position: absolute;
@@ -54,7 +48,7 @@
   font-variant-numeric: tabular-nums;
 }
 .practice-tour__meter { gap: 4px; }
-.practice-tour__meter i { width: 14px; height: 4px; border-radius: 4px; background: var(--hairline); }
+.practice-tour__meter i { width: clamp(9px, 3.5vw, 14px); height: 4px; border-radius: 4px; background: var(--hairline); }
 .practice-tour__meter [data-filled="true"] { background: var(--play); }
 .practice-tour a {
   font-size: 13px;
@@ -74,7 +68,7 @@
 }
 .practice-tour__tip p { margin: 0; font-size: 15px; line-height: 1.45; color: var(--quiet); }
 .practice-tour footer { justify-content: space-between; gap: 12px; margin-top: 16px; }
-.practice-tour footer button, .practice-tour a.practice-tour__finish {
+.practice-tour a.practice-tour__finish {
   margin-left: auto;
   cursor: pointer;
   background: var(--tour-accent);
@@ -86,7 +80,7 @@
   font-weight: 600;
   text-decoration: none;
 }
-.practice-tour footer button:hover, .practice-tour a.practice-tour__finish:hover { background: #bc3022; }
+.practice-tour a.practice-tour__finish:hover { background: #bc3022; }
 body:has(.practice-tour[data-step="save"]) .practice-search__add {
   box-shadow: inset 0 0 0 3px var(--mark);
   border-radius: 50%;
@@ -102,20 +96,36 @@ body:has(.practice-tour[data-direction]) .phrase-row--practice {
 }
 body:has(.practice-tour[data-direction]) .phrase-row--practice * { pointer-events: none; }
 body:has(.practice-tour) .practice-search input { text-overflow: ellipsis; }
-.practice-tour__example, .practice-tour__gesture {
-  display: flex;
-  align-items: center;
+.practice-tour__example {
+  display: inline-flex;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 9px 14px;
   border: none;
   border-radius: 12px;
   color: var(--accent-ink);
   background: var(--wash);
-  margin-top: 12px;
+  font-size: 15px;
+  font-weight: 600;
   cursor: pointer;
 }
-.practice-tour__example { gap: 10px; font-size: 15px; font-weight: 600; padding: 9px 14px; }
-.practice-tour__gesture { width: 100%; justify-content: center; padding: 8px; }
-.practice-tour__gesture:hover, .practice-tour__example:hover { background: var(--mark); }
-.practice-tour[data-direction="left"] .practice-tour__gesture svg { transform: scaleX(-1); }
+.practice-tour__example:hover { background: var(--mark); }
+.practice-tour__mcp {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hairline);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--quiet);
+}
+.practice-tour__mcp strong { color: var(--ink); font-weight: 600; }
+.practice-tour__gesture {
+  display: block;
+  margin: 10px auto 0;
+  color: var(--accent-ink);
+  pointer-events: none;
+}
+.practice-tour[data-direction="left"] .practice-tour__gesture { transform: scaleX(-1); }
 @media (prefers-reduced-motion: no-preference) {
   .practice-tour__gesture g { animation: tour-swipe 1.8s ease-in-out infinite; }
   @keyframes tour-swipe {
@@ -125,10 +135,15 @@ body:has(.practice-tour) .practice-search input { text-overflow: ellipsis; }
   }
 }
 
-@media (max-height: 620px) {
-  .practice-tour__tip { padding: 8px 16px 12px; }
-  .practice-tour__tip h2 { font-size: 19px; margin-top: 3px; }
-  .practice-tour__tip p { font-size: 14px; line-height: 1.35; }
-  .practice-tour footer, .practice-tour__gesture { margin-top: 8px; }
-  .practice-tour__gesture { padding: 5px; }
+.practice-tour__tip[data-compact] {
+  padding: 8px 16px 12px;
+  h2 { font-size: 19px; margin-top: 3px; }
+  p { font-size: 14px; line-height: 1.35; }
+  footer, .practice-tour__gesture { margin-top: 8px; }
+  .practice-tour__mcp { margin-top: 7px; padding-top: 6px; font-size: 12px; }
+}
+.practice-tour__tip[data-keyboard] {
+  padding-block: 4px 8px;
+  h2 { display: none; }
+  .practice-tour__mcp { margin-top: 4px; padding-top: 4px; }
 }

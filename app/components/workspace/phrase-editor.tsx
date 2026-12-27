@@ -11,9 +11,10 @@ function clean(value: string) {
   return value.normalize("NFC").trim().replace(/\s+/gu, " ");
 }
 
-export function PhraseEditor({ phrase, adding = false, onSave, onClose }: Readonly<{
+export function PhraseEditor({ phrase, adding = false, translationOnly = false, onSave, onClose }: Readonly<{
   phrase: Phrase;
   adding?: boolean;
+  translationOnly?: boolean;
   onSave: (edit: PhraseEdit) => Promise<void>;
   onClose: () => void;
 }>) {
@@ -30,7 +31,7 @@ export function PhraseEditor({ phrase, adding = false, onSave, onClose }: Readon
   const canSave = !saving && edit.text && (adding || changed) && validTranslation;
 
   useEffect(() => {
-    form.current?.querySelector("textarea")?.focus({ preventScroll: true });
+    form.current?.querySelector<HTMLTextAreaElement>("textarea:not([readonly])")?.focus({ preventScroll: true });
   }, []);
 
   async function submit(event: FormEvent) {
@@ -69,7 +70,7 @@ export function PhraseEditor({ phrase, adding = false, onSave, onClose }: Readon
           <Field htmlFor="edit-text" label={t("practice.phrase")}
             hint={renamed && phrase.sourceType !== "custom" ? t("phrase.personalCopy") : undefined}>
             <TextArea
-              id="edit-text" lang="en" rows={1} required readOnly={saving}
+              id="edit-text" lang="en" rows={1} required readOnly={saving || translationOnly}
               maxLength={VOCABULARY_LIMITS.entryTextCharacters}
               onChange={(event) => setText(event.target.value)} value={text}
             />

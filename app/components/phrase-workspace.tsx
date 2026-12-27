@@ -34,7 +34,7 @@ import { usePhraseSpeech } from "@/app/components/workspace/use-phrase-speech";
 import { PhraseRow } from "@/app/components/workspace/phrase-row";
 import { PracticeEmpty } from "@/app/components/workspace/practice-empty";
 import { PracticeForm } from "@/app/components/workspace/practice-form";
-import { currentTourStep, PracticeTour, swipeDirection, TOUR_EXAMPLE, tourEntry } from "@/app/components/workspace/practice-tour";
+import { currentTourStep, PracticeTour, swipeDirection, tourEntry } from "@/app/components/workspace/practice-tour";
 import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
 import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
 import { openGuestReview } from "@/app/components/workspace/guest-review-client";
@@ -338,16 +338,18 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
   useEffect(() => {
     if (!tour) return;
     const timer = window.setTimeout(() => {
-      const text = new URLSearchParams(window.location.hash.slice(1)).get("resume")?.trim().slice(0, 240);
-      if (text) {
-        persistGuestState(addGuestPhrase(createGuestLibrary(), tourEntry(text, t)).state);
+      const resume = new URLSearchParams(window.location.hash.slice(1));
+      const text = resume.get("resume")?.trim().slice(0, 240);
+      const translation = resume.get("translation")?.trim().slice(0, 1000);
+      if (text && translation) {
+        persistGuestState(addGuestPhrase(createGuestLibrary(), tourEntry(text, translation)).state);
         setListened(true);
         history.replaceState(history.state, "", location.pathname + location.search);
       }
       setLoading(false);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [persistGuestState, t, tour]);
+  }, [persistGuestState, tour]);
 
   const requestGuestReview: PracticeRequest = async <T,>(url: string, init: RequestInit | undefined, fallbackError: string) => {
     const now = tour && reviewBoard ? new Date(reviewBoard.evaluatedAt) : undefined;
@@ -358,23 +360,16 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
     return reply.data as T;
   };
 
-  // Jump to the next scheduled day only in the isolated demo. The first event
-  // enrolled the word, so the two actual ratings are events two and three.
-  async function nextTourReview(board: ReviewBoard) {
+  // Only the demo jumps ahead. Each new round uses the real Review controls.
+  async function onTourBoardChange(board: ReviewBoard) {
     const item = board.upcoming[0] ?? board.problematic[0];
-    if (!item) return;
+    if (!item) return handleReviewBoardChange(board);
     const review = await getGuestReview();
     // Advance across a calendar day even on a 25-hour daylight-saving transition.
     const due = new Date(Math.max(Date.parse(board.evaluatedAt) + 25 * 60 * 60 * 1000,
       Date.parse(item.practice.nextReviewAt)));
     setTourRevealed(false);
     handleReviewBoardChange(review.board(allPhrases, getBrowserTimeZone(), due));
-  }
-
-  function onTourBoardChange(board: ReviewBoard) {
-    const item = board.upcoming[0] ?? board.problematic[0];
-    if (item && item.practice.practiceCount < 3) void nextTourReview(board);
-    else handleReviewBoardChange(board);
   }
 
   const loadGuestState = useCallback(async () => {
@@ -681,24 +676,19 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
   const tourStep = tour && !loading ? currentTourStep({
     tab: reviewOpen ? "review" : activeTab,
     phrase: phrases[0], board: reviewBoard, search: practiceSearch, listened, restored, revealed: tourRevealed,
+    menuOpen: Boolean(openMenuPhraseId), editing: Boolean(editor),
   }) : null;
   const direction = swipeDirection(tourStep);
-
-  function moveTourWord(origin?: DropOrigin) {
-    const phrase = phrases[0];
-    if (!phrase || !direction) return;
-    const next = tourStep === "mark" ? "learnt" : "learning_now";
-    void changeStatus(phrase.id, next, origin ? phrase : undefined, origin);
-    if (direction === "left") {
-      setRestored(true);
-      selectPracticeTab(next);
-    }
-  }
 
   const { drag, swipe, handlers, previewRef } = usePracticeDrag(visible, (phrase, action, origin) => {
     if (busyId) return;
     if (tour) {
-      if (action.kind === "tab") moveTourWord(origin);
+      if (!direction || action.kind !== "tab" || origin?.swipeX === undefined) return;
+      void changeStatus(phrase.id, action.status, phrase, origin);
+      if (direction === "left") {
+        setRestored(true);
+        selectPracticeTab(action.status);
+      }
       return;
     }
     if (action.kind === "remove") {
@@ -1000,7 +990,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
           showSavedPhrase(nextStatus);
           setNotice(existing.status === "pick" || fill ? "practice.saved" : "practice.alreadySaved");
         } else {
-          const result = addGuestPhrase(guestLibrary, tour ? tourEntry(text, t) : { text, translation });
+          const result = addGuestPhrase(guestLibrary, tour ? tourEntry(text) : { text, translation });
           if (result.phrase) {
             persistGuestState(result.state);
             showSavedPhrase(result.phrase.status);
@@ -1128,7 +1118,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
     speech.stop();
     if (tour) {
       setListened(true);
-      history.replaceState(history.state, "", "#" + new URLSearchParams({ resume: phrase.text }));
+      history.replaceState(history.state, "", "#" + new URLSearchParams({ resume: phrase.text, translation: phrase.translation }));
       window.location.assign(listenHref(phrase.text) + "&from=practice&tour=1");
       return;
     }
@@ -1618,14 +1608,9 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
           <PracticeTour
             step={tourStep}
             reviewVersion={reviewOpen ? reviewBoard?.evaluatedAt : undefined}
-            onNext={() => setListened(true)}
-            onSwipe={() => moveTourWord()}
-            onRepeat={() => reviewBoard && void nextTourReview(reviewBoard)}
+            word={phrases[0]?.text}
+            onExample={setPracticeSearch}
             round={reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0}
-            onExample={() => {
-              setPracticeSearch(TOUR_EXAMPLE);
-              document.getElementById("practice-search-input")?.focus();
-            }}
           />
         )}
         <PhraseOptionsSheet
@@ -1640,6 +1625,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
         {editor && (
           <PhraseEditor
             phrase={editor.phrase}
+            translationOnly={tour}
             adding={editor.adding}
             onClose={() => setEditor(null)}
             onSave={editor.adding ? saveCustom : edit => saveEdit(editor.phrase, edit)}

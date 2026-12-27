@@ -22,6 +22,11 @@ async function swipe(page: Page, touch: boolean, dx: number) {
 async function step(page: Page, name: string) {
   await expect(page.locator(".practice-tour")).toHaveAttribute("data-step", name);
   await expect(page.locator(".practice-tour__tip")).toBeInViewport({ ratio: 0.99 });
+  if (name !== "done") {
+    await expect(page.locator(".practice-tour__mcp")).toContainText("MCP connected?");
+    await expect(page.locator(".practice-tour__tip a")).toHaveText(["Skip tour"]);
+    await expect(page.locator(".practice-tour__tip button")).toHaveCount(name === "type" ? 1 : 0);
+  }
 }
 
 test("Practice tour uses the trainer, swipes and repeated ratings without saving to the real list", async ({ page, isMobile }) => {
@@ -49,9 +54,31 @@ test("Practice tour uses the trainer, swipes and repeated ratings without saving
   await expect(page.getByRole("article")).toHaveCount(0);
   await page.getByRole("button", { name: /figure out/ }).click();
   await step(page, "save");
+  await expect(page.getByRole("article")).toHaveCount(0);
   await expect(page.getByRole("searchbox")).toHaveValue("figure out");
   await page.getByRole("button", { name: "Add phrase" }).click();
+  await step(page, "options");
+  await expect(page.locator(".phrase-row__ipa")).toHaveCount(0);
+  // Neither the editable word nor the menu's status shortcuts advance the tour.
+  await page.locator(".phrase-row__text").click();
+  await step(page, "options");
+  await page.getByRole("button", { name: "Options", exact: true }).click();
+  await step(page, "edit");
+  await page.getByRole("dialog").locator("button").first().click({ force: true });
+  await step(page, "edit");
+  await page.getByRole("button", { name: "Edit phrase", exact: true }).click();
+  await step(page, "translate");
+  await expect(page.locator("#tour-instruction")).toContainText("find the answer, understand");
+  const translation = page.locator("#edit-translation");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await expect(translation).toHaveValue("");
+  await expect(save).toBeDisabled();
+  await translation.fill("разобраться & понять");
+  await translation.press("Enter");
+  await step(page, "translate");
+  await save.click();
   await step(page, "listen");
+  await expect(page.locator(".phrase-row__ipa")).toHaveText("разобраться & понять");
   await expect(page.locator(".phrase-row__context")).toContainText("I can't figure out how this works.");
   await page.getByRole("button", { name: "Open in trainer" }).click();
   await expect(page).toHaveURL(/\/trainer\?.*play=1.*tour=1/);
@@ -59,6 +86,11 @@ test("Practice tour uses the trainer, swipes and repeated ratings without saving
   await page.locator("#backBtn").click();
   await step(page, "move");
   await expect(page.locator(".phrase-row__text")).toHaveText("figure out");
+  await expect(page.locator(".phrase-row__ipa")).toHaveText("разобраться & понять");
+  await page.locator(".practice-tour__gesture").click({ force: true });
+  await page.locator(".phrase-row--practice").click();
+  await page.keyboard.press("ArrowRight");
+  await step(page, "move");
   await swipe(page, isMobile, 25);
   await step(page, "move");
   await swipe(page, isMobile, 120);
@@ -71,13 +103,12 @@ test("Practice tour uses the trainer, swipes and repeated ratings without saving
   await expect(page.locator(".repeat-row")).toHaveCount(1);
   await page.getByRole("button", { name: "Add to review: figure out" }).click();
   for (const [i, rating] of ["good", "again", "easy"].entries()) {
-    if (i === 2) await page.getByRole("button", { name: "Review again" }).click();
-    await step(page, "recall");
-    await expect(page.locator("#tour-title")).toHaveText("Review " + (i + 1));
+    await step(page, i === 2 ? "back" : "recall");
+    if (i < 2) await expect(page.locator("#tour-title")).toHaveText("Review " + (i + 1));
     await expect(page.locator(".repeat-row__translation")).toHaveCount(0);
     await page.getByRole("button", { name: "Show translation" }).click();
     await step(page, "rate");
-    await expect(page.locator(".repeat-row__translation")).toHaveText("find the answer, understand");
+    await expect(page.locator(".repeat-row__translation")).toHaveText("разобраться & понять");
     await page.locator('button[data-rating="' + rating + '"]').click();
     if (i > 0) await step(page, "back");
   }
@@ -87,11 +118,13 @@ test("Practice tour uses the trainer, swipes and repeated ratings without saving
   await step(page, "learned");
   await page.getByRole("tab", { name: /Learned/ }).click();
   await step(page, "restore");
-  await expect(page.getByRole("link", { name: "Finish" })).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await step(page, "restore");
   await swipe(page, isMobile, 125);
   await step(page, "restore");
   await swipe(page, isMobile, -120);
   await step(page, "done");
+  await expect(page.getByRole("link", { name: "Finish" })).toBeVisible();
   await expect(page.getByRole("tab", { selected: true })).toContainText("Learning Now");
   await expect(page.locator(".phrase-row__text")).toHaveText("figure out");
   expect(writes).toEqual([]);
@@ -101,7 +134,7 @@ test("Practice tour uses the trainer, swipes and repeated ratings without saving
   await expect(page.getByRole("article")).toHaveCount(0);
 });
 
-test("typing a word, skipping playback and leaving the tour restores Practice", async ({ page }) => {
+test("the tour allows leaving the real translation editor without saving", async ({ page }) => {
   await stubCatalog(page);
   await page.goto("/practice?tour=1");
   await step(page, "type");
@@ -109,11 +142,13 @@ test("typing a word, skipping playback and leaving the tour restores Practice", 
   await search.fill("another phrase");
   await step(page, "save");
   await search.press("Enter");
-  await step(page, "listen");
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-  await step(page, "move");
-  await page.keyboard.press("ArrowRight");
-  await step(page, "learning");
+  await step(page, "save");
+  await page.getByRole("button", { name: "Add phrase" }).click();
+  await step(page, "options");
+  await page.getByRole("button", { name: "Options", exact: true }).click();
+  await page.locator("[data-edit-phrase]").click();
+  await step(page, "translate");
+  await expect(page.locator("#tour-instruction")).not.toContainText("find the answer");
   await page.getByRole("link", { name: "Skip tour" }).click();
   await expect(page).toHaveURL(/\/practice$/);
   await expect(page.locator(".practice-tour")).toHaveCount(0);

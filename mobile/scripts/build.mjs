@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { build } from "vite";
@@ -30,7 +31,9 @@ cpSync("../public/brand", "www/brand", { recursive: true, filter: path =>
   !path.includes("brand/") || /\/(unmumble-logo-(dark|light)\.png|apple-180\.png)$/.test(path) });
 const trainer = readFileSync("../public/trainer.html", "utf8")
   .replace('<script src="/trainer-labels.js"></script>', '<script src="/mobile-runtime.js"></script>')
-  .replace(/.*(?:feedback-widget\.(?:js|css)|manifest\.webmanifest).*\n/g, "")
+  .replace('<link rel="manifest" href="/manifest.webmanifest" />', "")
+  .replace('<link rel="stylesheet" href="/feedback-widget.css" />', "")
+  .replace('<script src="/feedback-widget.js" defer></script>', "")
   .replace(", viewport-fit=cover", "");
 if (!trainer.includes('src="/mobile-runtime.js"')) throw new Error("Trainer entry point changed");
 writeFileSync("www/trainer.html", trainer);
@@ -42,5 +45,10 @@ const selection = await build({
   } },
 });
 const script = selection[0].output[0].code;
-writeFileSync("www/selection.html", readFileSync("src/selection.html", "utf8")
+const template = readFileSync("src/selection.html", "utf8");
+const style = template.split("<style>")[1].split("</style>")[0];
+const digest = value => createHash("sha256").update(value).digest("base64");
+writeFileSync("www/selection.html", template
+  .replace("STYLE_HASH", digest(style))
+  .replace("SCRIPT_HASH", digest(script))
   .replace("/* selection-script */", () => script));

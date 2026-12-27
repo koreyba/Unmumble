@@ -4,6 +4,9 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Color;
+import android.graphics.Outline;
+import android.view.View;
+import android.view.ViewOutlineProvider;
 import android.net.Uri;
 import android.os.Bundle;
 import android.webkit.JavascriptInterface;
@@ -46,9 +49,15 @@ public final class TranslateActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) { return true; }
         });
         popup.addJavascriptInterface(new SelectionBridge(), "UnmumbleSelection");
+        popup.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View view, Outline outline) {
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(24));
+            }
+        });
+        popup.setClipToOutline(true);
         setContentView(popup);
         int width = Math.min((int)(getResources().getDisplayMetrics().widthPixels * 0.94), dp(480));
-        int height = Math.min((int)(getResources().getDisplayMetrics().heightPixels * 0.8), dp(400));
+        int height = Math.min((int)(getResources().getDisplayMetrics().heightPixels * 0.8), dp(360));
         getWindow().setLayout(width, height);
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(getAssets().open("public/selection.html")))) {
             popup.loadDataWithBaseURL(null, reader.lines().collect(Collectors.joining("\n")), "text/html", "utf-8", null);

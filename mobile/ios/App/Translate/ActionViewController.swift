@@ -10,6 +10,7 @@ final class ActionViewController: UIViewController, WKScriptMessageHandler, WKNa
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        view.backgroundColor = .systemBackground
         preferredContentSize = CGSize(width: 440, height: 420)
         let items = extensionContext?.inputItems as? [NSExtensionItem] ?? []
         let plain = UTType.plainText.identifier

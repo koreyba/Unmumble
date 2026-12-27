@@ -43,7 +43,7 @@ if (platform === "android") {
     copyFileSync("native/android/" + name, main + "java/online/unmumble/app/" + name);
   }
   writeFileSync(main + "AndroidManifest.xml", readFileSync("native/android/AndroidManifest.xml", "utf8")
-    .replace("<application ", local ? '<application android:usesCleartextTraffic="true" ' : '<application '));
+    .replace('android:usesCleartextTraffic="false"', 'android:usesCleartextTraffic="' + local + '"'));
   copyFileSync("native/android/selection.xml", res + "values/selection.xml");
   writeFileSync(res + "values/origin.xml", '<resources><string name="api_origin">' + site + '</string></resources>');
   const strings = res + "values/strings.xml";

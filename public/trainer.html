@@ -833,7 +833,7 @@
         </button>
         <div class="ui-search">
           <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 5 5" /></svg></span>
-          <input id="viewerQuery" type="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="240" aria-label="Search for a word or phrase" placeholder="Search for a word or phrase" />
+          <input id="viewerQuery" readonly type="search" enterkeyhint="search" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="240" aria-label="Search for a word or phrase" placeholder="Search for a word or phrase" />
           <button class="ui-button focus-action" type="submit" aria-label="Search">
             <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6" /></svg></span>
           </button>
@@ -990,6 +990,20 @@
       <a data-i18n href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>
     </footer>
   </main>
+
+  <dialog id="trainerSignIn" aria-labelledby="trainerSignInTitle" closedby="any">
+    <div class="guest-preview__login">
+      <form method="dialog">
+        <button class="focus-action" type="submit" aria-label="Close">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      </form>
+      <h2 id="trainerSignInTitle" data-i18n>Sign in to continue</h2>
+      <p id="signInSelection" lang="en" hidden></p>
+      <p id="signInSearch" data-i18n>Search for a word or phrase</p>
+      <a id="continueSignIn" class="ui-button ui-button--primary" href="/login" data-i18n>Sign in with Google</a>
+    </div>
+  </dialog>
 
   <script type="text/javascript">window.unmumbleLanguage?.bindStatic(document.querySelector("main"));</script>
   <script src="/caption-navigation.js"></script>
@@ -1750,7 +1764,7 @@
 
     function renderVideoSaveHint() {
       const hint = "Press Play to finish saving.";
-      if (pendingVideoSave && playerState !== 1 && playerState !== 3) {
+      if (isAuthenticated && pendingVideoSave && playerState !== 1 && playerState !== 3) {
         showExampleMessage(hint);
       } else if (trainerLabels.get(el.exampleMessage)?.message === hint) {
         showExampleMessage("");
@@ -3353,20 +3367,45 @@
       void (isAuthenticated ? resolveViewerPhrase() : resolveGuestViewerPhrase());
     }
 
-    // Same short-lived, per-tab handoff as lib/pending-save.ts.
+    const signInDialog = document.getElementById("trainerSignIn");
+    const continueSignIn = document.getElementById("continueSignIn");
+    let signInSelection = null;
+
+    // Keep the draft in memory until the learner actually chooses Google sign-in.
+    function promptSignIn(selection = null) {
+      signInSelection = selection;
+      const label = document.getElementById("signInSelection");
+      label.textContent = selection?.payload.text || selection?.payload.originQuery || "";
+      label.hidden = !label.textContent;
+      document.getElementById("signInSearch").hidden = !label.hidden;
+      const returnTo = selection?.id
+        ? selection.destination + "?save=" + selection.id
+        : location.pathname + location.search;
+      continueSignIn.href = "/login?returnTo=" + encodeURIComponent(returnTo);
+      if (!signInDialog.open) signInDialog.showModal();
+    }
+
     function requestAccountSave(destination, payload, example) {
-      let id;
+      promptSignIn({ id: window.crypto?.randomUUID?.(), destination, payload, example });
+    }
+
+    // Same short-lived, per-tab handoff as lib/pending-save.ts.
+    continueSignIn.addEventListener("click", () => {
+      if (!signInSelection?.id) return;
       try {
-        id = crypto.randomUUID();
         sessionStorage.setItem("unmumble.pendingSave", JSON.stringify({
-          id, destination, expires: Date.now() + 10 * 60_000, payload, example
+          ...signInSelection, expires: Date.now() + 10 * 60_000
         }));
       } catch {
-        window.location.assign(destination);
-        return;
+        // The destination explains that the selection was unavailable.
       }
-      window.location.assign(destination + "?save=" + id);
-    }
+    });
+    signInDialog.addEventListener("close", () => {
+      if (signInDialog.open) return;
+      signInSelection = null;
+      pendingVideoSave = null;
+      renderSaveVideoButton();
+    });
 
     async function addTextToLearn(text, context = currentCaptionText, translation = "") {
       const phrase = cleanCaptionText(text).slice(0, 240);
@@ -3718,6 +3757,7 @@
       if (!pendingVideoSave || currentYouglishRestoreAnchorTime === null) return;
       const { origin, progress } = pendingVideoSave;
       pendingVideoSave = null;
+      if (!isAuthenticated && origin.restoreAnchorTime === null && !signInDialog.open) return;
       if (origin.videoId !== currentYouglishVideoId || videoIsSaved(origin.videoId)) return;
       origin.restoreAnchorTime = currentYouglishRestoreAnchorTime;
       progress.seconds ??= origin.restoreAnchorTime;
@@ -3734,8 +3774,11 @@
         origin,
         progress: { seconds: estimatedCaptionTime(entry), captionId: entry?.id || "", captionText: origin.originCaption }
       };
-      if (origin.restoreAnchorTime === null) renderSaveVideoButton();
-      else finishPendingVideoSave();
+      if (origin.restoreAnchorTime === null) {
+        // Offer sign-in immediately. A later timestamp can still complete the draft.
+        if (!isAuthenticated) promptSignIn({ payload: origin });
+        renderSaveVideoButton();
+      } else finishPendingVideoSave();
     }
 
     function setExampleMode(mode) {
@@ -4450,19 +4493,31 @@
     }
 
     el.openSearchBtn.addEventListener("click", () => {
+      if (!trainerReady) return;
+      if (!isAuthenticated) return promptSignIn();
       el.openSearchBtn.setAttribute("aria-expanded", "true");
       el.viewerQuery.focus();
     });
     document.getElementById("closeSearchBtn").addEventListener("click", closeViewerSearch);
+    el.viewerQuery.addEventListener("click", () => {
+      if (trainerReady && !isAuthenticated) promptSignIn();
+    });
     el.viewerSearch.addEventListener("keydown", event => {
+      if (trainerReady && !isAuthenticated && (event.key === "Enter" || event.key === " ")) {
+        event.preventDefault();
+        promptSignIn();
+        return;
+      }
       if (event.key !== "Escape" || event.isComposing) return;
       event.preventDefault();
       closeViewerSearch();
     });
     el.viewerSearch.addEventListener("submit", event => {
       event.preventDefault();
+      if (!trainerReady) return;
+      if (!isAuthenticated) return promptSignIn();
       const query = cleanCaptionText(el.viewerQuery.value);
-      if (!query || !trainerReady) return;
+      if (!query) return;
       closeViewerSearch();
       exampleMode = "all";
       listenToText(query);
@@ -4842,6 +4897,12 @@
 
       const launch = fullVideoMode ? "ordinary" : applyListeningLink(accountPhraseData);
       trainerReady = true;
+      el.viewerQuery.readOnly = !isAuthenticated;
+      if (!isAuthenticated) {
+        for (const control of [el.viewerQuery, el.openSearchBtn, el.addViewerPhraseBtn, el.watchFullVideoBtn, el.saveExampleBtn]) {
+          control.setAttribute("aria-haspopup", "dialog");
+        }
+      }
       updateAuthLink();
 
       if (fullVideoMode) {

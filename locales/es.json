@@ -225,6 +225,7 @@
   "practice.saveHint": "Usa + para guardar una frase nueva.",
   "preview.label": "Vista previa",
   "preview.signIn": "Inicia sesión para empezar",
+  "preview.continue": "Inicia sesión para continuar",
   "preview.save": "Inicia sesión para guardar",
   "preview.saveUnavailable": "Esta selección ya no está disponible. Vuelve a seleccionarla para guardarla.",
   "preview.to_learn": "Añade tus propias palabras y frases o elígelas de la biblioteca.",

@@ -23,6 +23,7 @@ test("the heading keeps the matching line for sign-in even after playback moves 
     ]);
     assert.equal(trainer.controls.captionText.textContent, "Did you hear that?");
     button.click();
+    trainer.confirmSignIn();
     assert.equal(trainer.pendingSave().payload.context, "Here is a fresh phrase.");
     assert.equal(trainer.pendingSave().example, undefined);
     assert.equal(trainer.document.defaultView.localStorage.getItem("unmumble-guest-library-v1"), null);
@@ -53,6 +54,7 @@ test("a guest clip waits for sign-in with its phrase and provider", async () => 
     trainer.events.onVideoChange({ trackNumber: 0, video: "abcdefghijk" });
     const button = trainer.document.getElementById("saveExampleBtn");
     button.click();
+    trainer.confirmSignIn();
     const draft = trainer.pendingSave();
     assert.equal(draft.payload.text, "fresh phrase");
     assert.equal(draft.example.provider, "youglish");

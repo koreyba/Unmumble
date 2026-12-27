@@ -225,6 +225,7 @@
   "practice.saveHint": "Yeni bir ifade kaydetmek için + düğmesine bas.",
   "preview.label": "Önizleme",
   "preview.signIn": "Başlamak için giriş yap",
+  "preview.continue": "Devam etmek için giriş yap",
   "preview.save": "Kaydetmek için giriş yap",
   "preview.saveUnavailable": "Bu seçim artık kullanılamıyor. Kaydetmek için tekrar seç.",
   "preview.to_learn": "Kendi kelime ve ifadelerini ekle veya kütüphaneden seç.",

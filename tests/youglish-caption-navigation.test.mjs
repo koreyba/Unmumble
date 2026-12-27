@@ -136,6 +136,7 @@ test("Save to Videos retains the first marked locator after playback advances", 
 
   const fetchCount = trainer.widgetCalls.fetch.length;
   trainer.controls.watchFullVideo.click();
+  trainer.confirmSignIn();
   assert.equal(trainer.pendingSave().payload.restoreQuery, "the actual match");
   assert.equal(trainer.pendingSave().payload.progress.seconds, 104);
   assert.equal(trainer.widgetCalls.fetch.length, fetchCount);
@@ -184,6 +185,7 @@ test("Save to Videos is available on an untimed match and still measures the anc
   assert.equal(trainer.controls.watchFullVideo.hidden, false);
   trainer.controls.watchFullVideo.click();
 
+  trainer.confirmSignIn();
   assert.equal(trainer.pendingSave().payload.restoreAnchorTime, 100);
 });
 
@@ -264,6 +266,7 @@ test("guest storage failure keeps the video save available for a retry", async t
   assert.deepEqual(trainer.storedVideos(), []);
   Storage.prototype.setItem = original;
   trainer.controls.watchFullVideo.click();
+  trainer.confirmSignIn();
   assert.equal(trainer.pendingSave().payload.videoId, videoId);
   assert.deepEqual(trainer.storedVideos(), []);
 });
@@ -366,6 +369,7 @@ test("an early video save ignores a late timestamp while Replay is waiting for i
   trainer.events.onCaptionChange(caption("stale", 500, "Ignored while returning.", videoId));
   assert.deepEqual(trainer.storedVideos(), []);
   trainer.events.onCaptionChange(caption("match", 100, "A [[[matched phrase]]].", videoId));
+  trainer.confirmSignIn();
   assert.equal(trainer.pendingSave().payload.restoreAnchorTime, 100);
   assert.equal(trainer.pendingSave().payload.progress.seconds, 100);
 });
@@ -377,6 +381,7 @@ test("saving after a replay uses the measured start instead of zero", async t =>
   trainer.controls.previous.click();
   trainer.events.onCaptionChange(caption("match", undefined, "A [[[matched phrase]]].", videoId));
   trainer.controls.watchFullVideo.click();
+  trainer.confirmSignIn();
   assert.equal(trainer.pendingSave().payload.restoreAnchorTime, 100);
   assert.equal(trainer.pendingSave().payload.progress.seconds, 100);
   assert.equal(trainer.pendingSave().payload.progress.captionId, "match");
@@ -391,6 +396,7 @@ test("an early video save counts time at each playback speed before the first ti
   trainer.events.onSpeedChange({ speed: 1 });
   trainer.advanceTime(1_000);
   trainer.events.onCaptionChange(caption("later", 106, "Later.", videoId));
+  trainer.confirmSignIn();
   assert.equal(trainer.pendingSave().payload.restoreAnchorTime, 100);
 });
 
@@ -417,6 +423,7 @@ test("restore anchor clock starts when a new result begins after the previous vi
   ));
 
   trainer.controls.watchFullVideo.click();
+  trainer.confirmSignIn();
   assert.equal(trainer.pendingSave().payload.restoreAnchorTime, 100);
 });
 

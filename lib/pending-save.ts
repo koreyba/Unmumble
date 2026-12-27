@@ -28,7 +28,7 @@ export function requestPhraseSave(text: string) {
 function readSelection(id: string, destination: SaveDestination, consume: boolean): PendingSave | null {
   try {
     const item = JSON.parse(sessionStorage.getItem(key) || "null") as PendingSave | null;
-    if (!item || item.id !== id || item.destination !== destination) return null;
+    if (item?.id !== id || item.destination !== destination) return null;
     const valid = Number.isFinite(item.expires) && item.expires > Date.now()
       && item.payload && typeof item.payload === "object" && (
         destination === "/practice"

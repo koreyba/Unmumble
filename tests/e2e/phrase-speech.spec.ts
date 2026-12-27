@@ -181,3 +181,31 @@ test("Review tab keeps trainer links when speech synthesis is unavailable", asyn
   await expect(page.locator(".repeat-row[data-phrase-id='p-due'] a.repeat-row__play")).toBeVisible();
   await expect(page.locator(".phrase-row__speak")).toHaveCount(0);
 });
+
+test("guests can listen on each Practice tab without saving a card or passing a demo ID", async ({ page, isMobile }) => {
+  const calls = await mockSpeech(page);
+  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.route("https://youglish.com/**", route => route.abort());
+  await page.goto("/practice");
+  for (const [tab, phrase] of [["To Learn", "look forward to"], ["Learning Now", "figure out"], ["Learned", "run into"], ["Review", "put off"]]) {
+    await page.getByRole("tab", { name: tab, exact: true }).click();
+    const sample = page.locator(".guest-preview__sample");
+    const listen = sample.getByRole("button", { name: `Listen to “${phrase}”` });
+    if (isMobile) await listen.tap();
+    else await listen.press("Enter");
+    expect((await calls()).at(-1)).toBe(phrase + "|en-US|Google US English");
+    await sample.getByRole("button", { name: `Stop reading “${phrase}”` }).click();
+    expect((await calls()).at(-1)).toBe("cancel");
+    const play = sample.getByRole("link", { name: "Open in trainer: " + phrase });
+    const target = new URL(await play.getAttribute("href") as string, page.url());
+    expect(target.pathname).toBe("/trainer");
+    expect(target.searchParams.get("phrase")).toBe(phrase);
+    expect(target.searchParams.get("play")).toBe("1");
+    expect(target.searchParams.has("phraseId")).toBe(false);
+    await play.click();
+    await expect(page.locator("#viewerPhrase")).toHaveText(phrase);
+    await page.goBack();
+    await expect(page.getByRole("tab", { name: tab, exact: true })).toHaveAttribute("aria-selected", "true");
+  }
+  expect(await page.evaluate(() => localStorage.getItem("unmumble-guest-library-v1"))).toBeNull();
+});

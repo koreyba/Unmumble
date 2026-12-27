@@ -1052,9 +1052,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
             {!loading && <span className="preview-label">{t("preview.label")}</span>}
           </div>
           <PracticeTabs active={tabResolved ? tab : null} counts={counts} focus onChange={selectPracticeTab} pulseId={null} />
+          {speech.failed && <Notice className="phrase-speech-error" tone="warning">{t("phrase.speechError")}</Notice>}
           {loading
             ? <ListSkeleton label={t("auth.checking")} rows={3} />
-            : <GuestPreview tab={tab === "pick" ? "learning_now" : tab} pending={pendingSaveItem} />}
+            : <GuestPreview tab={tab === "pick" ? "learning_now" : tab} speech={speech} pending={pendingSaveItem} />}
         </main>
       </>
     );

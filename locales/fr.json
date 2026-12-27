@@ -225,6 +225,7 @@
   "practice.saveHint": "Utilisez + pour enregistrer une nouvelle expression.",
   "preview.label": "Aperçu",
   "preview.signIn": "Connectez-vous pour commencer",
+  "preview.continue": "Connectez-vous pour continuer",
   "preview.save": "Connectez-vous pour enregistrer",
   "preview.saveUnavailable": "Cette sélection n’est plus disponible. Sélectionnez-la à nouveau pour l’enregistrer.",
   "preview.to_learn": "Ajoutez vos propres mots et expressions ou choisissez-les dans la bibliothèque.",

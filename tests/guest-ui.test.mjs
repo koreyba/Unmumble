@@ -180,6 +180,7 @@ test("the trainer carries a translated selection to sign-in without creating gue
   const win = trainer.document.defaultView;
   await win.addTextToLearn("run", "I run today.", "бегать");
   assert.equal(win.localStorage.getItem("unmumble-guest-library-v1"), null);
+  trainer.confirmSignIn();
   const draft = trainer.pendingSave();
   assert.equal(draft.destination, "/practice");
   assert.deepEqual(draft.payload, { text: "run", context: "I run today.", translation: "бегать" });

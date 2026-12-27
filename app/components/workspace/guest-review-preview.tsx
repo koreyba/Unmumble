@@ -4,11 +4,12 @@ import { createGuestReview } from "@/lib/guest-review";
 import { getBrowserTimeZone } from "./practice-memory-client";
 import { translateExamples } from "./repeat-format";
 import { RepeatPanel } from "./repeat-panel";
+import type { usePhraseSpeech } from "./use-phrase-speech";
 
 const ignore = () => {};
 
-/** An inert snapshot of the real Review UI, isolated from storage and personal cards. */
-export default function GuestReviewPreview() {
+/** A listen-only snapshot of Review, isolated from storage and personal cards. */
+export default function GuestReviewPreview({ speech }: Readonly<{ speech: ReturnType<typeof usePhraseSpeech> }>) {
   const t = useTranslate();
   const [board] = useState(() => createGuestReview(null).board([], getBrowserTimeZone()));
   return (
@@ -20,7 +21,10 @@ export default function GuestReviewPreview() {
       onBoardChange={ignore}
       onBoardPatch={ignore}
       onPhraseChange={ignore}
-      onSpeak={ignore}
+      preview
+      onSpeak={speech.toggle}
+      onPrepareOpen={speech.stop}
+      speakingId={speech.speakingId}
     />
   );
 }

@@ -225,6 +225,7 @@
   "practice.saveHint": "Use + to save a new phrase.",
   "preview.label": "Preview",
   "preview.signIn": "Sign in to get started",
+  "preview.continue": "Sign in to continue",
   "preview.save": "Sign in to save",
   "preview.saveUnavailable": "This selection is no longer available. Select it again to save it.",
   "preview.to_learn": "Save words and phrases from the Library or add your own.",

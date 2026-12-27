@@ -126,13 +126,22 @@ for (const [action, destination] of [
     await page.goto("/trainer?phrase=tell+me");
     await expect(page.locator("mark")).toHaveText("tell me");
     await page.getByRole("button", { name: action, exact: true }).click();
-    await expect(page.locator(".guest-preview__login")).toContainText("tell me");
-    const link = page.getByRole("main").getByRole("link", { name: "Sign in with Google" });
+    const dialog = page.getByRole("dialog", { name: "Sign in to continue" });
+    await expect(dialog).toContainText("tell me");
+    expect(await page.evaluate(() => sessionStorage.getItem("unmumble.pendingSave"))).toBeNull();
+    await expect(page).toHaveURL(/\/trainer\?/);
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator("mark")).toHaveText("tell me");
+    expect(await page.evaluate(() => sessionStorage.getItem("unmumble.pendingSave"))).toBeNull();
+    await page.getByRole("button", { name: action, exact: true }).click();
+    const link = dialog.getByRole("link", { name: "Sign in with Google" });
     const target = new URL(await link.getAttribute("href") as string, page.url()).searchParams.get("returnTo");
     expect(target).toMatch(new RegExp("^/" + destination + "[?]save="));
     expect(await page.evaluate(() => localStorage.getItem("unmumble-guest-library-v1"))).toBeNull();
     const account = await stubAccount(page);
-    await page.goto(target!);
+    await page.route("**/login?*", route => route.fulfill({ status: 303, headers: { location: target! } }));
+    await link.click();
     if (destination === "videos") {
       await expect(page.getByRole("button", { name: "Continue tell me" })).toBeVisible();
       expect(account.videos).toMatchObject([{ videoId: "example0001", restoreAnchorTime: 15 }]);
@@ -178,6 +187,7 @@ test("search plays a new phrase and only the heading button adds it to Practice"
     await expect(search).toBeFocused();
     await expect(page.locator("#addViewerPhraseBtn")).toBeHidden();
   }
+  await expect(page.locator("#trainerSignIn")).toBeHidden();
   await search.fill("cancel this");
   if (isMobile) await page.getByRole("button", { name: "Cancel" }).tap();
   else await search.press("Escape");
@@ -219,7 +229,7 @@ test("older guest trainer cards keep their saved clips", async ({ page }) => {
   await expect(page.locator("#savedExampleCount")).toHaveText("1");
 });
 
-test("text-only links and searches recognise saved guest catalog phrases", async ({ page, isMobile }) => {
+test("text-only links recognise saved guest catalog phrases", async ({ page }) => {
   await stubCatalog(page);
   await page.addInitScript(() => localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
     version: 2, statuses: { "fixture-atom-4": "to_learn", "fixture-atom-2": "pick" },
@@ -228,16 +238,9 @@ test("text-only links and searches recognise saved guest catalog phrases", async
   const saved = page.getByRole("button", { name: "Phrase saved" });
   await expect(saved).toBeDisabled();
   await expect(page).toHaveURL(/phraseId=fixture-atom-4/);
-  const search = async (text: string) => {
-    if (isMobile) await page.getByRole("button", { name: "Search", exact: true }).tap();
-    const input = page.getByRole("searchbox");
-    await input.fill(text);
-    await input.press("Enter");
-    await expect(page.locator("h1")).toHaveText(text);
-  };
-  await search("a couple of");
+  await page.goto("/trainer?phrase=a+couple+of&play=1");
   await expect(page.getByRole("button", { name: "Add phrase" })).toBeEnabled();
-  await search("i can see");
+  await page.goto("/trainer?phrase=i+can+see&play=1");
   await expect(saved).toBeDisabled();
   await expect(page).toHaveURL(/phraseId=fixture-atom-4/);
 });
@@ -530,4 +533,46 @@ test("changing the interface in another tab preserves playback and English capti
   await settings.getByRole("combobox", { name: "Язык интерфейса" }).selectOption("en");
   await expect(play).toHaveAccessibleName("Pause playback");
   await expect(caption).toHaveText(original);
+});
+
+test("guest trainer search prompts for sign-in and keeps the playing phrase", async ({ page, isMobile }) => {
+  await page.goto("/trainer?phrase=tell+me&play=1");
+  await expect(page.locator("mark")).toHaveText("tell me");
+  const url = page.url();
+  const search = isMobile ? page.getByRole("button", { name: "Search", exact: true }) : page.locator("#viewerQuery");
+  await search.click();
+  const dialog = page.getByRole("dialog", { name: "Sign in to continue" });
+  await expect(dialog).toBeVisible();
+  const login = dialog.getByRole("link", { name: "Sign in with Google" });
+  const href = new URL(await login.getAttribute("href") as string, url);
+  expect(href.searchParams.get("returnTo")).toBe(new URL(url).pathname + new URL(url).search);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("#viewerQuery")).not.toBeEditable();
+  await page.locator("#viewerSearch").evaluate((form: HTMLFormElement) => {
+    form.querySelector("input")!.value = "unavailable";
+    form.requestSubmit();
+  });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(page.locator("h1")).toHaveText("tell me");
+  await expect(page).toHaveURL(url);
+  expect(await page.evaluate(() => sessionStorage.getItem("unmumble.pendingSave"))).toBeNull();
+});
+
+test("dismissing a guest video prompt cancels a save waiting for its first timestamp", async ({ page }) => {
+  await page.goto("/trainer?phrase=relentless");
+  await expect(page.locator("mark")).toHaveText("relentless");
+  const save = page.getByRole("button", { name: "Save to Videos", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Sign in to continue" });
+  await save.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(save).toBeEnabled();
+  await page.getByRole("button", { name: "Play playback" }).click();
+  await expect(page.locator("#captionText")).toContainText("Keep going.");
+  await expect(dialog).toBeHidden();
+  expect(await page.evaluate(() => sessionStorage.getItem("unmumble.pendingSave"))).toBeNull();
+  await save.click();
+  await expect(dialog.getByRole("link")).toHaveAttribute("href", /%2Fvideos%3Fsave%3D/);
 });

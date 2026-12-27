@@ -36,9 +36,11 @@ a focused loop for closing that gap:
 - **Videos** — save YouTube videos and continue from a remembered position.
 - **Settings** — manage account data and optional integrations.
 
-Anyone can browse the Library, listen to examples and preview Practice and
-Videos. Sign in to save words, clips and videos, use Review or chat with AI.
-An item selected before sign-in can be saved on return in the same tab.
+Anyone can browse the Library, listen to sample words on all four Practice tabs
+and preview Videos and AI Chat. Search in the trainer, saving, review sessions
+and personal chats require sign-in. Dismissing the sign-in dialog leaves the
+current player open. A selected item can be saved on return in the same tab
+for up to ten minutes.
 
 ## Thank you, YouGlish
 

@@ -371,7 +371,7 @@ test("Full Video Mode keeps learning controls and removes result-only controls",
   assert.match(trainer, /el\.accentControl\.hidden = tatoeba \|\| fullVideoMode;/);
   assert.doesNotMatch(trainer, /history\.pushState\(\{ fullVideo: true \}/);
 
-  const listenTransition = trainer.match(/function listenToText\(text\) \{([\s\S]*?)\n    \}\n\n    async function addTextToLearn/)?.[1] || "";
+  const listenTransition = trainer.match(/function listenToText\(text\) \{([\s\S]*?)\n    \}/)?.[1] || "";
   assert.match(listenTransition, /persistFullVideoProgress\(\{ flush: true \}\)/);
   assert.match(listenTransition, /history\.pushState\(\{ listenFromFullVideo: true \}/);
   assert.match(trainer, /window\.addEventListener\("popstate"[\s\S]*?fetchPhrase\(fullVideoOrigin\.originalQuery/);

@@ -89,6 +89,7 @@ export function RepeatPanel({
   onPhraseChange,
   onPrepareOpen,
   onSpeak,
+  preview = false,
   speakingId = null,
 }: Readonly<{
   board: ReviewBoard | null;
@@ -103,6 +104,7 @@ export function RepeatPanel({
   onPhraseChange: (phraseId: string, changes: Partial<Pick<Phrase, "status" | "translation" | "updated_at">>) => void;
   onPrepareOpen?: () => void;
   onSpeak?: (phrase: SpeakablePhrase) => void;
+  preview?: boolean;
   speakingId?: string | null;
 }>) {
   const t = useTranslate();
@@ -533,6 +535,7 @@ export function RepeatPanel({
       onHelpOpenChange={(open) => setOpenHelpId(open ? item.phraseId : null)}
       onOpenHistory={item.practice ? () => void openHistory(item) : undefined}
       onPrepareOpen={onPrepareOpen}
+      preview={preview}
       onRate={(rating) => void rate(item, rating)}
       onSpeak={onSpeak}
       onToggleContext={() => toggleContext(item.phraseId)}
@@ -580,7 +583,7 @@ export function RepeatPanel({
 
   return (
     <div className="practice-time-groups repeat-board" ref={listRef}>
-      <div className="repeat-toolbar">
+      <div className="repeat-toolbar" aria-hidden={preview || undefined} inert={preview}>
         <div className="repeat-hint-wrap">
           <p className="repeat-hint">{t("repeat.hint")}</p>
           <InfoPopover
@@ -661,7 +664,7 @@ export function RepeatPanel({
           collapsed={!dueOpen}
           count={dueToday.length}
           label={t("repeat.today")}
-          onToggle={() => setDueOpen((open) => !open)}
+          onToggle={preview ? undefined : () => setDueOpen((open) => !open)}
         >
           {dueToday.length === 0 ? (
             <p className="repeat-group__empty">{t("repeat.allCaughtUp")}</p>
@@ -677,7 +680,7 @@ export function RepeatPanel({
           collapsed={!unpracticedOpen}
           count={allUnpracticed.length}
           label={t("repeat.unpracticed")}
-          onToggle={() => setUnpracticedOpen((open) => !open)}
+          onToggle={preview ? undefined : () => setUnpracticedOpen((open) => !open)}
         >
           {unpracticed.map((item) => renderRow(item, false))}
           {unpracticedLeft > 0 && (
@@ -699,7 +702,7 @@ export function RepeatPanel({
           collapsed={!upcomingOpen[filter]}
           count={upcoming.length}
           label={t("repeat.upcoming")}
-          onToggle={() => setUpcomingOpen((open) => ({ ...open, [filter]: !open[filter] }))}
+          onToggle={preview ? undefined : () => setUpcomingOpen((open) => ({ ...open, [filter]: !open[filter] }))}
         >
           {upcoming.map((item) => renderRow(item, true))}
         </PracticeTimeGroup>

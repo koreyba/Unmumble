@@ -28,11 +28,11 @@ test("guests can switch all Practice tabs and preview Videos without touching sa
     await expect(card.getByRole("heading", { name: "Sign in to get started" })).toBeVisible();
     await expect(card.getByRole("link", { name: "Sign in with Google" })).toBeVisible();
     await expect(main.getByRole("searchbox")).toHaveCount(0);
-    await expect(main.getByRole("button")).toHaveCount(0);
     await expect(main.locator("[data-practice-id],.library-format-count")).toHaveCount(0);
     await expect(main).not.toContainText("private phrase");
     const sample = main.locator(".guest-preview__sample");
-    await expect(sample).toHaveAttribute("inert", "");
+    await expect(sample.getByRole("link", { name: /Open in trainer/ })).toHaveCount(3);
+    await expect(sample.getByRole("button", { name: /^(?!Listen to )/ })).toHaveCount(0);
     if (name === "Review") {
       const due = sample.locator(".repeat-due");
       await expect(due.locator(".practice-time-group__toggle")).toHaveAttribute("aria-expanded", "true");
@@ -47,7 +47,10 @@ test("guests can switch all Practice tabs and preview Videos without touching sa
       await page.mouse.click(bounds.x + 5, bounds.y + 5);
       await expect(due.locator(".repeat-row__answer")).toHaveCount(0);
     } else {
-      await expect(sample.locator("button,a,input")).toHaveCount(0);
+      await expect(sample.locator(".preview-word")).toHaveCount(3);
+      await sample.locator(".preview-word > svg").first().click();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page.getByRole("menu")).toHaveCount(0);
     }
     views.add(await sample.innerText());
   }

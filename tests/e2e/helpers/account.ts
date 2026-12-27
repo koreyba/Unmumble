@@ -36,6 +36,24 @@ export async function stubAccount(page: Page, seed: {
       source_type: "custom", analysis: null, created_at: card.createdAt, updated_at: card.updatedAt,
     })),
   ];
+
+  function addPhrase(data: Pick<Card, "text" | "translation" | "context">, now: string) {
+    const matches = phrases.filter(p => p.text.toLowerCase() === data.text.toLowerCase());
+    const saved = findCard(matches, data.translation ?? "") ?? matches.find(p => !p.translation);
+    if (saved) {
+      const created = saved.status === "pick";
+      if (created) Object.assign(saved, { status: "to_learn", updated_at: now, created_at: now });
+      saved.translation ||= data.translation || "";
+      return { ...saved, created };
+    }
+    const card = {
+      translation: "", context: "", ...data, id: crypto.randomUUID(), status: "to_learn",
+      sourceType: "custom", source_type: "custom", analysis: null, pattern: data.text, ipa: "", created_at: now, updated_at: now,
+    };
+    phrases.push(card);
+    return { ...card, created: true };
+  }
+
   await page.route("**/api/session", route => route.fulfill({ json: { user } }));
   await page.route("**/api/practice-memory**", route => route.fulfill({
     json: makeReviewBoard({ dueToday: [], problematic: [], upcoming: [] }),
@@ -52,22 +70,7 @@ export async function stubAccount(page: Page, seed: {
       return route.fulfill({ json: {} });
     }
     const data = req.postDataJSON();
-    if (req.method() === "POST") {
-      const matches = phrases.filter(p => p.text.toLowerCase() === data.text.toLowerCase());
-      const saved = findCard(matches, data.translation ?? "") ?? matches.find(p => !p.translation);
-      if (saved) {
-        const created = saved.status === "pick";
-        if (created) Object.assign(saved, { status: "to_learn", updated_at: now, created_at: now });
-        saved.translation ||= data.translation || "";
-        return route.fulfill({ json: { ...saved, created } });
-      }
-      const card = {
-        translation: "", context: "", ...data, id: crypto.randomUUID(), status: "to_learn",
-        sourceType: "custom", source_type: "custom", pattern: data.text, ipa: "", created_at: now, updated_at: now,
-      };
-      phrases.push(card);
-      return route.fulfill({ json: { ...card, created: true } });
-    }
+    if (req.method() === "POST") return route.fulfill({ json: addPhrase(data, now) });
     for (const change of data.reorders ?? [data]) {
       const card = phrases.find(p => p.id === change.id);
       if (!card) return route.fulfill({ status: 404, json: {} });

@@ -306,6 +306,7 @@ test("Save to Videos records the looped match when Repeat intercepts the first t
 
   assertDeltas(trainer.widgetCalls.move, [returnDelta(600, 603)]);
   assert.match(trainer.controls.captionText.textContent, /first words/);
+  trainer.confirmSignIn();
   assert.equal(trainer.pendingSave().payload.restoreAnchorTime, 600);
   assert.equal(trainer.pendingSave().payload.progress.captionId, "a1");
   trainer.events.onCaptionChange(caption("a1", undefined, "first words", video));

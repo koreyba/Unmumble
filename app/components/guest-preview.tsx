@@ -2,7 +2,10 @@ import { lazy, Suspense } from "react";
 import { saveReturnTo, type PendingSave } from "@/lib/pending-save";
 import { useTranslate } from "./interface-language";
 import { GuestSignInCard } from "./guest-sign-in-card";
-import { CheckIcon, MoreIcon, PlayIcon, SpeakerIcon } from "./ui";
+import { MoreIcon, PlayIcon } from "./ui";
+import { PhrasePlayLink } from "./workspace/phrase-play-link";
+import { PhraseSpeakButton } from "./workspace/phrase-speak-button";
+import type { usePhraseSpeech } from "./workspace/use-phrase-speech";
 import type { PracticeTabId } from "./workspace/model";
 
 const GuestReviewPreview = lazy(() => import("./workspace/guest-review-preview"));
@@ -16,9 +19,9 @@ const words = [
 ] as const;
 
 const samples = {
-  to_learn: [3, 0, 2, 4],
-  learning_now: [0, 1, 4, 3],
-  learnt: [1, 2, 3, 0],
+  to_learn: [3, 0, 2],
+  learning_now: [0, 1, 4],
+  learnt: [1, 2, 3],
 };
 
 const videos = [
@@ -27,15 +30,26 @@ const videos = [
   ["put off", "Let’s put it off until tomorrow.", "4:02"],
 ];
 
-function WordSample({ tab }: { tab: keyof typeof samples }) {
+type Speech = ReturnType<typeof usePhraseSpeech>;
+
+function WordSample({ tab, speech }: Readonly<{ tab: keyof typeof samples; speech: Speech }>) {
   const t = useTranslate();
   return samples[tab].map((index) => {
     const [word, meaning] = words[index];
     return (
       <div className="preview-word" key={word}>
-        <span className="preview-word__icon">{tab === "learnt" ? <CheckIcon /> : <PlayIcon />}</span>
+        <PhrasePlayLink text={word} onOpen={speech.stop} />
         <span>
-          <strong lang="en">{word} <SpeakerIcon size={16} /></strong>
+          <span className="phrase-row__term">
+            <strong lang="en">{word}</strong>
+            {speech.toggle && (
+              <PhraseSpeakButton
+                text={word}
+                speaking={speech.speakingId === word}
+                onClick={() => speech.toggle?.({ id: word, text: word })}
+              />
+            )}
+          </span>
           <small>{t(meaning)}</small>
         </span>
         <MoreIcon size={22} />
@@ -65,22 +79,24 @@ function VideoSample() {
   );
 }
 
-export function GuestPreview({ tab, pending }: Readonly<{
-  tab: PracticeTabId | "videos";
-  pending: PendingSave | null;
-}>) {
+type PreviewProps = { pending: PendingSave | null } & (
+  | { tab: PracticeTabId; speech: Speech }
+  | { tab: "videos"; speech?: never }
+);
+
+export function GuestPreview({ tab, pending, speech }: Readonly<PreviewProps>) {
   const destination = tab === "videos" ? "/videos" : "/practice";
   const target = pending ? saveReturnTo(pending) : destination;
   const selection = pending && ("text" in pending.payload ? pending.payload.text : pending.payload.originQuery);
 
   let sample;
-  if (tab === "review") sample = <Suspense fallback={null}><GuestReviewPreview /></Suspense>;
+  if (tab === "review") sample = <Suspense fallback={null}><GuestReviewPreview speech={speech} /></Suspense>;
   else if (tab === "videos") sample = <VideoSample />;
-  else sample = <WordSample tab={tab} />;
+  else sample = <WordSample tab={tab} speech={speech} />;
 
   return (
     <div className="guest-preview" data-preview={tab}>
-      <div className="guest-preview__sample" aria-hidden="true" inert>{sample}</div>
+      <div className="guest-preview__sample" aria-hidden={tab === "videos" || undefined} inert={tab === "videos"}>{sample}</div>
       <GuestSignInCard section={tab} returnTo={target} selection={selection ?? undefined} />
     </div>
   );

@@ -94,8 +94,30 @@ it("offers an explicit Google account switch and rechecks the approved profile a
   expect(guestLoginRedirect(new Request(signIn)).href).toBe(origin + path + "&switched=1&signedIn=1");
   expect(logout.href).not.toContain("wrong.example");
   expect(logout.href).not.toContain(session.token);
-  expect(await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(user.subject).first()).toBeTruthy();
   expect(await env.DB.prepare("SELECT * FROM mobile_login_codes").first()).toBeNull();
+
+  // Simulate /login after Access has verified a second Google identity.
+  const second = { subject: "second-test", email: "second@example.org", name: "Second" };
+  await env.DB.prepare("INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES (?, ?, ?, '', '')")
+    .bind(second.subject, second.email, second.name).run();
+  const rotated = await issueAppSession(new Request(signIn, { headers: { Cookie } }), second, store);
+  const next = guestLoginRedirect(new Request(signIn));
+  const current = withToken(rotated.token);
+  const approval = await login(new Request(next, { headers: { Cookie: current } }));
+  const text = await approval.text();
+  expect(text).toContain(second.email);
+  expect(text).not.toContain(user.email);
+  const confirm = (account: string) => login(new Request(next, {
+    method: "POST", headers: { Cookie: current, Origin: origin },
+    body: new URLSearchParams({ intent: "approve", account }),
+  }));
+  expect((await confirm(user.subject)).headers.get("Location")).toBe(next.href);
+  const approved = new URL((await confirm(second.subject)).headers.get("Location")!);
+  expect(approved.searchParams.get("state")).toBe(state);
+  const native = await exchange(approved.searchParams.get("code")!);
+  const { token } = await native.json<{ token: string }>();
+  const phone = new Request(origin, { headers: { Cookie: withToken(token) } });
+  expect(await resolveAppSession(phone, store)).toEqual(second);
 });
 
 it("rejects expired codes and codes whose approving session was revoked", async () => {

@@ -130,7 +130,7 @@ test("only Settings shows the account email and the exit icon keeps its accessib
     await expect(page.locator(".site-account")).not.toContainText(email);
     await expect(page.getByText(email, { exact: true })).toHaveCount(path === "/settings" ? 1 : 0);
     if (path === "/settings") {
-      await expect(page.getByRole("region", { name: "Account" })).toContainText(email);
+      await expect(page.getByRole("region", { name: "Account", exact: true })).toContainText(email);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
   }

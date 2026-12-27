@@ -701,6 +701,10 @@
     }
     .practice-time-group__toggle { font-size: 15px; }
   }
+  @media (max-width: 360px) {
+    /* Leave room for longer translations in wider system fonts. */
+    .practice-queues { --frame-inset: 4px; }
+  }
 }
 
 /* A quoted sentence with a side bar: the saved context, or the last mistake.

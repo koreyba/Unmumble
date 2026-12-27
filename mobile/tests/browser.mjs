@@ -10,10 +10,10 @@ const www = fileURLToPath(new URL("../www/", import.meta.url));
 const [single, pair] = catalogFixture;
 const cards = [single, { ...pair, analysis: { ...pair.analysis, kind: "stack", rank: 1 } }];
 
-async function phone(t) {
+async function phone(t, locale = "en-US") {
   const browser = await chromium.launch();
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 375, height: 740 }, isMobile: true, hasTouch: true });
+  const page = await browser.newPage({ viewport: { width: 375, height: 740 }, locale, isMobile: true, hasTouch: true });
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
@@ -21,8 +21,8 @@ async function phone(t) {
   return page;
 }
 
-async function packagedPhone(t) {
-  const page = await phone(t);
+async function packagedPhone(t, locale) {
+  const page = await phone(t, locale);
   await page.route("**/*", route => {
     const { pathname, host } = new URL(route.request().url());
     if (host !== "localhost") return route.abort();
@@ -49,11 +49,14 @@ test("the packaged app renders its routes without a remote website", async t => 
 });
 
 test("Library and Practice keep text between the play and action buttons on phones", async t => {
-  const page = await packagedPhone(t);
+  const page = await packagedPhone(t, "ru-RU");
   for (const width of [320, 412]) {
     await page.setViewportSize({ width, height: 740 });
     for (const path of ["/library", "/practice"]) {
       await page.goto("https://localhost" + path);
+      const tabs = page.locator('html[lang="ru"] .library-formats');
+      await tabs.waitFor();
+      assert.ok(await tabs.evaluate(el => el.scrollWidth <= el.clientWidth), path + " clips translated tabs");
       const first = page.locator(".phrase-row").first();
       await first.locator(".phrase-row__term").waitFor();
       const bounds = selector => first.locator(selector).first().boundingBox();

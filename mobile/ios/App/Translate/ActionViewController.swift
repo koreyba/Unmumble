@@ -59,8 +59,15 @@ final class ActionViewController: UIViewController, WKScriptMessageHandler, WKNa
         guard message.frameInfo.isMainFrame, let request = message.body as? [String: Any],
               let operation = request["operation"] as? String else { return }
         if operation == "close" { finish(); return }
+        if operation == "theme" {
+            if let theme = request["theme"] as? String, theme == "light" || theme == "dark" {
+                UserDefaults.standard.set(theme, forKey: "selectionTheme")
+            }
+            return
+        }
         if operation == "ready" {
-            popup.callAsyncJavaScript("window.showSelection(text)", arguments: ["text": text],
+            let theme = UserDefaults.standard.string(forKey: "selectionTheme") ?? ""
+            popup.callAsyncJavaScript("window.showSelection(text, theme)", arguments: ["text": text, "theme": theme],
                                       in: nil, in: .page, completionHandler: nil)
             return
         }

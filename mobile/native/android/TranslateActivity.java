@@ -3,6 +3,7 @@ package online.unmumble.app;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.view.View;
@@ -25,6 +26,7 @@ public final class TranslateActivity extends Activity {
     private WebView popup;
     private String text;
     private AccountApi api;
+    private SharedPreferences preferences;
     private String account;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -39,6 +41,7 @@ public final class TranslateActivity extends Activity {
         if (value == null || value.length() == 0) { finish(); return; }
         text = value.length() > 5000 ? "" : value.toString();
         api = new AccountApi(this);
+        preferences = getSharedPreferences("selection", MODE_PRIVATE);
         popup = new WebView(this);
         popup.setBackgroundColor(Color.TRANSPARENT);
         popup.getSettings().setJavaScriptEnabled(true);
@@ -75,15 +78,26 @@ public final class TranslateActivity extends Activity {
     private final class SelectionBridge {
         @JavascriptInterface public void postMessage(String raw) {
             if (queue.isShutdown()) return;
+            // Local controls must still respond while a translation is in flight.
+            final JSONObject message;
+            final String op;
+            try {
+                message = new JSONObject(raw);
+                op = message.getString("operation");
+            } catch (org.json.JSONException invalid) { return; }
+            if (op.equals("close")) { runOnUiThread(TranslateActivity.this::finish); return; }
+            if (op.equals("theme")) {
+                String theme = message.optString("theme");
+                if (theme.equals("light") || theme.equals("dark")) preferences.edit().putString("theme", theme).apply();
+                return;
+            }
             queue.execute(() -> {
                 int id = 0;
                 try {
-                    JSONObject message = new JSONObject(raw);
-                    String op = message.getString("operation");
-                    if (op.equals("close")) { runOnUiThread(TranslateActivity.this::finish); return; }
                     if (op.equals("ready")) {
                         account = api.account();
-                        evaluate("window.showSelection(" + JSONObject.quote(text) + ")");
+                        String theme = preferences.getString("theme", "");
+                        evaluate("window.showSelection(" + JSONObject.quote(text) + "," + JSONObject.quote(theme) + ")");
                         return;
                     }
                     id = message.getInt("id");

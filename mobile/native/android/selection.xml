@@ -1,5 +1,7 @@
 <resources>
+  <bool name="selectionLightTheme">true</bool>
   <style name="SelectionDialog" parent="android:style/Theme.Material.Light.Dialog.NoActionBar">
+    <item name="android:isLightTheme">@bool/selectionLightTheme</item>
     <item name="android:windowCloseOnTouchOutside">true</item>
     <item name="android:windowMinWidthMajor">0dp</item>
     <item name="android:windowMinWidthMinor">0dp</item>

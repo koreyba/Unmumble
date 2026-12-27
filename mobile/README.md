@@ -26,7 +26,8 @@ Apply D1 migration 0031 and serve the matching Worker before testing sign-in. On
 
 1. Sign in from the app and confirm the account in the browser.
 2. Select English text in a supporting reader or browser. On Android use **Translate with Unmumble** in the selection overflow or Share menu. On iOS use **Share → Translate with Unmumble**. Enable the action in Edit Actions if necessary.
-3. Edit the translation and save it. Check Practice → To Learn. Reopen to check duplicate detection. Undo is available only for the card just created, while its account, content, status and timestamp still match.
+3. Use the moon or sun next to Close to change the popup theme. It starts with the device theme and remembers your choice on this device independently of the main app.
+4. Edit the translation and save it. Check Practice → To Learn. Reopen to check duplicate detection. Undo is available only for the card just created, while its account, content, status and timestamp still match.
 
 The native action loads a local document. It sends the selected text to the existing translation API and, for signed-in accounts, checks the term and translation against the vocabulary. It never requests the clipboard, URL or surrounding page. The selection limit is 5,000 UTF-16 units, split into requests of up to 500. Saving allows up to 240 for the original and 1,000 for the translation. A connection is required. Apps which do not share selectable plain text cannot offer this action.
 
@@ -45,7 +46,7 @@ The signed APK is `release/mobile/unmumble.apk`. The production web deployment s
 
 On startup the app checks `/mobile/v2/latest.json`. The native plugin verifies SHA-256 and the signature before staging an update for the next launch. A failed boot without a ready signal within 15 seconds resets to bundled assets and blocks the failed bundle. To withdraw a working but unwanted release, rebuild and publish the last known good web revision. Use a new channel for incompatible native changes. Keep the existing PWA available throughout.
 
-New native code, plugins, permissions, the embedded text action, application identifiers and signing-key changes require a native build. Bump Android versionCode (default 2 or set ANDROID_VERSION_CODE) and both iOS target versions when releasing a new binary.
+New native code, plugins, permissions, the embedded text action, application identifiers and signing-key changes require a native build. Bump Android versionCode (default 4 or set ANDROID_VERSION_CODE) and both iOS target versions when releasing a new binary.
 
 ## Isolated Android testing
 

@@ -30,7 +30,7 @@ if (platform === "android") {
     const { width, height } = await sharp(path).metadata();
     await icon(path, width, height, Math.round(Math.min(width, height) * 0.24));
   }
-  const code = process.env.ANDROID_VERSION_CODE || "2";
+  const code = process.env.ANDROID_VERSION_CODE || "4";
   if (!/^[1-9]\d{0,8}$/.test(code)) throw new Error("Invalid Android version code.");
   const local = mode === "device-test";
   const main = "android/app/src/main/";
@@ -45,6 +45,8 @@ if (platform === "android") {
   writeFileSync(main + "AndroidManifest.xml", readFileSync("native/android/AndroidManifest.xml", "utf8")
     .replace('android:usesCleartextTraffic="false"', 'android:usesCleartextTraffic="' + local + '"'));
   copyFileSync("native/android/selection.xml", res + "values/selection.xml");
+  mkdirSync(res + "values-night", { recursive: true });
+  copyFileSync("native/android/selection-night.xml", res + "values-night/selection.xml");
   writeFileSync(res + "values/origin.xml", '<resources><string name="api_origin">' + site + '</string></resources>');
   const strings = res + "values/strings.xml";
   writeFileSync(strings, readFileSync(strings, "utf8")

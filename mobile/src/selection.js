@@ -31,7 +31,9 @@ async function request(operation, data = {}) {
 function display(status, label, next) {
   byId("status").textContent = status;
   action.disabled = !next;
-  action.textContent = label || "Save to Unmumble";
+  action.dataset.save = String(next === save);
+  action.dataset.undo = String(label === "Undo");
+  byId("action-label").textContent = label || "Save to Unmumble";
   action.onclick = next || null;
 }
 function failure(error, retry) {
@@ -44,6 +46,16 @@ function closePopup() {
   send({ operation: "close" });
 }
 byId("close").onclick = closePopup;
+const themeButton = byId("theme");
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const next = theme === "dark" ? "light" : "dark";
+  themeButton.setAttribute("aria-label", `Switch to ${next} theme`);
+  themeButton.onclick = () => {
+    applyTheme(next);
+    send({ operation: "theme", theme: next });
+  };
+}
 const pair = () => ({ text, translation: meaning.value.trim().replace(/\s+/gu, " ") });
 
 async function save() {
@@ -91,7 +103,7 @@ async function lookup(delay = 0) {
       if (check !== revision) return;
       if (match === "saved") display("✓ Already in your vocabulary", "Done", closePopup);
       else if (match === "partial") display("Some meanings are already saved.", "Save separately in Unmumble", save);
-      else if (match === "none") display("Edit the translation before saving.", "Save to Unmumble", save);
+      else if (match === "none") display("", "Save to Unmumble", save);
       else throw new Error("invalid");
     } catch (error) {
       if (check === revision) failure(error, () => lookup());
@@ -118,7 +130,9 @@ async function translate() {
   }
 }
 meaning.oninput = () => lookup(300);
-window.showSelection = selection => {
+window.showSelection = (selection, preference) => {
+  const systemTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  applyTheme(preference === "light" || preference === "dark" ? preference : systemTheme);
   text = selection.normalize("NFC").trim().replace(/\s+/gu, " ");
   byId("term").textContent = text;
   if (!text || text.length > 5000) return display("Select between 1 and 5,000 characters.", "Close", closePopup);

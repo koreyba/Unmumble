@@ -54,7 +54,12 @@ const script = selection[0].output[0].code;
 const template = readFileSync("src/selection.html", "utf8");
 const style = template.split("<style>")[1].split("</style>")[0];
 const digest = value => createHash("sha256").update(value).digest("base64");
+// Both native views load a standalone document, including the site's own logo.
+const brand = theme => "data:image/svg+xml;base64," +
+  readFileSync("../public/brand/unmumble-logo-" + theme + ".svg").toString("base64");
 writeFileSync("www/selection.html", template
+  .replace("LOGO_LIGHT", brand("light"))
+  .replace("LOGO_DARK", brand("dark"))
   .replace("STYLE_HASH", digest(style))
   .replace("SCRIPT_HASH", digest(script))
   .replace("/* selection-script */", () => script));

@@ -75,11 +75,20 @@ test("Library and Practice keep text between the play and action buttons on phon
 for (const platform of ["android", "ios"]) {
   test(platform + " popup sends just the selection, rechecks edits, saves and guards Undo", async t => {
     const page = await phone(t);
+    const system = platform === "ios" ? "dark" : "light";
+    const other = system === "dark" ? "light" : "dark";
+    await page.emulateMedia({ colorScheme: system });
+    await page.setViewportSize({ width: 320, height: 360 });
+    let preference = "";
     const calls = [];
     const selected = '  Hold   off <b> ';
     await page.exposeFunction("nativeMessage", async message => {
       const { operation, id, data } = message;
-      if (operation === "ready") return page.evaluate(text => window.showSelection(text), selected);
+      if (operation === "ready") return page.evaluate(([text, theme]) => window.showSelection(text, theme), [selected, preference]);
+      if (operation === "theme") {
+        preference = message.theme;
+        return;
+      }
       calls.push({ operation, data });
       const result = {
         session: { user: { id: "owner" } },
@@ -96,16 +105,37 @@ for (const platform of ["android", "ios"]) {
       if (platform === "android") window.UnmumbleSelection = { postMessage: value => window.nativeMessage(JSON.parse(value)) };
       else window.webkit = { messageHandlers: { selection: { postMessage: window.nativeMessage } } };
     }, platform);
-    await page.setContent(readFileSync(www + "selection.html", "utf8"));
+    const html = readFileSync(www + "selection.html", "utf8");
+    const checkBrand = async theme => {
+      const logo = page.getByRole("img", { name: "Unmumble" });
+      await logo.waitFor();
+      const svg = readFileSync(new URL("../../public/brand/unmumble-logo-" + theme + ".svg", import.meta.url));
+      assert.ok(await logo.evaluate((img, expected) => img.complete && img.naturalWidth > 0 && img.currentSrc === expected,
+        "data:image/svg+xml;base64," + svg.toString("base64")));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    };
+    await page.setContent(html);
     await page.getByText("Already in your vocabulary", { exact: false }).waitFor();
+    await checkBrand(system);
     assert.equal(await page.locator("#term").textContent(), "Hold off <b>");
     assert.equal(await page.locator("#term b").count(), 0);
     assert.deepEqual(calls[1], { operation: "translate", data: { text: "Hold off <b>" } });
     await page.locator("#meaning").fill("отложить");
+    await page.getByRole("button", { name: "Switch to " + other + " theme" }).click();
+    await checkBrand(other);
+    assert.equal(preference, other);
+    assert.equal(await page.locator("#meaning").inputValue(), "отложить");
+    assert.equal(calls.filter(c => c.operation === "translate").length, 1);
     await page.getByRole("button", { name: "Save to Unmumble" }).click();
     await page.getByRole("button", { name: "Undo" }).click();
     await page.getByText(/Could not confirm removal/).waitFor();
     assert.deepEqual(calls.find(c => c.operation === "save").data, { text: "Hold off <b>", translation: "отложить" });
     assert.ok(!calls.some(c => c.operation === "undo"));
+    await page.setContent(html);
+    await page.getByText("Already in your vocabulary", { exact: false }).waitFor();
+    await checkBrand(other);
+    await page.getByRole("button", { name: "Switch to " + system + " theme" }).click();
+    await checkBrand(system);
+    assert.equal(preference, system);
   });
 }

@@ -354,43 +354,6 @@
     .selection-message.ok { color: var(--color-success); }
     .selection-message.error { color: var(--color-danger); }
 
-    .translation-box {
-      display: none;
-      margin-top: 12px;
-      padding: 12px 14px;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
-      background: var(--color-surface-raised);
-      box-shadow: inset 3px 0 0 var(--color-interactive);
-    }
-    .translation-box.visible { display: block; }
-
-    .translation-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 4px;
-    }
-
-    .translation-source {
-      color: var(--color-text-secondary);
-      font-size: 12px;
-      font-weight: 650;
-    }
-
-    .translation-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-
-    .translation-result {
-      color: var(--color-text-primary);
-      font-size: 18px;
-      font-weight: 650;
-      line-height: 1.4;
-      overflow-wrap: anywhere;
-    }
-    .translation-result.loading { color: var(--color-text-secondary); font-weight: 500; }
-    .translation-result.error { color: var(--color-danger); }
-
     .status {
       margin: 0;
       font-size: 13px;
@@ -891,16 +854,29 @@
             <button id="addSelectionBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14" /></svg></span><span data-i18n class="button-label">To Learn</span></button>
           </div>
           <div id="selectionMessage" class="selection-message" role="status"></div>
-          <div id="translationBox" class="translation-box">
-            <div class="translation-head">
-              <div id="translationSource" class="translation-source"></div>
-              <button id="clearTranslationBtn" class="ui-button ui-button--ghost ui-button--sm" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z" /></svg></span><span data-i18n class="button-label">Hide</span></button>
-            </div>
-            <div id="translationResult" class="translation-result" role="status"></div>
-            <div class="translation-actions">
-              <button id="translationAddBtn" class="ui-button" type="button" data-tour="add-word"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14" /></svg></span><span data-i18n class="button-label">To Learn</span></button>
-            </div>
-          </div>
+          <section id="translationBox" class="translation-box" aria-labelledby="translationSource">
+            <span id="translationSource" lang="en"></span>
+            <button id="speakTranslationBtn" class="ui-button ui-button--ghost" type="button" aria-pressed="false" hidden>
+              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14"/></svg></span>
+            </button>
+            <output id="translationResult" class="translation-result"></output>
+            <textarea id="translationInput" rows="1" dir="auto" aria-label="Translation" hidden></textarea>
+            <button id="translateLineBtn" class="ui-button ui-button--ghost" type="button" aria-label="Translate line" title="Translate line">
+              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 8 6 6m-7 0 6-6 2-3M2 5h12M7 2h1m14 20-5-10-5 10M14 18h6"/></svg></span>
+            </button>
+            <button id="translationAddBtn" class="ui-button" type="button" aria-label="To Learn" title="To Learn" data-tour="add-word" disabled>
+              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24">
+                <path class="save-book" d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2ZM12 7.5v5M9.5 10h5"/>
+                <path class="save-check" d="m4 12 5 5L20 6"/>
+              </svg></span>
+              <img src="/favicon.svg?v=9" width="22" height="22" alt="" />
+            </button>
+            <button id="clearTranslationBtn" class="ui-button ui-button--ghost" type="button" aria-label="Hide translation" title="Hide translation">
+              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg></span>
+            </button>
+            <output id="lineTranslation" dir="auto"></output>
+            <output id="translationFeedback"></output>
+          </section>
         </div>
 
         <output data-i18n id="status" class="status" aria-live="polite">Preparing audio examples…</output>
@@ -1195,10 +1171,8 @@
     const REPEAT_APPROACH_WINDOW_SECONDS = 3;
     const FULL_VIDEO_RESUME_MAX_MOVE_ATTEMPTS = 3;
     const MAX_VIDEO_PROGRESS_SECONDS = 604_800;
-    let lastTranslation = { source: "", context: "", translation: "" };
-    let translationRequest = 0;
-    let translationAbortController = null;
-    let activeTranslationKey = "";
+    let activeTranslation = null;
+    let pronunciation = null;
     const translationCache = new Map();
     let examplesRequest = 0;
     let youglishHasFetched = false;
@@ -1280,7 +1254,12 @@
       translationBox: document.getElementById("translationBox"),
       translationSource: document.getElementById("translationSource"),
       translationResult: document.getElementById("translationResult"),
+      translationInput: document.getElementById("translationInput"),
+      speakTranslationBtn: document.getElementById("speakTranslationBtn"),
       translationAddBtn: document.getElementById("translationAddBtn"),
+      translateLineBtn: document.getElementById("translateLineBtn"),
+      lineTranslation: document.getElementById("lineTranslation"),
+      translationFeedback: document.getElementById("translationFeedback"),
       noResults: document.getElementById("noResults"),
       noResultsText: document.getElementById("noResultsText"),
       shorterBtn: document.getElementById("shorterBtn"),
@@ -3148,6 +3127,7 @@
         span.textContent = part;
         span.tabIndex = 0;
         span.setAttribute("role", "button");
+        span.setAttribute("aria-controls", "translationBox");
         span.setAttribute("aria-label", uiText("Translate word {word}", { word: normalizeWordForTranslation(part) }));
         target.appendChild(span);
       }
@@ -3184,96 +3164,171 @@
       appendCaptionSegment(raw.slice(last), false);
     }
 
-    function hideTranslation() {
-      translationRequest += 1;
-      translationAbortController?.abort();
-      translationAbortController = null;
-      activeTranslationKey = "";
-      el.translationBox.classList.remove("visible");
-      el.clearTranslationBtn.hidden = true;
-      el.translationAddBtn.disabled = true;
-      el.translationSource.textContent = "";
-      el.translationResult.textContent = "";
-      el.translationResult.className = "translation-result";
-      lastTranslation = { source: "", context: "", translation: "" };
+    try {
+      el.speakTranslationBtn.hidden = typeof window.SpeechSynthesisUtterance !== "function"
+        || typeof window.speechSynthesis?.speak !== "function" || typeof window.speechSynthesis.cancel !== "function";
+    } catch {
+      // WebViews can block speech even when the constructor is present.
+      el.speakTranslationBtn.hidden = true;
     }
 
-    function showTranslation(sourceLabel, result, kind = "ok") {
-      el.translationSource.textContent = sourceLabel;
-      el.translationResult.textContent = result;
-      el.translationResult.className = "translation-result";
-      if (kind === "loading") el.translationResult.classList.add("loading");
-      if (kind === "error") el.translationResult.classList.add("error");
-      el.translationBox.classList.add("visible");
-      el.clearTranslationBtn.hidden = false;
-      // The demo can still keep the word and its context if translation fails.
-      el.translationAddBtn.disabled = kind !== "ok" && !(tourMode && kind === "error");
-      if (kind !== "loading") trainerTour?.translated();
+    function stopPronunciation() {
+      if (!pronunciation) return;
+      pronunciation = null;
+      el.speakTranslationBtn.setAttribute("aria-pressed", "false");
+      try { window.speechSynthesis.cancel(); } catch { /* The voice service may have stopped. */ }
+    }
+
+    function togglePronunciation() {
+      if (pronunciation) return stopPronunciation();
+      const failed = () => {
+        activeTranslation.speechFailed = true;
+        renderTranslationSave();
+      };
+      activeTranslation.speechFailed = false;
+      renderTranslationSave();
+      try {
+        const utterance = new SpeechSynthesisUtterance(activeTranslation.source);
+        utterance.lang = "en-US";
+        utterance.onend = utterance.onerror = event => {
+          if (pronunciation !== utterance) return;
+          pronunciation = null;
+          el.speakTranslationBtn.setAttribute("aria-pressed", "false");
+          if (event.type === "error") failed();
+        };
+        pronunciation = utterance;
+        el.speakTranslationBtn.setAttribute("aria-pressed", "true");
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        stopPronunciation();
+        failed();
+      }
+    }
+
+    function hideTranslation() {
+      stopPronunciation();
+      activeTranslation?.translationAbortController.abort();
+      activeTranslation?.word?.removeAttribute("aria-expanded");
+      activeTranslation = null;
+      el.translationBox.classList.remove("visible");
+      el.translationSource.textContent = "";
+      el.translationResult.textContent = "";
+      el.translationInput.hidden = true;
+      el.translationInput.value = "";
+      el.translationAddBtn.disabled = true;
+      el.lineTranslation.textContent = "";
+      el.translationFeedback.textContent = "";
+      el.translationFeedback.classList.remove("error");
     }
 
     function translationCacheKey(source, normalizedContext) {
       return `${source.toLocaleLowerCase("en")}\u0000${normalizedContext}`;
     }
 
-    async function translateText(text, sourceLabel, context = currentCaptionText) {
-      const source = String(text || "").trim();
+    async function requestTranslation(source, context, signal) {
+      const key = translationCacheKey(source, context);
+      if (translationCache.has(key)) return translationCache.get(key);
+      const response = await fetch("/api/translate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ text: source, context }),
+        signal,
+      });
+      const data = await response.json().catch(() => null);
+      if (signal.aborted) return;
+      if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
+      if (!data?.translation) throw new Error("DeepL returned an empty translation.");
+      translationCache.set(key, data.translation);
+      if (translationCache.size > 64) translationCache.delete(translationCache.keys().next().value);
+      return data.translation;
+    }
+
+    function resizeTranslationInput() {
+      if (window.CSS?.supports("field-sizing", "content")) return;
+      const field = el.translationInput;
+      field.style.height = "";
+      field.style.height = (field.scrollHeight + field.offsetHeight - field.clientHeight) + "px";
+    }
+
+    function renderTranslationSave() {
+      const { source, saving, saved, speechFailed, message, error } = activeTranslation;
+      const meaning = el.translationInput.value.trim();
+      let limit = "";
+      if (source.length > 240) {
+        limit = uiText("Select 240 characters or fewer to add this text. You can still translate up to 500.");
+      } else if (meaning.length > 1_000) {
+        limit = uiText("Up to {count} characters.", { count: 1_000 });
+      }
+      const button = el.translationAddBtn;
+      const label = uiText(saved ? "In vocabulary" : "To Learn");
+      button.title = label;
+      button.setAttribute("aria-label", label);
+      button.setAttribute("aria-busy", String(saving));
+      button.classList.toggle("saved", saved);
+      // The guide can still carry the example and its context when lookup fails.
+      const demoFallback = tourMode && activeTranslation.lookupFailed;
+      button.disabled = saving || saved || Boolean(limit) || (!meaning && !demoFallback);
+      el.translationInput.readOnly = saving;
+      el.translationFeedback.classList.toggle("error", Boolean(error || speechFailed || limit));
+      el.translationFeedback.textContent = limit || (speechFailed ? uiText("Couldn’t play the pronunciation. Try again.") : message);
+    }
+
+    async function translateText(text, word = null) {
+      const source = text.trim();
       if (!source) return;
-      const normalizedContext = cleanCaptionText(context);
-      const translationKey = translationCacheKey(source, normalizedContext);
-      if (translationAbortController && activeTranslationKey === translationKey) return;
-      translationAbortController?.abort();
-      const requestId = ++translationRequest;
-      if (!trainerReady) {
-        showTranslation(sourceLabel, uiText("Checking Google sign-in…"), "loading");
-        return;
-      }
-
-      lastTranslation = { source, context: normalizedContext, translation: "" };
-      const cached = translationCache.get(translationKey);
-      if (cached) {
-        lastTranslation.translation = cached;
-        showTranslation(sourceLabel, cached);
-        return;
-      }
-
-      const controller = new AbortController();
-      translationAbortController = controller;
-      activeTranslationKey = translationKey;
-      showTranslation(sourceLabel, uiText("Translating…"), "loading");
-
+      const context = cleanCaptionText(currentCaptionText);
+      hideTranslation();
+      showSelectionMessage("");
+      // Both lookups belong to this selection, even if the line completes first.
+      const translationAbortController = new AbortController();
+      activeTranslation = { source, context, word, translationAbortController, saving: false, saved: false, message: "" };
+      const { signal } = translationAbortController;
+      word?.setAttribute("aria-expanded", "true");
+      // A word stays highlighted in the caption. Translating a range clears the native selection.
+      el.translationSource.hidden = Boolean(word);
+      el.translationSource.textContent = source;
+      const listen = uiText("Listen to “{phrase}”", { phrase: source });
+      el.speakTranslationBtn.setAttribute("aria-label", listen);
+      el.speakTranslationBtn.title = listen;
+      el.translationResult.className = "translation-result loading";
+      el.translationResult.textContent = trainerReady ? uiText("Translating…") : uiText("Checking Google sign-in…");
+      el.translateLineBtn.hidden = !context || context.length > 500
+        || normalizeWordForTranslation(context) === normalizeWordForTranslation(source);
+      el.translationBox.classList.add("visible");
+      renderTranslationSave();
+      if (!trainerReady) return;
       try {
-        const response = await fetch("/api/translate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json; charset=utf-8" },
-          body: JSON.stringify({ text: source, context: normalizedContext }),
-          signal: controller.signal,
-        });
+        const translated = await requestTranslation(source, context, signal);
+        if (signal.aborted) return;
+        el.translationResult.className = "translation-result ui-visually-hidden";
+        el.translationResult.textContent = translated;
+        el.translationInput.value = translated;
+        el.translationInput.hidden = false;
+        resizeTranslationInput();
+      } catch (error) {
+        if (signal.aborted) return;
+        activeTranslation.lookupFailed = true;
+        el.translationResult.className = "translation-result error";
+        el.translationResult.textContent = uiText("Translation failed: {error}", { error: error.message });
+      }
+      renderTranslationSave();
+      trainerTour?.translated();
+    }
 
-        const data = await response.json().catch(() => null);
-        if (requestId !== translationRequest) return;
-        if (!response.ok) {
-          const message = data && data.error ? data.error : `HTTP ${response.status}`;
-          throw new Error(message);
-        }
-
-        const translated = data && data.translation ? data.translation : "";
-
-        if (!translated) throw new Error("DeepL returned an empty translation.");
-
-        translationCache.set(translationKey, translated);
-        if (translationCache.size > 64) translationCache.delete(translationCache.keys().next().value);
-        lastTranslation.translation = translated;
-        showTranslation(sourceLabel, translated);
-      } catch (err) {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        if (requestId !== translationRequest) return;
-        console.error(err);
-        showTranslation(sourceLabel, uiText("Translation failed: {error}", { error: err.message || err }), "error");
-      } finally {
-        if (translationAbortController === controller) {
-          translationAbortController = null;
-          activeTranslationKey = "";
-        }
+    async function translateLine() {
+      const { context, translationAbortController } = activeTranslation;
+      const { signal } = translationAbortController;
+      el.translateLineBtn.hidden = true;
+      el.lineTranslation.classList.remove("error");
+      el.lineTranslation.textContent = uiText("Translating…");
+      try {
+        const translated = await requestTranslation(context, context, signal);
+        if (!signal.aborted) el.lineTranslation.textContent = translated;
+      } catch (error) {
+        if (signal.aborted) return;
+        el.lineTranslation.classList.add("error");
+        el.lineTranslation.textContent = uiText("Translation failed: {error}", { error: error.message });
+        el.translateLineBtn.hidden = false;
       }
     }
 
@@ -3328,10 +3383,6 @@
       if (!selected) return false;
       showSelectionActions(selected);
       return true;
-    }
-
-    function translationLabel(text) {
-      return /\s/.test(text) ? `Phrase: ${text}` : `Word: ${text}`;
     }
 
     function listenToText(text) {
@@ -3414,24 +3465,34 @@
       renderSaveVideoButton();
     });
 
-    async function addTextToLearn(text, context = currentCaptionText, translation = "") {
+    function phraseSaveMessage(data) {
+      if (data.created === false && data.status !== "to_learn") {
+        const labels = { learning_now: "Learning Now", learnt: "Learnt" };
+        return uiText("Phrase is already in {category}.", { category: uiText(labels[data.status] || "To Learn") });
+      }
+      const message = data.created === false ? uiText("Phrase was already in To Learn.") : uiText("Added to To Learn.");
+      return data.translationPending ? message + " " + uiText("Translation is not available yet.") : message;
+    }
+
+    async function addTextToLearn(text, context = currentCaptionText, translation = "", notify = showSelectionMessage) {
       const phrase = cleanCaptionText(text).slice(0, 240);
       if (!phrase) return;
       if (!trainerReady) {
-        showSelectionMessage("Checking Google sign-in…");
+        notify("Checking Google sign-in…");
         return;
       }
       const sourceContext = cleanCaptionText(context).slice(0, 1_000);
-      const availableTranslation = cleanCaptionText(translation).slice(0, 1_000);
+      const availableTranslation = String(translation).trim().replace(/\s+/g, " ").slice(0, 1_000);
       if (tourMode) {
         trainerTour?.addWord(phrase, sourceContext, availableTranslation);
+        notify("Added", "ok");
         return;
       }
       if (!isAuthenticated) {
         return requestAccountSave("/practice", { text: phrase, context: sourceContext, translation: availableTranslation });
       }
       el.addSelectionBtn.disabled = true;
-      showSelectionMessage("Adding to To Learn…");
+      notify("Adding to To Learn…");
       try {
         const response = await fetch("/api/phrases", {
           method: "POST",
@@ -3440,19 +3501,7 @@
         });
         const data = await response.json().catch(() => null);
         if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
-        const labels = {
-          to_learn: "To Learn",
-          learning_now: "Learning Now",
-          learnt: "Learnt"
-        };
-        const statusLabel = labels[data.status] || "To Learn";
-        const translationMessage = data.translationPending ? " " + uiText("Translation is not available yet.") : "";
-        const message = data.created === false && data.status !== "to_learn"
-          ? uiText("Phrase is already in {category}.", { category: uiText(statusLabel) })
-          : data.created === false
-          ? uiText("Phrase was already in To Learn.") + translationMessage
-          : uiText("Added to To Learn.") + translationMessage;
-        showSelectionMessage(message, "ok");
+        notify(phraseSaveMessage(data), "ok");
         if (phrase.toLocaleLowerCase("en") === VIEWER_PHRASE.toLocaleLowerCase("en")) {
           VIEWER_PHRASE_ID = data.id || VIEWER_PHRASE_ID;
           VIEWER_PHRASE_STATUS = data.status || "to_learn";
@@ -3464,7 +3513,7 @@
         }
       } catch (err) {
         console.error(err);
-        showSelectionMessage(uiText("Could not add phrase: {error}", { error: err.message || err }), "error");
+        notify(uiText("Could not add phrase: {error}", { error: err.message || err }), "error");
       } finally {
         el.addSelectionBtn.disabled = false;
       }
@@ -4433,7 +4482,9 @@
       document.addEventListener("pointercancel", release, true);
       document.addEventListener("selectionchange", syncSelection);
       document.addEventListener("click", event => {
-        if (el.selectionActions.contains(event.target) || el.translationBox.contains(event.target)) return;
+        // An off-target click must not dismiss the guide's To Learn button.
+        if (trainerTour) return;
+        if (signInDialog.contains(event.target) || el.selectionActions.contains(event.target) || el.translationBox.contains(event.target)) return;
         if (!el.selectionActions.hidden && !nodeInsideCaption(event.target)) clearCaptionSelection();
         if (el.translationBox.classList.contains("visible")) hideTranslation();
       }, true);
@@ -4456,14 +4507,14 @@
       const word = normalizeWordForTranslation(wordElement.textContent);
       if (!word) return;
       pauseForCaption();
-      translateText(word, translationLabel(word));
+      translateText(word, wordElement);
     }
 
     el.captionText.addEventListener("click", event => {
       if (!captureCaptionSelection()) translateCaptionWord(event);
     });
     el.captionText.addEventListener("keydown", event => {
-      if (event.key === "Enter" || event.key === " ") translateCaptionWord(event);
+      if (!event.repeat && (event.key === "Enter" || event.key === " ")) translateCaptionWord(event);
     });
     el.captionText.addEventListener("mouseup", () => requestAnimationFrame(captureCaptionSelection));
     el.captionText.addEventListener("touchend", () => setTimeout(captureCaptionSelection, 0));
@@ -4480,7 +4531,7 @@
 
     el.translateSelectionBtn.addEventListener("click", () => {
       const text = takeCaptionSelection();
-      if (text) translateText(text, translationLabel(text));
+      if (text) translateText(text);
     });
     el.listenSelectionBtn.addEventListener("click", () => {
       const text = takeCaptionSelection();
@@ -4489,20 +4540,48 @@
     el.addSelectionBtn.addEventListener("click", () => {
       const text = takeCaptionSelection();
       if (!text) return;
-      let translation = "";
-      if (practiceView) {
-        // Selecting again hides the translation. Keep it when saving the same words.
-        const key = translationCacheKey(text, cleanCaptionText(currentCaptionText));
-        translation = translationCache.get(key) || "";
-      } else if (lastTranslation.source.toLocaleLowerCase("en") === text.toLocaleLowerCase("en")) {
-        translation = lastTranslation.translation;
-      }
-      addTextToLearn(text, currentCaptionText, translation);
+      const key = translationCacheKey(text, cleanCaptionText(currentCaptionText));
+      addTextToLearn(text, currentCaptionText, translationCache.get(key) || "");
     });
     el.clearTranslationBtn.addEventListener("click", hideTranslation);
-    el.translationAddBtn.addEventListener("click", () => {
-      if (lastTranslation.source && (lastTranslation.translation || tourMode)) {
-        addTextToLearn(lastTranslation.source, lastTranslation.context, lastTranslation.translation);
+    el.speakTranslationBtn.addEventListener("click", togglePronunciation);
+    window.addEventListener("pagehide", stopPronunciation);
+    window.addEventListener("resize", () => {
+      if (!el.translationInput.hidden) resizeTranslationInput();
+    });
+    el.translateLineBtn.addEventListener("click", translateLine);
+    el.translationInput.addEventListener("keydown", event => {
+      if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        el.translationInput.blur();
+      }
+    });
+    el.translationInput.addEventListener("input", () => {
+      if (!activeTranslation) return;
+      activeTranslation.saved = false;
+      activeTranslation.message = "";
+      activeTranslation.error = false;
+      el.translationResult.textContent = "";
+      resizeTranslationInput();
+      renderTranslationSave();
+    });
+    el.translationAddBtn.addEventListener("click", async () => {
+      const selection = activeTranslation;
+      if (!selection || selection.saving) return;
+      selection.saving = true;
+      renderTranslationSave();
+      try {
+        await addTextToLearn(selection.source, selection.context, el.translationInput.value, (message, kind) => {
+          if (selection !== activeTranslation) return;
+          selection.saved = kind === "ok";
+          selection.error = kind === "error";
+          selection.speechFailed = false;
+          selection.message = uiText(message);
+          renderTranslationSave();
+        });
+      } finally {
+        selection.saving = false;
+        if (selection === activeTranslation) renderTranslationSave();
       }
     });
     function closeViewerSearch() {
@@ -4868,7 +4947,7 @@
         renderPlaybackSettings();
         renderSource();
         const guide = () => startTrainerTour({
-          uiText, setButtonLabel, pauseForCaption, fromPractice,
+          uiText, pauseForCaption, fromPractice,
           phrase: VIEWER_PHRASE, playing: () => playerState === 1, normalizeWordForTranslation,
         });
         const start = () => {

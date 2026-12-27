@@ -514,6 +514,7 @@
   "trainer.phrase": "Frase completa",
   "trainer.selection": "Texto selecionado",
   "trainer.clear": "Limpar seleção",
+  "trainer.translateLine": "Traduzir linha",
   "trainer.hideTranslation": "Ocultar tradução",
   "trainer.tip": "Toque em uma palavra para traduzi-la. Selecione uma frase para ouvir ou adicionar ao vocabulário.",
   "trainer.saveCurrentExample": "Salvar exemplo atual",

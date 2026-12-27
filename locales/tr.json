@@ -514,6 +514,7 @@
   "trainer.phrase": "İfadenin tamamı",
   "trainer.selection": "Seçili metin",
   "trainer.clear": "Seçimi temizle",
+  "trainer.translateLine": "Satırı çevir",
   "trainer.hideTranslation": "Çeviriyi gizle",
   "trainer.tip": "Çevirmek için bir kelimeye dokun. Bir ifadeyi dinlemek veya kelime listene eklemek için seç.",
   "trainer.saveCurrentExample": "Geçerli örneği kaydet",

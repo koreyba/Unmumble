@@ -1,7 +1,7 @@
 // The trainer is a standalone page. Reuse the Practice guide's visuals, but
 // follow the live player: caption timing and available words vary by clip.
 export function startTrainerTour({
-  uiText: t, setButtonLabel, pauseForCaption, fromPractice, phrase, playing, normalizeWordForTranslation,
+  uiText: t, pauseForCaption, fromPractice, phrase, playing, normalizeWordForTranslation,
 }) {
   const control = name => document.querySelector(`[data-tour="${name}"]`);
   const nextVideo = control("next-video");
@@ -251,8 +251,6 @@ export function startTrainerTour({
           sessionStorage.setItem("unmumble:tour-word", JSON.stringify({ phrase, text, context, translation }));
         } catch { /* The guide can still finish with browser storage disabled. */ }
       }
-      setButtonLabel(addWordButton, "Added");
-      addWordButton.disabled = true;
       if (saveVideo.hidden) back();
       else show("save");
     },

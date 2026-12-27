@@ -85,8 +85,15 @@ test("video guide uses real controls and returns to Practice with a second tempo
   await step(page, "word");
   await page.locator("#captionText").getByText("puzzle?").click();
   await step(page, "add");
-  await expect(page.locator("#translationResult")).toHaveText("головоломка");
-  await page.locator("#translationAddBtn").click();
+  await expect(page.getByRole("textbox", { name: "Translation" })).toHaveValue("головоломка");
+  const addWord = page.locator('[data-tour="add-word"]');
+  await expect(addWord).toHaveAccessibleName("To Learn");
+  await page.locator("#captionText mark").click({ force: true });
+  await step(page, "add");
+  await addWord.click();
+  await expect(addWord).toHaveAccessibleName("In vocabulary");
+  await expect(addWord.locator(".save-check")).toBeVisible();
+  await expect(addWord).toBeDisabled();
   // A late scroll adjustment after the translation panel changes can hide the header.
   await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
   await step(page, "save");
@@ -112,7 +119,8 @@ test("only caption navigation can be skipped inside the trainer guide", async ({
   await step(page, "word");
   await page.locator("#captionText").getByText("clues.").click();
   await step(page, "add");
-  await page.locator("#translationAddBtn").click();
+  await expect(page.locator("#translationResult")).toContainText("Offline");
+  await page.getByRole("button", { name: "To Learn", exact: true }).click();
   await step(page, "save");
   await page.keyboard.press("Escape");
   await step(page, "back");

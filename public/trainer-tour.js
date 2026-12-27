@@ -59,11 +59,21 @@ export function startTrainerTour({
   let switchTimeout;
   let awaitingWord = false;
 
+  function revealTarget(node, height, entering) {
+    const area = node.getBoundingClientRect();
+    const clipped = area.top < (entering ? 12 : 0) || area.bottom > height - (entering ? 72 : 0);
+    if (area.height && area.height <= height && (clipped || (entering && step === "word"))) {
+      node.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+    }
+  }
+
   function position() {
     if (overlay.hidden) return;
     const width = window.innerWidth;
     const height = window.visualViewport?.height ?? innerHeight;
     tip.toggleAttribute("data-compact", height < 620 || width < 380);
+    // The browser can adjust the scroll position after the translation panel changes size.
+    revealTarget(targets[0], height, false);
     const rects = targets.map(node => node.getBoundingClientRect());
     for (const [i, id] of ["#tour-target", "#tour-other"].entries()) {
       const area = rects[i];
@@ -119,10 +129,7 @@ export function startTrainerTour({
     for (const target of targets) target.setAttribute("aria-describedby", "tour-instruction");
     const focus = controls.find(node => !node.disabled) ?? (step === "captions" ? skipCaptions : skip);
     focus.focus({ preventScroll: true });
-    const area = controls[0].getBoundingClientRect();
-    if (area.top < 12 || area.bottom > innerHeight - 72 || step === "word") {
-      controls[0].scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
-    }
+    revealTarget(controls[0], innerHeight, true);
     position();
   }
 

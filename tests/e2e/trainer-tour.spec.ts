@@ -87,6 +87,8 @@ test("video guide uses real controls and returns to Practice with a second tempo
   await step(page, "add");
   await expect(page.locator("#translationResult")).toHaveText("головоломка");
   await page.locator("#translationAddBtn").click();
+  // A late scroll adjustment after the translation panel changes can hide the header.
+  await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
   await step(page, "save");
   await page.locator("#watchFullVideoBtn").click();
   await step(page, "back");

@@ -612,8 +612,7 @@ test("trainer controls use one polished visual system", async () => {
   // One primary action on the screen (Play); Save to Videos and Save clip are neutral secondary buttons.
   assert.match(trainer, /id="playPauseBtn" class="player-play ui-button ui-button--primary"/);
   assert.match(trainer, /id="watchFullVideoBtn" class="media-full-video-btn ui-button"/);
-  const stage = trainer.slice(trainer.indexOf('class="trainer-stage"'), trainer.indexOf("</section>", trainer.indexOf('class="trainer-stage"')));
-  assert.equal((stage.match(/ui-button--primary/g) || []).length, 1);
+  assert.equal(buttons.filter(tag => /\bui-button--primary\b/.test(tag)).length, 1);
   assert.match(trainer, /id="saveExampleBtn" class="save-example-btn ui-button"/);
   assert.match(trainer, /data-source="youglish"/);
   assert.match(trainer, /class="ui-button ui-button--ghost" type="button" data-example-mode="saved"/);
@@ -774,7 +773,9 @@ test("trainer copy says clip for videos and example for Tatoeba, and captions ar
   // Every caption change would be announced; only status/message regions are live.
   assert.match(trainer, /<div class="caption-box">/);
   assert.doesNotMatch(trainer, /class="caption-box"[^>]*aria-live/);
-  assert.match(trainer, /id="translationResult" class="translation-result" role="status"/);
+  assert.match(trainer, /<output id="translationResult" class="translation-result"/);
+  assert.match(trainer, /<output id="lineTranslation"/);
+  assert.match(trainer, /<output id="translationFeedback"/);
   assert.match(trainer, /id="exampleMessage" class="example-message" role="status"/);
   assert.match(trainer, /id="selectionMessage" class="selection-message" role="status"/);
 });

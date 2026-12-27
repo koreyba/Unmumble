@@ -470,6 +470,7 @@
   "trainer.phrase": "Фраза повністю",
   "trainer.selection": "Виділений текст",
   "trainer.clear": "Зняти виділення",
+  "trainer.translateLine": "Перекласти рядок",
   "trainer.hideTranslation": "Сховати переклад",
   "trainer.tip": "Натисніть на слово, щоб перекласти його. Виділіть фразу, щоб послухати її або додати до словника.",
   "trainer.saveCurrentExample": "Зберегти цей приклад",

@@ -470,6 +470,7 @@
   "trainer.phrase": "Cała fraza",
   "trainer.selection": "Zaznaczony tekst",
   "trainer.clear": "Usuń zaznaczenie",
+  "trainer.translateLine": "Przetłumacz wiersz",
   "trainer.hideTranslation": "Ukryj tłumaczenie",
   "trainer.tip": "Kliknij słowo, by je przetłumaczyć. Zaznacz frazę, by jej posłuchać lub dodać ją do słownika.",
   "trainer.saveCurrentExample": "Zapisz ten przykład",

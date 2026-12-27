@@ -470,6 +470,7 @@
   "trainer.phrase": "Frase completa",
   "trainer.selection": "Testo selezionato",
   "trainer.clear": "Deseleziona",
+  "trainer.translateLine": "Traduci riga",
   "trainer.hideTranslation": "Nascondi traduzione",
   "trainer.tip": "Tocca una parola per tradurla. Seleziona una frase per ascoltarla o aggiungerla al vocabolario.",
   "trainer.saveCurrentExample": "Salva l’esempio attuale",

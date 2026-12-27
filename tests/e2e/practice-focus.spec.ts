@@ -331,16 +331,104 @@ test("looking up a caption word pauses playback and leaves it paused until Play"
   if (isMobile) await word.tap();
   else await word.click();
   await expect(play).toBeVisible();
-  await expect(page.locator("#translationResult")).toHaveText("Здоровый");
+  await expect(page.getByRole("textbox", { name: "Translation" })).toHaveValue("Здоровый");
   await page.locator("#captionText .caption-word").first().click();
-  await expect(page.locator("#translationSource")).toHaveText("Word: Can");
+  await expect(page.locator("#translationSource")).toHaveText("Can");
   await page.getByRole("button", { name: "Hide translation" }).click();
   await expect(play).toBeVisible();
   await play.click();
   await expect(pause).toBeVisible();
   await word.press("Enter");
   await expect(play).toBeVisible();
-  await expect(page.locator("#translationSource")).toHaveText("Word: healthy");
+  await expect(page.locator("#translationSource")).toHaveText("healthy");
+});
+
+test("the translation row saves the edited word meaning separately from the line", async ({ page, isMobile }) => {
+  const account = await stubAccount(page);
+  await page.route("**/api/translate", route => {
+    const { text } = route.request().postDataJSON();
+    return route.fulfill({ json: { translation: text === "Can" ? "Могу" : "Можешь сегодня мне сказать?" } });
+  });
+  if (isMobile) await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto("/trainer?phrase=tell+me");
+  const word = page.locator("#captionText .caption-word").first();
+  await word.click();
+  const card = page.getByRole("region", { name: "Can", exact: true });
+  const input = card.getByRole("textbox", { name: "Translation" });
+  const save = card.getByRole("button", { name: "To Learn" });
+  await expect(word).toHaveAttribute("aria-expanded", "true");
+  await expect(input).toHaveValue("Могу");
+  await expect(card.locator("#translationSource")).toBeHidden();
+  expect((await card.boundingBox())!.height).toBeLessThan(60);
+  await input.fill("я".repeat(1_001));
+  await expect(save).toBeDisabled();
+  await expect(card).toContainText("Up to 1000 characters.");
+  expect(await card.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await input.fill("  ");
+  await expect(save).toBeDisabled();
+  await input.fill("Можешь");
+  await card.getByRole("button", { name: "Translate line" }).click();
+  await expect(card).toContainText("Можешь сегодня мне сказать?");
+  await expect(input).toHaveValue("Можешь");
+  await save.click();
+  await expect(card.getByRole("button", { name: "In vocabulary" })).toBeDisabled();
+  expect(account.phrases.filter(p => p.status === "to_learn")).toMatchObject([
+    { text: "Can", translation: "Можешь", context: "Can you tell me today?" },
+  ]);
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(word).not.toHaveAttribute("aria-expanded", "true");
+});
+
+test("switching words stops pronunciation and clears the previous line translation", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "speechSynthesis", { value: {
+      speak(utterance: SpeechSynthesisUtterance) { document.body.dataset.spoken = utterance.text; },
+      cancel() { delete document.body.dataset.spoken; },
+    } });
+  });
+  await page.route("**/api/translate", route => route.fulfill({ json: { translation: "Перевод" } }));
+  await page.goto("/trainer?phrase=tell+me");
+  const words = page.locator("#captionText .caption-word");
+  await words.first().click();
+  await page.getByRole("button", { name: "Translate line" }).click();
+  await expect(page.locator("#lineTranslation")).toHaveText("Перевод");
+  const speak = page.getByRole("button", { name: "Listen to “Can”" });
+  await speak.click();
+  await expect(page.locator("body")).toHaveAttribute("data-spoken", "Can");
+  await expect(speak).toHaveAttribute("aria-pressed", "true");
+  await words.nth(1).click();
+  await expect(page.locator("body")).not.toHaveAttribute("data-spoken");
+  await expect(page.locator("#translationSource")).toHaveText("you");
+  await expect(page.locator("#lineTranslation")).toBeHidden();
+});
+
+test("a failed line lookup can retry without replacing the guest's edited meaning", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, "speechSynthesis", { value: undefined }));
+  let attempts = 0;
+  await page.route("**/api/translate", route => {
+    const { text } = route.request().postDataJSON();
+    if (text === "Can") return route.fulfill({ json: { translation: "Могу" } });
+    if (++attempts === 1) return route.fulfill({ status: 502, json: { error: "Try later" } });
+    return route.fulfill({ json: { translation: "Можешь сегодня мне сказать?" } });
+  });
+  await page.goto("/trainer?phrase=tell+me");
+  await page.locator("#captionText .caption-word").first().click();
+  await expect(page.locator("#speakTranslationBtn")).toBeHidden();
+  const field = page.getByRole("textbox", { name: "Translation" });
+  await field.fill("Можешь");
+  const line = page.getByRole("button", { name: "Translate line" });
+  await line.click();
+  await expect(page.locator("#lineTranslation")).toContainText("Try later");
+  await line.click();
+  await expect(page.locator("#lineTranslation")).toHaveText("Можешь сегодня мне сказать?");
+  await expect(field).toHaveValue("Можешь");
+  await page.locator("#translationAddBtn").click();
+  await expect(page.locator("#signInSelection")).toHaveText("Can");
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect(field).toBeVisible();
+  await expect(field).toHaveValue("Можешь");
+  await expect(page.locator("#translationAddBtn")).toBeEnabled();
 });
 
 test("dragging from inside a caption word selects whole words in either direction", async ({ page }) => {
@@ -375,7 +463,7 @@ test("dragging from inside a caption word selects whole words in either directio
   await tools.getByRole("button", { name: "Translate" }).click();
   await expect(page.locator("#translationSource")).toContainText("don’t skip healthy");
 
-  await expect(page.locator("#translationResult")).toHaveText("Здоровый");
+  await expect(page.getByRole("textbox", { name: "Translation" })).toHaveValue("Здоровый");
   await page.clock.fastForward(30_000);
   await expect(play).toBeVisible();
   await page.getByRole("button", { name: "Hide translation" }).click();
@@ -403,7 +491,7 @@ test("clicking after a drag still translates just the clicked word", async ({ pa
   await page.mouse.up();
   await expect(page.locator("#selectionPreview")).toContainText("healthy");
   await word.click();
-  await expect(page.locator("#translationSource")).toHaveText("Word: healthy");
+  await expect(page.locator("#translationSource")).toHaveText("healthy");
   await expect(page.locator("#selectionActions")).toBeHidden();
 });
 
@@ -460,7 +548,7 @@ test("selection tools dismiss and act on the original words", async ({ page, isM
   await selectWords();
   await press("Translate");
   await expect(page.locator("#translationSource")).toContainText("Can you");
-  await expect(page.locator("#translationResult")).toHaveText("Можешь");
+  await expect(page.getByRole("textbox", { name: "Translation" })).toHaveValue("Можешь");
   await selectWords();
   await expect(page.locator("#translationBox")).toBeHidden();
   await press("To Learn");

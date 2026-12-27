@@ -470,6 +470,7 @@
   "trainer.phrase": "Full phrase",
   "trainer.selection": "Selected text",
   "trainer.clear": "Clear selection",
+  "trainer.translateLine": "Translate line",
   "trainer.hideTranslation": "Hide translation",
   "trainer.tip": "Tap a word to translate it. Select a phrase to listen or add it to your vocabulary.",
   "trainer.saveCurrentExample": "Save current example",

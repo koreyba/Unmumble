@@ -652,7 +652,27 @@
   @media (max-width: 760px) {
     .practice-search { flex: 1; }
     .phrase-grid, .practice-virtual-list { margin-top: 4px; }
-    .practice-queues button { gap: 4px; font-size: clamp(12px, 3.35vw, 15px); }
+    .practice-queues {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(max-content, 1fr));
+      gap: calc(2 * var(--frame-inset));
+    }
+    .practice-queues button {
+      display: grid;
+      place-content: center;
+      justify-items: center;
+      gap: 2px;
+      font-size: clamp(12px, 3.55vw, 15px);
+      line-height: 1.15;
+    }
+    /* Keep Review aligned while its count is loading or omitted for sample cards. */
+    .practice-queues:has(.library-format-count) button { grid-template-rows: auto 14px; }
+    .practice-queues .library-format-count {
+      display: block;
+      font-variant-numeric: tabular-nums;
+      font-weight: 500;
+    }
+    .practice-queues [aria-selected=true] .library-format-count { color: var(--accent-ink); }
     .practice-bucket-dropbar {
       bottom: calc(68px + env(safe-area-inset-bottom));
       gap: 5px;
@@ -680,9 +700,6 @@
       border-bottom: 0;
     }
     .practice-time-group__toggle { font-size: 15px; }
-  }
-  @media (min-width: 370px) {
-    .practice-queues .library-format-count { display: inline; }
   }
 }
 

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { catalogFixture, stubCatalog } from "./helpers/catalog";
+import { defaultDueItem, makeReviewBoard } from "./helpers/review";
 
 test("the first visit suggests real phrases without saving them, then keeps the focused navigation", async ({ page, isMobile }) => {
   const suggested = {
@@ -124,6 +125,35 @@ test("search, source filters and sort work on saved and custom phrases", async (
   await expect(page.locator(".phrase-row__text")).toHaveText(["tell him", "a new phrase"]);
   await page.getByRole("button", { name: "Added · oldest first" }).click();
   await expect(page.locator(".phrase-row__text")).toHaveText(["a new phrase", "tell him"]);
+});
+
+test("all four Practice counts fit below their labels on phones", async ({ page }) => {
+  const user = { id: "learner", email: "practice@example.com", name: "Learner" };
+  const phrases = ["to_learn", "learning_now", "learnt"].flatMap((status, index) =>
+    Array.from({ length: 123 + index }, (_, i) => ({
+      id: `${status}-${i}`, text: `Phrase ${status} ${i}`, status, sourceType: "custom",
+      translation: "", pattern: "", ipa: "", context: "", analysis: null,
+    })));
+  const dueToday = Array.from({ length: 106 }, (_, i) => ({ ...defaultDueItem, phraseId: `learning_now-${i}` }));
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/phrases", route => route.fulfill({ json: { user, phrases } }));
+  await page.route("**/api/practice-memory**", route => route.fulfill({ json: makeReviewBoard({ dueToday }) }));
+  await page.goto("/practice");
+  const strip = page.getByRole("tablist");
+  const counts = strip.locator(".library-format-count");
+  await expect(counts).toHaveText(["123", "124", "125", "106"]);
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 740 });
+    expect(await strip.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    for (const count of await counts.all()) {
+      await expect(count).toBeInViewport({ ratio: 1 });
+      expect(await count.evaluate(el => {
+        const label = document.createRange();
+        label.selectNodeContents(el.parentElement!.firstChild!);
+        return label.getBoundingClientRect().bottom <= el.getBoundingClientRect().top;
+      })).toBe(true);
+    }
+  }
 });
 
 test("signed-in lists keep translations, long rows and keyboard navigation at narrow widths", async ({ page, isMobile }) => {

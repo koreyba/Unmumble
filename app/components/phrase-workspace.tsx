@@ -679,6 +679,15 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
     menuOpen: Boolean(openMenuPhraseId), editing: Boolean(editor),
   }) : null;
   const direction = swipeDirection(tourStep);
+  const renderTour = (onExample: (value: string) => void) => tourStep && (
+    <PracticeTour
+      step={tourStep}
+      reviewVersion={reviewOpen ? reviewBoard?.evaluatedAt : undefined}
+      word={phrases[0]?.text}
+      onExample={onExample}
+      round={reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0}
+    />
+  );
 
   const { drag, swipe, handlers, previewRef } = usePracticeDrag(visible, (phrase, action, origin) => {
     if (busyId) return;
@@ -1604,15 +1613,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
           )}
         </BottomSheet>
 
-        {tourStep && (
-          <PracticeTour
-            step={tourStep}
-            reviewVersion={reviewOpen ? reviewBoard?.evaluatedAt : undefined}
-            word={phrases[0]?.text}
-            onExample={setPracticeSearch}
-            round={reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0}
-          />
-        )}
+        {!editor && renderTour(setPracticeSearch)}
         <PhraseOptionsSheet
           busy={busyId === openMenuPhraseId}
           focus={focus}
@@ -1625,7 +1626,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
         {editor && (
           <PhraseEditor
             phrase={editor.phrase}
-            translationOnly={tour}
+            renderTranslationGuide={tour ? renderTour : undefined}
             adding={editor.adding}
             onClose={() => setEditor(null)}
             onSave={editor.adding ? saveCustom : edit => saveEdit(editor.phrase, edit)}

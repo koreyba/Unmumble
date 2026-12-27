@@ -97,9 +97,10 @@ export function PracticeTour({ step, word, onExample, round, reviewVersion }: Re
   const direction = swipeDirection(step);
   const complete = step === "done";
   const example = step === "translate" && word ? exampleFor(word) : undefined;
-  const instruction = example
-    ? t("tour.example", { meaning: t(example.translation), save: t("phrase.save") })
-    : t(copy, { edit: t("phrase.edit"), save: t("phrase.save"), reveal: t("repeat.showTranslation") });
+  const suggestion = example ? t(example.translation) : step === "type" ? sampleWord : null;
+  const instruction = t(example ? "tour.example" : copy, {
+    edit: t("phrase.edit"), save: t("phrase.save"), reveal: t("repeat.showTranslation"),
+  });
 
   useLayoutEffect(() => {
     const target = document.querySelector<HTMLElement>(selector);
@@ -245,9 +246,9 @@ export function PracticeTour({ step, word, onExample, round, reviewVersion }: Re
           <h2 id="tour-title">{t(title, { round })}</h2>
           <p id="tour-instruction" key={step}>{instruction}</p>
         </div>
-        {step === "type" && (
-          <button type="button" className="practice-tour__example" onClick={() => onExample(sampleWord)}>
-            <span lang="en">{sampleWord}</span> <span aria-hidden="true">↗</span>
+        {suggestion && (
+          <button type="button" className="practice-tour__example" onClick={() => onExample(suggestion)}>
+            <span lang={step === "type" ? "en" : undefined}>{suggestion}</span> <span aria-hidden="true">↗</span>
           </button>
         )}
         {direction && (
@@ -257,7 +258,11 @@ export function PracticeTour({ step, word, onExample, round, reviewVersion }: Re
               <circle cx="14" cy="14" r="7" fill="currentColor" stroke="var(--paper)" strokeWidth="2" /></g>
           </svg>
         )}
-        {!complete && <div className="practice-tour__mcp"><strong>{t("tour.connected")}</strong> {t("tour.agent")}</div>}
+        {!complete && (
+          <div className="practice-tour__mcp">
+            <a href="/ai" target="_blank" rel="noopener noreferrer">{t("tour.connected")}</a>{" "}{t("tour.agent")}
+          </div>
+        )}
         {complete && (
           <footer>
             <a href="/practice?tour=1">{t("tour.replay")}</a>

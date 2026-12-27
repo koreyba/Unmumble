@@ -242,7 +242,7 @@
   "tour.options": "Open the ⋯ menu next to the word.",
   "tour.edit": "Choose “{edit}” to add the meaning.",
   "tour.meaning": "Enter a translation and press “{save}”.",
-  "tour.example": "Enter a meaning such as “{meaning}”, then press “{save}”.",
+  "tour.example": "Tap the example or type a translation, then press “{save}”.",
   "tour.connected": "MCP connected?",
   "tour.agent": "Just ask your agent.",
   "tour.listen": "Hear the word",

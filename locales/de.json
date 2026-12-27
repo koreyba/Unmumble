@@ -242,7 +242,7 @@
   "tour.options": "Tippe rechts neben dem Wort auf ⋯.",
   "tour.edit": "Wähle „{edit}“, um eine Übersetzung hinzuzufügen.",
   "tour.meaning": "Gib eine Übersetzung ein und tippe auf „{save}“.",
-  "tour.example": "Gib z. B. „{meaning}“ ein und tippe auf „{save}“.",
+  "tour.example": "Tippe auf das Beispiel oder gib eine Übersetzung ein. Tippe dann auf „{save}“.",
   "tour.connected": "MCP verbunden?",
   "tour.agent": "Frag deinen Agenten.",
   "tour.listen": "Hör dir das Wort an",

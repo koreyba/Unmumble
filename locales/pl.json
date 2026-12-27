@@ -242,7 +242,7 @@
   "tour.options": "Naciśnij ⋯ po prawej stronie słowa.",
   "tour.edit": "Wybierz „{edit}”, aby dodać tłumaczenie.",
   "tour.meaning": "Wpisz tłumaczenie i naciśnij „{save}”.",
-  "tour.example": "Wpisz np. „{meaning}”, a potem naciśnij „{save}”.",
+  "tour.example": "Wybierz przykład lub wpisz tłumaczenie i naciśnij „{save}”.",
   "tour.connected": "MCP połączone?",
   "tour.agent": "Poproś swojego agenta.",
   "tour.listen": "Posłuchaj słowa",

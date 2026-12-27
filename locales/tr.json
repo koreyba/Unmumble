@@ -242,7 +242,7 @@
   "tour.options": "Kelimenin sağındaki ⋯ simgesine dokun.",
   "tour.edit": "Çeviri eklemek için “{edit}” seçeneğini seç.",
   "tour.meaning": "Çeviriyi yaz ve “{save}” düğmesine dokun.",
-  "tour.example": "Örneğin “{meaning}” yaz ve “{save}” düğmesine dokun.",
+  "tour.example": "Örneğe dokun veya bir çeviri yaz, ardından “{save}” düğmesine dokun.",
   "tour.connected": "MCP bağlı mı?",
   "tour.agent": "Ajanından iste.",
   "tour.listen": "Kelimeyi dinle",

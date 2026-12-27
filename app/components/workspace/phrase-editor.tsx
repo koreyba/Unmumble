@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { BottomSheet, Button, Field, TextArea } from "@/app/components/ui";
 import { VOCABULARY_LIMITS } from "@/lib/vocabulary/contracts";
@@ -11,10 +11,10 @@ function clean(value: string) {
   return value.normalize("NFC").trim().replace(/\s+/gu, " ");
 }
 
-export function PhraseEditor({ phrase, adding = false, translationOnly = false, onSave, onClose }: Readonly<{
+export function PhraseEditor({ phrase, adding = false, renderTranslationGuide, onSave, onClose }: Readonly<{
   phrase: Phrase;
   adding?: boolean;
-  translationOnly?: boolean;
+  renderTranslationGuide?: (fill: (value: string) => void) => ReactNode;
   onSave: (edit: PhraseEdit) => Promise<void>;
   onClose: () => void;
 }>) {
@@ -70,7 +70,7 @@ export function PhraseEditor({ phrase, adding = false, translationOnly = false, 
           <Field htmlFor="edit-text" label={t("practice.phrase")}
             hint={renamed && phrase.sourceType !== "custom" ? t("phrase.personalCopy") : undefined}>
             <TextArea
-              id="edit-text" lang="en" rows={1} required readOnly={saving || translationOnly}
+              id="edit-text" lang="en" rows={1} required readOnly={saving || Boolean(renderTranslationGuide)}
               maxLength={VOCABULARY_LIMITS.entryTextCharacters}
               onChange={(event) => setText(event.target.value)} value={text}
             />
@@ -89,6 +89,7 @@ export function PhraseEditor({ phrase, adding = false, translationOnly = false, 
           <Button type="submit" variant="primary" loading={saving} disabled={!canSave}>{t("phrase.save")}</Button>
         </div>
       </form>
+      {renderTranslationGuide?.(setTranslation)}
     </BottomSheet>
   );
 }

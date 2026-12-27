@@ -98,6 +98,9 @@ body:has(.practice-tour[data-direction]) .phrase-row--practice * { pointer-event
 body:has(.practice-tour) .practice-search input { text-overflow: ellipsis; }
 .practice-tour__example {
   display: inline-flex;
+  align-items: center;
+  text-align: left;
+  max-width: 100%;
   gap: 10px;
   margin-top: 10px;
   padding: 9px 14px;
@@ -118,7 +121,15 @@ body:has(.practice-tour) .practice-search input { text-overflow: ellipsis; }
   line-height: 1.4;
   color: var(--quiet);
 }
-.practice-tour__mcp strong { color: var(--ink); font-weight: 600; }
+.practice-tour__mcp a {
+  color: var(--ink);
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--quiet);
+}
+.practice-tour__mcp a:hover { color: var(--accent-ink); }
 .practice-tour__gesture {
   display: block;
   margin: 10px auto 0;
@@ -145,5 +156,6 @@ body:has(.practice-tour) .practice-search input { text-overflow: ellipsis; }
 .practice-tour__tip[data-keyboard] {
   padding-block: 4px 8px;
   h2 { display: none; }
+  .practice-tour__example { margin-top: 5px; padding: 6px 10px; font-size: 14px; }
   .practice-tour__mcp { margin-top: 4px; padding-top: 4px; }
 }

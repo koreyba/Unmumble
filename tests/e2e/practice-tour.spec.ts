@@ -23,9 +23,9 @@ async function step(page: Page, name: string) {
   await expect(page.locator(".practice-tour")).toHaveAttribute("data-step", name);
   await expect(page.locator(".practice-tour__tip")).toBeInViewport({ ratio: 0.99 });
   if (name !== "done") {
-    await expect(page.locator(".practice-tour__mcp")).toContainText("MCP connected?");
-    await expect(page.locator(".practice-tour__tip a")).toHaveText(["Skip tour"]);
-    await expect(page.locator(".practice-tour__tip button")).toHaveCount(name === "type" ? 1 : 0);
+    await expect(page.getByRole("link", { name: "MCP connected?" })).toHaveAttribute("href", "/ai");
+    await expect(page.locator(".practice-tour__tip a")).toHaveText(["Skip tour", "MCP connected?"]);
+    if (name !== "translate") await expect(page.locator(".practice-tour__tip button")).toHaveCount(name === "type" ? 1 : 0);
   }
 }
 
@@ -68,11 +68,24 @@ test("Practice tour uses the trainer, swipes and repeated ratings without saving
   await step(page, "edit");
   await page.getByRole("button", { name: "Edit phrase", exact: true }).click();
   await step(page, "translate");
-  await expect(page.locator("#tour-instruction")).toContainText("find the answer, understand");
   const translation = page.locator("#edit-translation");
   const save = page.getByRole("button", { name: "Save", exact: true });
   await expect(translation).toHaveValue("");
   await expect(save).toBeDisabled();
+  const suggestion = page.getByRole("button", { name: "find the answer, understand", exact: true });
+  if (isMobile) await suggestion.tap();
+  else await suggestion.click();
+  await step(page, "translate");
+  await expect(translation).toHaveValue("find the answer, understand");
+  await expect(save).toBeEnabled();
+  const opened = page.waitForEvent("popup");
+  await page.getByRole("link", { name: "MCP connected?" }).click();
+  const guide = await opened;
+  await expect(guide).toHaveURL(/\/ai$/);
+  await expect(guide).toHaveTitle(/MCP/);
+  await guide.close();
+  await step(page, "translate");
+  await expect(translation).toHaveValue("find the answer, understand");
   await translation.fill("разобраться & понять");
   await translation.press("Enter");
   await step(page, "translate");
@@ -148,7 +161,7 @@ test("the tour allows leaving the real translation editor without saving", async
   await page.getByRole("button", { name: "Options", exact: true }).click();
   await page.locator("[data-edit-phrase]").click();
   await step(page, "translate");
-  await expect(page.locator("#tour-instruction")).not.toContainText("find the answer");
+  await expect(page.locator(".practice-tour__tip button")).toHaveCount(0);
   await page.getByRole("link", { name: "Skip tour" }).click();
   await expect(page).toHaveURL(/\/practice$/);
   await expect(page.locator(".practice-tour")).toHaveCount(0);

@@ -1,0 +1,77 @@
+.preview-label {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--quiet);
+  background: var(--wash);
+  padding: 5px 11px;
+  border-radius: 20px;
+}
+.guest-preview {
+  --row-size: 78px;
+  color: var(--ink);
+  isolation: isolate;
+  position: relative;
+}
+.guest-preview__sample {
+  margin-bottom: 18px;
+}
+.guest-preview[data-preview="videos"] {
+  --cut: 266px;
+  padding-top: var(--cut);
+  .guest-preview__sample {
+    position: absolute;
+    inset: 0 0 auto;
+    height: calc(var(--cut) + 115px);
+    overflow: hidden;
+    mask-image: linear-gradient(black 0, #000e calc(var(--cut) - 48px), #0005 calc(var(--cut) + 24px), transparent);
+  }
+}
+.guest-preview[data-preview="review"] {
+  .guest-preview__sample {
+    min-height: 340px;
+    margin-bottom: -54px;
+    mask-image: linear-gradient(black calc(100% - 84px), #0004 100%);
+  }
+  .guest-preview__sample .practice-time-group__heading { position: static; }
+  .repeat-link-btn { min-height: 22px; }
+}
+.preview-word {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 16px;
+  align-items: center;
+  min-height: var(--row-size);
+  border-bottom: 1px solid var(--hairline);
+  padding: 0 10px;
+  color: var(--quiet);
+}
+.preview-word strong {
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -.025em;
+}
+.preview-word > svg { opacity: .5; }
+.preview-word .phrase-row__play { grid-row: 1; }
+.preview-word small { display: block; font-size: 14px; }
+.guest-preview .watch-frame { background: linear-gradient(128deg, #9fb6bf, #405367); }
+.guest-preview article:nth-child(2) .watch-frame { background: linear-gradient(130deg, #e1b486, #934a37); }
+.guest-preview article:nth-child(3) .watch-frame { background: linear-gradient(130deg, #a7bba4, #385c56); }
+@media (max-width: 760px) {
+  .library-focus .preview-toolbar h1 { position: static; clip-path: none; width: auto; height: auto; font-size: 28px; }
+  .guest-preview { --row-size: 70px; }
+  .guest-preview[data-preview="review"] {
+    .guest-preview__sample { min-height: 260px; margin-bottom: 4px; }
+    .repeat-toolbar { display: none; }
+    .repeat-link-btn { font-size: 12px; }
+    .repeat-row { padding-block: 9px; }
+  }
+  .preview-word { gap: 10px; padding: 0 3px; }
+  .preview-word strong { font-size: 17px; }
+  .preview-word small { font-size: 13px; }
+}
+@media (max-width: 620px) {
+  .guest-preview[data-preview="videos"] { --cut: calc(clamp(92px, 29vw, 155px) * 1.125 + 55px); }
+}

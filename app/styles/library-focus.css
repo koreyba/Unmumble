@@ -644,6 +644,8 @@
   }
   .ui-empty { padding-block: clamp(42px, 9svh, 90px); }
   .ui-empty__title { font-weight: 650; letter-spacing: -.025em; }
+  .practice-start .ui-empty__title { font-size: clamp(22px, 3vw, 26px); letter-spacing: -.035em; }
+  .practice-start .ui-empty__text { max-width: 42ch; font-size: 15px; text-wrap: balance; }
   .ui-notice--success.practice-undo {
     padding: 3px 8px 3px 18px;
     pointer-events: auto;

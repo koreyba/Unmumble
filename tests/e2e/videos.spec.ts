@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { stubAccount } from "./helpers/account";
 
 async function removeFirstVideo(page: Page) {
   await page.getByRole("button", { name: /^Options for / }).first().click();
@@ -22,23 +23,12 @@ function savedVideo(id: string, videoId: string, query: string) {
   };
 }
 
-test.describe("Videos (guest)", () => {
+test.describe("Saved Videos", () => {
   test.beforeEach(async ({ page }) => {
-    const library = {
-      version: 2,
-      statuses: {},
-      customPhrases: [],
-      savedExamples: [],
-      savedVideos: [
-        savedVideo("v1", "dQw4w9WgXcQ", "gonna wanna"),
-        savedVideo("v2", "jNQXAC9IVRw", "kind of"),
-      ],
-    };
-    await page.addInitScript((state) => {
-      if (!localStorage.getItem("unmumble-guest-library-v1")) {
-        localStorage.setItem("unmumble-guest-library-v1", JSON.stringify(state));
-      }
-    }, library);
+    await stubAccount(page, { videos: [
+      savedVideo("v1", "dQw4w9WgXcQ", "gonna wanna"),
+      savedVideo("v2", "jNQXAC9IVRw", "kind of"),
+    ] });
   });
 
   test("a direct full video link offers a way back to Videos", async ({ page }) => {
@@ -123,7 +113,7 @@ test.describe("Videos (guest)", () => {
     await expect(cards).toHaveCount(2);
   });
 
-  test("each guest removal gets a full Undo window, then expires", async ({ page }) => {
+  test("each removal gets a full Undo window, then expires", async ({ page }) => {
     await page.goto("/videos");
     const cards = page.locator(".watch-history article");
     await expect(cards).toHaveCount(2);

@@ -20,10 +20,15 @@ export async function demoLogin(api, access, storage) {
   storage.removeItem(key);
 }
 
-export async function beginLogin(api, storage) {
+// Only a local, opaque draft reference can change the post-login destination.
+function saveReturnPath(value) {
+  return typeof value === "string" && /^\/(practice|videos)\?save=[a-f0-9-]{36}$/i.test(value) ? value : null;
+}
+
+export async function beginLogin(api, storage, returnTo) {
   const { verifier, challenge } = await loginProof();
   const state = random();
-  storage.setItem(key, JSON.stringify({ verifier, state, expires: Date.now() + 10 * 60_000 }));
+  storage.setItem(key, JSON.stringify({ verifier, state, savePath: saveReturnPath(returnTo), expires: Date.now() + 10 * 60_000 }));
   await api.openLogin({ challenge, state });
 }
 
@@ -36,5 +41,5 @@ export async function finishLogin(api, storage, url, scheme) {
       || !code || !/^[a-zA-Z0-9_-]{43}$/.test(code)) return;
   storage.removeItem(key);
   await api.exchange({ verifier: pending.verifier, code });
-  return true;
+  return { savePath: saveReturnPath(pending.savePath) };
 }

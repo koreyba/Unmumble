@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { stubAccount } from "./helpers/account";
 import { stubCatalog } from "./helpers/catalog";
 
 // Simulate the missing timestamp on the first caption of one search result.
@@ -39,6 +40,7 @@ test.beforeEach(async ({ page }) => {
 
 for (const view of ["default", "compact"]) {
   test(`${view} keeps the toolbar above the video and the navigation reachable`, async ({ page, isMobile }) => {
+    await stubAccount(page);
     await page.goto(view === "default" ? "/trainer?phrase=tell+me" : "/trainer?view=compact&phrase=tell+me");
     const button = (name: string) => page.getByRole("button", { name, exact: true });
     await expect(button("Save to Videos")).toBeVisible();
@@ -97,6 +99,7 @@ for (const view of ["default", "compact"]) {
 }
 
 test("saving the first untimed caption waits for playback and keeps Practice open", async ({ page }) => {
+  await stubAccount(page);
   await page.goto("/trainer?phrase=relentless");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await expect(page.locator("mark")).toHaveText("relentless");
@@ -115,6 +118,39 @@ test("saving the first untimed caption waits for playback and keeps Practice ope
   await page.goto("/videos");
   await expect(button("Continue relentless")).toBeVisible();
 });
+
+for (const [action, destination] of [
+  ["Save current clip", "practice"], ["Add phrase", "practice"], ["Save to Videos", "videos"],
+]) {
+  test("guest trainer waits for sign-in before " + action, async ({ page }) => {
+    await page.goto("/trainer?phrase=tell+me");
+    await expect(page.locator("mark")).toHaveText("tell me");
+    await page.getByRole("button", { name: action, exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Sign in to continue" });
+    await expect(dialog).toContainText("tell me");
+    expect(await page.evaluate(() => sessionStorage.getItem("unmumble.pendingSave"))).toBeNull();
+    await expect(page).toHaveURL(/\/trainer\?/);
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator("mark")).toHaveText("tell me");
+    expect(await page.evaluate(() => sessionStorage.getItem("unmumble.pendingSave"))).toBeNull();
+    await page.getByRole("button", { name: action, exact: true }).click();
+    const link = dialog.getByRole("link", { name: "Sign in with Google" });
+    const target = new URL(await link.getAttribute("href") as string, page.url()).searchParams.get("returnTo");
+    expect(target).toMatch(new RegExp("^/" + destination + "[?]save="));
+    expect(await page.evaluate(() => localStorage.getItem("unmumble-guest-library-v1"))).toBeNull();
+    const account = await stubAccount(page);
+    await page.route("**/login?*", route => route.fulfill({ status: 303, headers: { location: target! } }));
+    await link.click();
+    if (destination === "videos") {
+      await expect(page.getByRole("button", { name: "Continue tell me" })).toBeVisible();
+      expect(account.videos).toMatchObject([{ videoId: "example0001", restoreAnchorTime: 15 }]);
+    } else {
+      await expect(page.locator(".phrase-row__text")).toHaveText("tell me");
+      expect(account.examples).toHaveLength(action === "Save current clip" ? 1 : 0);
+    }
+  });
+}
 
 test("a failed account video save stays in Practice and can be retried", async ({ page }) => {
   let posts = 0;
@@ -138,12 +174,12 @@ test("a failed account video save stays in Practice and can be retried", async (
 });
 
 test("search plays a new phrase and only the heading button adds it to Practice", async ({ page, isMobile }) => {
+  const account = await stubAccount(page);
   await page.goto("/trainer?phrase=clumsy");
   await expect(page.locator("mark")).toHaveText("clumsy");
   const search = page.getByRole("searchbox", { name: "Search for a word or phrase" });
   const searchButton = page.getByRole("button", { name: "Search", exact: true });
-  const guestCards = () => page.evaluate(() =>
-    JSON.parse(localStorage.getItem("unmumble-guest-library-v1") ?? "{}").customPhrases ?? []);
+  const savedCards = () => account.phrases.filter(card => card.status !== "pick");
   const before = await page.locator("#playPauseBtn").boundingBox();
   if (isMobile) {
     await expect(search).toBeHidden();
@@ -151,6 +187,7 @@ test("search plays a new phrase and only the heading button adds it to Practice"
     await expect(search).toBeFocused();
     await expect(page.locator("#addViewerPhraseBtn")).toBeHidden();
   }
+  await expect(page.locator("#trainerSignIn")).toBeHidden();
   await search.fill("cancel this");
   if (isMobile) await page.getByRole("button", { name: "Cancel" }).tap();
   else await search.press("Escape");
@@ -164,11 +201,11 @@ test("search plays a new phrase and only the heading button adds it to Practice"
   await expect(page.locator("h1")).toHaveText("give it a shot");
   await expect(page.locator("mark")).toHaveText("give it a shot");
   expect(new URL(page.url()).searchParams.get("phraseId")).toBeNull();
-  expect(await guestCards()).toEqual([]);
+  expect(savedCards()).toEqual([]);
   await page.getByRole("button", { name: "Add phrase" }).click();
   const saved = page.getByRole("button", { name: "Phrase saved" });
   await expect(saved).toBeDisabled();
-  expect(await guestCards()).toMatchObject([{ text: "give it a shot", status: "to_learn" }]);
+  expect(savedCards()).toMatchObject([{ text: "give it a shot", status: "to_learn" }]);
   const id = new URL(page.url()).searchParams.get("phraseId");
   expect(id).toBeTruthy();
   if (isMobile) await searchButton.tap();
@@ -177,7 +214,7 @@ test("search plays a new phrase and only the heading button adds it to Practice"
   await expect(page.locator("h1")).toHaveText("Give it a shot");
   await expect(saved).toBeDisabled();
   expect(new URL(page.url()).searchParams.get("phraseId")).toBe(id);
-  expect(await guestCards()).toHaveLength(1);
+  expect(savedCards()).toHaveLength(1);
 });
 
 test("older guest trainer cards keep their saved clips", async ({ page }) => {
@@ -192,7 +229,7 @@ test("older guest trainer cards keep their saved clips", async ({ page }) => {
   await expect(page.locator("#savedExampleCount")).toHaveText("1");
 });
 
-test("text-only links and searches recognise saved guest catalog phrases", async ({ page, isMobile }) => {
+test("text-only links recognise saved guest catalog phrases", async ({ page }) => {
   await stubCatalog(page);
   await page.addInitScript(() => localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
     version: 2, statuses: { "fixture-atom-4": "to_learn", "fixture-atom-2": "pick" },
@@ -201,16 +238,9 @@ test("text-only links and searches recognise saved guest catalog phrases", async
   const saved = page.getByRole("button", { name: "Phrase saved" });
   await expect(saved).toBeDisabled();
   await expect(page).toHaveURL(/phraseId=fixture-atom-4/);
-  const search = async (text: string) => {
-    if (isMobile) await page.getByRole("button", { name: "Search", exact: true }).tap();
-    const input = page.getByRole("searchbox");
-    await input.fill(text);
-    await input.press("Enter");
-    await expect(page.locator("h1")).toHaveText(text);
-  };
-  await search("a couple of");
+  await page.goto("/trainer?phrase=a+couple+of&play=1");
   await expect(page.getByRole("button", { name: "Add phrase" })).toBeEnabled();
-  await search("i can see");
+  await page.goto("/trainer?phrase=i+can+see&play=1");
   await expect(saved).toBeDisabled();
   await expect(page).toHaveURL(/phraseId=fixture-atom-4/);
 });
@@ -378,6 +408,7 @@ test("clicking after a drag still translates just the clicked word", async ({ pa
 });
 
 test("selection tools dismiss and act on the original words", async ({ page, isMobile }) => {
+  const account = await stubAccount(page);
   await page.route("**/api/translate", route => route.fulfill({ json: { translation: "Можешь" } }));
   await page.goto("/trainer?phrase=tell+me");
   const tools = page.getByRole("group", { name: "Selected text" });
@@ -434,8 +465,7 @@ test("selection tools dismiss and act on the original words", async ({ page, isM
   await expect(page.locator("#translationBox")).toBeHidden();
   await press("To Learn");
   await expect(page.locator("#selectionMessage")).toContainText("Added to To Learn");
-  const saved = await page.evaluate(() =>
-    JSON.parse(localStorage.getItem("unmumble-guest-library-v1")!).customPhrases[0]);
+  const saved = account.phrases.find(p => p.status === "to_learn");
   expect(saved).toMatchObject({ text: "Can you", translation: "Можешь" });
   await selectWords();
   await press("Listen");
@@ -503,4 +533,46 @@ test("changing the interface in another tab preserves playback and English capti
   await settings.getByRole("combobox", { name: "Язык интерфейса" }).selectOption("en");
   await expect(play).toHaveAccessibleName("Pause playback");
   await expect(caption).toHaveText(original);
+});
+
+test("guest trainer search prompts for sign-in and keeps the playing phrase", async ({ page, isMobile }) => {
+  await page.goto("/trainer?phrase=tell+me&play=1");
+  await expect(page.locator("mark")).toHaveText("tell me");
+  const url = page.url();
+  const search = isMobile ? page.getByRole("button", { name: "Search", exact: true }) : page.locator("#viewerQuery");
+  await search.click();
+  const dialog = page.getByRole("dialog", { name: "Sign in to continue" });
+  await expect(dialog).toBeVisible();
+  const login = dialog.getByRole("link", { name: "Sign in with Google" });
+  const href = new URL(await login.getAttribute("href") as string, url);
+  expect(href.searchParams.get("returnTo")).toBe(new URL(url).pathname + new URL(url).search);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("#viewerQuery")).not.toBeEditable();
+  await page.locator("#viewerSearch").evaluate((form: HTMLFormElement) => {
+    form.querySelector("input")!.value = "unavailable";
+    form.requestSubmit();
+  });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(page.locator("h1")).toHaveText("tell me");
+  await expect(page).toHaveURL(url);
+  expect(await page.evaluate(() => sessionStorage.getItem("unmumble.pendingSave"))).toBeNull();
+});
+
+test("dismissing a guest video prompt cancels a save waiting for its first timestamp", async ({ page }) => {
+  await page.goto("/trainer?phrase=relentless");
+  await expect(page.locator("mark")).toHaveText("relentless");
+  const save = page.getByRole("button", { name: "Save to Videos", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Sign in to continue" });
+  await save.click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(save).toBeEnabled();
+  await page.getByRole("button", { name: "Play playback" }).click();
+  await expect(page.locator("#captionText")).toContainText("Keep going.");
+  await expect(dialog).toBeHidden();
+  expect(await page.evaluate(() => sessionStorage.getItem("unmumble.pendingSave"))).toBeNull();
+  await save.click();
+  await expect(dialog.getByRole("link")).toHaveAttribute("href", /%2Fvideos%3Fsave%3D/);
 });

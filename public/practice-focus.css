@@ -495,3 +495,29 @@ body:has(.focus-panel[open]) { overflow: hidden; }
   #playerControls #playPauseBtn { --size: 48px; }
   .caption-actions .ui-button { padding-inline: 3px; gap: 3px; }
 }
+
+/* Guest actions leave the player and its current caption in place. */
+#viewerQuery:read-only { cursor: pointer; }
+body:has(#trainerSignIn[open]) { overflow: hidden; }
+#trainerSignIn {
+  width: min(460px, 100% - 32px);
+  max-width: none;
+  padding: 0;
+  margin: auto;
+  border: none;
+  border-radius: 22px;
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 0 16px 54px #0002;
+}
+#trainerSignIn::backdrop { background: #0c0b0a61; backdrop-filter: blur(4px); }
+#trainerSignIn form { position: absolute; top: 5px; right: 5px; }
+#trainerSignIn .focus-action { color: var(--quiet); }
+#trainerSignIn h2 { padding-inline: 28px; }
+#trainerSignIn p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#trainerSignIn p[hidden] { display: none; }

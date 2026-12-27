@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { stubAccount } from "./helpers/account";
 import { catalogFixture } from "./helpers/catalog";
 
 test.beforeEach(async ({ page }) => {
@@ -11,7 +12,7 @@ test.beforeEach(async ({ page }) => {
       pattern: "gonna", ipa: "ɡənə", searchQuery: "gonna",
     },
   };
-  await page.route("**/api/catalog", route => route.fulfill({ json: { cards: [...catalogFixture, spoken] } }));
+  await stubAccount(page, { catalog: [...catalogFixture, spoken] });
   await page.goto("/library");
   await expect(page.locator(".phrase-row")).toHaveCount(catalogFixture.length);
 });

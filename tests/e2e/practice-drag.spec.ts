@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { stubCatalog } from "./helpers/catalog";
+import { stubAccount } from "./helpers/account";
 
 async function center(locator: Locator) {
   await expect(locator).toBeInViewport();
@@ -32,8 +32,7 @@ async function drag(page: Page, touch: boolean, text: string, destination: Locat
 }
 
 test("new and dragged phrases lead the destination queue across reloads", async ({ page, isMobile }) => {
-  await stubCatalog(page);
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await stubAccount(page);
   await page.goto("/practice");
   await page.getByRole("link", { name: "Browse Library" }).waitFor();
   const search = page.getByRole("searchbox");
@@ -147,14 +146,14 @@ test("a scrolled account list only saves valid drops and rolls back a failed sav
 
 test("touch long-press anywhere on a card lifts and drags it without using the grip handle", async ({ page, isMobile }) => {
   test.skip(!isMobile, "Touch long-press drag");
-  await stubCatalog(page);
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await stubAccount(page);
   await page.goto("/practice");
   await page.getByRole("link", { name: "Browse Library" }).waitFor();
   const search = page.getByRole("searchbox");
   for (const phrase of ["first card", "second card", "third card"]) {
     await search.fill(phrase);
     await search.press("Enter");
+    await expect(search).toHaveValue("");
   }
   const words = page.locator(".phrase-row--practice .phrase-row__text");
   await expect(words).toHaveText(["third card", "second card", "first card"]);
@@ -213,20 +212,14 @@ test("touch long-press anywhere on a card lifts and drags it without using the g
 });
 
 test("dragging a collapsed or expanded example reorders its phrase without toggling the example", async ({ page, isMobile }) => {
-  await stubCatalog(page);
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
-  await page.addInitScript(() => {
-    localStorage.setItem("unmumble-guest-library-v1", JSON.stringify({
-      customPhrases: [
-        { id: "a", text: "other", status: "learning_now", updatedAt: "2025-01-02T10:00:00Z" },
-        {
-          id: "b", text: "make up your mind", translation: "принять решение", status: "learning_now",
-          context: "You don’t have to make up your mind about moving to Paris until the end of the month, so take a few more days to think it over.",
-          updatedAt: "2025-01-01T10:00:00Z",
-        },
-      ],
-    }));
-  });
+  await stubAccount(page, { phrases: [
+    { id: "a", text: "other", status: "learning_now", updatedAt: "2025-01-02T10:00:00Z" },
+    {
+      id: "b", text: "make up your mind", translation: "принять решение", status: "learning_now",
+      context: "You don’t have to make up your mind about moving to Paris until the end of the month, so take a few more days to think it over.",
+      updatedAt: "2025-01-01T10:00:00Z",
+    },
+  ] });
   await page.goto("/practice");
   const words = page.locator(".phrase-row__text");
   const example = page.locator(".phrase-row__context button");
@@ -261,8 +254,7 @@ test("dragging a collapsed or expanded example reorders its phrase without toggl
 });
 
 test("the frame around a tab leaves the same room on both sides while a phrase is dragged", async ({ page, isMobile }) => {
-  await stubCatalog(page);
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await stubAccount(page);
   await page.goto("/practice");
   await page.getByRole("link", { name: "Browse Library" }).waitFor();
   const search = page.getByRole("searchbox");

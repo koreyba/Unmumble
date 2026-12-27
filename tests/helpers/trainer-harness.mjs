@@ -150,6 +150,7 @@ export async function createTrainer({
         configurable: true,
         value: () => nowMs,
       });
+      window.HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
       window.YG = { Widget: FakeWidget };
       window.__unmumbleNavigateForRepeat = url => repeatNavigations.push(url);
       window.fetch = fetchImpl || (async () => ({
@@ -220,6 +221,13 @@ export async function createTrainer({
       const raw = dom.window.localStorage.getItem("unmumble-youtube-progress-v1:anonymous");
       return raw ? JSON.parse(raw).videos?.[videoId] || null : null;
     },
+    confirmSignIn() {
+      assert.equal(document.getElementById("trainerSignIn").open, true);
+      const link = document.getElementById("continueSignIn");
+      link.addEventListener("click", event => event.preventDefault(), { once: true });
+      link.click();
+    },
+    pendingSave: () => JSON.parse(dom.window.sessionStorage.getItem("unmumble.pendingSave")),
     storedVideos: () => {
       const raw = dom.window.localStorage.getItem("unmumble-guest-library-v1");
       return raw ? JSON.parse(raw).savedVideos || [] : [];

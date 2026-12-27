@@ -136,8 +136,9 @@ test("Save to Videos retains the first marked locator after playback advances", 
 
   const fetchCount = trainer.widgetCalls.fetch.length;
   trainer.controls.watchFullVideo.click();
-  assert.equal(trainer.storedVideos()[0]?.restoreQuery, "the actual match");
-  assert.equal(trainer.storedProgress("w66ecIT-Xkk")?.seconds, 104);
+  trainer.confirmSignIn();
+  assert.equal(trainer.pendingSave().payload.restoreQuery, "the actual match");
+  assert.equal(trainer.pendingSave().payload.progress.seconds, 104);
   assert.equal(trainer.widgetCalls.fetch.length, fetchCount);
 });
 
@@ -184,7 +185,8 @@ test("Save to Videos is available on an untimed match and still measures the anc
   assert.equal(trainer.controls.watchFullVideo.hidden, false);
   trainer.controls.watchFullVideo.click();
 
-  assert.equal(trainer.storedVideos()[0]?.restoreAnchorTime, 100);
+  trainer.confirmSignIn();
+  assert.equal(trainer.pendingSave().payload.restoreAnchorTime, 100);
 });
 
 const videoId = "w66ecIT-Xkk";
@@ -197,7 +199,8 @@ async function untimedMatch(t, options) {
 }
 
 test("an early video save keeps playback in place and saves the original match at the first timed caption", async t => {
-  const trainer = await untimedMatch(t);
+  const posts = [];
+  const trainer = await accountMatch(t, posts);
   const before = trainer.location();
   const commands = trainer.widgetCalls.commands.length;
   const save = trainer.controls.watchFullVideo;
@@ -205,7 +208,7 @@ test("an early video save keeps playback in place and saves the original match a
   assert.equal(save.getAttribute("aria-busy"), "true");
   assert.equal(save.disabled, true);
   assert.equal(trainer.storedProgress(videoId), null);
-  assert.deepEqual(trainer.storedVideos(), []);
+  assert.deepEqual(posts, []);
 
   trainer.advanceTime(2_000);
   trainer.events.onPlayerStateChange({ state: 3 });
@@ -217,17 +220,18 @@ test("an early video save keeps playback in place and saves the original match a
   assert.deepEqual(trainer.widgetCalls.commands.slice(commands), []);
   assert.equal(trainer.location(), before);
   assert.equal(trainer.document.body.classList.contains("full-video-mode"), false);
+  await nextTurn();
   assert.equal(save.getAttribute("aria-label"), "Saved to Videos");
   assert.equal(save.disabled, true);
-  assert.equal(trainer.storedProgress(videoId)?.captionId, "match");
-  const [saved] = trainer.storedVideos();
+  assert.equal(posts[0].progress.captionId, "match");
+  const [saved] = posts;
   assert.equal(saved.restoreQuery, "matched phrase");
   assert.equal(saved.originCaption, "A matched phrase.");
   assert.equal(saved.restoreAnchorTime, 100);
-  assert.equal(trainer.storedProgress(videoId)?.seconds, 100);
+  assert.equal(posts[0].progress.seconds, 100);
   trainer.events.onCaptionChange(caption("next", 111, "Another caption.", videoId));
-  assert.equal(trainer.storedProgress(videoId)?.seconds, 100);
-  assert.deepEqual(trainer.storedVideos(), [saved]);
+  assert.equal(posts[0].progress.seconds, 100);
+  assert.deepEqual(posts, [saved]);
 });
 
 test("leaving the page before timing preserves progress even if a late caption arrives", async t => {
@@ -247,6 +251,7 @@ test("leaving the page before timing preserves progress even if a late caption a
   assert.equal(trainer.controls.watchFullVideo.disabled, false);
   assert.deepEqual(trainer.storedVideos(), []);
   assert.deepEqual(trainer.storedProgress(videoId), previous);
+  assert.equal(trainer.pendingSave(), null);
 });
 
 test("guest storage failure keeps the video save available for a retry", async t => {
@@ -261,7 +266,9 @@ test("guest storage failure keeps the video save available for a retry", async t
   assert.deepEqual(trainer.storedVideos(), []);
   Storage.prototype.setItem = original;
   trainer.controls.watchFullVideo.click();
-  assert.equal(trainer.storedVideos().length, 1);
+  trainer.confirmSignIn();
+  assert.equal(trainer.pendingSave().payload.videoId, videoId);
+  assert.deepEqual(trainer.storedVideos(), []);
 });
 
 async function accountMatch(t, posts) {
@@ -362,8 +369,9 @@ test("an early video save ignores a late timestamp while Replay is waiting for i
   trainer.events.onCaptionChange(caption("stale", 500, "Ignored while returning.", videoId));
   assert.deepEqual(trainer.storedVideos(), []);
   trainer.events.onCaptionChange(caption("match", 100, "A [[[matched phrase]]].", videoId));
-  assert.equal(trainer.storedVideos()[0]?.restoreAnchorTime, 100);
-  assert.equal(trainer.storedProgress(videoId)?.seconds, 100);
+  trainer.confirmSignIn();
+  assert.equal(trainer.pendingSave().payload.restoreAnchorTime, 100);
+  assert.equal(trainer.pendingSave().payload.progress.seconds, 100);
 });
 
 test("saving after a replay uses the measured start instead of zero", async t => {
@@ -373,9 +381,10 @@ test("saving after a replay uses the measured start instead of zero", async t =>
   trainer.controls.previous.click();
   trainer.events.onCaptionChange(caption("match", undefined, "A [[[matched phrase]]].", videoId));
   trainer.controls.watchFullVideo.click();
-  assert.equal(trainer.storedVideos()[0]?.restoreAnchorTime, 100);
-  assert.equal(trainer.storedProgress(videoId)?.seconds, 100);
-  assert.equal(trainer.storedProgress(videoId)?.captionId, "match");
+  trainer.confirmSignIn();
+  assert.equal(trainer.pendingSave().payload.restoreAnchorTime, 100);
+  assert.equal(trainer.pendingSave().payload.progress.seconds, 100);
+  assert.equal(trainer.pendingSave().payload.progress.captionId, "match");
 });
 
 test("an early video save counts time at each playback speed before the first timestamp", async t => {
@@ -387,7 +396,8 @@ test("an early video save counts time at each playback speed before the first ti
   trainer.events.onSpeedChange({ speed: 1 });
   trainer.advanceTime(1_000);
   trainer.events.onCaptionChange(caption("later", 106, "Later.", videoId));
-  assert.equal(trainer.storedVideos()[0]?.restoreAnchorTime, 100);
+  trainer.confirmSignIn();
+  assert.equal(trainer.pendingSave().payload.restoreAnchorTime, 100);
 });
 
 test("restore anchor clock starts when a new result begins after the previous video ended", async t => {
@@ -413,12 +423,18 @@ test("restore anchor clock starts when a new result begins after the previous vi
   ));
 
   trainer.controls.watchFullVideo.click();
-  assert.equal(trainer.storedVideos()[0]?.restoreAnchorTime, 100);
+  trainer.confirmSignIn();
+  assert.equal(trainer.pendingSave().payload.restoreAnchorTime, 100);
 });
+
+async function signedInSession() {
+  return { ok: true, json: async () => ({ user: { id: "listener" }, phrases: [], examples: [] }) };
+}
 
 test("cold Full Video keeps a non-blocking in-player banner until the saved position is confirmed", async t => {
   const trainer = await createTrainer({
     autoPlayerReady: false,
+    fetchImpl: signedInSession,
     url: "https://listen-to-learn.test/trainer?fullVideo=1&video=w66ecIT-Xkk&query=display+query&restoreQuery=the+actual+match&resumeTime=400&language=english&accent=uk",
   });
   t.after(trainer.close);
@@ -458,6 +474,7 @@ test("cold Full Video keeps a non-blocking in-player banner until the saved posi
 
 test("cold Full Video without saved progress does not pause its first caption", async t => {
   const trainer = await createTrainer({
+    fetchImpl: signedInSession,
     url: "https://listen-to-learn.test/trainer?fullVideo=1&video=w66ecIT-Xkk&query=display+query&restoreQuery=the+actual+match&restoreAnchorTime=100&language=english&accent=uk",
   });
   t.after(trainer.close);
@@ -477,6 +494,7 @@ test("cold Full Video keeps playing after a caption confirms the saved position"
   const trainer = await createTrainer({
     autoPlayerReady: false,
     requireReadyAndPlayingForMove: true,
+    fetchImpl: signedInSession,
     url: "https://listen-to-learn.test/trainer?fullVideo=1&video=w66ecIT-Xkk&query=display+query&restoreQuery=the+actual+match&resumeCaption=mutable+last+caption&resumeTime=400&language=english&accent=uk",
   });
   t.after(trainer.close);
@@ -541,6 +559,7 @@ test("cold Full Video keeps playing after a caption confirms the saved position"
 
 test("cold Full Video stops retrying after three unconfirmed resume moves", async t => {
   const trainer = await createTrainer({
+    fetchImpl: signedInSession,
     url: "https://listen-to-learn.test/trainer?fullVideo=1&video=w66ecIT-Xkk&query=display+query&restoreQuery=the+actual+match&resumeTime=400&language=english&accent=uk",
   });
   t.after(trainer.close);
@@ -562,6 +581,7 @@ test("cold Full Video stops retrying after three unconfirmed resume moves", asyn
 
 test("cold Full Video plays past an untimed anchor and resumes from the next timed caption", async t => {
   const trainer = await createTrainer({
+    fetchImpl: signedInSession,
     url: "https://listen-to-learn.test/trainer?fullVideo=1&video=w66ecIT-Xkk&query=display+query&restoreQuery=the+actual+match&resumeTime=470.57427815255215&language=english&accent=uk",
   });
   t.after(trainer.close);
@@ -593,6 +613,7 @@ test("cold Full Video waits for actual provider time instead of making an interm
   const trainer = await createTrainer({
     autoPlayerReady: false,
     requireReadyAndPlayingForMove: true,
+    fetchImpl: signedInSession,
     url: "https://listen-to-learn.test/trainer?fullVideo=1&video=w66ecIT-Xkk&query=display+query&restoreQuery=the+actual+match&restoreAnchorTime=2400&resumeTime=2580&language=english&accent=uk",
   });
   t.after(trainer.close);
@@ -628,6 +649,7 @@ test("cold Full Video waits for actual provider time instead of making an interm
 
 test("cold Full Video waits for the expected video before requesting playback", async t => {
   const trainer = await createTrainer({
+    fetchImpl: signedInSession,
     url: "https://listen-to-learn.test/trainer?fullVideo=1&video=w66ecIT-Xkk&query=display+query&restoreQuery=the+actual+match&restoreAnchorTime=2400&resumeTime=2580&language=english&accent=uk",
   });
   t.after(trainer.close);
@@ -642,6 +664,7 @@ test("cold Full Video waits for the expected video before requesting playback", 
 
 test("cold Full Video restore rejects a provider result for another video", async t => {
   const trainer = await createTrainer({
+    fetchImpl: signedInSession,
     url: "https://listen-to-learn.test/trainer?fullVideo=1&video=w66ecIT-Xkk&query=display+query&restoreQuery=the+actual+match&language=english&accent=uk",
   });
   t.after(trainer.close);
@@ -654,6 +677,7 @@ test("cold Full Video restore rejects a provider result for another video", asyn
 
 test("cold Full Video replaces the restoring banner when the provider finds no result", async t => {
   const trainer = await createTrainer({
+    fetchImpl: signedInSession,
     url: "https://listen-to-learn.test/trainer?fullVideo=1&video=w66ecIT-Xkk&query=display+query&restoreQuery=the+actual+match&resumeTime=400&language=english&accent=uk",
   });
   t.after(trainer.close);

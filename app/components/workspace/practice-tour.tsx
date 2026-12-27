@@ -9,8 +9,13 @@ import { findBoardItem } from "./repeat-format";
 const sampleWord = "figure out";
 const exampleFor = (text: string) => REVIEW_EXAMPLES.find(item => item.text === text.toLowerCase());
 
-export function tourEntry(text: string, translation = "") {
-  return { text, translation, context: exampleFor(text)?.context };
+export function tourEntry(text: string, translation = ""): Phrase {
+  const now = new Date().toISOString();
+  return {
+    id: "tour-word", text, translation, context: exampleFor(text)?.context ?? "",
+    status: "to_learn", sourceType: "custom", source_type: "custom", pattern: text, ipa: "",
+    analysis: null, catalog_order: null, created_at: now, updated_at: now,
+  };
 }
 
 const row = ".phrase-row--practice";

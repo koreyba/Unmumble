@@ -3,13 +3,6 @@
   margin-top: 10px;
 }
 
-.repeat-examples {
-  margin: 4px 0 16px;
-  border-color: transparent;
-  background: var(--wash, var(--color-interactive-soft));
-  color: var(--ink, var(--color-text-primary));
-}
-
 .repeat-toolbar {
   position: relative;
   display: flex;
@@ -420,15 +413,6 @@
 
   .repeat-row__ratings-wrap {
     align-items: flex-start;
-  }
-
-  .repeat-examples {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .repeat-examples .ui-notice__action {
-    margin-inline-start: 0;
   }
 
   .repeat-hint-wrap {

@@ -5,7 +5,6 @@ import { useState } from "react";
 import { listenHref } from "./focus-view";
 import { SparkleIcon } from "./ai-chat-icons";
 import { ButtonLink, PlayIcon } from "./ui";
-import { signInHref } from "@/lib/client-session";
 
 const examples = [
   {
@@ -28,7 +27,7 @@ const examples = [
   },
 ];
 
-export function ChatExamples({ returnTo }: Readonly<{ returnTo: string }>) {
+export function ChatExamples() {
   const t = useTranslate();
   const [example, setExample] = useState(examples[0]);
 
@@ -57,10 +56,6 @@ export function ChatExamples({ returnTo }: Readonly<{ returnTo: string }>) {
           </div>
         </div>
       </section>
-      <div className="sample-account">
-        <p>{t("chat.signInHint")}</p>
-        <ButtonLink native href={signInHref(returnTo)} variant="primary">{t("auth.google")}</ButtonLink>
-      </div>
     </div>
   );
 }

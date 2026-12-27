@@ -37,9 +37,9 @@ import { PracticeForm } from "@/app/components/workspace/practice-form";
 import { currentTourStep, PracticeTour, swipeDirection, tourEntry } from "@/app/components/workspace/practice-tour";
 import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
 import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
-import { openGuestReview } from "@/app/components/workspace/guest-review-client";
-import { getBrowserTimeZone, practiceMemoryUrl, type PracticeRequest, requestPracticeJson } from "@/app/components/workspace/practice-memory-client";
-import { translateExamples } from "@/app/components/workspace/repeat-format";
+import { GuestPreview } from "@/app/components/guest-preview";
+import { finishPendingSave, pendingSave, requestPhraseSave, saveReturnTo, type PendingSave } from "@/lib/pending-save";
+import { getBrowserTimeZone, practiceMemoryUrl, requestPracticeJson } from "@/app/components/workspace/practice-memory-client";
 import type { ReviewBoard } from "@/lib/vocabulary/spaced-repetition";
 import { type DropOrigin, type DropPosition, usePracticeDrag } from "@/app/components/workspace/use-practice-drag";
 import { rowFlyOrigin, usePracticeMotion } from "@/app/components/workspace/use-practice-motion";
@@ -55,18 +55,7 @@ import {
   type PracticeFormat,
 } from "@/lib/catalog/connected-speech-catalog";
 import { accountSession, type AccountSessionUser } from "@/lib/client-session";
-import {
-  GUEST_LIBRARY_STORAGE_KEY,
-  LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
-  addGuestPhrase,
-  createGuestLibrary,
-  editGuestPhrase,
-  guestPhraseForSave,
-  normalizeGuestLibrary,
-  removeGuestPhrase,
-  setGuestPhraseStatus,
-  type GuestLibraryState,
-} from "@/lib/guest-library";
+import { createGuestLibrary } from "@/lib/guest-library";
 import { filterPracticePhrases } from "@/lib/practice-list";
 import {
   groupPracticePhrasesByTime,
@@ -76,7 +65,7 @@ import {
   type PracticeTimeBucket,
 } from "@/lib/practice-time-groups";
 import { normalizeVocabularyTarget } from "@/lib/vocabulary/contracts";
-import { findCard, translationKey, translationMatch } from "@/lib/vocabulary/card-match";
+import { translationKey, translationMatch } from "@/lib/vocabulary/card-match";
 
 type PhrasesResponse = { phrases: Phrase[]; user?: Viewer; error?: string };
 type CatalogCard = { id: string; text: string; sourceType: "catalog"; analysis: CatalogAnalysis };
@@ -115,8 +104,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
   const defaultSort = surface === "library" ? "recommended" : "added_desc";
   const [allPhrases, setPhrases] = useState<Phrase[]>([]);
   const [catalogCards, setCatalogCards] = useState<CatalogCard[]>([]);
-  const [mode, setMode] = useState<"guest" | "account">("guest");
-  const [guestLibrary, setGuestLibrary] = useState<GuestLibraryState>(() => createGuestLibrary());
+  const [pendingSaveItem, setPendingSaveItem] = useState<PendingSave | null>(null);
   const [activeTab, setActiveTab] = useState<PhraseStatus>(
     tour ? "to_learn" : surface === "practice" ? "learning_now" : "pick",
   );
@@ -153,13 +141,22 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
   const [tabResolved, setTabResolved] = useState(tour || surface !== "practice");
 
   // A fresh in-memory scheduler for each tour, even when the learner is signed in.
-  const tourReview = useRef<ReturnType<typeof openGuestReview> | null>(null);
-  const getGuestReview = useCallback(() => {
-    if (!tour) return openGuestReview();
+  const tourReview = useRef<Promise<import("@/lib/guest-review").GuestReview> | null>(null);
+  function getTourReview() {
     tourReview.current ??= import("@/lib/guest-review").then(({ createGuestReview }) =>
       createGuestReview(null, new Date(), { includeExamples: false, autoMoveToLearned: false }));
     return tourReview.current;
-  }, [tour]);
+  }
+
+  async function loadTourReview() {
+    try {
+      const review = await getTourReview();
+      handleReviewBoardChange(review.board(allPhrases, getBrowserTimeZone()));
+    } catch {
+      tourReview.current = null;
+      setReviewError("repeat.loadError");
+    }
+  }
 
   function persistCollapsedByTab(next: Partial<Record<PhraseStatus, PracticeTimeBucket[]>>) {
     setCollapsedByTab(next);
@@ -218,24 +215,6 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
     }
   }, []);
 
-  const loadGuestReview = useCallback((guestPhrases: Phrase[]) => {
-    const seq = ++boardRequestSeqRef.current;
-    getGuestReview().then((review) => {
-      if (seq !== boardRequestSeqRef.current) return;
-      setReviewBoard(review.board(guestPhrases, getBrowserTimeZone()));
-      setReviewError("");
-    }).catch(() => {
-      if (seq === boardRequestSeqRef.current) setReviewError("repeat.loadError");
-    });
-  }, [getGuestReview]);
-
-  // A guest's Review is worked out from the saved phrases, so it follows every change to them.
-  useEffect(() => {
-    if (mode === "guest" && surface === "practice" && !loading) loadGuestReview(allPhrases);
-  }, [allPhrases, loadGuestReview, loading, mode, surface]);
-
-  const shownReviewBoard = useMemo(() => reviewBoard && translateExamples(reviewBoard, t), [reviewBoard, t]);
-
   const handleReviewBoardChange = useCallback((next: ReviewBoard) => {
     boardRequestSeqRef.current += 1;
     boardAbortRef.current?.abort();
@@ -253,17 +232,13 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
 
   useEffect(() => () => boardAbortRef.current?.abort(), []);
 
-  function reloadReview() {
-    if (mode === "account") void loadReviewBoard();
-    else loadGuestReview(allPhrases);
-  }
-
   function selectPracticeTab(nextTab: PhraseStatus | "review") {
     if (nextTab === "review") {
       setReviewOpen(true);
       setNotice("");
       setTabResolved(true);
-      reloadReview();
+      if (tour) void loadTourReview();
+      else if (viewer) void loadReviewBoard();
     } else {
       setReviewOpen(false);
       setActiveTab(nextTab);
@@ -314,25 +289,6 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
   }, [phraseSort]);
   const [viewer, setViewer] = useState<Viewer | null>(null);
 
-  const persistGuestState = useCallback((next: GuestLibraryState) => {
-    const normalized = normalizeGuestLibrary(next);
-    setMode("guest");
-    setViewer(null);
-    setGuestLibrary(normalized);
-    setPhrases(mergeGuestCatalog(normalized, catalogCards, LEGACY_PRESET_PHRASES));
-    if (tour) return;
-    try {
-      writeMigratedStorage(
-        window.localStorage,
-        GUEST_LIBRARY_STORAGE_KEY,
-        LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
-        JSON.stringify(normalized),
-      );
-    } catch {
-      setNotice("Guest progress only lasts while this tab is open because localStorage is unavailable.");
-    }
-  }, [catalogCards, tour]);
-
   // Back from the standalone trainer may restore a cached page or mount a fresh one.
   // A fragment survives both paths without storing the demo word in the guest library.
   useEffect(() => {
@@ -342,21 +298,19 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
       const text = resume.get("resume")?.trim().slice(0, 240);
       const translation = resume.get("translation")?.trim().slice(0, 1000);
       if (text && translation) {
-        persistGuestState(addGuestPhrase(createGuestLibrary(), tourEntry(text, translation)).state);
+        setPhrases([tourEntry(text, translation)]);
         setListened(true);
         history.replaceState(history.state, "", location.pathname + location.search);
       }
       setLoading(false);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [persistGuestState, tour]);
+  }, [tour]);
 
-  const requestGuestReview: PracticeRequest = async <T,>(url: string, init: RequestInit | undefined, fallbackError: string) => {
+  const requestTourReview: typeof requestPracticeJson = async <T,>(url: string, init: RequestInit | undefined, fallbackError: string) => {
     const now = tour && reviewBoard ? new Date(reviewBoard.evaluatedAt) : undefined;
-    const reply = (await getGuestReview()).handle(url, init, allPhrases, now);
+    const reply = (await getTourReview()).handle(url, init, allPhrases, now);
     if (!reply) throw new Error(fallbackError);
-    const { move } = reply;
-    if (move) persistGuestState(setGuestPhraseStatus(guestLibrary, move.phraseId, move.status, move.updatedAt));
     return reply.data as T;
   };
 
@@ -364,7 +318,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
   async function onTourBoardChange(board: ReviewBoard) {
     const item = board.upcoming[0] ?? board.problematic[0];
     if (!item) return handleReviewBoardChange(board);
-    const review = await getGuestReview();
+    const review = await getTourReview();
     // Advance across a calendar day even on a 25-hour daylight-saving transition.
     const due = new Date(Math.max(Date.parse(board.evaluatedAt) + 25 * 60 * 60 * 1000,
       Date.parse(item.practice.nextReviewAt)));
@@ -372,28 +326,8 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
     handleReviewBoardChange(review.board(allPhrases, getBrowserTimeZone(), due));
   }
 
-  const loadGuestState = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    let next = createGuestLibrary();
-    try {
-      const raw = readMigratedStorage(
-        window.localStorage,
-        GUEST_LIBRARY_STORAGE_KEY,
-        LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
-      );
-      if (raw) next = normalizeGuestLibrary(JSON.parse(raw));
-    } catch {
-      setNotice("Could not read guest progress; starting with a clean state.");
-    }
-    setMode("guest");
-    setViewer(null);
-    boardRequestSeqRef.current += 1;
-    boardAbortRef.current?.abort();
-    setReviewBoard(null);
-    setReviewError("");
-    setReviewLoading(false);
-    setGuestLibrary(next);
+  const loadGuestCatalog = useCallback(async () => {
+    const next = createGuestLibrary();
     try {
       const response = await fetch("/api/catalog");
       const data = await response.json() as CatalogResponse;
@@ -411,7 +345,6 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
   }, []);
 
   const loadAccount = useCallback(async (sessionUser: AccountSessionUser) => {
-    setMode("account");
     setViewer(sessionUser);
     setLoading(true);
     try {
@@ -433,10 +366,6 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
 
   useEffect(() => {
     if (tour) return;
-    const params = new URLSearchParams(window.location.search);
-    const signedIn = params.get("signedIn") === "1";
-    if (signedIn) window.history.replaceState(null, "", returnTo);
-
     const timer = window.setTimeout(() => {
       if (surface === "practice") {
         try {
@@ -471,33 +400,43 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
         }
         setTabResolved(true);
       }
-      void accountSession().then((sessionUser) => {
-        if (sessionUser) void loadAccount(sessionUser);
-        else void loadGuestState();
+      void accountSession().then(async (sessionUser) => {
+        const { save, unavailable } = surface === "practice"
+          ? pendingSave("/practice", Boolean(sessionUser))
+          : { save: null, unavailable: false };
+        if (!sessionUser) {
+          if (surface === "library") void loadGuestCatalog();
+          else {
+            setPendingSaveItem(save);
+            setLoading(false);
+          }
+          return;
+        }
+        if (unavailable) setError("preview.saveUnavailable");
+        if (new URLSearchParams(window.location.search).has("signedIn")) {
+          window.history.replaceState(null, "", returnTo);
+        }
+        if (save) {
+          try {
+            const { status, exampleFailed, notice: savedNotice } = await finishPendingSave(save);
+            const tab = practiceTabs.find(({ id }) => id === status)?.id ?? "to_learn";
+            setActiveTab(tab);
+            setReviewOpen(false);
+            if (exampleFailed) setError("trainer.updateError");
+            else if (savedNotice) setNotice(savedNotice);
+            try { window.sessionStorage.setItem(PRACTICE_TAB_STORAGE_KEY, tab); } catch { /* Optional. */ }
+          } catch {
+            setError("practice.saveError");
+          }
+        }
+        void loadAccount(sessionUser);
       });
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadAccount, loadGuestState, returnTo, surface, tour]);
-
-  useEffect(() => {
-    if (tour) return;
-    const handleStorage = (event: StorageEvent) => {
-      if (
-        ![GUEST_LIBRARY_STORAGE_KEY, ...LEGACY_GUEST_LIBRARY_STORAGE_KEYS].includes(event.key || "")
-        || mode !== "guest"
-      ) return;
-      void loadGuestState();
-    };
-    window.addEventListener("storage", handleStorage);
-    return () => window.removeEventListener("storage", handleStorage);
-  }, [loadGuestState, mode, tour]);
+  }, [loadAccount, loadGuestCatalog, returnTo, surface, tour]);
 
   const { phrases, pending, queueRemoval, undoRemoval } = useSwipeRemoval(allPhrases, async batch => {
-    if (mode === "guest") {
-      persistGuestState(batch.reduce((state, phrase) => removeGuestPhrase(state, phrase.id), guestLibrary));
-    } else {
-      await Promise.all(batch.map(phrase => removePhrase(phrase, true)));
-    }
+    await Promise.all(batch.map(phrase => removePhrase(phrase, true)));
   });
   const notice = tour || pending.length ? "" : noticeText;
 
@@ -693,7 +632,10 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
     if (busyId) return;
     if (tour) {
       if (!direction || action.kind !== "tab" || origin?.swipeX === undefined) return;
-      void changeStatus(phrase.id, action.status, phrase, origin);
+      launchFlyToTarget(phrase.text, `[data-practice-tab="${action.status}"]`, origin);
+      flashTab(action.status, 150);
+      setPhrases([{ ...phrase, status: action.status }]);
+      setReviewBoard(null);
       if (direction === "left") {
         setRestored(true);
         selectPracticeTab(action.status);
@@ -749,17 +691,6 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
     flashLanded(phrase.id, bucket);
     setBusyId(phrase.id);
     setError("");
-    if (mode === "guest") {
-      persistGuestState(
-        updates.reduce(
-          (state, item) => setGuestPhraseStatus(state, item.id, phrase.status, item.updated_at),
-          guestLibrary,
-        ),
-      );
-      setBusyId(null);
-      return;
-    }
-
     const updateById = new Map(updates.map((item) => [item.id, item.updated_at]));
     const previousById = new Map(
       allPhrases
@@ -801,17 +732,12 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
   }
 
   async function changeStatus(id: string, status: PhraseStatus, dragged?: Phrase, origin?: DropOrigin) {
-    const suggestion = phrases.find(item => item.id === id && item.status === "pick");
-    const addingSuggestion = surface === "practice" && status === "to_learn" && suggestion;
-    const previousStatus = (dragged ?? phrases.find((item) => item.id === id))?.status;
-    if (mode === "guest" && suggestion && status !== "pick") {
-      const target = normalizeVocabularyTarget(suggestion.text);
-      const active = phrases.filter(item => item.status !== "pick" && normalizeVocabularyTarget(item.text) === target);
-      if (findCard(active, suggestion.translation)) {
-        setError("practice.duplicate");
-        return;
-      }
+    if (!viewer) {
+      const phrase = phrases.find(item => item.id === id);
+      if (surface === "library" && phrase && status === "to_learn") requestPhraseSave(phrase.text);
+      return;
     }
+    const previousStatus = (dragged ?? phrases.find((item) => item.id === id))?.status;
     const movingRect = surface === "practice" && !dragged ? findPracticeRowRect(id) : null;
     setBusyId(id);
     setError("");
@@ -834,20 +760,6 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
       } else {
         flashTab(status);
       }
-    }
-    if (mode === "guest") {
-      persistGuestState(setGuestPhraseStatus(guestLibrary, id, status));
-      if (surface === "library" && status === "to_learn") {
-        setRecentlyAdded(id);
-      } else if (status === "to_learn" && !dragged) {
-        if (addingSuggestion) showSavedPhrase(status);
-        setNotice(focus ? "Phrase saved" : "Added to To Learn. Guest progress is saved in this browser.");
-      } else if (status === "pick") {
-        setRecentlyAdded(null);
-        setNotice("Returned to the catalog.");
-      }
-      setBusyId(null);
-      return;
     }
     if (dragged) {
       const moved = { ...dragged, status, updated_at: new Date().toISOString() };
@@ -879,7 +791,6 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
       if (surface === "library" && status === "to_learn") {
         setRecentlyAdded(id);
       } else if (status === "to_learn" && !dragged) {
-        if (addingSuggestion) showSavedPhrase(status);
         setNotice(focus ? "Phrase saved" : "Added to To Learn.");
       } else if (status === "pick") {
         setRecentlyAdded(null);
@@ -912,18 +823,6 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
     if (!swiped) {
       setBusyId(phrase.id);
       setError("");
-    }
-    if (mode === "guest") {
-      if (surface === "practice" && !swiped) {
-        if (removingRect) {
-          launchRowGhost({ text: phrase.text, sub: phraseDetail(phrase), rect: removingRect }, 0, "delete");
-        }
-        captureFlipSnapshot({ duration: 220, easing: "cubic-bezier(.22, 1, .36, 1)" });
-      }
-      persistGuestState(removeGuestPhrase(guestLibrary, phrase.id));
-      setNotice(focus ? "Phrase removed" : "Phrase removed from the guest library.");
-      if (!swiped) setBusyId(null);
-      return;
     }
     try {
       const response = await fetch(`/api/phrases?id=${encodeURIComponent(phrase.id)}`, { method: "DELETE", keepalive: swiped });
@@ -964,6 +863,12 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
     event.preventDefault();
     const text = (customText || practiceSearch).normalize("NFC").trim().replace(/\s+/gu, " ");
     if (!text || (focus && (busyId || loading))) return;
+    if (tour) {
+      setPhrases([tourEntry(text)]);
+      showSavedPhrase("to_learn");
+      return;
+    }
+    if (!viewer) return;
     const target = normalizeVocabularyTarget(text);
     const saved = phrases.find(item => item.status !== "pick" && normalizeVocabularyTarget(item.text) === target);
     if (saved) {
@@ -986,28 +891,6 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
     setError("");
     setNotice("");
     try {
-      if (mode === "guest") {
-        const existing = guestPhraseForSave(phrases, text, translation);
-        if (existing) {
-          const nextStatus = existing.status === "pick" ? "to_learn" : existing.status;
-          const fill = translation && !existing.translation;
-          if (fill) {
-            persistGuestState(editGuestPhrase(guestLibrary, existing, { text: existing.text, translation }));
-          } else if (existing.status === "pick") {
-            persistGuestState(setGuestPhraseStatus(guestLibrary, existing.id, nextStatus));
-          }
-          showSavedPhrase(nextStatus);
-          setNotice(existing.status === "pick" || fill ? "practice.saved" : "practice.alreadySaved");
-        } else {
-          const result = addGuestPhrase(guestLibrary, tour ? tourEntry(text) : { text, translation });
-          if (result.phrase) {
-            persistGuestState(result.state);
-            showSavedPhrase(result.phrase.status);
-            setNotice(focus || translation ? "practice.saved" : "practice.guestSaved");
-          }
-        }
-        return;
-      }
       const response = await fetch("/api/phrases", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1085,6 +968,10 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
     }
 
     const edited: Phrase = { ...phrase, ...edit };
+    if (tour) {
+      setPhrases([edited]);
+      return;
+    }
     if (renamed) {
       edited.sourceType = edited.source_type = "custom";
       edited.analysis = null;
@@ -1092,29 +979,25 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
       edited.ipa = "";
       edited.catalog_order = null;
     }
-    if (mode === "guest") {
-      persistGuestState(editGuestPhrase(guestLibrary, phrase, edit));
-    } else {
-      const response = await fetch("/api/phrases", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: phrase.id, ...edit, previous: { text: phrase.text, translation: phrase.translation },
-        }),
-      }).catch(() => null);
-      if (!response?.ok) {
-        throw new Error(response?.status === 409 || response?.status === 404 ? "phrase.editConflict" : "phrase.editError");
-      }
-      const data = await response.json().catch(() => null) as PhraseMutationResponse | null;
-      if (typeof data?.id !== "string" || !data.id) throw new Error("phrase.editError");
-      edited.id = data.id;
-      if (typeof data.context === "string") edited.context = data.context;
-      setPhrases((items) => items.flatMap((item): Phrase[] => {
-        if (item.id !== phrase.id) return [item];
-        return personalCopy ? [{ ...item, status: "pick", translation: "" }, edited] : [edited];
-      }));
-      if (surface === "practice" && personalCopy) void loadReviewBoard();
+    const response = await fetch("/api/phrases", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: phrase.id, ...edit, previous: { text: phrase.text, translation: phrase.translation },
+      }),
+    }).catch(() => null);
+    if (!response?.ok) {
+      throw new Error(response?.status === 409 || response?.status === 404 ? "phrase.editConflict" : "phrase.editError");
     }
+    const data = await response.json().catch(() => null) as PhraseMutationResponse | null;
+    if (typeof data?.id !== "string" || !data.id) throw new Error("phrase.editError");
+    edited.id = data.id;
+    if (typeof data.context === "string") edited.context = data.context;
+    setPhrases((items) => items.flatMap((item): Phrase[] => {
+      if (item.id !== phrase.id) return [item];
+      return personalCopy ? [{ ...item, status: "pick", translation: "" }, edited] : [edited];
+    }));
+    if (surface === "practice" && personalCopy) void loadReviewBoard();
     if (personalCopy) {
       if (!practiceSources.has("custom")) setPracticeSources(new Set(["custom", "catalog"]));
       setSelectedMechanisms(new Set());
@@ -1238,7 +1121,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
       onOpenMenu={(id) => setOpenMenuPhraseId(openMenuPhraseId === id ? null : id)}
       onRemove={surface === "practice" ? scheduleRemoval : removePhrase}
       phrase={phrase}
-      surface={focus && phrase.status === "pick" ? "library" : surface}
+      surface={surface}
     />
   );
 
@@ -1261,15 +1144,38 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
       reversed={phraseSort === "added_asc"}
     />
   ) : undefined;
-  const anyPhrases = phrases.some((phrase) => phrase.status !== "pick" || phrase.sourceType === "custom");
+  const anyPhrases = practiceTabs.some(({ id }) => counts[id] > 0);
+  const showPracticeTools = !reviewOpen && (!focus || anyPhrases || practiceFiltered);
   const dragDetail = drag ? phraseDetail(drag.phrase) : "";
+
+  if (surface === "practice" && !viewer && !tour) {
+    const tab = reviewOpen ? "review" : activeTab;
+    return (
+      <>
+        <SiteNavigation active="practice" focus account={
+          <GuestSignInLink returnTo={pendingSaveItem ? saveReturnTo(pendingSaveItem) : returnTo} />
+        } />
+        <main className="library-shell library-focus" data-surface="practice">
+          <div className="library-toolbar preview-toolbar">
+            <h1>{t("library.practice")}</h1>
+            {!loading && <span className="preview-label">{t("preview.label")}</span>}
+          </div>
+          <PracticeTabs active={tabResolved ? tab : null} counts={counts} focus onChange={selectPracticeTab} pulseId={null} />
+          {speech.failed && <Notice className="phrase-speech-error" tone="warning">{t("phrase.speechError")}</Notice>}
+          {loading
+            ? <ListSkeleton label={t("auth.checking")} rows={3} />
+            : <GuestPreview tab={tab === "pick" ? "learning_now" : tab} speech={speech} pending={pendingSaveItem} />}
+        </main>
+      </>
+    );
+  }
 
   return (
     <>
       <SiteNavigation
         active={surface}
         focus={focus}
-        account={mode === "guest" || !viewer ? (
+        account={!viewer ? (
           <GuestSignInLink returnTo={returnTo} />
         ) : (
           <SignedInSiteAccount />
@@ -1410,12 +1316,12 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
                 <PracticeForm
                   busy={focus ? loading || Boolean(busyId) : busyId === "new"}
                   focus={focus}
-                  filterButton={reviewOpen ? null : filterButton}
+                  filterButton={showPracticeTools ? filterButton : null}
                   onChange={setPracticeSearch}
                   onSortChange={setPhraseSort}
                   onSubmit={addCustom}
                   sort={phraseSort}
-                  sortButton={reviewOpen ? undefined : practiceSortButton}
+                  sortButton={showPracticeTools ? practiceSortButton : undefined}
                   sortOptions={sortOptions}
                   value={practiceSearch}
                 />
@@ -1432,7 +1338,7 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
                   focus={focus}
                   onChange={selectPracticeTab}
                   pulseId={pulseTabId}
-                  reviewCount={reviewBoard && !reviewBoard.exampleIds && (!tour || anyPhrases) ? reviewBoard.dueToday.length : null}
+                  reviewCount={reviewBoard?.dueToday.length}
                 />
                 <div
                   aria-hidden="true"
@@ -1501,18 +1407,17 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
                   <RepeatPanel
                     key={tour ? reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0 : undefined}
                     onReveal={tour ? () => setTourRevealed(true) : undefined}
-                    board={shownReviewBoard}
+                    request={tour ? requestTourReview : undefined}
+                    board={reviewBoard}
                     error={reviewError ? t(reviewError) : ""}
-                    loading={reviewLoading || loading || (mode === "guest" && !reviewError)}
+                    loading={reviewLoading || loading}
                     onBoardChange={tour ? onTourBoardChange : handleReviewBoardChange}
                     onBoardPatch={patchReviewBoard}
                     onDepartGhost={launchRowGhost}
                     onPhraseChange={applyReviewChange}
                     onPrepareOpen={speech.stop}
-                    onRetry={reloadReview}
+                    onRetry={tour ? loadTourReview : loadReviewBoard}
                     onSpeak={speech.toggle}
-                    request={mode === "guest" ? requestGuestReview : undefined}
-                    returnTo={returnTo}
                     searchQuery={practiceSearch}
                     speakingId={speech.speakingId}
                   />
@@ -1539,12 +1444,11 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
                 ) : tour && !visible.length ? null : focus && !visible.length ? (
                   <PracticeEmpty
                     active={activeTab}
-                    counts={counts}
                     filtered={practiceFiltered}
+                    hasPhrases={anyPhrases}
+                    hasToLearn={counts.to_learn > 0}
                     onReset={resetFilters}
                     onTabChange={selectPracticeTab}
-                    phrases={phrases}
-                    renderRow={renderRow}
                     search={practiceSearch}
                   />
                 ) : visible.length === 0 ? (
@@ -1578,12 +1482,6 @@ export function PhraseWorkspace({ surface, focus = false, tour = false }: { surf
               </>
             )}
 
-            {mode === "guest" && !focus && (
-              <aside className="guest-card mobile-only">
-                <span>{t("library.guest")}</span>
-                <GuestSignInLink abbreviate={false} returnTo={returnTo} />
-              </aside>
-            )}
           </section>
         </div>
 

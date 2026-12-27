@@ -133,7 +133,7 @@ function eventId() {
  * code path. Until the guest reviews a word of their own, it adds sample cards.
  * Grades given to those stay in memory and start over on the next visit.
  */
-export function createGuestReview(storage: BrowserStorage | null, createdAt = new Date()) {
+export function createGuestReview(storage: BrowserStorage | null, createdAt = new Date(), includeExamples = true) {
   let saved = normalizeGuestReview(null);
 
   // Another tab may have saved since the last call, so storage wins over memory.
@@ -156,7 +156,7 @@ export function createGuestReview(storage: BrowserStorage | null, createdAt = ne
     }
   }
 
-  let examples: PracticeEvents = Object.keys(read().events).length ? {} : exampleEvents(createdAt);
+  let examples: PracticeEvents = !includeExamples || Object.keys(read().events).length ? {} : exampleEvents(createdAt);
 
   function eventsOf(phraseId: string): PracticeEventRow[] {
     return examples[phraseId] ?? read().events[phraseId] ?? [];

@@ -89,6 +89,7 @@ export function PracticeTabs({
           {tabs.map((tab, index) => (
             <button
               {...dropProps(tab.id, tab.droppable)}
+              data-review-tab={tab.id === "review" || undefined}
               aria-selected={active === tab.id}
               className={cx(pulseId === tab.id && "is-pulsing")}
               key={tab.id}

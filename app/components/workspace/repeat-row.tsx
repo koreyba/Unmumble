@@ -186,6 +186,7 @@ export function RepeatRow({
       {!practice && (
         <div className="repeat-row__schedule">
           <button
+            data-add-to-review
             aria-label={`${t("repeat.addToReview")}: ${item.text}`}
             className="repeat-rating-btn"
             disabled={busy}

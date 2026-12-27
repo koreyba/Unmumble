@@ -33,6 +33,7 @@ import { usePhraseSpeech } from "@/app/components/workspace/use-phrase-speech";
 import { PhraseRow } from "@/app/components/workspace/phrase-row";
 import { PracticeEmpty } from "@/app/components/workspace/practice-empty";
 import { PracticeForm } from "@/app/components/workspace/practice-form";
+import { PracticeTour } from "@/app/components/workspace/practice-tour";
 import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
 import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
 import { openGuestReview } from "@/app/components/workspace/guest-review-client";
@@ -107,7 +108,7 @@ function showResults(t: Translate, count: number, cards: boolean) {
   return t(count === 1 ? "library.showPhrase" : "library.showPhrases", { count });
 }
 
-export function PhraseWorkspace({ surface, focus = false }: { surface: "library" | "practice"; focus?: boolean }) {
+export function PhraseWorkspace({ surface, focus = false, tour = false }: { surface: "library" | "practice"; focus?: boolean; tour?: boolean }) {
   const t = useTranslate();
   const returnTo = `/${surface}`;
   const defaultSort = surface === "library" ? "recommended" : "added_desc";
@@ -116,13 +117,13 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const [mode, setMode] = useState<"guest" | "account">("guest");
   const [guestLibrary, setGuestLibrary] = useState<GuestLibraryState>(() => createGuestLibrary());
   const [activeTab, setActiveTab] = useState<PhraseStatus>(
-    surface === "practice" ? "learning_now" : "pick",
+    tour ? "to_learn" : surface === "practice" ? "learning_now" : "pick",
   );
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewBoard, setReviewBoard] = useState<ReviewBoard | null>(null);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!tour);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [noticeText, setNotice] = useState("");
@@ -145,10 +146,20 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   const boardLoadingRef = useRef(false);
   const boardAbortRef = useRef<AbortController | null>(null);
   const phraseSortReady = useRef(false);
-  const [tabResolved, setTabResolved] = useState(surface !== "practice");
+  const [tabResolved, setTabResolved] = useState(tour || surface !== "practice");
+
+  // A fresh in-memory scheduler for each tour, even when the learner is signed in.
+  const tourReview = useRef<ReturnType<typeof openGuestReview> | null>(null);
+  const getGuestReview = useCallback(() => {
+    if (!tour) return openGuestReview();
+    tourReview.current ??= import("@/lib/guest-review").then(({ createGuestReview }) =>
+      createGuestReview(null, new Date(), false));
+    return tourReview.current;
+  }, [tour]);
 
   function persistCollapsedByTab(next: Partial<Record<PhraseStatus, PracticeTimeBucket[]>>) {
     setCollapsedByTab(next);
+    if (tour) return;
     try {
       window.localStorage.setItem(PRACTICE_COLLAPSED_STORAGE_KEY, JSON.stringify(next));
     } catch {
@@ -205,14 +216,14 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
   const loadGuestReview = useCallback((guestPhrases: Phrase[]) => {
     const seq = ++boardRequestSeqRef.current;
-    openGuestReview().then((review) => {
+    getGuestReview().then((review) => {
       if (seq !== boardRequestSeqRef.current) return;
       setReviewBoard(review.board(guestPhrases, getBrowserTimeZone()));
       setReviewError("");
     }).catch(() => {
       if (seq === boardRequestSeqRef.current) setReviewError("repeat.loadError");
     });
-  }, []);
+  }, [getGuestReview]);
 
   // A guest's Review is worked out from the saved phrases, so it follows every change to them.
   useEffect(() => {
@@ -254,6 +265,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       setActiveTab(nextTab);
       setTabResolved(true);
     }
+    if (tour) return;
     try {
       window.sessionStorage.setItem(PRACTICE_TAB_STORAGE_KEY, nextTab);
     } catch {
@@ -262,6 +274,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
   }
 
   useEffect(() => {
+    if (tour) return;
     const timer = window.setTimeout(() => {
       try {
         const stored = readMigratedStorage(
@@ -280,7 +293,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [surface]);
+  }, [surface, tour]);
 
   useEffect(() => {
     if (!phraseSortReady.current) return;
@@ -303,6 +316,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     setViewer(null);
     setGuestLibrary(normalized);
     setPhrases(mergeGuestCatalog(normalized, catalogCards, LEGACY_PRESET_PHRASES));
+    if (tour) return;
     try {
       writeMigratedStorage(
         window.localStorage,
@@ -313,10 +327,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     } catch {
       setNotice("Guest progress only lasts while this tab is open because localStorage is unavailable.");
     }
-  }, [catalogCards]);
+  }, [catalogCards, tour]);
 
   const requestGuestReview: PracticeRequest = async <T,>(url: string, init: RequestInit | undefined, fallbackError: string) => {
-    const reply = (await openGuestReview()).handle(url, init, allPhrases);
+    const reply = (await getGuestReview()).handle(url, init, allPhrases);
     if (!reply) throw new Error(fallbackError);
     const { move } = reply;
     if (move) persistGuestState(setGuestPhraseStatus(guestLibrary, move.phraseId, move.status, move.updatedAt));
@@ -383,6 +397,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
 
   useEffect(() => {
+    if (tour) return;
     const params = new URLSearchParams(window.location.search);
     const signedIn = params.get("signedIn") === "1";
     if (signedIn) window.history.replaceState(null, "", returnTo);
@@ -427,9 +442,10 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
       });
     }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadAccount, loadGuestState, returnTo, surface]);
+  }, [loadAccount, loadGuestState, returnTo, surface, tour]);
 
   useEffect(() => {
+    if (tour) return;
     const handleStorage = (event: StorageEvent) => {
       if (
         ![GUEST_LIBRARY_STORAGE_KEY, ...LEGACY_GUEST_LIBRARY_STORAGE_KEYS].includes(event.key || "")
@@ -439,7 +455,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
     };
     window.addEventListener("storage", handleStorage);
     return () => window.removeEventListener("storage", handleStorage);
-  }, [loadGuestState, mode]);
+  }, [loadGuestState, mode, tour]);
 
   const { phrases, pending, queueRemoval, undoRemoval } = useSwipeRemoval(allPhrases, async batch => {
     if (mode === "guest") {
@@ -624,6 +640,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
 
   const { drag, swipe, handlers, previewRef } = usePracticeDrag(visible, (phrase, action, origin) => {
     if (busyId) return;
+    if (tour && (action.kind !== "tab" || action.status !== (phrase.status === "to_learn" ? "learning_now" : "learnt"))) return;
     if (action.kind === "remove") {
       scheduleRemoval(phrase, origin?.swipeX ?? 0);
     } else if (action.kind === "tab") {
@@ -1230,7 +1247,7 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
               <span aria-hidden="true" key={pending.length} style={{ animationDuration: `${UNDO_MS}ms` }} />
             </Notice>
           )}
-          {notice && surface !== "library" && (
+          {notice && !tour && surface !== "library" && (
             <Notice
               action={recentlyAdded ? <Button onClick={undoAdded} size="sm" variant="ghost">{t("library.undo")}</Button> : undefined}
               tone="success"
@@ -1529,6 +1546,17 @@ export function PhraseWorkspace({ surface, focus = false }: { surface: "library"
           )}
         </BottomSheet>
 
+        {tour && (
+          <PracticeTour
+            tab={reviewOpen ? "review" : activeTab}
+            phrase={phrases[0]}
+            board={reviewBoard}
+            search={practiceSearch}
+            menuOpen={Boolean(openMenuPhraseId)}
+            canSpeak={Boolean(speech.toggle)}
+            dragging={Boolean(drag)}
+          />
+        )}
         <PhraseOptionsSheet
           busy={busyId === openMenuPhraseId}
           focus={focus}

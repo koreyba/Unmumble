@@ -212,8 +212,9 @@ test("the tour allows leaving the real translation editor without saving", async
 
 test("guests cannot start either guide even with a replay link", async ({ page }) => {
   const requests: string[] = [];
+  const tourPaths = ["/api/settings/practice-tour", "/api/settings/trainer-tour", "/trainer-tour.js", "/tour-status.js"];
   page.on("request", r => {
-    if (/(practice|trainer)-tour$|(trainer-tour|tour-status)\.js/.test(r.url())) requests.push(r.url());
+    if (tourPaths.includes(new URL(r.url()).pathname)) requests.push(r.url());
   });
   await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
   await page.route("https://youglish.com/**", route => route.fulfill({ contentType: "application/javascript", body: "" }));

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { accountSession, type AccountSessionUser } from "@/lib/client-session";
-import { needsTour, saveResult } from "@/lib/tour-status";
+import { needsTour, saveResult } from "@/public/tour-status";
 
 type Entry = { user: AccountSessionUser | null; tour: boolean; saveFailed?: boolean };
 

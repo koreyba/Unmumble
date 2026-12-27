@@ -13,10 +13,18 @@ public final class UnmumblePlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "Unmumble"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "request", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncSelection", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openLogin", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "exchange", returnType: CAPPluginReturnPromise)
     ]
     private let api = DeviceApi()
+
+    @objc func syncSelection(_ call: CAPPluginCall) {
+        do {
+            try SelectionBundle.activate(base: bridge?.config.appLocation, digest: call.getString("digest") ?? "")
+            call.resolve()
+        } catch { call.reject("Popup update unavailable") }
+    }
 
     @objc func openLogin(_ call: CAPPluginCall) {
         var url = URLComponents(string: DeviceApi.origin + "/mobile/connect")!

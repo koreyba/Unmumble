@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { activateBundle } from "../src/updates.js";
 
 test("mobile build produces the local entry point and trainer assets", () => {
   for (const name of ["index.html", "trainer.html", "theme-controller.js", "caption-navigation.js", "favicon.svg"]) {
@@ -17,6 +19,30 @@ test("native shell loads bundled files, expects signed updates and rolls back a 
   assert.match(config.plugins.LiveUpdate.publicKey, /^-----BEGIN PUBLIC KEY-----/);
   assert.ok(config.plugins.LiveUpdate.readyTimeout > 0);
   assert.ok(config.plugins.LiveUpdate.autoBlockRolledBackBundles);
+});
+
+test("the app and trainer pin the exact popup bytes in the signed bundle", () => {
+  const popup = readFileSync("www/selection.html");
+  assert.ok(popup.length > 0 && popup.length <= 512 * 1024);
+  const digest = createHash("sha256").update(popup).digest("base64");
+  assert.ok(readFileSync("www/mobile-runtime.js", "utf8").includes(digest));
+  for (const page of ["index.html", "trainer.html"]) {
+    assert.ok(readFileSync("www/" + page, "utf8").includes('src="/mobile-runtime.js"'));
+  }
+});
+
+test("only a ready app selects a popup and rollback restores the embedded one", async () => {
+  const calls = [];
+  const api = { syncSelection: async input => calls.push(input) };
+  const id = "a".repeat(64);
+  const plugin = { ready: async () => ({ currentBundleId: id }) };
+  await assert.rejects(activateBundle({ ready: async () => { throw Error("not ready"); } }, api, "digest"));
+  assert.deepEqual(calls, []);
+  assert.equal(await activateBundle(plugin, api, "digest"), id);
+  await activateBundle({ ready: async () => ({ rollback: true, currentBundleId: null }) }, api, "embedded");
+  assert.deepEqual(calls, [{ digest: "digest" }, { digest: "" }]);
+  // v2 binaries predating syncSelection still need to proceed to the next update check.
+  assert.equal(await activateBundle(plugin, {}, "digest"), id);
 });
 
 test("ready app only stages new signed bundles from its own release channel, and skips rollbacks", async () => {
@@ -67,6 +93,9 @@ test("generated update archive matches the public key pinned in the app", { skip
   assert.ok(existsSync(path + "latest.json"), "signed OTA manifest missing");
   const { checksum, signature } = JSON.parse(readFileSync(path + "latest.json"));
   const archive = readFileSync(path + checksum + ".zip");
+  const { execFileSync } = await import("node:child_process");
+  const popup = execFileSync("unzip", ["-p", path + checksum + ".zip", "selection.html"]);
+  assert.ok(popup.equals(readFileSync("www/selection.html")), "popup differs from the release");
   assert.equal(createHash("sha256").update(archive).digest("hex"), checksum);
   assert.ok(verify("sha256", archive, config.plugins.LiveUpdate.publicKey, Buffer.from(signature, "base64")));
 });
@@ -78,6 +107,9 @@ test("release contains an installable signed APK and only public update assets",
   const entries = execFileSync("unzip", ["-Z1", apk], { encoding: "utf8" }).split("\n");
   assert.ok(entries.includes("assets/public/index.html"));
   assert.ok(entries.includes("assets/public/trainer.html"));
+  for (const [file, name] of [[apk, "assets/public/selection.html"], ["release/mobile/unmumble.aab", "base/assets/public/selection.html"]]) {
+    assert.ok(execFileSync("unzip", ["-p", file, name]).equals(readFileSync("www/selection.html")));
+  }
   assert.ok(!entries.some((entry) => /\.(pem|keystore|p12|key)$/.test(entry)));
   const runtime = execFileSync("unzip", ["-p", apk, "assets/public/mobile-runtime.js"], { encoding: "utf8" });
   assert.match(runtime, /https:\/\/unmumble\.online\/mobile\/v2\//);

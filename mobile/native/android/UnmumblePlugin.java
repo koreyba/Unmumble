@@ -17,6 +17,11 @@ public class UnmumblePlugin extends Plugin {
     @Override public void load() { api = new AccountApi(getContext()); }
     @Override protected void handleOnDestroy() { queue.shutdownNow(); }
 
+    @PluginMethod public void syncSelection(PluginCall call) {
+        SelectionBundle.activate(getContext(), getBridge().getServerBasePath(), call.getString("digest"));
+        call.resolve();
+    }
+
     @PluginMethod public void openLogin(PluginCall call) {
         try {
             Uri url = Uri.parse(api.origin + "/mobile/connect").buildUpon()

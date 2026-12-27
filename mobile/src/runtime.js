@@ -1,12 +1,12 @@
 import { Capacitor, CapacitorHttp, registerPlugin } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { LiveUpdate } from "@capawesome/capacitor-live-update";
-import { channel, scheme, stageUpdate } from "./updates.js";
+import { activateBundle, channel, scheme, stageUpdate } from "./updates.js";
 import { beginLogin, finishLogin } from "./auth.js";
 import { nativeFetch } from "./transport.js";
 
-async function checkUpdates() {
-  const { currentBundleId } = await LiveUpdate.ready();
+async function checkUpdates(api) {
+  const currentBundleId = await activateBundle(LiveUpdate, api, import.meta.env.MOBILE_POPUP_HASH);
   if (sessionStorage.getItem("updateChecked")) return;
   sessionStorage.setItem("updateChecked", "1");
   const { status, data } = await CapacitorHttp.get({
@@ -42,6 +42,6 @@ if (Capacitor.isNativePlatform()) {
   }
   const event = location.pathname === "/trainer.html" ? "DOMContentLoaded" : "unmumble:ready";
   window.addEventListener(event, () => {
-    void checkUpdates().catch(() => console.warn("Live update unavailable. Keeping the installed version."));
+    void checkUpdates(api).catch(() => console.warn("Live update unavailable. Keeping the installed version."));
   }, { once: true });
 }

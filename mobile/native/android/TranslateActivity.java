@@ -28,6 +28,7 @@ public final class TranslateActivity extends Activity {
     private AccountApi api;
     private SharedPreferences preferences;
     private String account;
+    private volatile boolean popupReady;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override protected void onCreate(Bundle state) {
@@ -62,6 +63,16 @@ public final class TranslateActivity extends Activity {
         int width = Math.min((int)(getResources().getDisplayMetrics().widthPixels * 0.94), dp(480));
         int height = Math.min((int)(getResources().getDisplayMetrics().heightPixels * 0.8), dp(360));
         getWindow().setLayout(width, height);
+        String updated = SelectionBundle.read(this);
+        if (updated == null) { loadEmbedded(); return; }
+        popup.loadDataWithBaseURL(null, updated, "text/html", "utf-8", null);
+        // A broken popup must not strand the user even if the main app booted normally.
+        popup.postDelayed(() -> {
+            if (!popupReady && !isFinishing() && !isDestroyed()) loadEmbedded();
+        }, 3000);
+    }
+
+    private void loadEmbedded() {
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(getAssets().open("public/selection.html")))) {
             popup.loadDataWithBaseURL(null, reader.lines().collect(Collectors.joining("\n")), "text/html", "utf-8", null);
         } catch (Exception error) { finish(); }
@@ -86,6 +97,7 @@ public final class TranslateActivity extends Activity {
                 op = message.getString("operation");
             } catch (org.json.JSONException invalid) { return; }
             if (op.equals("close")) { runOnUiThread(TranslateActivity.this::finish); return; }
+            if (op.equals("ready")) popupReady = true;
             if (op.equals("theme")) {
                 String theme = message.optString("theme");
                 if (theme.equals("light") || theme.equals("dark")) preferences.edit().putString("theme", theme).apply();

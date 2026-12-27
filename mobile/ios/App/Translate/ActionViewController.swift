@@ -7,6 +7,7 @@ final class ActionViewController: UIViewController, WKScriptMessageHandler, WKNa
     private var popup: WKWebView!
     private var text = ""
     private var account = ""
+    private var popupReady = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -25,9 +26,6 @@ final class ActionViewController: UIViewController, WKScriptMessageHandler, WKNa
     }
 
     private func show(_ selection: String) {
-        guard let file = Bundle.main.url(forResource: "selection", withExtension: "html"),
-              let html = try? String(contentsOf: file, encoding: .utf8)
-        else { finish(); return }
         text = selection.utf16.count <= 5000 ? selection : ""
         account = api.token
         let config = WKWebViewConfiguration()
@@ -42,6 +40,18 @@ final class ActionViewController: UIViewController, WKScriptMessageHandler, WKNa
             popup.topAnchor.constraint(equalTo: area.topAnchor), popup.bottomAnchor.constraint(equalTo: area.bottomAnchor),
             popup.leadingAnchor.constraint(equalTo: area.leadingAnchor), popup.trailingAnchor.constraint(equalTo: area.trailingAnchor)
         ])
+        guard let updated = SelectionBundle.read() else { loadEmbedded(); return }
+        popup.loadHTMLString(updated, baseURL: nil)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self = self, !self.popupReady else { return }
+            self.loadEmbedded()
+        }
+    }
+
+    private func loadEmbedded() {
+        guard let file = Bundle.main.url(forResource: "selection", withExtension: "html"),
+              let html = try? String(contentsOf: file, encoding: .utf8)
+        else { finish(); return }
         popup.loadHTMLString(html, baseURL: nil)
     }
 
@@ -66,6 +76,7 @@ final class ActionViewController: UIViewController, WKScriptMessageHandler, WKNa
             return
         }
         if operation == "ready" {
+            popupReady = true
             let theme = UserDefaults.standard.string(forKey: "selectionTheme") ?? ""
             popup.callAsyncJavaScript("window.showSelection(text, theme)", arguments: ["text": text, "theme": theme],
                                       in: nil, in: .page, completionHandler: nil)

@@ -10,6 +10,7 @@
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
 		3738F8DBFA73ED3CCE6F8CA1 /* UnmumblePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7E15ABBB2DEF13D85CCC75B /* UnmumblePlugin.swift */; };
 		4A470CBF4386B424D9F8E566 /* DeviceApi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F202E933AC2A4D90DEF113D /* DeviceApi.swift */; };
+		8D6051BEF6584DB79E0DCF05 /* SelectionBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD98F30720EE4E00B8195E87 /* SelectionBundle.swift */; };
 		4D22ABE92AF431CB00220026 /* CapApp-SPM in Frameworks */ = {isa = PBXBuildFile; productRef = 4D22ABE82AF431CB00220026 /* CapApp-SPM */; };
 		50379B232058CBB4000EE86E /* capacitor.config.json in Resources */ = {isa = PBXBuildFile; fileRef = 50379B222058CBB4000EE86E /* capacitor.config.json */; };
 		504EC3081FED79650016851F /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 504EC3071FED79650016851F /* AppDelegate.swift */; };
@@ -23,6 +24,7 @@
 		FF36B3666CDC4ED2914E99B3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 3BC5C48321CA458B8F808281 /* PrivacyInfo.xcprivacy */; };
 		B59FEEF586B0A37A31ED4F8F /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 61AD3E615B6B9802E6FDBBCC /* Foundation.framework */; };
 		B9D1A36B9C4C0FF1F10CDD3C /* DeviceApi.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F202E933AC2A4D90DEF113D /* DeviceApi.swift */; };
+		FCFFBD143553412C91913810 /* SelectionBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD98F30720EE4E00B8195E87 /* SelectionBundle.swift */; };
 		C44A4FF9117AB1CAE486DECE /* Translate.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 677582D24706C97A12588C7D /* Translate.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
@@ -64,6 +66,7 @@
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		5F202E933AC2A4D90DEF113D /* DeviceApi.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = DeviceApi.swift; sourceTree = "<group>"; };
+		AD98F30720EE4E00B8195E87 /* SelectionBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = SelectionBundle.swift; sourceTree = "<group>"; };
 		61AD3E615B6B9802E6FDBBCC /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
 		677582D24706C97A12588C7D /* Translate.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = Translate.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
@@ -146,6 +149,7 @@
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
 				5F202E933AC2A4D90DEF113D /* DeviceApi.swift */,
+				AD98F30720EE4E00B8195E87 /* SelectionBundle.swift */,
 				C7E15ABBB2DEF13D85CCC75B /* UnmumblePlugin.swift */,
 				447DFE4A24B220AD66A1B89B /* selection.html */,
 			);
@@ -271,6 +275,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				4A470CBF4386B424D9F8E566 /* DeviceApi.swift in Sources */,
+				8D6051BEF6584DB79E0DCF05 /* SelectionBundle.swift in Sources */,
 				8DDF763055DB1F0782923BA6 /* ActionViewController.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -282,6 +287,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				B9D1A36B9C4C0FF1F10CDD3C /* DeviceApi.swift in Sources */,
+				FCFFBD143553412C91913810 /* SelectionBundle.swift in Sources */,
 				3738F8DBFA73ED3CCE6F8CA1 /* UnmumblePlugin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -324,7 +330,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = Session.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				INFOPLIST_FILE = Translate/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -332,7 +338,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.2.1;
+				MARKETING_VERSION = 0.2.2;
 				PRODUCT_BUNDLE_IDENTIFIER = online.unmumble.app.translate;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -458,14 +464,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Session.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2.1;
+				MARKETING_VERSION = 0.2.2;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = online.unmumble.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -481,14 +487,14 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Session.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 0.2.1;
+				MARKETING_VERSION = 0.2.2;
 				PRODUCT_BUNDLE_IDENTIFIER = online.unmumble.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
@@ -504,7 +510,7 @@
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = Session.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				INFOPLIST_FILE = Translate/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -512,7 +518,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 0.2.1;
+				MARKETING_VERSION = 0.2.2;
 				PRODUCT_BUNDLE_IDENTIFIER = online.unmumble.app.translate;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;

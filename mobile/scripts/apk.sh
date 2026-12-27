@@ -8,7 +8,9 @@ tools="${ANDROID_HOME:?Set ANDROID_HOME}/build-tools/${BUILD_TOOLS_VERSION:-36.0
   echo "Missing Android signing files in $keys" >&2
   exit 1
 }
-(cd android && ./gradlew :app:assembleRelease --console plain)
+if [[ "${1:-}" != --sign-only ]]; then
+  (cd android && ./gradlew :app:assembleRelease :app:bundleRelease --console plain)
+fi
 out=release/mobile
 if [[ "${UNMUMBLE_STAGE:-}" == 1 ]]; then out=release/stage/mobile; fi
 mkdir -p "$out"
@@ -17,3 +19,7 @@ mkdir -p "$out"
   --ks-pass "file:$keys/android.pass" --v4-signing-enabled false \
   --out "$out/unmumble.apk" release/aligned.apk
 "$tools/apksigner" verify --verbose "$out/unmumble.apk"
+jarsigner -keystore "$keys/android.p12" -storetype PKCS12 -storepass:file "$keys/android.pass" \
+  -signedjar "$out/unmumble.aab" android/app/build/outputs/bundle/release/app-release.aab unmumble
+jarsigner -verify -keystore "$keys/android.p12" -storetype PKCS12 -storepass:file "$keys/android.pass" \
+  "$out/unmumble.aab" unmumble

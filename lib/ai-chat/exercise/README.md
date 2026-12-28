@@ -27,7 +27,7 @@ Item counts come from the payload. Matching uses groups of at most five pairs wi
 
 The visible preview and saved submission keep the numbered text. For template feedback the server labels each submitted row as `question` and `learnerAnswer` so the tutor can tell the given meaning from the English response. The labels come from the preview alone. Custom activities, missing source messages and ambiguous separators keep their original text as `answer`. All fields are untrusted.
 
-The tutor sees only the task text from past activities. History omits source, keys and old placeholder labels. The saved chat still contains the original activity for reopening and restyling.
+The tutor sees only the task text from past activities. History omits source, keys and old placeholder labels. When blocks have been removed, a short reminder after the current request tells the tutor to include the full block for new interactive tasks. It stays out of feedback turns and the saved conversation. The saved chat still contains the original activity for reopening and restyling.
 
 ### Flashcards
 

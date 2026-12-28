@@ -228,16 +228,21 @@ export async function prepareAiChatGeneration(
     const original = sourceId && history.find(item => item.role === "assistant" && item.id === sourceId);
     const task = original ? readExercise(original.content) : undefined;
     const tools = feedback ? {} : dependencies.createTools(sharedTools, executor, input.timeZone);
+    let omittedExercises = false;
+    const messages = history.map(({ role, content, clientMessageId }) => {
+      if (role === "assistant" && clientMessageId?.startsWith("opening:")) {
+        return { role, content: protectVocabularyOpeningForModel(content) };
+      }
+      const text = pastExerciseMessage(role, content, clientMessageId);
+      if (role === "assistant" && text !== content.trimEnd()) omittedExercises = true;
+      return { role, content: text };
+    });
     const prompt = dependencies.buildPrompt({
       exerciseFeedback: feedback,
+      omittedExercises,
       explanationLanguage: chat.explanationLanguage,
       targets: practiceContext,
-      history: history.map(({ role, content, clientMessageId }) => ({
-        role,
-        content: role === "assistant" && clientMessageId?.startsWith("opening:")
-          ? protectVocabularyOpeningForModel(content)
-          : pastExerciseMessage(role, content, clientMessageId),
-      })).filter(message => message.content.length > 0),
+      history: messages.filter(message => message.content.length > 0),
       currentUserMessage: feedback ? feedbackRequest(turn.user.content, task) : turn.user.content,
       listContinuation: listContinuation && listContinuation.tool in tools ? listContinuation : null,
       earlierWrites,

@@ -1,10 +1,10 @@
 import { AI_CHAT_LIMITS, type AiChatMeaningMode } from "../contracts.ts";
 import type { AiChatEarlierWrite, AiChatListContinuation } from "../tool-trace.ts";
 import { AI_CHAT_MAX_TOOL_CALLS_PER_TURN, AI_CHAT_MAX_TOOL_STEPS } from "../tools.ts";
-import { EXERCISE_INSTRUCTIONS, FEEDBACK_INSTRUCTIONS } from "../exercise/instructions.ts";
+import { EXERCISE_INSTRUCTIONS, EXERCISE_REMINDER, FEEDBACK_INSTRUCTIONS } from "../exercise/instructions.ts";
 
 export const AI_CHAT_PROMPT_ID = "unmumble.vocabulary-practice";
-export const AI_CHAT_PROMPT_VERSION = "17";
+export const AI_CHAT_PROMPT_VERSION = "18";
 
 export type AiChatModelMessage = {
   role: "user" | "assistant";
@@ -34,6 +34,7 @@ export type AiChatPromptTarget = AiChatPromptTargetBase & (
 
 export type AiChatPromptInput = {
   exerciseFeedback?: boolean;
+  omittedExercises?: boolean;
   explanationLanguage: string;
   targets: readonly AiChatPromptTarget[];
   history: readonly AiChatModelMessage[];
@@ -312,7 +313,8 @@ export function buildAiChatPrompt(input: AiChatPromptInput): AiChatPrompt {
       ...boundedHistory(input.history),
       {
         role: "user",
-        content: truncateCharacters(input.currentUserMessage, AI_CHAT_LIMITS.messageCharacters),
+        content: truncateCharacters(input.currentUserMessage, AI_CHAT_LIMITS.messageCharacters)
+          + (input.omittedExercises && !input.exerciseFeedback ? "\n\n[" + EXERCISE_REMINDER + "]" : ""),
       },
     ],
   };

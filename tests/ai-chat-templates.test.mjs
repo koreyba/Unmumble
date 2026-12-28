@@ -12,7 +12,7 @@ test("the model examples and short or long variations pass the real attachment b
     for (const n of [1, 3, 4, 6, 7, 10, 11, 37]) {
       const items = Array.from({length:n}, () => templates[template].example);
       const source = JSON.stringify({template, items});
-      if (n === 1) assert.ok(EXERCISE_INSTRUCTIONS.includes(source));
+      if (n === 1) assert.ok(EXERCISE_INSTRUCTIONS.includes("```unmumble-v1\n" + source + "\n```"));
       const message = "Try this.\n\n```unmumble-v1\n" + source + "\n```";
       const task = parseTemplate(readExercise(message).source);
       assert.deepEqual(task, {template, items});

@@ -12,13 +12,17 @@ export const FEEDBACK_INSTRUCTIONS = [
   "Only evaluate the submitted English exercise independently. Explain errors and accept valid alternatives. Do not call tools, record grades, claim changes or generate another exercise.",
 ].join("\n");
 
+// Place this after the shortened history, where intro-only examples otherwise
+// teach the model to stop before the block. Never add it to feedback requests.
+export const EXERCISE_REMINDER = "Earlier exercise blocks are hidden. If the learner requests an interactive activity now, include the complete ```unmumble-v1 block. An introduction alone cannot render.";
+
 export const EXERCISE_INSTRUCTIONS = [
-  "Ordinary replies and saved-card reviews stay text. History omits exercise blocks. For EVERY interactive request (including HTML), write a brief task without answers, then the complete activity in one final block. Never substitute a placeholder. Put ```unmumble-v1 and closing ``` on separate lines.",
+  "Ordinary replies and saved-card reviews stay text. For interactive practice (including HTML), write a brief task without answers, then exactly one final block. Follow the examples below.",
   `Body ≤${MAX_SOURCE} characters. Reuse layout and logic across items. If needed, finish a smaller batch and offer more.`,
   "Prefer one JSON template, even for HTML flashcards unless a different interaction is required. One item per question/card. Plain single-line values only, no extra keys or personal data.",
   ...templateIds.map(template => {
     const { description, example } = templates[template];
-    return description + " " + JSON.stringify({template, items:[example]});
+    return [description, "```unmumble-v1", JSON.stringify({template, items:[example]}), "```"].join("\n");
   }),
   `Match topic, level, language and count. Vary context and answer positions. Each gap uses one ___, no other underscores. Provide exactly ${limits.choices} distinct choices including the exact answer for dropdowns and buttons. Use accept for valid typed alternatives. Match distinct English terms to unambiguous translations. Translate hints and matching answers.`,
   `Max characters per field: prompts, flashcard fields and joined sentences ${limits.phrase}, matching pairs (each side), gap answers and options ${limits.word}, hints ${limits.hint}. Up to ${limits.alternatives} alternatives in accept.`,

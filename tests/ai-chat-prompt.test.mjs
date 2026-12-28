@@ -47,7 +47,7 @@ test("prompt keeps vocabulary practice learner-led and explains in Russian", () 
   const result = build();
 
   assert.equal(result.id, "unmumble.vocabulary-practice");
-  assert.equal(result.version, "17");
+  assert.equal(result.version, "18");
   assert.match(result.system, /Safety rules take priority/);
   assert.match(result.system, /child exploitation/);
   assert.match(result.system, /focused English vocabulary practice partner/);
@@ -81,6 +81,16 @@ test("prompt keeps vocabulary practice learner-led and explains in Russian", () 
   assert.match(result.system, /Use Russian for explanations, feedback, and exercise instructions/);
   assert.match(result.system, /When the learner asks, generate examples, vary context, give translation exercises, check answers, and explain errors/);
   assert.deepEqual(result.messages, [{ role: "user", content: "Give me one example." }]);
+});
+
+test("shortened exercise history gets a single format reminder without clipping the learner's request", () => {
+  const currentUserMessage = "x".repeat(4_000);
+  const input = { currentUserMessage, omittedExercises: true };
+  const content = build(input).messages.at(-1).content;
+  assert.ok(content.startsWith(currentUserMessage));
+  assert.equal(occurrenceCount(content, "```unmumble-v1"), 1);
+  assert.equal(build({...input, exerciseFeedback:true}).messages.at(-1).content, currentUserMessage);
+  assert.equal(build({currentUserMessage}).messages.at(-1).content, currentUserMessage);
 });
 
 test("only feedback turns omit authoring and tool instructions while keeping the data boundaries", () => {

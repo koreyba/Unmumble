@@ -170,6 +170,7 @@ test("turn preparation uses stored targets and canonical history only", async ()
   assert.deepEqual(harness.calls.history.options, { beforeSequence: 3 });
   assert.deepEqual(harness.calls.promptInput, {
     exerciseFeedback: false,
+    omittedExercises: false,
     explanationLanguage: "ru",
     targets: harness.calls.begin.input.practiceContext,
     history: [{ role: "assistant", content: "Canonical earlier answer" }],
@@ -598,6 +599,7 @@ test("exercise feedback has no tools and carries the matching saved task without
   assert.equal(harness.calls.tools,undefined);
   assert.match(harness.calls.promptInput.currentUserMessage,/Choose a verb/);
   assert.equal(harness.calls.promptInput.exerciseFeedback,true);
+  assert.equal(harness.calls.promptInput.omittedExercises,true);
   assert.equal(harness.calls.listContinuation,undefined);
   assert.deepEqual(harness.calls.promptInput.history.map(row => row.content), ["Choose a verb.","Other task"]);
   assert.doesNotMatch(JSON.stringify(harness.calls.promptInput),/private program|<DELETE>/);

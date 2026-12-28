@@ -165,6 +165,11 @@ it("stores the exact template, omits its answer key from follow-up history and g
   });
   expect(history).not.toContain("gap-input");
   expect(history).not.toContain("[Interactive template]");
+  const followup = script(["OK"]);
+  await send("another", {content:"Another interactive one, please."});
+  const next = followup.doStreamCalls[0].prompt;
+  expect(JSON.stringify(next.at(-1))).toContain("complete ```unmumble-v1 block");
+  expect(JSON.stringify(next.slice(1))).not.toContain("gap-input");
 });
 
 it("offers exactly the MCP tools", async () => {

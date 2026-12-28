@@ -12,6 +12,7 @@ import {
 import { ExpandIcon, SendIcon, StopIcon, CloseIcon } from "@/app/components/ai-chat-icons";
 import { Button, IconButton, Notice } from "@/app/components/ui";
 import { ExercisePicker } from "./chat-exercises/picker";
+import { AI_CHAT_MESSAGE_MAX_CHARACTERS } from "@/lib/ai-chat/contracts";
 import {
   readComposerSelection,
   restoreComposerSelection,
@@ -220,7 +221,7 @@ export function AiChatComposer({
             <textarea
               disabled={!generationConfigured}
               id={`ai-chat-message-${chatId}`}
-              maxLength={4_000}
+              maxLength={AI_CHAT_MESSAGE_MAX_CHARACTERS}
               onChange={(event) => onDraftChange(event.target.value)}
               onKeyDown={handleComposerKeyDown}
               placeholder={t("chat.placeholder")}
@@ -302,7 +303,7 @@ export function AiChatComposer({
             </label>
             <textarea
               id={`ai-chat-expanded-message-${chatId}`}
-              maxLength={4_000}
+              maxLength={AI_CHAT_MESSAGE_MAX_CHARACTERS}
               onChange={(event) => onDraftChange(event.target.value)}
               onKeyDown={handleExpandedComposerKeyDown}
               placeholder={t("chat.expandedHint")}

@@ -1,44 +1,45 @@
 import { z } from "zod";
 import { MAX_ANSWER, MAX_SOURCE } from "../protocol.ts";
-import type { TemplateId } from "./catalog.ts";
+import { TEMPLATE_LIMITS as limits, type TemplateId } from "./contract.ts";
 
 export function normalizeAnswer(text: string) {
   return text.normalize("NFC").trim().replace(/\s+/gu, " ").replace(/[‘’]/gu, "'").toLowerCase();
 }
 
-export const MAX_INPUT = 96;
 const plain = (length: number) => z.string().trim().min(1).max(length).refine(s => !/[\r\n]/u.test(s));
-const word = plain(MAX_INPUT);
-const gap = plain(180).refine(s => /^[^_]*___[^_]*$/u.test(s));
+const word = plain(limits.word);
+const phrase = plain(limits.phrase);
+const hint = plain(limits.hint).optional();
+const gap = phrase.refine(s => /^[^_]*___[^_]*$/u.test(s));
 const choice = z.strictObject({
   prompt: gap,
   answer: word,
-  options: z.array(word).length(3),
-}).refine(({answer, options}) => options.includes(answer) && new Set(options.map(normalizeAnswer)).size === 3);
+  options: z.array(word).length(limits.choices),
+}).refine(({answer, options}) => options.includes(answer) && new Set(options.map(normalizeAnswer)).size === options.length);
 const input = z.strictObject({
   prompt: gap,
   answer: word,
-  accept: z.array(word).max(8).optional(),
-  hint: plain(120).optional(),
+  accept: z.array(word).max(limits.alternatives).optional(),
+  hint,
 });
-const pair = z.strictObject({ prompt: plain(96), answer: word });
-const flashcard = pair.extend({
-  transcription: word.optional(),
-  example: plain(180).optional(),
+const pair = z.strictObject({ prompt: word, answer: word });
+const flashcard = z.strictObject({
+  prompt: phrase, answer: phrase, transcription: phrase.optional(), example: phrase.optional(),
 });
-const fragments = z.array(plain(48).refine(part => !/[.!?]$/u.test(part))).min(2).max(16);
+const fragments = z.array(plain(limits.part).refine(part => !/[.!?]$/u.test(part)))
+  .min(limits.minParts).max(limits.maxParts)
+  .refine(parts => parts.join(" ").length <= limits.phrase);
 const signature = (parts: string[]) =>
   JSON.stringify(parts.map(normalizeAnswer).sort((a, b) => a.localeCompare(b, "en")));
 const sentence = z.strictObject({
-  prompt: plain(180),
+  prompt: phrase,
   parts: fragments,
   end: z.enum([".", "?", "!"]),
-  accept: z.array(fragments).max(8).optional(),
-  hint: plain(120).optional(),
+  accept: z.array(fragments).max(limits.alternatives).optional(),
+  hint,
 }).refine(({ parts, accept }) =>
   new Set(parts.map(normalizeAnswer)).size > 1 &&
-  parts.join(" ").length < MAX_INPUT &&
-  (accept ?? []).every(order => order.join(" ").length < MAX_INPUT && signature(order) === signature(parts))
+  (accept ?? []).every(order => signature(order) === signature(parts))
 );
 
 const schemas = {
@@ -53,8 +54,8 @@ const schemas = {
 export type ExerciseItem = z.infer<(typeof schemas)[TemplateId]>;
 export const themeSchema = z.strictObject({
   accent: z.string().regex(/^#[\da-f]{6}$/iu).optional(),
-  fontSize: z.number().int().min(14).max(22).optional(),
-  radius: z.number().int().min(0).max(28).optional(),
+  fontSize: z.number().int().min(limits.minFontSize).max(limits.maxFontSize).optional(),
+  radius: z.number().int().min(0).max(limits.maxRadius).optional(),
 });
 export type ExerciseTheme = z.infer<typeof themeSchema>;
 export type Template = { template: TemplateId; items: ExerciseItem[]; theme?: ExerciseTheme };
@@ -110,7 +111,7 @@ export function correct(item: ExerciseItem, answer: string) {
 export function exercisePages({ template, items }: Template) {
   if (template === "build-sentence" || template === "flashcards") return items.map((_, index) => [index]);
   const promptLength = items.reduce((longest, item) => Math.max(longest, item.prompt.length), 0);
-  const rowLength = promptLength + MAX_INPUT + String(items.length).length + 6;
+  const rowLength = promptLength + limits.word + String(items.length).length + 6;
   const limit = Math.min(template === "match-translations" ? 5 : 10, Math.floor(MAX_ANSWER / rowLength));
   const groups = Math.ceil(items.length / limit);
   return Array.from({ length: groups }, (_, group) => {

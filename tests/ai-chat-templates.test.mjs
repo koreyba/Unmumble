@@ -1,10 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { templateIds, templates } from "../lib/ai-chat/exercise/templates/catalog.ts";
+import { templateIds, TEMPLATE_LIMITS } from "../lib/ai-chat/exercise/templates/contract.ts";
+import { templates } from "../lib/ai-chat/exercise/templates/catalog.ts";
 import { savedExercises } from "../lib/ai-chat/exercise/history.ts";
 import { EXERCISE_INSTRUCTIONS, pastExerciseMessage } from "../lib/ai-chat/exercise/instructions.ts";
 import { MAX_ANSWER, MAX_SOURCE, readExercise } from "../lib/ai-chat/exercise/protocol.ts";
-import { correct, exercisePages, MAX_INPUT, parseTemplate, responseText, reviewText } from "../lib/ai-chat/exercise/templates/model.ts";
+import { correct, exercisePages, parseTemplate, responseText, reviewText } from "../lib/ai-chat/exercise/templates/model.ts";
 
 test("the model examples and short or long variations pass the real attachment boundary", () => {
   for (const template of templateIds) {
@@ -36,6 +37,37 @@ test("flashcards accept a short bilingual pair or a full card, never executable 
     {html:"<script>"}, {onClick:"alert()"}]) {
     assert.equal(parse([full, {...pair,...extra}]), null);
   }
+});
+
+test("the tutor sees the renderer's field and feedback limits", () => {
+  const {phrase,word,hint,part,minParts,maxParts,alternatives} = TEMPLATE_LIMITS;
+  for (const constraint of [
+    `flashcard fields and joined sentences ${phrase}`, `gap answers and options ${word}`,
+    `hints ${hint}`, `${minParts}–${maxParts} English parts`, `${part} characters each`,
+    `${alternatives} alternatives`, `${MAX_ANSWER} characters`,
+  ]) assert.ok(EXERCISE_INSTRUCTIONS.includes(constraint),constraint);
+});
+
+test("long phrases fit flashcards and sentences, including every accepted order", () => {
+  const parse = (template, item) => parseTemplate(JSON.stringify({template, items:[item]}));
+  const phrase = "x".repeat(180);
+  const card = {prompt:phrase, answer:phrase, transcription:phrase, example:phrase};
+  assert.ok(parse("flashcards", card));
+  for (const key of Object.keys(card)) {
+    assert.equal(parse("flashcards", {...card,[key]:phrase+"x"}), null);
+  }
+  assert.equal(parse("match-translations",{prompt:"x".repeat(97),answer:"перевод"}), null);
+  const parts = ["a".repeat(45), "b".repeat(45), "c".repeat(45), "d".repeat(42)];
+  const item = {prompt:phrase, parts, end:"?", accept:[[...parts].reverse()]};
+  const task = parse("build-sentence",item);
+  assert.ok(task);
+  const answer = responseText(task.items[0],[3,2,1,0]);
+  assert.equal(answer.length,181);
+  assert.ok(correct(task.items[0],answer));
+  assert.ok(reviewText(task.items,[0],[answer]).length <= MAX_ANSWER);
+  const longer = [...parts.slice(0,3), parts[3]+"x"];
+  assert.equal(parse("build-sentence",{...item,parts:longer,accept:[]}),null);
+  assert.equal(parse("build-sentence",{...item,accept:[longer]}),null);
 });
 
 test("a single closed JSON template tolerates a follow-up sentence as ordinary text", () => {
@@ -120,7 +152,7 @@ test("each page can always be reviewed in full without disclosing keys or unsolv
     prompt:"p".repeat(174)+i+" ___", answer:"secret", hint:"private",
   }));
   const task = parseTemplate(JSON.stringify({template:"gap-input",items}));
-  const values = items.map(() => "a".repeat(MAX_INPUT));
+  const values = items.map(() => "a".repeat(TEMPLATE_LIMITS.word));
   for (const page of exercisePages(task)) {
     const text = reviewText(items,page,values);
     assert.ok(text.length <= MAX_ANSWER);

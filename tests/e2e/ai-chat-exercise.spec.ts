@@ -467,6 +467,31 @@ test("flashcards reset on page change, honor reduced motion and stay local", asy
   await expect(page.locator(".ai-chat-message")).toHaveCount(1);
 });
 
+test("long phrases wrap and keep the full answer on a narrow phone", async ({page}) => {
+  await page.setViewportSize({width:320,height:710});
+  const parts = ["Although we left early,", "we had to wait", "at the station", "for almost an hour",
+    "because our train", "was delayed by heavy snow"];
+  const phrase = parts.join(" ") + ".";
+  const prompt = "Хотя мы вышли рано, нам пришлось ждать на станции почти час, потому что поезд задержался из-за сильного снегопада.";
+  await load(page,[template("flashcards",[{prompt:phrase, answer:prompt}]),
+    message(block(JSON.stringify({template:"build-sentence",items:[{prompt,parts,end:"."}]})),2)]);
+  const cards = page.locator(".chat-exercise");
+  const builder = cards.last();
+  for (const name of parts) await builder.locator(".sentence-bank").getByRole("button",{name,exact:true}).click();
+  await expect(builder.getByText("1 of 1 correct")).toBeVisible();
+  await builder.getByRole("button",{name:"Review answers"}).click();
+  await expect(builder.locator(".exercise-answer div")).toHaveText("1. "+prompt+" → "+phrase);
+  expect(await builder.evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true);
+  await cards.first().getByRole("button",{name:"Open"}).click();
+  const card = cards.first().locator(".exercise-flashcard");
+  await expect(card).toHaveAccessibleName(phrase+" Flip card");
+  await card.click();
+  await expect(card).toHaveAccessibleName(prompt+" Flip card");
+  // Perspective can extend the projected bounds while the card is turning.
+  await expect(card.locator(".flashcard-back")).toHaveCSS("transform",/^matrix\(1,/);
+  expect(await card.evaluate(el=>el.scrollWidth <= el.clientWidth+1 && el.scrollHeight <= el.clientHeight+1)).toBe(true);
+});
+
 test("flashcards keep long text readable on narrow screens with custom styles", async ({page}) => {
   await page.setViewportSize({width:320,height:680});
   const item = {prompt:"<b>travel</b>",answer:"отправление".repeat(7),example:"Long example. ".repeat(12).trim()};
@@ -476,6 +501,7 @@ test("flashcards keep long text readable on narrow screens with custom styles", 
   await expect(card).toHaveAccessibleName(/<b>travel<\/b>/);
   await expect(card.locator("b")).toHaveCount(0);
   await expect(card).toHaveCSS("border-radius","8px");
+  expect(await card.evaluate(el=>el.scrollHeight <= el.clientHeight+1)).toBe(true);
   const faces = card.locator(".flashcard-face");
   await expect(faces.first()).toHaveCSS("font-size","22px");
   for (const face of await faces.all()) {

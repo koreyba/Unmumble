@@ -1,14 +1,9 @@
 import { parseFragment, type DefaultTreeAdapterTypes as Tree } from "parse5";
-import { MAX_SOURCE, type ExerciseNode } from "./protocol.ts";
+import { CONTROL_TYPES, CUSTOM_STYLE, HTML_ATTRIBUTES, HTML_TAGS, MAX_SOURCE, type ExerciseNode } from "./protocol.ts";
 
-const tags = new Set([
-  "div", "section", "p", "span", "b", "strong", "em", "i", "small", "mark", "code", "br",
-  "h2", "h3", "h4", "ul", "ol", "li", "label", "input", "textarea", "button", "select", "option",
-  "table", "thead", "tbody", "tr", "th", "td", "details", "summary", "hr",
-]);
+const tags = new Set(HTML_TAGS);
 const fields = new Set(["input", "textarea", "select"]);
 const layout = new Set(["display", "flex-direction", "flex-wrap", "justify-content", "align-items", "gap"]);
-export const CUSTOM_STYLE = "<!--custom-style-->";
 const properties = new Set([
   "color", "background-color", "border", "border-color", "border-radius", "border-bottom",
   "font-size", "font-weight", "font-style", "text-align", "text-decoration", "line-height",
@@ -54,9 +49,8 @@ function readRules(css: string) {
 function readAttributes(node: Tree.Element) {
   const attrs: Record<string, string> = Object.create(null);
   for (const { name, value } of node.attrs) {
-    if (!["class", "id", "style", "hidden", "disabled", "aria-label", "lang", "placeholder",
-      "type", "for", "value", "selected", "checked"].includes(name)) throw new Error("Unsupported attribute");
-    if (name === "type" && !["button", "text", "checkbox"].includes(value)) throw new Error("Unsupported control");
+    if (!HTML_ATTRIBUTES.includes(name)) throw new Error("Unsupported attribute");
+    if (name === "type" && !CONTROL_TYPES.includes(value)) throw new Error("Unsupported control");
     attrs[name] = value;
   }
   return attrs;

@@ -1,5 +1,5 @@
 import { useMemo, useState, type ComponentType } from "react";
-import type { TemplateId } from "@/lib/ai-chat/exercise/templates/catalog";
+import type { TemplateId } from "@/lib/ai-chat/exercise/templates/contract";
 import { correct, exercisePages, responseText, reviewText, type ExerciseItem, type Template } from "@/lib/ai-chat/exercise/templates/model";
 import { useTranslate } from "../interface-language";
 import { Button } from "../ui";
@@ -41,13 +41,13 @@ export function TemplateSession({ task, busy, onSubmit }: Readonly<FeedbackProps
   const [page, setPage] = useState(0);
   const [review, setReview] = useState(false);
   const [attempts, setAttempts] = useState<Attempt[]>(() => task.items.map(() => ({ response: "", checked: false })));
-  const answers = attempts.map(({ response }, i) => responseText(task.items[i], response));
-  const solved = answers.map((value, i) => correct(task.items[i], value));
   const graded = task.template !== "flashcards";
+  const answers = graded ? attempts.map(({ response }, i) => responseText(task.items[i], response)) : [];
+  const solved = answers.map((value, i) => value !== "" && correct(task.items[i], value));
   const score = solved.filter(Boolean).length;
   const rows = pages[page].map((index): Question => {
     const {response, checked} = attempts[index];
-    const value = answers[index];
+    const value = answers[index] ?? "";
     const incorrect = checked && value.trim() ? "no" : undefined;
     return {
       index, value, item: task.items[index],
@@ -59,7 +59,7 @@ export function TemplateSession({ task, busy, onSubmit }: Readonly<FeedbackProps
       },
     };
   });
-  const preview = reviewText(task.items, pages[page], answers);
+  const preview = graded && reviewText(task.items, pages[page], answers);
   function go(next: number) {
     setPage(next);
     setReview(false);

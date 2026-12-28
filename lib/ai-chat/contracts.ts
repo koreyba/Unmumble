@@ -1,11 +1,13 @@
-export const AI_CHAT_GENERATION_TIMEOUT = Object.freeze({
+export const AI_CHAT_GENERATION_TIMEOUT = /* @__PURE__ */ Object.freeze({
   firstChunkMs: 20_000,
   chunkMs: 20_000,
   // add_phrases may wait 8 seconds for DeepL before it saves.
   toolMs: 15_000,
 });
 
-export const AI_CHAT_LIMITS = Object.freeze({
+export const AI_CHAT_MESSAGE_MAX_CHARACTERS = 4_000;
+
+export const AI_CHAT_LIMITS = /* @__PURE__ */ Object.freeze({
   bodyBytes: 16_384,
   targetCount: 12,
   targetTextCharacters: 240,
@@ -15,7 +17,7 @@ export const AI_CHAT_LIMITS = Object.freeze({
   promptMeaningCharacters: 100,
   promptContextCharacters: 160,
   targetPromptCharacters: 48_000,
-  messageCharacters: 4_000,
+  messageCharacters: AI_CHAT_MESSAGE_MAX_CHARACTERS,
   historyMessages: 40,
   historyCharacters: 32_000,
   outputTokens: 20_000,
@@ -28,7 +30,7 @@ export const AI_CHAT_MEANING_MODES = ["all_saved", "selected", "explore"] as con
 
 export type AiChatMeaningMode = (typeof AI_CHAT_MEANING_MODES)[number];
 
-export const AI_CHAT_ERROR_CODES = Object.freeze({
+export const AI_CHAT_ERROR_CODES = /* @__PURE__ */ Object.freeze({
   invalidOrigin: "invalid_origin",
   invalidJson: "invalid_json",
   requestTooLarge: "request_too_large",

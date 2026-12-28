@@ -9,6 +9,7 @@ description: Verified agent-tool contracts and remaining end-to-end gates
 ## Interactive exercise coverage
 
 - The template tests validate the six authoring examples, varying item counts, alternatives, ambiguous options, invalid data and bounded answer previews.
+- Long flashcard fields and joined sentences cover the 180-character boundary. The 320px browser test checks both faces, wrapping and a complete sentence preview. The worker tests check that feedback and retries omit authoring and tool instructions while keeping the untrusted submission boundary.
 - Flashcards cover single cards, decks, flip animation, reduced motion, accessibility, restart, long text and custom styles.
 - Browser tests cover editable requests, direct validation, keyboard and pointer matching, touch emulation, changing groups, restarting and preserving drafts on desktop and mobile Chromium.
 - Sentence building covers removable and reorderable pieces, duplicate words, partial progress across pages, alternative orders and feedback invalidation.
@@ -163,7 +164,7 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   cover auto-grow, full-screen dialog, focus trap/restoration, Escape, shared draft,
   and desktop/mobile layouts.
 - [x] Prompt tests import `lib/ai-chat/prompts/vocabulary-practice.ts`, assert ID
-  `unmumble.vocabulary-practice`/version `16`, learner-led/change/review rules,
+  `unmumble.vocabulary-practice`/version `17`, learner-led/change/review rules,
   English-learning scope with vocabulary-operation exceptions, same-turn fresh reads
   for current/latest claims, bounded continuation, and prompt ID/version on allowlisted
   lifecycle events.

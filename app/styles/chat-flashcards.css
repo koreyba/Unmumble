@@ -63,6 +63,7 @@
   transform: rotateY(180deg);
 }
 .flashcard-back strong { font-size: 1.5em; }
+.flashcard-face strong[data-long] { font-size: 1.1em; line-height: 1.3; letter-spacing: normal; }
 .flashcard-back .flashcard-detail { font-size: .94em; color: var(--color-text-primary); }
 .exercise-flashcard[aria-pressed=true] .flashcard-face { transform: rotateY(-180deg); }
 .exercise-flashcard[aria-pressed=true] .flashcard-back { transform: rotateY(0); }

@@ -6,6 +6,19 @@ export const MAX_SOURCE = 12_000;
 export const MAX_ANSWER = 1_500;
 export const ANSWER_PREFIX = "exercise-v1:";
 
+// Keep the tutor's HTML vocabulary identical to the worker's allowlist.
+export const CUSTOM_STYLE = "<!--custom-style-->";
+export const HTML_TAGS = [
+  "div", "section", "p", "span", "b", "strong", "em", "i", "small", "mark", "code", "br",
+  "h2", "h3", "h4", "ul", "ol", "li", "label", "input", "textarea", "button", "select", "option",
+  "table", "thead", "tbody", "tr", "th", "td", "details", "summary", "hr",
+];
+export const HTML_ATTRIBUTES = [
+  "class", "id", "style", "hidden", "disabled", "aria-label", "lang", "placeholder",
+  "for", "value", "selected", "checked", "type",
+];
+export const CONTROL_TYPES = ["button", "text", "checkbox"];
+
 export function readExercise(text: string) {
   const offset = text.indexOf(MARKER);
   if (offset < 0 || (offset > 0 && text[offset - 1] !== "\n")) return null;

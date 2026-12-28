@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { templateIds } from "@/lib/ai-chat/exercise/templates/catalog";
+import { AI_CHAT_MESSAGE_MAX_CHARACTERS } from "@/lib/ai-chat/contracts";
+import { templateIds } from "@/lib/ai-chat/exercise/templates/contract";
 import { useTranslate } from "../interface-language";
 import { ExerciseIcon } from "../ai-chat-icons";
 import { BottomSheet, Button, IconButton } from "../ui";
@@ -22,7 +23,7 @@ export function ExercisePicker({ draft, disabled, insert }: Readonly<{
           {templateIds.map(id => {
             const prompt = t("exercise.ask." + id) + (draft ? "\n" + draft : "");
             return (
-              <Button key={id} block disabled={disabled || prompt.length > 4_000} onClick={() => {
+              <Button key={id} block disabled={disabled || prompt.length > AI_CHAT_MESSAGE_MAX_CHARACTERS} onClick={() => {
                 setOpen(false);
                 insert(prompt);
               }}>{t("exercise." + id)}</Button>

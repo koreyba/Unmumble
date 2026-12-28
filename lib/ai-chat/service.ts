@@ -196,12 +196,14 @@ export async function prepareAiChatGeneration(
       return runtime;
     }
 
+    // The saved turn determines both the prompt and tool permissions, including on retries.
+    const feedback = isExerciseAnswer(turn.user.clientMessageId);
     const isWrite = ({ annotations }: AgentTool) => annotations.readOnlyHint !== true;
     const [history, listContinuation, earlierWrites] = await Promise.all([
       input.chatRepository.getCanonicalHistory(input.userId, input.chatId, {
         beforeSequence: turn.user.sequence,
       }),
-      input.toolTraceRepository.readLatestListContinuation(
+      feedback ? null : input.toolTraceRepository.readLatestListContinuation(
         input.userId,
         input.chatId,
         { beforeSequence: turn.user.sequence },
@@ -222,13 +224,12 @@ export async function prepareAiChatGeneration(
       assistantMessageId: turn.assistant.id,
       attemptId: currentAttemptId,
     });
-    // A guest script may propose text, never an operation. This holds on retries too.
-    const feedback = isExerciseAnswer(turn.user.clientMessageId);
     const sourceId = exerciseSourceId(turn.user.clientMessageId);
     const original = sourceId && history.find(item => item.role === "assistant" && item.id === sourceId);
     const task = original ? readExercise(original.content)?.intro : undefined;
     const tools = feedback ? {} : dependencies.createTools(sharedTools, executor, input.timeZone);
     const prompt = dependencies.buildPrompt({
+      exerciseFeedback: feedback,
       explanationLanguage: chat.explanationLanguage,
       targets: practiceContext,
       history: history.map(({ role, content, clientMessageId }) => ({

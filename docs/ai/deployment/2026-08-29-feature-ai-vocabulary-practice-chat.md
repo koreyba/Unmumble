@@ -38,7 +38,7 @@ preview only; current-revision preview checks and authenticated smoke remain a g
   fee. If none qualify, generation fails. Total cost depends on token usage
   across all steps in a reply.
 - Prompt contract: `lib/ai-chat/prompts/vocabulary-practice.ts`, ID
-  `unmumble.vocabulary-practice`, version `16`. ID/version are allowlisted operational
+  `unmumble.vocabulary-practice`, version `17`. ID/version are allowlisted operational
   metadata, while prompt text remains private.
 - `AI_CHAT_USER_RATE_LIMITER`: 10 authenticated generation requests/minute per
   SHA-256 account key; `AI_CHAT_EDGE_AGGREGATE_RATE_LIMITER`: approximate aggregate

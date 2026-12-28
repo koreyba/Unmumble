@@ -18,7 +18,7 @@ The composer menu inserts an editable request before the existing draft. A learn
 {"template":"gap-input","items":[{"prompt":"Let's ___ a break.","answer":"take","accept":["have"]}]}
 ```
 
-1. Register a stable ID, description and valid example in [the catalog](templates/catalog.ts). The menu and prompt both use this list.
+1. Register a stable ID in [the shared contract](templates/contract.ts) and add a description and valid example to [the server catalog](templates/catalog.ts). The menu imports just the IDs. The validator and tutor share field limits from the contract.
 2. Register a strict item schema in [the data model](templates/model.ts). Template names are checked against own keys. Invalid JSON objects and arrays fail closed. Render model values as text, never as markup, props, styles or action names.
 3. Add a component in [chat-exercises](../../../app/components/chat-exercises/) and register it in [session.tsx](../../../app/components/chat-exercises/session.tsx). The session owns numbering, progress, pagination and explicit feedback previews. The three gap formats share `gap-list.tsx`. Call `row.answer(value, false)` while typing to defer negative feedback until the learner checks.
 4. Add `exercise.<id>` and `exercise.ask.<id>` to every locale. Update prompt provenance, template examples, unit tests and desktop and mobile browser tests.
@@ -27,7 +27,7 @@ Item counts come from the payload. Matching uses groups of at most five pairs wi
 
 ### Flashcards
 
-Use one entry per word or phrase. The prompt and answer are required. The transcription and short English example can be omitted for simpler cards.
+Use one entry per word or phrase. The prompt and answer are required. The transcription and short English example can be omitted for simpler cards. Prefer short phrases. Each field can hold up to 180 characters. Longer phrases use a smaller heading to keep the full text readable on phones.
 
 ```json
 {"template":"flashcards","items":[{"prompt":"departure","transcription":"/dɪˈpɑːtʃə/","answer":"отправление","example":"Our departure was delayed."}]}
@@ -37,7 +37,7 @@ Each page shows a single card. Tap, click, Space or Enter flips it. Only the cur
 
 ### Sentence building
 
-The tutor supplies one item per sentence. The learner sees the prompt and a shuffled bank of English words or chunks. Keep `parts` in the intended order and final punctuation in `end`. Each optional alternative must use the same chunks with identical counts after the same case, whitespace and apostrophe normalization used in grading. Use two to sixteen chunks and up to 96 characters for the complete English sentence.
+The tutor supplies one item per sentence. The learner sees the prompt and a shuffled bank of English words or chunks. Keep `parts` in the intended order and final punctuation in `end`. Each optional alternative must use the same chunks with identical counts after the same case, whitespace and apostrophe normalization used in grading. Use two to sixteen chunks of up to 48 characters each. Every order allows 180 characters including spaces and excluding the final punctuation.
 
 ```json
 {"template":"build-sentence","items":[{"prompt":"Я ещё не закончил работу.","parts":["I","haven't","finished","work","yet"],"end":".","accept":[["I","haven't","yet","finished","work"]],"hint":"Поставь отрицание после подлежащего."}]}

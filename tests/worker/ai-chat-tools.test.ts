@@ -127,6 +127,11 @@ it("persists a completed exercise and grades through a tool-free turn, including
   expect(reviewed.calls).toHaveLength(0);
   expect(reviewed.answer?.status).toBe("complete");
   expect(retry.doStreamCalls[0].tools ?? []).toHaveLength(0);
+  for (const attempt of [first,retry]) {
+    const system = String(attempt.doStreamCalls[0].prompt[0].content);
+    expect(system).toContain("EXERCISE_DATA");
+    expect(system).not.toMatch(/gap-select|<script>|log_practice/);
+  }
   const inputs = JSON.stringify(retry.doStreamCalls[0].prompt.slice(1));
   expect(inputs).toContain("EXERCISE_DATA");
   expect(inputs).toContain("Give feedback on this submission in the configured explanation language");
@@ -149,6 +154,7 @@ it("stores the exact template, omits its answer key from follow-up history and g
   expect(response.answer?.status).toBe("complete");
   const call = review.doStreamCalls[0];
   expect(call.tools ?? []).toHaveLength(0);
+  expect(call.prompt[0].content).not.toContain("gap-input");
   const history = JSON.stringify(call.prompt.slice(1));
   expect(history).toContain("Fill the gap.");
   expect(history).toContain("→ have");

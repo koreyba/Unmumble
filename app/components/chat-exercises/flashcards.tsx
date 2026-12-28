@@ -4,6 +4,9 @@ import { Card } from "../ui";
 import type { TemplateProps } from "./session";
 import "../../styles/chat-flashcards.css";
 
+// Keep the full phrase readable inside the card without shrinking the user's base font.
+const LONG_PHRASE = 48;
+
 export function Flashcards({ rows }: TemplateProps) {
   const t = useTranslate();
   const [flipped, setFlipped] = useState(false);
@@ -24,14 +27,14 @@ export function Flashcards({ rows }: TemplateProps) {
       onClick={() => setFlipped(value => !value)}>
       <Card as="span" className="flashcard-face" aria-hidden={flipped}>
         <span lang="en">
-          <strong>{item.prompt}</strong>
+          <strong data-long={item.prompt.length > LONG_PHRASE || undefined}>{item.prompt}</strong>
           {"transcription" in item && item.transcription && <span className="flashcard-detail">{item.transcription}</span>}
         </span>
         {hint}
       </Card>
       <Card as="span" className="flashcard-face flashcard-back" aria-hidden={!flipped}>
         <span>
-          <strong dir="auto">{item.answer}</strong>
+          <strong dir="auto" data-long={item.answer.length > LONG_PHRASE || undefined}>{item.answer}</strong>
           {"example" in item && item.example && <span className="flashcard-detail" lang="en">{item.example}</span>}
         </span>
         {hint}

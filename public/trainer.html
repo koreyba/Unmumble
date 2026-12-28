@@ -1128,6 +1128,11 @@
     let saveExampleBusy = false;
     let savedExampleIndex = 0;
     let isAuthenticated = false;
+    let billingMode = "unavailable";
+    let videosLocked = false;
+    let checkingExample = true;
+    let exampleRequest = 0;
+    let retryExampleRequest = null;
     let trainerReady = false;
     let guestLibrary = createGuestLibrary();
     let exampleMode = "all";
@@ -1767,7 +1772,7 @@
       const isYouGlish = state.source === "youglish";
       const validYouTubeVideo = isYouGlish && /^[A-Za-z0-9_-]{11}$/.test(currentYouglishVideoId);
       const canSaveVideo = validYouTubeVideo && Boolean(currentYouglishRestoreQuery);
-      button.hidden = fullVideoMode || !canSaveVideo;
+      button.hidden = videosLocked || fullVideoMode || !canSaveVideo;
       if (button.hidden) {
         button.disabled = true;
         return;
@@ -2254,6 +2259,7 @@
     }
 
     function sendRepeatReturn(target, playbackTime, overshootEntry, reason) {
+      if (checkingExample) return false;
       const action = repeatReturnCommand(target, playbackTime, overshootEntry);
       if (!action) return false;
       try {
@@ -2661,6 +2667,7 @@
     }
 
     function seekToKnownCaption(target, wasPlaying) {
+      if (checkingExample) return null;
       const current = currentCaptionEntry();
       if (!current || !target || !sameCaptionVideo(target)) return null;
       const replayTarget = captionNavigation.isReplayTarget(target);
@@ -2938,6 +2945,17 @@
 
     function fetchYouglish(query, displayQuery, savedLabel = "") {
       if (window.unmumbleMediaBlocked) return false;
+      if (billingMode === "unavailable") {
+        showWidgetError("Could not check your YouGlish allowance. Try again.");
+        return false;
+      }
+      if (billingMode === "enforce" && !isAuthenticated) {
+        showWidgetError("Sign in to listen to YouGlish examples.");
+        return false;
+      }
+      exampleRequest += 1;
+      retryExampleRequest = null;
+      checkingExample = billingMode === "enforce";
       ensureYouglishApi();
       if (!widgetReady || !widget) {
         if (!showFullVideoRestoreStatus()) {
@@ -3944,7 +3962,7 @@
     }
 
     function requestFullVideoResumePlayback() {
-      if (requestedYouglishPlayback === false || fullVideoResumePlayRequested || typeof widget.play !== "function") return true;
+      if (checkingExample || requestedYouglishPlayback === false || fullVideoResumePlayRequested || typeof widget.play !== "function") return true;
       try {
         recordCaptionTrace("widget.command", { command: "play", reason: "full-video-resume" });
         widget.play();
@@ -4030,6 +4048,8 @@
             exactSearchValidResultCount += 1;
           } else if (nextCaptionRaw.includes("[[[")) {
             exactSearchRejectedVideoId = searchVideoId;
+            exampleRequest += 1;
+            retryExampleRequest = null;
             const lastCandidate = exactSearchTotalResults !== null
               && exactSearchTrackNumber !== null
               && exactSearchTrackNumber + 1 >= exactSearchTotalResults;
@@ -4183,7 +4203,7 @@
     // The widget can report ready before the video accepts play(). Wait for
     // PLAYING, or leave Play available after a bounded number of attempts.
     function requestPhrasePlay() {
-      if (!phrasePlayPending || !youglishPlayerReady || !currentYouglishVideoId || phrasePlayTimer !== null) return;
+      if (checkingExample || !phrasePlayPending || !youglishPlayerReady || !currentYouglishVideoId || phrasePlayTimer !== null) return;
       if (state.source !== "youglish" || fullVideoMode || phrasePlayAttempt >= phrasePlayDelays.length) {
         cancelPhrasePlay();
         return;
@@ -4202,6 +4222,10 @@
     function onPlayerStateChange(event) {
       const nextState = Number(event && event.state);
       if (!Number.isFinite(nextState)) return;
+      if (checkingExample && nextState === 1) {
+        widget?.pause?.();
+        return;
+      }
       recordCaptionTrace("widget.player-state", { from: playerState, to: nextState });
       if (nextState !== playerState) captionPlaybackContinuity += 1;
       if (playerState === 1 && nextState !== 1) pauseCurrentYouglishRestoreAnchorClock();
@@ -4285,8 +4309,67 @@
       renderTrainerLabel(el.status, status);
     }
 
+    // Both Play and Replay must wait for the same decision. Only a failed check
+    // starts a new request. Repeated taps during that request stay blocked.
+    function waitForExampleApproval() {
+      if (!checkingExample || state.source !== "youglish") return false;
+      if (!retryExampleRequest || retryExampleRequest.video !== currentYouglishVideoId) return true;
+      const { video, status } = retryExampleRequest;
+      requestedYouglishPlayback = true;
+      el.status.classList.remove("error");
+      if (status) {
+        trainerLabels.set(el.status, status);
+        renderTrainerLabel(el.status, status);
+      } else {
+        setTrainerLabel(el.status, "");
+      }
+      void checkExample(video);
+      return true;
+    }
+
+    async function checkExample(video) {
+      retryExampleRequest = null;
+      const request = ++exampleRequest;
+      const enforce = billingMode === "enforce";
+      if (enforce) {
+        checkingExample = true;
+        widget?.pause?.();
+      }
+      let response;
+      let approved = false;
+      try {
+        response = await fetch("/api/subscription/youglish", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ clip: video }),
+        });
+        if (enforce && response.ok) approved = (await response.json())?.ok === true;
+      } catch { /* Treat a missing decision as unavailable during enforcement. */ }
+      if (!enforce || request !== exampleRequest || state.source !== "youglish"
+          || video !== currentYouglishVideoId || video === exactSearchRejectedVideoId) return;
+      if (!approved) {
+        widget?.pause?.();
+        if (response?.status === 429) {
+          showWidgetError("You reached your daily YouGlish limit. Try browser speech or return tomorrow.");
+        } else {
+          // Keep the saved video's resume position while the allowance service recovers.
+          cancelPhrasePlay();
+          retryExampleRequest = { video, status: trainerLabels.get(el.status) };
+          el.status.classList.add("error");
+          setTrainerLabel(el.status, "Could not check your YouGlish allowance. Try again.");
+        }
+        return;
+      }
+      checkingExample = false;
+      if (fullVideoMode) advanceFullVideoResume();
+      else if (requestedYouglishPlayback !== false) callWidget("play");
+    }
+
     function onVideoChange(event) {
       if (state.source !== "youglish") return;
+      if (billingMode === "unavailable" || (billingMode === "enforce" && !isAuthenticated)) {
+        widget?.pause?.();
+        return;
+      }
       const previousVideoId = currentYouglishVideoId;
       const nextVideoId = String(event && event.video || "").trim();
       if (!nextVideoId) return;
@@ -4309,6 +4392,7 @@
         showWidgetError("YouGlish could not restore the saved video.");
         return;
       }
+      if (billingMode !== "off" && isAuthenticated) void checkExample(nextVideoId);
       if (fullVideoMode) fullVideoResumeVideoVerified = true;
       recordCaptionTrace("widget.video", {
         from: captionTraceToken(captionTraceVideoTokens, previousVideoId, "video"),
@@ -4399,7 +4483,7 @@
       // visible widget chrome. Zero is treated as the default full component set.
       widget = new YG.Widget("yg-widget-0", {
         components: 128,
-        autoStart,
+        autoStart: checkingExample ? 0 : autoStart,
         backgroundColor: providerColor("--color-media-canvas"),
         textColor: providerColor("--color-provider-text"),
         captionColor: providerColor("--color-provider-caption"),
@@ -4434,6 +4518,7 @@
     };
 
     function callWidget(method, ...args) {
+      if (checkingExample && (method === "play" || method === "replay")) return false;
       if (!widgetReady || !widget || typeof widget[method] !== "function") {
         recordCaptionTrace("widget.command-rejected", { command: method, reason: "not-ready" });
         setTrainerLabel(el.status, "Player is not ready yet.");
@@ -4667,6 +4752,7 @@
       else callWidget("previous");
     });
     el.playPauseBtn.addEventListener("click", () => {
+      if (waitForExampleApproval()) return;
       if (phrasePlayPending && state.source === "youglish" && !youglishPlayerReady) return;
       cancelPhrasePlay();
       recordCaptionTrace("ui.play-pause", { source: state.source });
@@ -4678,6 +4764,7 @@
       }
     });
     el.replayBtn.addEventListener("click", () => {
+      if (waitForExampleApproval()) return;
       recordCaptionTrace("ui.replay", { source: state.source });
       if (state.source === "tatoeba") {
         el.tatoebaAudio.currentTime = 0;
@@ -4952,6 +5039,11 @@
       try {
         const sessionResponse = await fetch("/api/session", { cache: "no-store", credentials: "same-origin" });
         const sessionData = await sessionResponse.json().catch(() => null);
+        if (sessionResponse.ok && sessionData && typeof sessionData === "object") {
+          billingMode = sessionData.billingMode ?? "off";
+          checkingExample = billingMode === "enforce";
+        }
+        videosLocked = sessionData?.user?.videosLocked === true;
         if (sessionResponse.ok && sessionData && sessionData.user && typeof sessionData.user.id === "string") {
           sessionUser = sessionData.user;
         }
@@ -4993,7 +5085,7 @@
         return;
       }
 
-      if (fullVideoMode && !sessionUser) {
+      if (fullVideoMode && (!sessionUser || videosLocked)) {
         window.location.replace("/videos");
         return;
       }
@@ -5007,7 +5099,7 @@
           "listen-to-learn-youtube-progress-v1:" + encodeURIComponent(sessionUser.id),
           "listen-to-learn-youtube-progress-v1"
         ];
-        if (window.ListenToLearnVideoProgressSync) {
+        if (!videosLocked && window.ListenToLearnVideoProgressSync) {
           accountVideoProgressSync = window.ListenToLearnVideoProgressSync.create({
             intervalMs: 15_000,
             send: async (snapshot, options) => {

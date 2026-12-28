@@ -9,6 +9,9 @@ const routes = readdirSync(new URL("../../app/", import.meta.url), { recursive: 
   .filter(file => /(^|\/)page\.tsx$/.test(file))
   .map(file => "/" + file.replace(/\/?page\.tsx$/, ""));
 routes.push("/trainer?phrase=did+you");
+// The native shell has neither owner tools nor checkout. Direct navigation
+// to either web-only path must keep the standard mobile landing page.
+const webOnly = new Set(["/admin", "/plans"]);
 
 // Compare the actual production builds, excluding the website's floating feedback
 // widget and the browser install prompt. Both pages receive the same test data.
@@ -44,14 +47,18 @@ for (const [locale, width, signedIn] of [["ru-RU", 320, false], ["en-US", 412, t
   test.describe(locale, () => {
     test.use({ locale, viewport: { width, height: 740 } });
     for (const path of routes) {
-      test("packaged page matches the website at " + path, async ({ page, context, baseURL }) => {
+      const restricted = webOnly.has(path);
+      const title = restricted ? "web requires a session and native falls back to Home at " : "packaged page matches the website at ";
+      test(title + path, async ({ page, context, baseURL }) => {
         const app = await context.newPage();
         const errors: string[] = [];
         const user = signedIn ? { id: "reader", name: "Reader", email: "reader@example.com" } : null;
         let retryLogout = false;
+        const billingRequests: string[] = [];
         await context.route("**/*", route => {
           const { origin, pathname } = new URL(route.request().url());
           if (origin !== packaged && origin !== baseURL) return route.abort();
+          if (origin === packaged && /^\/api\/(admin|subscription)(\/|$)/.test(pathname)) billingRequests.push(pathname);
           if (pathname === "/api/catalog") return route.fulfill({ json: { cards: catalogFixture, formats: {}, mechanisms: {} } });
           if (pathname === "/api/logout") return route.fulfill({ status: retryLogout ? 200 : 503, json: {} });
           if (pathname.startsWith("/api/")) return route.fulfill({
@@ -62,9 +69,14 @@ for (const [locale, width, signedIn] of [["ru-RU", 320, false], ["en-US", 412, t
           return existsSync(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404 });
         });
 
+        if (restricted) {
+          const denied = await page.goto(path);
+          expect(denied?.status()).toBe(401);
+        }
+        const webPath = restricted ? "/" : path;
         await Promise.all([page, app].map(async current => {
           current.on("pageerror", e => errors.push(e.message));
-          await current.goto(current === app ? packaged + path : path);
+          await current.goto(current === app ? packaged + path : webPath);
           await expect(current.locator("main").first()).toBeVisible();
           if (path === "/logout") await expect(current.locator(".page-actions button")).toBeVisible();
           if (path.startsWith("/trainer")) {
@@ -93,6 +105,7 @@ for (const [locale, width, signedIn] of [["ru-RU", 320, false], ["en-US", 412, t
           await expect(app).toHaveURL(packaged + "/");
           await expect(app.locator(".landing-final")).toBeVisible();
         }
+        if (restricted) expect(billingRequests).toEqual([]);
         expect(errors).toEqual([]);
       });
     }

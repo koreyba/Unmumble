@@ -21,8 +21,9 @@ export async function requestPracticeJson<T>(
   fallbackError: string,
 ): Promise<T> {
   const response = await fetch(url, init);
-  const data = await response.json().catch(() => null) as (T & { error?: string }) | null;
+  const data = await response.json().catch(() => null) as (T & { error?: string; code?: string }) | null;
   if (!response.ok || !data) {
+    if (data?.code === "plan_required") throw new Error("billing.studyLocked");
     throw new Error(data?.error || fallbackError);
   }
   return data;

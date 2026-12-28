@@ -1,5 +1,7 @@
 "use client";
 
+import { LockedFeature } from "@/app/components/subscription-panel";
+
 import "../styles/workspace.css";
 import "../styles/library-focus.css";
 import "../styles/repeat.css";
@@ -218,12 +220,34 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
       if (seq === boardRequestSeqRef.current) setReviewBoard(data);
     } catch (reason) {
       if (reason instanceof Error && reason.name === "AbortError") return;
-      if (seq === boardRequestSeqRef.current) setReviewError("repeat.loadError");
+      if (seq !== boardRequestSeqRef.current) return;
+      if (reason instanceof Error && reason.message === "billing.studyLocked") {
+        setReviewBoard(null);
+        setReviewError("billing.studyLocked");
+        return;
+      }
+      setReviewError("repeat.loadError");
     } finally {
       if (seq === boardRequestSeqRef.current) {
         boardLoadingRef.current = false;
         setReviewLoading(false);
       }
+    }
+  }, []);
+
+  const requestReview = useCallback(async <T,>(...args: Parameters<typeof requestPracticeJson>) => {
+    try {
+      return await requestPracticeJson<T>(...args);
+    } catch (reason) {
+      if (reason instanceof Error && reason.message === "billing.studyLocked") {
+        boardRequestSeqRef.current += 1;
+        boardAbortRef.current?.abort();
+        boardLoadingRef.current = false;
+        setReviewLoading(false);
+        setReviewBoard(null);
+        setReviewError("billing.studyLocked");
+      }
+      throw reason;
     }
   }, []);
 
@@ -1394,11 +1418,14 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
                   </div>
                 ))}
 
-                {reviewOpen ? (
+                {reviewOpen && reviewError === "billing.studyLocked" && (
+                  <LockedFeature visible={sessionUser?.subscriptionsVisible} message="billing.studyLocked" />
+                )}
+                {reviewOpen && reviewError !== "billing.studyLocked" && (
                   <RepeatPanel
                     key={tour ? reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0 : undefined}
                     onReveal={tour ? () => setTourRevealed(true) : undefined}
-                    request={tour ? requestTourReview : undefined}
+                    request={tour ? requestTourReview : requestReview}
                     board={reviewBoard}
                     error={reviewError ? t(reviewError) : ""}
                     loading={reviewLoading || loading}
@@ -1412,7 +1439,8 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
                     searchQuery={practiceSearch}
                     speakingId={speech.speakingId}
                   />
-                ) : (
+                )}
+                {!reviewOpen && (
                   <>
                 {focus && practiceFiltered && (
                   <div className="filter-chips">

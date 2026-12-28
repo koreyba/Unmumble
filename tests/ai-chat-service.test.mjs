@@ -62,6 +62,7 @@ function createHarness(overrides = {}) {
     },
     async finishTurn(userId, chatId, clientMessageId, completion) {
       calls.finish = { userId, chatId, clientMessageId, completion };
+      return { attempt: { id: completion.attemptId, status: "complete" } };
     },
     async failTurn(userId, chatId, clientMessageId, errorCode, attemptId, terminal) {
       calls.fail = {
@@ -548,4 +549,34 @@ test("turn cancellation delegates only owner and stable turn identity to persist
     clientMessageId: "turn-a",
   }]);
   assert.deepEqual(result, { ok: true, turn: terminalTurn });
+});
+
+test("failed streamed generations release their allowance", async () => {
+  const harness = createHarness();
+  let released = 0;
+  await serviceModule.prepareAiChatGeneration({
+    ...request, chatRepository: harness.repository, sharedTools: SHARED_TOOLS,
+    toolTraceRepository: harness.toolTraceRepository, releaseAllowance: async () => { released++; },
+  }, harness.dependencies);
+  await harness.calls.generation.repository.failPendingAssistant({
+    assistantId: "assistant-row", errorCode: "internal_error",
+  });
+  assert.equal(released, 1);
+});
+
+test("late completion after Stop in another tab releases the slot without reporting success", async () => {
+  const harness = createHarness();
+  let releases = 0;
+  harness.repository.finishTurn = async () => ({
+    attempt: { id: "attempt-row", status: "failed", errorCode: "generation_cancelled" },
+  });
+  await serviceModule.prepareAiChatGeneration({
+    ...request, chatRepository: harness.repository, sharedTools: SHARED_TOOLS,
+    toolTraceRepository: harness.toolTraceRepository, releaseAllowance: async () => { releases++; },
+  }, harness.dependencies);
+  await harness.calls.generation.repository.completePendingAssistant({
+    assistantId: "assistant-row", text: "late reply", provider: "test", model: "test",
+  });
+  assert.equal(releases, 1);
+  assert.equal(harness.calls.operationalEvents.some(row => row.event === "ai_chat_generation_completed"), false);
 });

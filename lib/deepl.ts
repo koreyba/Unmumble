@@ -1,4 +1,6 @@
 import { env } from "cloudflare:workers";
+import { reserve } from "@/lib/subscriptions/meter";
+import { billingForRequest, mode } from "@/lib/subscriptions/plans";
 import {
   IntegrationSecretError,
   readIntegrationSecret,
@@ -14,7 +16,7 @@ type TranslationResponse = {
 export class DeepLError extends Error {
   constructor(
     message: string,
-    public readonly code: "not_configured" | "upstream" | "empty",
+    public readonly code: "not_configured" | "upstream" | "empty" | "plan_required" | "quota_exhausted",
   ) {
     super(message);
   }
@@ -53,11 +55,13 @@ async function deeplApiKey(userId?: string) {
       apiKey = (await readIntegrationSecret(userId, "deepl")) || undefined;
     } catch (error) {
       if (!(error instanceof IntegrationSecretError)) throw error;
+      if (mode(env) === "enforce") throw new DeepLError("Cannot read the personal translation key.", "not_configured");
     }
   }
+  const personal = Boolean(apiKey);
   apiKey ||= getDefaultDeeplApiKey();
   if (!apiKey) throw new DeepLError("Translation is not configured yet.", "not_configured");
-  return apiKey;
+  return { apiKey, personal };
 }
 
 function deeplEndpoint(apiKey: string, path: string) {
@@ -72,7 +76,7 @@ type DeepLLanguage = {
 };
 
 export async function listDeeplTargetLanguages(userId: string) {
-  const apiKey = await deeplApiKey(userId);
+  const { apiKey } = await deeplApiKey(userId);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), DEEPL_TIMEOUT_MS);
   let response: Response;
@@ -100,16 +104,38 @@ export async function listDeeplTargetLanguages(userId: string) {
 export async function translateEnglishToNativeLanguage(
   texts: string[],
   context = "",
-  options: { request?: Request; targetLanguage?: string; preferQuality?: boolean } = {},
+  options: { request?: Request; targetLanguage?: string; preferQuality?: boolean; extension?: boolean } = {},
 ): Promise<string[]> {
   const cleaned = texts.map(cleanTranslationText).filter(Boolean);
   if (!cleaned.length) return [];
 
   const user = options.request ? getAuthenticatedUser(options.request) : null;
-  const apiKey = await deeplApiKey(user?.subject);
+  const { apiKey, personal } = await deeplApiKey(user?.subject);
   const targetLanguage =
     options.targetLanguage || (user ? await getNativeLanguage(user.subject) : DEFAULT_NATIVE_LANGUAGE);
 
+  const translate = () => translateBatch(apiKey, targetLanguage, cleaned, context, options.preferQuality);
+  if (personal || mode(env) === "off") return translate();
+  if (!user || !options.request) {
+    if (mode(env) === "enforce") throw new DeepLError("Sign in to translate.", "plan_required");
+    return translate();
+  }
+  const characters = cleaned.reduce((total, text) => total + Array.from(text).length, 0);
+  const billing = billingForRequest(env, new URL(options.request.url));
+  const reservation = await reserve(billing, user.subject, "characters", characters, options.extension ? "chrome" : "core")
+    .catch(() => { throw new DeepLError("Could not check translation allowance.", "upstream"); });
+  if (!reservation.ok) {
+    throw new DeepLError(reservation.message, reservation.status === 403 ? "plan_required" : "quota_exhausted");
+  }
+  try {
+    return await translate();
+  } catch (error) {
+    await reservation.release().catch(() => console.warn("Could not release translation allowance."));
+    throw error;
+  }
+}
+
+async function translateBatch(apiKey: string, targetLanguage: string, cleaned: string[], context: string, preferQuality?: boolean) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), DEEPL_TIMEOUT_MS);
   let response: Response;
@@ -124,7 +150,7 @@ export async function translateEnglishToNativeLanguage(
         text: cleaned,
         source_lang: "EN",
         target_lang: targetLanguage,
-        ...(options.preferQuality ? { model_type: "prefer_quality_optimized" } : {}),
+        ...(preferQuality ? { model_type: "prefer_quality_optimized" } : {}),
         ...(cleanTranslationText(context) ? { context: cleanTranslationText(context) } : {}),
       }),
       signal: controller.signal,

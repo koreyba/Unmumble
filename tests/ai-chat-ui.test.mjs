@@ -78,8 +78,10 @@ test("only explicit Stop cancels the server turn while transport errors reconcil
   assert.match(source, /body: JSON\.stringify\(\{\}\)/);
   assert.match(source, /function stopPendingTurn\(\)/);
   assert.match(source, /stop\(\);\s*void cancelPendingTurn\(\);/s);
-  assert.match(source, /onError: \(\) => void recoverPendingTurn\(\)/);
-  assert.doesNotMatch(source, /onError: \(\) => void cancelPendingTurn\(\)/);
+  const onError = source.match(/onError: \(reason\) => \{([\s\S]*?)\n    \},/)?.[1] || "";
+  assert.match(onError, /const denial = messageDenial\(reason\)/);
+  assert.match(onError, /if \(!denial\) return void recoverPendingTurn\(\)/);
+  assert.doesNotMatch(onError, /cancelPendingTurn\(/);
   assert.match(source, /shouldRecoverAiChatFinishedStream\(\{/);
   assert.match(source, /shouldSettleAiChatStreamFromCanonical\(\{/);
   assert.match(source, /setLocallyTerminalClientMessageId\(clientMessageId\);\s*updateActiveClientMessageId\(null\);\s*clearError\(\);\s*stop\(\);/s);

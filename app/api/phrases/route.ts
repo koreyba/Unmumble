@@ -111,6 +111,7 @@ export async function backfillTranslations(userId: string, request: Request) {
       }
     }
   } catch (error) {
+    if (error instanceof DeepLError && (error.code === "plan_required" || error.code === "quota_exhausted")) return;
     console.error("Phrase translation backfill failed:", error);
   }
 }
@@ -222,6 +223,14 @@ export async function GET(request: Request) {
         p.updated_at DESC
     `).bind(user.subject, user.subject, user.subject).all<CatalogJoinedRow & { practice_meaning_id: string | null }>();
     const phrases = mapPhraseRows(result.results);
+    if (new URL(request.url).searchParams.get("export") === "words") {
+      const words = phrases.filter(row => row.status !== "pick")
+        .map(({ text, translation, context, status }) => ({ text, translation, context, status }));
+      return Response.json({ words }, { headers: {
+        "Cache-Control": "private, no-store",
+        "Content-Disposition": 'attachment; filename="unmumble-words.json"',
+      } });
+    }
     const needsBackfill = result.results.some((row) =>
       row.status !== "pick" && !row.translation && row.practice_meaning_id === null);
     const body = JSON.stringify({ phrases, user: publicUser(user) });

@@ -1,5 +1,7 @@
 "use client";
 
+import { LockedFeature } from "@/app/components/subscription-panel";
+
 import { useTranslate } from "@/app/components/interface-language";
 import {
   type ReactNode,
@@ -53,6 +55,8 @@ function generationFailureMessage(metadata: AiChatUiMetadata | undefined) {
 }
 
 export function ChatConversation({
+  readOnly,
+  subscriptionsVisible,
   chat,
   draft,
   generationConfigured,
@@ -61,6 +65,8 @@ export function ChatConversation({
   refresh,
   sidebarOpen,
 }: Readonly<{
+  readOnly?: boolean;
+  subscriptionsVisible?: boolean;
   chat: AiChatClientDetail;
   draft: string;
   generationConfigured: boolean;
@@ -209,7 +215,7 @@ export function ChatConversation({
                 )}
                 {failed && (
                   <Notice
-                    action={(
+                    action={!readOnly && (
                       <Button
                         disabled={turnBusy || !generationConfigured}
                         icon={<RetryIcon />}
@@ -219,7 +225,7 @@ export function ChatConversation({
                     className="ai-chat-message-failure"
                     tone="danger"
                   >
-                    {t(generationFailureMessage(message.metadata))}
+                    {t(readOnly ? "chat.failed" : generationFailureMessage(message.metadata))}
                   </Notice>
                 )}
               </article>
@@ -260,7 +266,14 @@ export function ChatConversation({
         />
       )}
 
-      <AiChatComposer
+      {readOnly ? <Notice action={turnBusy && (
+        <Button size="sm" disabled={cancelling} onClick={stopPendingTurn}>
+          {t(cancelling ? "chat.stoppingResponse" : "chat.stop")}
+        </Button>
+      )}>
+        <LockedFeature visible={subscriptionsVisible} message="billing.chatLocked" />
+        {turnControlError && <span>{t(turnControlError)}</span>}
+      </Notice> : <AiChatComposer
         cancelling={cancelling}
         chatId={chat.id}
         draft={draft}
@@ -274,7 +287,7 @@ export function ChatConversation({
         turnBusy={turnBusy}
         turnControlError={turnControlError}
         turnRecoveryNotice={turnRecoveryNotice}
-      />
+      />}
     </section>
   );
 }

@@ -1,4 +1,7 @@
 /** Cloudflare Worker entry point for Unmumble. */
+import { isAdminPage, isPlansPage, subscriptionRequest } from "./subscriptions";
+import { billingForRequest, mode, includesPlan, subscriptionsVisible } from "@/lib/subscriptions/plans";
+import { access } from "@/lib/subscriptions/access";
 import handler from "vinext/server/app-router-entry";
 import { createRemoteJWKSet } from "jose";
 import { backfillTranslations } from "@/app/api/phrases/route";
@@ -182,6 +185,7 @@ function scheduleBackfill(userId: string, request: Request, ctx: ExecutionContex
 const worker = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const requestUrl = new URL(request.url);
+    env = billingForRequest(env, requestUrl);
     const pathname = requestUrl.pathname;
     if (pathname === "/api/demo-access") {
       try {
@@ -242,7 +246,12 @@ const worker = {
       try {
         const identity = await resolveAppSession(request, sessionStore);
         if (identity) await migrateLegacyOwnerData(identity);
-        const response = optionalSessionResponse(identity);
+        const policy = mode(env);
+        const plan = identity && policy === "enforce" ? (await access(env, identity.subject)).plan : null;
+        const response = optionalSessionResponse(identity, policy, {
+          ...(plan ? { chatLocked: plan !== "pro", videosLocked: !includesPlan(plan, "core") } : {}),
+          ...(subscriptionsVisible(env) ? { subscriptionsVisible: true } : {}),
+        });
         if (request.method === "HEAD") {
           return new Response(null, { status: response.status, headers: response.headers });
         }
@@ -267,7 +276,7 @@ const worker = {
       return withPublicCache(response, pathname);
     }
 
-    if (isMissingPageRequest(request)) return pageNotFoundResponse(request);
+    if (!isAdminPage(pathname) && !isPlansPage(pathname) && isMissingPageRequest(request)) return pageNotFoundResponse(request);
 
     let identity;
     try {
@@ -277,16 +286,30 @@ const worker = {
       return sessionUnavailableResponse();
     }
     if (!identity) {
-      if (pathname === "/api/translate" && request.method === "POST") {
+      if (pathname === "/api/translate" && request.method === "POST" && mode(env) !== "enforce") {
         return handler.fetch(new Request(request, { headers }), env, ctx);
       }
       return unauthorizedResponse();
     }
 
     if (pathname === "/api/delete-account") return deleteAccount(request, identity, env);
+    try {
+      const handled = await subscriptionRequest(request, env, identity.subject);
+      if (handled) return handled;
+    } catch {
+      return Response.json({ error: "Could not check subscription." },
+        { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
     headers.set(AUTHENTICATED_USER_HEADER, encodeUserContext(identity));
     const forwardedRequest = new Request(request, { headers });
     const response = await handler.fetch(forwardedRequest, env, ctx);
+    if (isAdminPage(pathname) || isPlansPage(pathname)) {
+      const safe = new Response(response.body, response);
+      safe.headers.set("Cache-Control", "private, no-store");
+      safe.headers.set("X-Frame-Options", "DENY");
+      safe.headers.set("X-Robots-Tag", "noindex");
+      return safe;
+    }
     const searchParams = requestUrl.searchParams;
     if (
       response.ok

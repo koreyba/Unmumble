@@ -38,7 +38,7 @@ function cleanContext(value = "") {
   return value.normalize("NFC").trim().replace(/\r\n?/gu, "\n");
 }
 
-async function translateMissing(db: D1Database, user: AuthenticatedUser, entries: Entry[]) {
+async function translateMissing(db: D1Database, user: AuthenticatedUser, entries: Entry[], origin: string) {
   if (entries.every(row => row.translation)) return;
   const targets = await getImportTargets(db, user.subject, entries.map(row => row.text));
   // DeepL applies one context to every text in a request.
@@ -58,7 +58,7 @@ async function translateMissing(db: D1Database, user: AuthenticatedUser, entries
     }
   }
   if (!batches.length) return;
-  const request = new Request("https://unmumble.online/mcp", {
+  const request = new Request(new URL("/mcp", origin), {
     headers: { [AUTHENTICATED_USER_HEADER]: encodeUserContext(user) },
   });
   const deadline = Promise.withResolvers<null>();
@@ -92,6 +92,7 @@ function contextWarning(row: Entry, saved: { translation: string; context: strin
 
 export async function importPhrases(
   db: D1Database, user: AuthenticatedUser, input: Entry[], category?: VocabularyCategory,
+  origin = "https://unmumble.online",
 ) {
   const rows: Row[] = [];
   const valid: number[] = [];
@@ -101,7 +102,7 @@ export async function importPhrases(
     else rows[index] = { index, status: "error", error: "Invalid text, translation or context." };
     return { text, context: cleanContext(entry.context) || undefined, translation: entry.translation || undefined };
   });
-  await translateMissing(db, user, valid.map(index => entries[index]));
+  await translateMissing(db, user, valid.map(index => entries[index]), origin);
 
   async function save(indices: number[]) {
     const group = indices.map(index => ({ ...entries[index], automatic: !input[index].translation, category }));

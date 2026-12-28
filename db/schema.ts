@@ -574,3 +574,78 @@ export const phrasePracticeEvents = sqliteTable("phrase_practice_events", {
     sql`length(${table.errorContext}) <= 200 AND (${table.rating} IN ('again', 'hard') OR ${table.errorContext} = '')`,
   ),
 ]);
+
+export const billingSources = sqliteTable("billing_sources", {
+  provider: text("provider").notNull(),
+  externalId: text("external_id").notNull(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  revision: integer("revision").notNull(),
+  plan: text("plan").notNull(),
+  status: text("status").notNull(),
+  periodEnd: integer("period_end").notNull(),
+  nextPlan: text("next_plan"),
+}, table => [
+  primaryKey({ columns: [table.provider, table.externalId] }),
+  index("idx_billing_sources_user").on(table.userId),
+  check("billing_plan", sql`${table.plan} IN ('chrome','core','pro')`),
+  check("billing_status", sql`${table.status} IN ('active','canceling','grace','revoked')`),
+  check("billing_next", sql`${table.nextPlan} IN ('chrome','core','pro')`),
+]);
+
+export const accessGifts = sqliteTable("access_gifts", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  plan: text("plan").notNull(),
+  until: integer("until"),
+}, table => [check("gift_plan", sql`${table.plan} IN ('chrome','core','pro')`)]);
+
+export const usageLimits = sqliteTable("usage_limits", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  metric: text("metric").notNull(),
+  allowance: integer("allowance").notNull(),
+}, table => [
+  primaryKey({ columns: [table.userId, table.metric] }),
+  check("usage_allowance", sql`${table.allowance} >= 0`),
+]);
+
+export const usageCounters = sqliteTable("usage_counters", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  metric: text("metric").notNull(),
+  period: integer("period").notNull(),
+  generation: text("generation").notNull(),
+  used: integer("used").notNull(),
+}, table => [
+  primaryKey({ columns: [table.userId, table.metric, table.period] }),
+  check("usage_count", sql`${table.used} >= 0`),
+]);
+
+export const dailyExamples = sqliteTable("daily_examples", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  period: integer("period").notNull(),
+  reference: text("reference").notNull(),
+}, table => [primaryKey({ columns: [table.userId, table.period, table.reference] })]);
+
+export const accessAudit = sqliteTable("access_audit", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  actor: text("actor").notNull(),
+  at: integer("at").notNull(),
+  action: text("action").notNull(),
+  details: text("details").notNull(),
+  reason: text("reason").notNull(),
+}, table => [
+  index("idx_access_audit_user").on(table.userId, table.id),
+  uniqueIndex("idx_access_reset_operation")
+    .on(table.userId, table.actor, sql`json_extract(${table.details}, '$.operationId')`)
+    .where(sql`${table.action} = 'reset'`),
+]);
+
+export const aiReplySlots = sqliteTable("ai_reply_slots", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  period: integer("period").notNull(),
+  attemptId: text("attempt_id").references(() => aiChatAssistantAttempts.id, { onDelete: "cascade" }),
+  expiresAt: integer("expires_at").notNull(),
+}, table => [
+  index("idx_reply_slots_period").on(table.userId, table.period),
+  uniqueIndex("idx_reply_slot_attempt").on(table.attemptId),
+]);

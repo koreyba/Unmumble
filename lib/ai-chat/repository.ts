@@ -119,6 +119,7 @@ export type AiChatTurn = {
 };
 
 type RepositoryOptions = {
+  replySlotId?: string;
   createId?: (kind: "chat" | "target" | "message" | "attempt") => string;
   now?: () => string;
   practiceReader?: ReturnType<typeof createVocabularyPracticeReader>;
@@ -1312,6 +1313,20 @@ export function createAiChatRepository(
     ];
     let results: D1Result<unknown>[];
     try {
+      // Settle in the same transaction. A lost response cannot leave an
+      // uncharged success. Deleting the chat later preserves consumed quota.
+      if (options.replySlotId) {
+        completionStatements.push(
+          db.prepare(`INSERT INTO usage_counters (user_id, metric, period, generation, used)
+            SELECT s.user_id, 'turns', s.period, s.id, 1 FROM ai_reply_slots s
+            JOIN ai_chat_assistant_attempts a ON a.id = s.attempt_id
+            WHERE s.id = ? AND s.user_id = ? AND s.attempt_id = ? AND a.status = 'complete'
+            ON CONFLICT(user_id, metric, period) DO UPDATE SET used = used + 1`)
+            .bind(options.replySlotId, userId, input.attemptId),
+          db.prepare("DELETE FROM ai_reply_slots WHERE id = ? AND user_id = ? AND attempt_id = ?")
+            .bind(options.replySlotId, userId, input.attemptId),
+        );
+      }
       results = await db.batch(completionStatements);
     } catch (error) {
       const completed = await findTurn(userId, chatId, clientMessageId);

@@ -40,7 +40,8 @@ test("every AI route stays dynamic, authenticated, owner-scoped, and uncached", 
     assert.doesNotMatch(source, /request\.json\(\)/, name);
     assert.doesNotMatch(source, /process\.env|OPENROUTER_API_KEY\s*[:=]\s*["']sk-/, name);
   }
-  assert.match(routeSources.messages, /createAiChatRepository\(db\)/);
+  assert.match(routeSources.messages, /createAiChatRepository\(db, \{ replySlotId: reservation\.slot\?\.id \}\)/);
+  assert.match(routeSources.messages, /bindAllowance: reservation\.slot\?\.bind/);
   assert.match(routeSources.messages, /agentTools\(\{/);
   assert.match(routeSources.meanings, /savePracticeCards\(db, user.subject/);
   assert.match(routeSources.messages, /createAiChatToolTraceRepository\(db\)/);

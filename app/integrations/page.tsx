@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useCallback, useEffect, useState } from "react";
+import { SubscriptionPanel } from "@/app/components/subscription-panel";
 import { InstallSettings } from "@/app/components/install-app";
 import { InterfaceLanguageSettings, useTranslate } from "@/app/components/interface-language";
 import { AppearanceSettings } from "@/app/components/appearance-settings";
@@ -325,6 +326,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
             <p className="settings-email">{session.email}</p>
             {session.id.startsWith("demo:play-") && <Notice>{t("demo.shared")}</Notice>}
           </section>
+          {session.subscriptionsVisible && <SubscriptionPanel />}
           <AppearanceSettings />
           <InterfaceLanguageSettings />
           <div className="settings-line">
@@ -382,6 +384,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
         </div>
 
         <div className="settings-card-stack">
+          {session.subscriptionsVisible && <SubscriptionPanel />}
           <InterfaceLanguageSettings />
           <Card as="section" aria-labelledby="native-language-title" className="settings-card native-language-card" padded>
             <p className="settings-card__label">{t("settings.language")}</p>

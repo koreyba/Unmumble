@@ -1,5 +1,7 @@
 "use client";
 
+import { LockedFeature } from "@/app/components/subscription-panel";
+
 import { useTranslate } from "@/app/components/interface-language";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChatConversation } from "@/app/components/ai-chat-conversation";
@@ -53,7 +55,7 @@ function chatListTime(value: string) {
     : date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-export function ChatWorkspace() {
+export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readonly<{ readOnly?: boolean; subscriptionsVisible?: boolean }>) {
   const t = useTranslate();
   const [chats, setChats] = useState<AiChatClientSummary[]>([]);
   const [chat, setChat] = useState<AiChatClientDetail | null>(null);
@@ -334,6 +336,7 @@ export function ChatWorkspace() {
         <Button
           block
           className="ai-chat-new"
+          disabled={readOnly}
           icon={<PlusIcon />}
           loading={creating}
           onClick={() => void createChat()}
@@ -391,13 +394,17 @@ export function ChatWorkspace() {
             {t(error)}
           </Notice>
         )}
-        {initialLoading ? (
+        {initialLoading && (
           <output aria-label={t("chat.loadingConversation")} className="ai-chat-conversation-loading">
             <Skeleton className="ai-chat-skeleton-bubble" />
             <Skeleton className="ai-chat-skeleton-bubble" />
             <Skeleton className="ai-chat-skeleton-bubble" />
           </output>
-        ) : !chat ? (
+        )}
+        {!initialLoading && !chat && readOnly && (
+          <div className="ai-chat-empty-panel"><LockedFeature visible={subscriptionsVisible} message="billing.chatLocked" /></div>
+        )}
+        {!initialLoading && !chat && !readOnly && (
           <EmptyState
             action={(
               <Button
@@ -413,11 +420,14 @@ export function ChatWorkspace() {
             icon={<MessageIcon />}
             title={t("chat.start")}
           />
-        ) : (
+        )}
+        {!initialLoading && chat && (
           <ChatConversation
             chat={chat}
             draft={drafts[chat.id] || ""}
-            generationConfigured={generationConfigured}
+            readOnly={readOnly}
+            subscriptionsVisible={subscriptionsVisible}
+            generationConfigured={generationConfigured && !readOnly}
             key={chat.id}
             onDraftChange={(value) => setDrafts((current) => ({ ...current, [chat.id]: value }))}
             onOpenSidebar={() => setSidebarOpen(true)}

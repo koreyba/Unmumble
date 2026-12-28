@@ -21,7 +21,23 @@ import {
 } from "@/lib/ai-chat/client";
 import { observeCanonicalMessages } from "@/lib/ai-chat/canonical-sync";
 import { requestAiChatJson } from "@/lib/ai-chat/client-http";
+import { useTranslate } from "@/app/components/interface-language";
+import { localTime } from "@/app/components/subscription-panel";
 import { getBrowserTimeZone } from "@/app/components/workspace/practice-memory-client";
+
+// The transport surfaces a rejected POST as an Error containing its response body.
+// Only an explicit pre-generation denial rules out an uncertain delivery.
+function messageDenial(error: Error) {
+  try {
+    const data = JSON.parse(error.message);
+    if (data?.code === "plan_required") return { code: "plan_required" as const };
+    if (data?.code === "quota_exhausted" && Number.isSafeInteger(data.resetAt)
+        && data.resetAt > 0 && data.resetAt <= 8640000000000000) {
+      return { code: "quota_exhausted" as const, resetAt: data.resetAt as number };
+    }
+  } catch { /* Network and stream errors still require canonical recovery. */ }
+  return null;
+}
 
 export type AiChatRefreshOptions = { quiet?: boolean; detailOnly?: boolean };
 
@@ -45,6 +61,7 @@ export function useAiChatTurnController({
   onFollowLatest,
   refresh,
 }: TurnControllerOptions) {
+  const t = useTranslate();
   const [turnControlError, setTurnControlError] = useState("");
   const [turnRecoveryNotice, setTurnRecoveryNotice] = useState("");
   const [recoverableOutbound, setRecoverableOutbound] = useState<AiChatOutboundTurn | null>(null);
@@ -220,6 +237,7 @@ export function useAiChatTurnController({
     messages: canonicalMessages,
     transport,
     onFinish: ({ finishReason, isAbort, isDisconnect, isError }) => {
+      if (isError && !activeClientMessageId.current) return;
       if (shouldRecoverAiChatFinishedStream({
         finishReason,
         isAbort,
@@ -235,7 +253,24 @@ export function useAiChatTurnController({
       updateActiveClientMessageId(null);
       void refresh(undefined, { quiet: true });
     },
-    onError: () => void recoverPendingTurn(),
+    onError: (reason) => {
+      const denial = messageDenial(reason);
+      if (!denial) return void recoverPendingTurn();
+      if (outboundTurn.current) {
+        const restored = reconcileAiChatOutboundTurn({
+          outbound: outboundTurn.current, currentDraft: draftRef.current, canonicalMessages: chat.messages,
+        });
+        updateDraft(restored.draft);
+        setRecoverableOutbound(restored.recoverable);
+      }
+      outboundTurn.current = null;
+      retryTerminalBaseline.current = null;
+      updateActiveClientMessageId(null);
+      setMessages(canonicalMessages);
+      setTurnRecoveryNotice("");
+      setTurnControlError(denial.code === "plan_required" ? "billing.unavailable"
+        : t("chat.limitReached") + " " + t("billing.resetAt", { date: localTime(denial.resetAt) }));
+    },
   });
 
   function recoverPendingTurn() {

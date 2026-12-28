@@ -8,6 +8,7 @@ import {
   type UIEvent as ReactUIEvent,
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -114,9 +115,11 @@ export function ChatConversation({
   const [chosen, setChosen] = useState<{ latest: string; id: string } | null>(null);
   const active = chosen?.latest === latestExercise ? chosen.id : latestExercise;
 
-  useEffect(() => {
+  // Scrolling into the follow zone must not move an exercise out from under a pointer.
+  const followIncoming = useEffectEvent(() => {
     if (following) messageEnd.current?.scrollIntoView({ behavior: "auto", block: "end" });
-  }, [following, messages, status]);
+  });
+  useEffect(() => { followIncoming(); }, [messages, status]);
 
   useEffect(() => {
     const dismiss = () => setSelection(null);

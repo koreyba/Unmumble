@@ -5,7 +5,7 @@ import { reconcileAiChatOutboundTurn } from "../lib/ai-chat/client-recovery.ts";
 import { compileExercise } from "../lib/ai-chat/exercise/markup.ts";
 import { createExercise } from "../lib/ai-chat/exercise/runtime.ts";
 
-const source = '<style>.choice { color: teal; font-weight: 600 }</style><input id="word"><button class="choice" id="check">Check</button><p id="out"></p>';
+const source = '<!--custom-style--><style>.choice { color: teal; font-weight: 600 }</style><input id="word"><button class="choice" id="check">Check</button><p id="out"></p>';
 const script = code => source + '<script>' + code + '</script>';
 const fence = '```unmumble-v1\n';
 const packet = 'Try this.\n\n' + fence + source + '\n```';
@@ -33,7 +33,7 @@ test("compiles only known elements, plain text, field properties and limited CSS
   assert.deepEqual(nodes[1].style, {color:"teal", "font-weight":"600"});
   assert.equal(nodes[1].id, "check");
   assert.deepEqual(nodes[1].children, ["Check"]);
-  const safe = compileExercise('<p style="color: red; position:fixed; background-image:url(x); font-size:99999px">Plain</p>');
+  const safe = compileExercise('<!--custom-style--><p style="color: red; position:fixed; background-image:url(x); font-size:99999px">Plain</p>');
   assert.deepEqual(safe.nodes[0].style, { color: "red" });
   for (const fragment of ['<iframe></iframe>','<img src="x">','<a href="/">go</a>', '<svg></svg>', '<form></form>',
     '<input type="file" id="file">', '<script src="/other"></script>', '<button id="x" onclick="run()">Click</button>',
@@ -43,8 +43,18 @@ test("compiles only known elements, plain text, field properties and limited CSS
 });
 
 test("six-digit colors survive numeric size limits without allowing arbitrary CSS", () => {
-  const { nodes } = compileExercise('<p style="color:#fff;background:#2563eb;border:1px solid #123456;width:4000px;padding:5000em;background-image:url(x)">Word</p>');
+  const { nodes } = compileExercise('<!--custom-style--><p style="color:#fff;background:#2563eb;border:1px solid #123456;width:4000px;padding:5000em;background-image:url(x)">Word</p>');
   assert.deepEqual(nodes[0].style, {color:"#fff", "background-color":"#2563eb", border:"1px solid #123456"});
+});
+
+test("the site owns the default appearance even when the model repeats earlier CSS", async () => {
+  const html = '<style>p{color:red;font-size:30px}</style><p style="background:white;display:flex">Word</p>';
+  const expected = { display:"flex" };
+  assert.deepEqual(compileExercise(html).nodes[0].style,expected);
+  const next = '<!--custom-style-->' + html;
+  const app = await createExercise('<button id="go">Go</button><script>function act(){return {html:' + JSON.stringify(next) + '}}</script>');
+  try { assert.deepEqual(app.act({id:"go",fields:{}}).nodes[0].style,expected); }
+  finally { app.dispose(); }
 });
 
 test("JavaScript keeps local state but has no browser, network, messaging, native or server bindings", async () => {

@@ -1,6 +1,24 @@
 import { MAX_ANSWER, type ExerciseNode, type ExerciseRequest, type ExerciseUpdate } from "./protocol.ts";
 import baseRules from "./surface.css?inline";
 
+// Class names in generated markup are private to the allowlisted CSS matcher.
+function configureControl(el: HTMLElement, type?: string) {
+  if (el instanceof HTMLButtonElement) {
+    el.type = "button";
+    el.className = "ui-button";
+  }
+  if (el instanceof HTMLSelectElement) el.className = "ui-select";
+  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+    if (el instanceof HTMLInputElement) {
+      el.type = type === "checkbox" ? "checkbox" : "text";
+      if (el.type === "text") el.className = "ui-input";
+    } else el.className = "ui-textarea";
+    el.autocomplete = "off";
+    el.maxLength = MAX_ANSWER;
+    el.spellcheck = false;
+  }
+}
+
 // Only the trusted compiler produces these nodes. No DOM parsing of strings,
 // guest event handlers, URL-bearing attributes or stylesheet injection.
 function materialize(node: ExerciseNode): Node {
@@ -10,21 +28,7 @@ function materialize(node: ExerciseNode): Node {
   for (const key of ["hidden", "disabled", "aria-label", "lang", "placeholder", "for", "value", "selected", "checked"]) {
     if (Object.hasOwn(node.attrs, key)) el.setAttribute(key, node.attrs[key]);
   }
-  // Class names in generated markup are private to the allowlisted CSS matcher.
-  if (el instanceof HTMLButtonElement) {
-    el.type = "button";
-    el.className = "ui-button";
-  }
-  if (el instanceof HTMLSelectElement) el.className = "ui-select";
-  if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-    if (el instanceof HTMLInputElement) {
-      el.type = node.attrs.type === "checkbox" ? "checkbox" : "text";
-      if (el.type === "text") el.className = "ui-input";
-    } else el.className = "ui-textarea";
-    el.autocomplete = "off";
-    el.maxLength = MAX_ANSWER;
-    el.spellcheck = false;
-  }
+  configureControl(el, node.attrs.type);
   for (const [name, value] of Object.entries(node.style)) el.style.setProperty(name, value);
   for (const child of node.children) el.appendChild(materialize(child));
   return el;

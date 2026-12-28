@@ -41,7 +41,9 @@ The site UI kit supplies cards, buttons, chips and fields. Custom activities imp
 
 On request a template can include an optional top-level `theme` with a six-digit hex `accent`, integer `fontSize` (14–22 px) or integer `radius` (0–28 px). Only these controls are mapped to local CSS variables. Grading, review and submission stay under host control.
 
-For a style-only follow-up send a single object such as `{"restyle":{"accent":"#2563eb","radius":8}}` in the same versioned fence. The client resolves this against the previous saved template in this conversation. It preserves the questions, creates a separate attempt and never replays custom HTML. An empty `restyle` restores the default appearance. A missing previous template fails closed. For bespoke layouts the tutor can generate a new HTML activity with the CSS subset below.
+For a style-only follow-up send a single object such as `{"restyle":{"accent":"#2563eb","radius":8}}` in the same versioned fence. The client resolves this against the previous saved template in this conversation. It preserves the questions, creates a separate attempt and never replays custom HTML. An empty `restyle` restores the default appearance. A missing previous template fails closed.
+
+HTML defaults to site colors and typography even if the model repeats CSS from a prior turn. Only flex layout, display and gap are applied by default. For an explicit design request the tutor starts the fragment with `<!--custom-style-->` to opt into the safe CSS subset. This marker is a presentation hint. It grants no additional script or browser privileges. Replacement content always inherits the initial mode.
 
 ## Custom HTML authoring contract
 

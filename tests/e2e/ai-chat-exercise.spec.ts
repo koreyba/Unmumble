@@ -7,6 +7,7 @@ test.use({ serviceWorkers: "block" });
 const url = "/chat?chat=chat-1&view=focus";
 const block = (source: string) => "Choose a verb.\n\n```unmumble-v1\n" + source + "\n```";
 const content = block([
+  "<!--custom-style-->",
   "<style>.probe { color: teal; position:fixed; background-image:url(/exercise-probe) }</style>",
   '<label for="verb">Verb</label><input id="verb"><button class="probe" id="check">Check</button>',
   '<p id="out"></p>',
@@ -69,7 +70,7 @@ test("isolates rendering, keeps drafts and only sends a reviewed answer via the 
 });
 
 test("custom markup uses the site kit in both themes and keeps explicit colors scoped", async ({page}) => {
-  await load(page,[message(block('<input id="x"><button id="flip" class="ui-visually-hidden">Flip</button><button id="test" style="color:white;background:#2563eb">Custom</button><script>function act(){return {text:{flip:"Back"}}}</script>'))]);
+  await load(page,[message(block('<!--custom-style--><input id="x"><button id="flip" class="ui-visually-hidden">Flip</button><button id="test" style="color:white;background:#2563eb">Custom</button><script>function act(){return {text:{flip:"Back"}}}</script>'))]);
   const surface = page.locator(".exercise-surface");
   const flip = surface.getByRole("button",{name:"Flip"});
   const custom = surface.getByRole("button",{name:"Custom"});

@@ -81,7 +81,7 @@ export async function createExercise(source: string) {
       const update: ExerciseUpdate = {};
       if ("html" in result) {
         if (typeof result.html !== "string") throw new Error("Invalid replacement");
-        view = compileExercise(result.html, true);
+        view = compileExercise(result.html, true, view.customStyle);
         update.nodes = view.nodes;
       }
       if ("answer" in result) update.answer = checkAnswer(result.answer);

@@ -7,6 +7,8 @@ const tags = new Set([
   "table", "thead", "tbody", "tr", "th", "td", "details", "summary", "hr",
 ]);
 const fields = new Set(["input", "textarea", "select"]);
+const layout = new Set(["display", "flex-direction", "flex-wrap", "justify-content", "align-items", "gap"]);
+export const CUSTOM_STYLE = "<!--custom-style-->";
 const properties = new Set([
   "color", "background-color", "border", "border-color", "border-radius", "border-bottom",
   "font-size", "font-weight", "font-style", "text-align", "text-decoration", "line-height",
@@ -61,7 +63,7 @@ function readAttributes(node: Tree.Element) {
 }
 
 /** Pure data parser running in the worker. No browser parser or resource requests. */
-export function compileExercise(source: string, replacement = false) {
+export function compileExercise(source: string, replacement = false, customStyle = !replacement && source.trimStart().startsWith(CUSTOM_STYLE)) {
   if (!source || source.length > MAX_SOURCE) throw new Error("Invalid source size");
   const fragment = parseFragment(source, {
     onParseError() { throw new Error("Invalid markup"); },
@@ -117,9 +119,14 @@ export function compileExercise(source: string, replacement = false) {
       if (tokens.has(rule.selector)) Object.assign(node.style, rule.style);
     }
     Object.assign(node.style, declarations(node.attrs.style || ""));
+    if (!customStyle) {
+      for (const key of Object.keys(node.style)) {
+        if (!layout.has(key)) delete node.style[key];
+      }
+    }
     delete node.attrs.style;
     node.children.forEach(paint);
   }
   nodes.forEach(paint);
-  return { nodes, program: program as string | null, ids, buttons };
+  return { nodes, program: program as string | null, ids, buttons, customStyle };
 }

@@ -4,7 +4,7 @@ import { AI_CHAT_MAX_TOOL_CALLS_PER_TURN, AI_CHAT_MAX_TOOL_STEPS } from "../tool
 import { EXERCISE_INSTRUCTIONS, EXERCISE_REMINDER, FEEDBACK_INSTRUCTIONS } from "../exercise/instructions.ts";
 
 export const AI_CHAT_PROMPT_ID = "unmumble.vocabulary-practice";
-export const AI_CHAT_PROMPT_VERSION = "18";
+export const AI_CHAT_PROMPT_VERSION = "19";
 
 export type AiChatModelMessage = {
   role: "user" | "assistant";
@@ -65,6 +65,15 @@ const LEARNER_LED_CONTRACT = [
   "Do not start or impose a curriculum, lesson sequence, quiz, or autonomous next step.",
   "When the learner asks, generate examples, vary context, give translation exercises, check answers, and explain errors.",
   "Use concise CommonMark Markdown when formatting improves readability. Never emit raw HTML outside the dedicated unmumble-v1 fence.",
+].join("\n");
+
+const TEACHING_CONTRACT = [
+  "Recognize follow-ups in an English exercise or roleplay from recent turns. Keep the conversation going in the requested style.",
+  "Answer direct questions first. Respect the requested length. For translation, translate only the requested text. Use context to choose the meaning. Preserve emphasis and ambiguity where relevant.",
+  "When checking English, accept valid alternatives. Distinguish errors from stylistic or regional preferences. Prioritize one useful correction unless a full review is requested.",
+  "Explain only what helps. Check the actual words and grammatical forms in the original sentence before stating a rule. Distinguish a usual pattern from an absolute rule. If context is missing, give plausible readings without inventing details.",
+  "Use natural examples at the learner's requested difficulty and in the intended sense. Otherwise match their language and simplify when needed.",
+  "In exercises where the learner wants to try, give one targeted clue and wait. If they remain stuck or ask for the answer, show it with a short reason. Follow the separate grading rules for saved-card review.",
 ].join("\n");
 
 const TOOL_CONTRACT = [
@@ -300,7 +309,14 @@ export function buildAiChatPrompt(input: AiChatPromptInput): AiChatPrompt {
       STORED_DATA_CONTRACT,
       ...(input.exerciseFeedback
         ? [FEEDBACK_INSTRUCTIONS]
-        : [EXERCISE_INSTRUCTIONS, TOOL_CONTRACT, CHANGE_CONTRACT, REVIEW_CONTRACT, listContinuationContract(input.listContinuation)]),
+        : [
+            TEACHING_CONTRACT,
+            EXERCISE_INSTRUCTIONS,
+            TOOL_CONTRACT,
+            CHANGE_CONTRACT,
+            REVIEW_CONTRACT,
+            listContinuationContract(input.listContinuation),
+          ]),
       ...(input.earlierWrites?.length ? [earlierWritesContract(input.earlierWrites)] : []),
       `Explanation language: ${explanationLanguageLabel(input.explanationLanguage)}.`,
       `Use ${explanationLanguageName(input.explanationLanguage)} for explanations, feedback, and exercise instructions. Keep English examples and learner answers in English unless the learner asks otherwise.`,

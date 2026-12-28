@@ -175,7 +175,7 @@ no continuation.
 ## Versioned Prompt Contract
 
 The prompt is isolated at `lib/ai-chat/prompts/vocabulary-practice.ts` with stable
-ID `unmumble.vocabulary-practice` and version `18`. The shared tool descriptions explain the
+ID `unmumble.vocabulary-practice` and version `19`. The shared tool descriptions explain the
 tools; the prompt names only the few that it needs for the review flow, and a test checks
 that they exist. Its contract is learner-led,
 uses CommonMark with a separate [interactive attachment](../../../lib/ai-chat/exercise/README.md), treats openings/targets/tool results as untrusted
@@ -187,8 +187,11 @@ configured explanation language and no tool call. Natural user references may re
 against bounded canonical history. The service passes prompt ID/version into privacy-safe lifecycle events; prompt text itself
 is never logged.
 
+For ordinary turns, `TEACHING_CONTRACT` guides follow-ups, translations, corrections,
+grammar explanations, examples and hints. Saved-card reviews keep their own grading rules.
+
 On a saved exercise submission or retry, the service disables tools and selects
-the feedback instructions. These omit the authoring examples, HTML protocol,
+the feedback instructions. These omit the teaching rules, authoring examples, HTML protocol,
 list continuation, and vocabulary operations. Safety, untrusted data boundaries,
 language, target context and earlier change records still apply. Text supplied
 by the learner never selects the feedback mode.

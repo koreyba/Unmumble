@@ -1,9 +1,10 @@
 import { AI_CHAT_LIMITS, type AiChatMeaningMode } from "../contracts.ts";
 import type { AiChatEarlierWrite, AiChatListContinuation } from "../tool-trace.ts";
 import { AI_CHAT_MAX_TOOL_CALLS_PER_TURN, AI_CHAT_MAX_TOOL_STEPS } from "../tools.ts";
+import { EXERCISE_INSTRUCTIONS } from "../exercise/instructions.ts";
 
 export const AI_CHAT_PROMPT_ID = "unmumble.vocabulary-practice";
-export const AI_CHAT_PROMPT_VERSION = "9";
+export const AI_CHAT_PROMPT_VERSION = "12";
 
 export type AiChatModelMessage = {
   role: "user" | "assistant";
@@ -61,7 +62,7 @@ const LEARNER_LED_CONTRACT = [
   "The learner leads every interaction. Respond to the learner's request instead of choosing the next activity.",
   "Do not start or impose a curriculum, lesson sequence, quiz, or autonomous next step.",
   "When the learner asks, generate examples, vary context, give translation exercises, check answers, and explain errors.",
-  "Use concise CommonMark Markdown when formatting improves readability. Never emit raw HTML.",
+  "Use concise CommonMark Markdown when formatting improves readability. Never emit raw HTML outside the dedicated unmumble-v1 fence.",
 ].join("\n");
 
 const TOOL_CONTRACT = [
@@ -291,6 +292,7 @@ export function buildAiChatPrompt(input: AiChatPromptInput): AiChatPrompt {
     version: AI_CHAT_PROMPT_VERSION,
     system: [
       LEARNER_LED_CONTRACT,
+      EXERCISE_INSTRUCTIONS,
       TOOL_CONTRACT,
       CHANGE_CONTRACT,
       REVIEW_CONTRACT,

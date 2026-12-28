@@ -8,12 +8,15 @@ import {
   type UIEvent as ReactUIEvent,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
 import { ArrowDownIcon, MenuIcon, RetryIcon, SparkleIcon } from "@/app/components/ai-chat-icons";
 import { ChatSelectionActions } from "@/app/components/ai-chat-selection-actions";
 import { AiChatComposer } from "@/app/components/ai-chat-composer";
+import { ChatExercise } from "./chat-exercise";
+import { isExerciseAnswer, readExercise, savedExercises } from "@/lib/ai-chat/exercise/protocol";
 import { ReportReply } from "@/app/components/report-reply";
 import { InteractiveEnglishText } from "@/app/components/interactive-english-text";
 import { Badge, Button, EmptyState, Notice } from "@/app/components/ui";
@@ -105,6 +108,10 @@ export function ChatConversation({
 
   // Messages that were already in the chat when it opened do not animate in.
   const [openingMessageIds] = useState(() => new Set(messages.map((message) => message.id)));
+  // Only saved assistant messages can start a worker. Keep one session per conversation.
+  const { exercises, latest: latestExercise } = useMemo(() => savedExercises(chat.messages), [chat.messages]);
+  const [chosen, setChosen] = useState<{ latest: string; id: string } | null>(null);
+  const active = chosen?.latest === latestExercise ? chosen.id : latestExercise;
 
   useEffect(() => {
     if (following) messageEnd.current?.scrollIntoView({ behavior: "auto", block: "end" });
@@ -175,7 +182,10 @@ export function ChatConversation({
               title={t("chat.lead")}
             />
           ) : messages.map((message) => {
-            const text = aiChatUiMessageText(message);
+            const content = aiChatUiMessageText(message);
+            const exercise = message.role === "assistant" ? exercises.get(message.id) : null;
+            const incoming = message.role === "assistant" && !message.metadata && readExercise(content);
+            const text = exercise?.intro ?? (incoming ? incoming.intro : content);
             const failed = message.metadata?.status === "failed";
             let body: ReactNode = null;
             if (text) {
@@ -200,7 +210,7 @@ export function ChatConversation({
                   />
                 </div>
               );
-            } else if (!failed) {
+            } else if (!failed && !exercise) {
               body = <ThinkingIndicator />;
             }
             return (
@@ -209,8 +219,19 @@ export function ChatConversation({
                 key={message.id}
               >
                 <span className="ai-chat-message-role">{message.role === "user" ? t("chat.you") : "Unmumble AI"}</span>
+                {message.role === "user" && isExerciseAnswer(message.id) && <strong>{t("exercise.response")}</strong>}
                 {body}
-                {message.role === "assistant" && text && (!turnBusy || message !== messages.at(-1)) && (
+                {exercise?.source && (
+                  <ChatExercise
+                    active={active === message.id}
+                    open={() => setChosen({ latest: latestExercise, id: message.id })}
+                    source={exercise.source}
+                    busy={turnBusy || !generationConfigured || Boolean(readOnly)}
+                    onSubmit={answer => void sendDraft({ messageId: message.id, answer })}
+                  />
+                )}
+                {exercise && !exercise.source && <p role="alert">{t("exercise.error")}</p>}
+                {message.role === "assistant" && content && (!turnBusy || message !== messages.at(-1)) && (
                   <ReportReply chatId={chat.id} messageId={message.id} />
                 )}
                 {failed && (

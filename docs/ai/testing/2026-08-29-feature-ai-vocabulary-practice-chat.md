@@ -6,6 +6,13 @@ description: Verified agent-tool contracts and remaining end-to-end gates
 
 # AI Vocabulary Practice Chat Testing
 
+## Interactive exercise coverage
+
+- The template tests validate the five authoring examples, varying item counts, alternatives, ambiguous options, invalid data and bounded answer previews.
+- Browser tests cover editable requests, direct validation, keyboard and pointer matching, touch emulation, changing groups, restarting and preserving drafts on desktop and mobile Chromium.
+- Sentence building covers removable and reorderable pieces, duplicate words, partial progress across pages, alternative orders and feedback invalidation.
+- The worker suite exercises persisted template messages and tool-free feedback with a simulated provider. A live generation check is separate.
+
 ## 2026-09-01 Reliability Audit Addendum
 
 The post-merge reliability branch adds the missing behavioral layers identified in
@@ -154,7 +161,7 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   cover auto-grow, full-screen dialog, focus trap/restoration, Escape, shared draft,
   and desktop/mobile layouts.
 - [x] Prompt tests import `lib/ai-chat/prompts/vocabulary-practice.ts`, assert ID
-  `unmumble.vocabulary-practice`/version `9`, learner-led/change/review rules,
+  `unmumble.vocabulary-practice`/version `12`, learner-led/change/review rules,
   English-learning scope with vocabulary-operation exceptions, same-turn fresh reads
   for current/latest claims, bounded continuation, and prompt ID/version on allowlisted
   lifecycle events.

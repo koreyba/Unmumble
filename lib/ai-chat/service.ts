@@ -23,6 +23,8 @@ import {
   type AiChatOperationalEvent,
 } from "./observability.ts";
 import { createAiChatTools } from "./tools.ts";
+import { exerciseSourceId, isExerciseAnswer, readExercise } from "./exercise/protocol.ts";
+import { feedbackRequest, pastExerciseMessage } from "./exercise/instructions.ts";
 import {
   createAiChatToolExecutor,
   createAiChatToolTraceRepository,
@@ -220,7 +222,12 @@ export async function prepareAiChatGeneration(
       assistantMessageId: turn.assistant.id,
       attemptId: currentAttemptId,
     });
-    const tools = dependencies.createTools(sharedTools, executor, input.timeZone);
+    // A guest script may propose text, never an operation. This holds on retries too.
+    const feedback = isExerciseAnswer(turn.user.clientMessageId);
+    const sourceId = exerciseSourceId(turn.user.clientMessageId);
+    const original = sourceId && history.find(item => item.role === "assistant" && item.id === sourceId);
+    const task = original ? readExercise(original.content)?.intro : undefined;
+    const tools = feedback ? {} : dependencies.createTools(sharedTools, executor, input.timeZone);
     const prompt = dependencies.buildPrompt({
       explanationLanguage: chat.explanationLanguage,
       targets: practiceContext,
@@ -228,9 +235,9 @@ export async function prepareAiChatGeneration(
         role,
         content: role === "assistant" && clientMessageId?.startsWith("opening:")
           ? protectVocabularyOpeningForModel(content)
-          : content,
+          : pastExerciseMessage(role, content, clientMessageId),
       })),
-      currentUserMessage: turn.user.content,
+      currentUserMessage: feedback ? feedbackRequest(turn.user.content, task) : turn.user.content,
       listContinuation: listContinuation && listContinuation.tool in tools ? listContinuation : null,
       earlierWrites,
     });

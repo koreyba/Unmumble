@@ -1,0 +1,88 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { templateIds, templates } from "../lib/ai-chat/exercise/templates/catalog.ts";
+import { EXERCISE_INSTRUCTIONS, pastExerciseMessage } from "../lib/ai-chat/exercise/instructions.ts";
+import { MAX_ANSWER, MAX_SOURCE, readExercise } from "../lib/ai-chat/exercise/protocol.ts";
+import { correct, exercisePages, MAX_INPUT, parseTemplate, reviewText } from "../lib/ai-chat/exercise/templates/model.ts";
+
+test("the model examples and short or long variations pass the real attachment boundary", () => {
+  for (const template of templateIds) {
+    for (const n of [1, 3, 4, 6, 7, 10, 11, 37]) {
+      const items = Array.from({length:n}, () => templates[template].example);
+      const source = JSON.stringify({template, items});
+      if (n === 1) assert.ok(EXERCISE_INSTRUCTIONS.includes(source));
+      const message = "Try this.\n\n```unmumble-v1\n" + source + "\n```";
+      const task = parseTemplate(readExercise(message).source);
+      assert.deepEqual(task, {template, items});
+      assert.equal(pastExerciseMessage("assistant", message), "Try this.");
+      const pages = exercisePages(task);
+      assert.deepEqual(pages.flat(), items.map((_,i) => i));
+      if (template === "match-translations") {
+        assert.ok(pages.every(page => page.length <= 5 && (n === 1 || page.length >= 2)));
+      }
+    }
+  }
+});
+
+test("reject malformed templates, ambiguous options and undeclared instructions", () => {
+  const {example: gap} = templates["gap-buttons"];
+  const valid = {template:"gap-buttons", items:[gap]};
+  for (const value of [
+    {}, null, [], { ...valid, script:"bad" }, { ...valid, template:"__proto__" },
+    { ...valid, template:"constructor" }, { ...valid, items:[] }, { ...valid, items:["hello"] },
+    ...[{answer:"unknown"}, {prompt:"No gap"}, {prompt:"___ ___"}, {options:["do","do","take"]},
+      {options:["do","Do ","take"]}, {options:["do","make"]}, {options:["a","b","c","do"]},
+      {prompt:"x".repeat(181)+"___"}, {onclick:"bad"}].map(extra => ({...valid,items:[{...gap,...extra}]})),
+  ]) assert.equal(parseTemplate(JSON.stringify(value)), null);
+  assert.equal(parseTemplate("{"), null);
+  assert.equal(parseTemplate(JSON.stringify(valid)+" ".repeat(MAX_SOURCE)), null);
+});
+
+test("typed answers allow configured alternatives but do not ignore meaning or punctuation", () => {
+  const item = {prompt:"___ go.", answer:"I can't", accept:["I cannot"]};
+  assert.ok(correct(item,"  I   CAN’T "));
+  assert.ok(correct(item,"i cannot"));
+  assert.ok(!correct(item,"I can"));
+  assert.ok(!correct(item,"I cant"));
+});
+
+test("each page can always be reviewed in full without disclosing keys or unsolved questions", () => {
+  const items = Array.from({length:36}, (_,i) => ({
+    prompt:"p".repeat(174)+i+" ___", answer:"secret", hint:"private",
+  }));
+  const task = parseTemplate(JSON.stringify({template:"gap-input",items}));
+  const values = items.map(() => "a".repeat(MAX_INPUT));
+  for (const page of exercisePages(task)) {
+    const text = reviewText(items,page,values);
+    assert.ok(text.length <= MAX_ANSWER);
+    assert.equal(text.split("\n").length,page.length);
+    assert.doesNotMatch(text,/secret|private/);
+  }
+  values[0]="";
+  assert.equal(reviewText(items,[0,1],values),"2. "+items[1].prompt+" → "+values[1]);
+});
+
+test("build-sentence keeps repeated chunks, valid alternate orders and final punctuation", () => {
+  const item = {
+    prompt: "Я ещё не закончил домашнее задание.",
+    parts: ["I", "haven’t", "finished", "my homework", "yet"], end: ".",
+    accept: [["I", "haven’t", "yet", "finished", "my homework"]],
+    hint: "Начни с I haven’t.",
+  };
+  const parse = parts => parseTemplate(JSON.stringify({template:"build-sentence",items:parts}));
+  const repeat = {prompt:"Кому он это дал?",parts:["Who","did","he","give","it","to"],end:"?"};
+  const task = parse([item,repeat]);
+  assert.ok(task);
+  assert.deepEqual(exercisePages(task), [[0],[1]]);
+  assert.ok(correct(item,"I haven't finished my homework yet."));
+  assert.ok(correct(item,"I haven't yet finished my homework."));
+  assert.ok(!correct(item,"I haven't finished yet my homework."));
+  assert.ok(!correct(repeat,"Who did he give it to."));
+  const twice = {prompt:"Я знаю, что знаю.",parts:["I","know","I","know"],end:"."};
+  assert.ok(parse([twice]));
+  for (const extra of [{parts:["alone"]},{parts:["a",""]},{parts:["same","same"]},
+      {end:"<script>"},{parts:["a","word."]},{accept:[["I","know","know"]]},
+      {accept:[["I","I","I","know"]]},{hint:"x".repeat(121)},{html:"<script>"}]) {
+    assert.equal(parse([{...twice,...extra}]),null);
+  }
+});

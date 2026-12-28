@@ -11,6 +11,7 @@ import {
 } from "react";
 import { ExpandIcon, SendIcon, StopIcon, CloseIcon } from "@/app/components/ai-chat-icons";
 import { Button, IconButton, Notice } from "@/app/components/ui";
+import { ExercisePicker } from "./chat-exercises/picker";
 import {
   readComposerSelection,
   restoreComposerSelection,
@@ -201,6 +202,17 @@ export function AiChatComposer({
           )}
         </div>
         <form className="ai-chat-composer" onSubmit={submit}>
+          <ExercisePicker
+            disabled={turnBusy || !generationConfigured}
+            draft={draft}
+            insert={value => {
+              onDraftChange(value);
+              window.requestAnimationFrame(() => {
+                compactComposer.current?.focus({ preventScroll: true });
+                compactComposer.current?.setSelectionRange(value.length, value.length);
+              });
+            }}
+          />
           <label className="ai-chat-visually-hidden" htmlFor={`ai-chat-message-${chatId}`}>
             {t("chat.request")}
           </label>

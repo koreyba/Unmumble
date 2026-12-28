@@ -1,0 +1,71 @@
+# Interactive chat exercises
+
+The shared web and mobile chat can display one interactive attachment at the end of an assistant message. This module owns the format, execution policy, and feedback boundary. The vocabulary and listening tools have no role in rendering it. No database migration or remote code host is required.
+
+## Message lifecycle
+
+1. The tutor writes a short task in ordinary Markdown, then a single final code fence with the language name `unmumble-v1`. Its body is a template JSON object or a custom HTML fragment up to 12,000 UTF-16 code units. The existing text stream and database preserve it verbatim. Ordinary HTML and HTML code samples still use the standard Markdown policy.
+2. `protocol.ts` indexes only complete assistant messages from the saved chat. User messages, vocabulary openings, live deltas and failed attempts cannot start an exercise. The existing list preview drops fenced code. Older clients may show source code.
+3. `chat-exercise.tsx` activates a single exercise, defaulting to the newest. Built-in templates use local React state. Only custom HTML starts a worker. Restart, switching exercises, leaving the conversation, or reloading discards inputs and runtime state. A saved exercise can be reopened. An explicitly submitted answer and the tutor's reply stay in chat history.
+4. `exercise.worker.ts` parses the fragment and evaluates the script in a separate QuickJS WebAssembly instance. `browser.ts` creates elements in a contained shadow tree and applies changes. Only button clicks dispatch an action. Changes to a field invalidate an outstanding answer preview.
+5. The learner reviews the exact proposed text outside the generated surface and chooses whether to send it. The chat preserves any existing draft. The feedback turn carries an `exercise-v1:<source message id>:<uuid>` client message ID across retries. The server uses the saved turn, locates the task in the same owner's recent canonical history and passes untrusted data to the tutor with an empty tool set. If the task is outside that window, the submitted text must carry enough context by itself. A prefix can only reduce permissions. It supplies no authorization.
+
+## Adding a template
+
+The composer menu inserts an editable request before the existing draft. A learner can also describe the exercise in chat. The model generates the content for the selected format. For example, the following is a complete template body.
+
+```json
+{"template":"gap-input","items":[{"prompt":"Let's ___ a break.","answer":"take","accept":["have"]}]}
+```
+
+1. Register a stable ID, description and valid example in [the catalog](templates/catalog.ts). The menu and prompt both use this list.
+2. Register a strict item schema in [the data model](templates/model.ts). Template names are checked against own keys. Invalid JSON objects and arrays fail closed. Render model values as text, never as markup, props, styles or action names.
+3. Add a component in [chat-exercises](../../../app/components/chat-exercises/) and register it in [session.tsx](../../../app/components/chat-exercises/session.tsx). The session owns numbering, progress, pagination and explicit feedback previews. The three gap formats share `gap-list.tsx`. Call `row.answer(value, false)` while typing to defer negative feedback until the learner checks.
+4. Add `exercise.<id>` and `exercise.ask.<id>` to every locale. Update prompt provenance, template examples, unit tests and desktop and mobile browser tests.
+
+Item counts come from the payload. Matching uses groups of at most five pairs with drag or two activations. Gap formats show up to ten rows at once. Long prompts reduce page size to keep the current page’s answer preview within 1,500 characters. A page change retains answers but clears its preview. Local checking uses the exercise key. Feedback sends only the visible preview after confirmation. The tutor evaluates that response independently.
+
+### Sentence building
+
+The tutor supplies one item per sentence. The learner sees the prompt and a shuffled bank of English words or chunks. Keep `parts` in the intended order and final punctuation in `end`. Each optional alternative must use the same chunks with identical spelling and counts. Use two to sixteen chunks and up to 96 characters for the complete English sentence.
+
+```json
+{"template":"build-sentence","items":[{"prompt":"Я ещё не закончил работу.","parts":["I","haven't","finished","work","yet"],"end":".","accept":[["I","haven't","yet","finished","work"]],"hint":"Поставь отрицание после подлежащего."}]}
+```
+
+Each sentence has its own page. The session keeps the ordering as indices, so identical words are separate pieces. Only a complete sentence produces a reviewable answer. Changing the order or removing a piece invalidates the preview. The app supplies all drag, tap and keyboard behavior.
+
+## Custom HTML authoring contract
+
+The current model instructions live in `instructions.ts`. Static markup can use plain text and native elements such as `details`. Interactive markup needs one top-level script defining synchronous `act(id, fields)`. Give each button and field a unique ID starting with a Latin letter. Use labels for fields. Every click supplies the button ID and the current field values as strings. Checkboxes use `"true"` or `"false"`. Script variables can carry state between clicks.
+
+| Return key | Meaning |
+| --- | --- |
+| `text` | Map existing element IDs to plain text. Replaces child nodes. |
+| `hidden`, `disabled` | Map existing IDs to booleans. |
+| `html` | Replace the whole fragment, including styles. The same allowlist applies. Additional scripts are rejected. |
+| `answer` | Propose up to 1,500 characters for tutor feedback. Include the relevant question and the learner's response. |
+
+These keys are optional. The program can return an empty object. Only use `text` for learner input. Attachments have no access to the page DOM, network, storage, navigation, native bridge, timers, module imports, other chat messages or the send action. A text response from the tutor remains available even when a client cannot load the runtime.
+
+## Safety and maintenance
+
+- The worker isolates scheduling. QuickJS is the script boundary. No guest values become browser code, callbacks, or guest-defined object handles in the host. A VM has a 4 MiB heap budget, a 256 KiB stack limit and a 100 ms interrupt deadline per evaluation. An independent host watchdog terminates the worker after 12 s for startup or 1 s for an action. Budgets cover the guest, not the entire browser process.
+- The HTML parser runs without a browser DOM. It rejects unsupported elements, duplicate IDs, event attributes, links, media, embedded frames, and markup beyond 300 nodes or 16 levels below the fragment root. Simple CSS rules select a single tag, class or ID per selector. Only individual allowed declarations are applied. Unknown properties, functions, external references, complex selectors and positioning are discarded. The shadow tree isolates styles. It never evaluates scripts.
+- A failure removes the generated surface and leaves the chat, report action and restart available. Never fall back to HTML injection or browser evaluation. Do not log guest source, exception text, field values, or answers.
+- Isolation cannot guarantee a good question or truthful feedback. Generated text can still be misleading. Keep the personal-data reminder, host-owned preview and separate send action visible. Treat output as untrusted even after a student submits it. Exercise results do not update spaced repetition.
+- Extend the existing protocol only for compatible changes. For breaking changes, introduce a new fence version and keep the old reader for saved messages. Update the allowlists, prompt, tests and prompt version together. Review pinned parser and VM dependencies for security fixes. Future templates should use the same path.
+
+## Verification
+
+Run the following from the project root with the usual dependencies installed. Use a free Playwright port or stop an unrelated preview before running the browser suite.
+
+```sh
+npm run typecheck
+npm run lint
+npm test
+npm run test:e2e -- tests/e2e/ai-chat-exercise.spec.ts tests/e2e/ai-chat-recovery.spec.ts
+(cd mobile && npm ci && npm test)
+```
+
+The exercise unit tests run the real interpreter. Worker tests use the real message route and local D1 with a simulated provider. Browser tests use a mocked signed-in session and real rendering, worker execution and feedback transport. For a live model check, ask for a short interactive English question, submit an answer, refresh, then ask for another topic. Verify that only the approved submission reaches the tutor.

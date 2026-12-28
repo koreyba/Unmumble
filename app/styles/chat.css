@@ -395,7 +395,7 @@
 
 .ai-chat-composer {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: end;
   gap: 8px;
   padding: 6px;
@@ -825,3 +825,35 @@ body:has(.ai-chat-workspace) .feedback-trigger {
 .ai-chat-message .reply-flag { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; background: none; border: 0; color: inherit; padding: 0 6px; }
 .ai-chat-message .reply-flag:hover, .ai-chat-message .reply-flag:focus-visible { text-decoration: underline; }
 .ai-chat-message .reply-report p { margin: 0 0 8px; }
+
+.chat-exercise {
+  margin-top: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: clamp(12px, 2vw, 18px);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  line-height: 1.5;
+}
+.exercise-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 14px;
+}
+.exercise-surface { margin-top: 10px; }
+.chat-exercise small { color: var(--color-text-secondary); }
+.ai-chat-message.assistant:has(.chat-exercise) { width: 100%; box-sizing: border-box; }
+.exercise-answer {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  border-top: 1px solid var(--color-border);
+  margin-top: 16px;
+  padding-top: 12px;
+}
+.exercise-answer div { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
+.chat-exercise .ui-button { min-height: 44px; white-space: normal; }

@@ -1,0 +1,89 @@
+import { useState, type PointerEvent } from "react";
+import { correct, responseText, type ExerciseItem } from "@/lib/ai-chat/exercise/templates/model";
+import { useTranslate } from "../interface-language";
+import type { Question, TemplateProps } from "./session";
+import { shuffled, useChipDrag } from "./use-chip-drag";
+
+type Sentence = Extract<ExerciseItem, { parts: string[] }>;
+const RETURN_TO_BANK = -1;
+
+function initialBank(item: Sentence) {
+  // IDs keep separate occurrences of the same word independently movable.
+  const ids = item.parts.map((_, i) => i);
+  for (let i = 0; i < 8; i++) {
+    const order = shuffled(ids);
+    if (!correct(item, responseText(item, order))) return order;
+  }
+  return ids.reverse();
+}
+
+function destination(root: HTMLDivElement, event: PointerEvent) {
+  const {clientX: x, clientY: y} = event;
+  const hit = document.elementFromPoint(x, y);
+  if (!hit || !root.contains(hit)) return null;
+  if (hit.closest(".sentence-bank")) return RETURN_TO_BANK;
+  const tray = hit.closest(".sentence-tray");
+  if (!tray) return null;
+  // Find the insertion point in reading order, including wrapped lines.
+  const buttons = [...tray.querySelectorAll("button")];
+  const before = buttons.findIndex(button => {
+    const rect = button.getBoundingClientRect();
+    return y < rect.top - 4 || (y <= rect.bottom + 4 && x < rect.left + rect.width / 2);
+  });
+  return before < 0 ? buttons.length : before;
+}
+
+function SentenceBoard({row, item}: Readonly<{row: Question; item: Sentence}>) {
+  const t = useTranslate();
+  const [bank] = useState(() => initialBank(item));
+  const order = row.order ?? [];
+
+  function place(id: number, position: number) {
+    const previous = order.indexOf(id);
+    if (previous < 0 && position === RETURN_TO_BANK) return;
+    const next = order.filter(part => part !== id);
+    if (position !== RETURN_TO_BANK) {
+      // Removing an earlier chip shifts the insertion point one slot left.
+      const offset = previous >= 0 && previous < position ? 1 : 0;
+      next.splice(position - offset, 0, id);
+    }
+    row.answer(next);
+  }
+
+  const { root, lift, cancelDrag, bind } = useChipDrag(destination, place);
+  const over = lift?.over;
+  const feedback = row.mark === "yes" ? "✓ " + t("exercise.correct") + " · " + row.value
+    : row.mark === "no" ? item.hint || t("exercise.retry")
+    : t(order.length ? "exercise.reorder" : "exercise.assemble");
+
+  return (
+    <div className="sentence-builder" ref={root} onKeyDown={event => {
+      if (event.key === "Escape") cancelDrag();
+    }}>
+      <div className="sentence-prompt" dir="auto">{item.prompt}</div>
+      <div className="sentence-tray" lang="en" role="group" aria-label={item.prompt}
+        data-mark={row.mark} data-over={over != null && over >= 0 || undefined}>
+        {order.map((id, i) => (
+          <button type="button" key={id}
+            data-edge={over === i ? "before" : over === order.length && i === order.length - 1 ? "after" : undefined}
+            {...bind(id, () => place(id, RETURN_TO_BANK))}>{item.parts[id]}</button>
+        ))}
+        {row.value && <span className="sentence-end">{item.end}</span>}
+      </div>
+      <div className="sentence-feedback" role="status" data-mark={row.mark}>{feedback}</div>
+      <div className="sentence-bank" lang="en" data-over={over === RETURN_TO_BANK || undefined}>
+        {bank.map(id => (
+          <button type="button" key={id} disabled={order.includes(id)}
+            {...bind(id, () => place(id, order.length))}>{item.parts[id]}</button>
+        ))}
+      </div>
+      {lift && <span className="exercise-lift" lang="en" aria-hidden="true"
+        style={{left:lift.x, top:lift.y}}>{item.parts[lift.chip]}</span>}
+    </div>
+  );
+}
+
+export function BuildSentence({rows}: TemplateProps) {
+  const row = rows[0];
+  return "parts" in row.item ? <SentenceBoard row={row} item={row.item} /> : null;
+}

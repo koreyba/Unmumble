@@ -1,0 +1,34 @@
+import { MAX_INPUT } from "@/lib/ai-chat/exercise/templates/model";
+import { useTranslate } from "../interface-language";
+import { Button } from "../ui";
+import { GapList } from "./gap-list";
+import type { TemplateProps } from "./session";
+
+export function GapInput({ rows }: TemplateProps) {
+  const t = useTranslate();
+  return (
+    <GapList rows={rows}
+      field={({item, value, mark, answer, index}) => (
+        <input aria-label={`${index+1}. ${item.prompt}`} aria-invalid={mark === "no"}
+          autoCapitalize="none" autoComplete="off" autoCorrect="off" spellCheck={false}
+          maxLength={MAX_INPUT} data-mark={mark} value={value}
+          onChange={event => answer(event.target.value, false)}
+          onKeyDown={event => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              answer(value);
+            }
+          }}
+        />
+      )}
+      below={({item, value, mark, answer}) => (
+        <div className="exercise-check">
+          <small dir="auto">{"hint" in item && item.hint}</small>
+          <Button size="sm" disabled={!value.trim() || mark === "yes"} onClick={() => answer(value)}>
+            {t("exercise.check")}
+          </Button>
+        </div>
+      )}
+    />
+  );
+}

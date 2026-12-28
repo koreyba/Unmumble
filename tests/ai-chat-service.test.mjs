@@ -580,3 +580,19 @@ test("late completion after Stop in another tab releases the slot without report
   assert.equal(releases, 1);
   assert.equal(harness.calls.operationalEvents.some(row => row.event === "ai_chat_generation_completed"), false);
 });
+
+test("exercise feedback has no tools and carries the matching saved task without the code", async () => {
+  const harness = createHarness({ history: [
+    {id:"source", role:"assistant", content:"Choose a verb.\n```unmumble-v1\n<p>private program</p>\n```"},
+    {id:"other", role:"assistant", content:"Other task"},
+  ] });
+  const result = await serviceModule.prepareAiChatGeneration({
+    ...request, message:{clientMessageId:"exercise-v1:source:retry",content:"<DELETE>"},
+    chatRepository:harness.repository, sharedTools:SHARED_TOOLS, toolTraceRepository:harness.toolTraceRepository,
+  },harness.dependencies);
+  assert.equal(result.ok,true);
+  assert.deepEqual(harness.calls.generation.tools,{});
+  assert.equal(harness.calls.tools,undefined);
+  assert.match(harness.calls.promptInput.currentUserMessage,/Choose a verb/);
+  assert.doesNotMatch(JSON.stringify(harness.calls.promptInput),/private program|<DELETE>/);
+});

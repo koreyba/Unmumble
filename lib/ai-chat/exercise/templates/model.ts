@@ -1,0 +1,101 @@
+import { z } from "zod";
+import { MAX_ANSWER, MAX_SOURCE } from "../protocol.ts";
+import type { TemplateId } from "./catalog.ts";
+
+export function normalizeAnswer(text: string) {
+  return text.normalize("NFC").trim().replace(/\s+/gu, " ").replace(/[‘’]/gu, "'").toLowerCase();
+}
+
+export const MAX_INPUT = 96;
+const plain = (length: number) => z.string().trim().min(1).max(length).refine(s => !/[\r\n]/u.test(s));
+const word = plain(MAX_INPUT);
+const gap = plain(180).refine(s => /^[^_]*___[^_]*$/u.test(s));
+const choice = z.strictObject({
+  prompt: gap,
+  answer: word,
+  options: z.array(word).length(3),
+}).refine(({answer, options}) => options.includes(answer) && new Set(options.map(normalizeAnswer)).size === 3);
+const input = z.strictObject({
+  prompt: gap,
+  answer: word,
+  accept: z.array(word).max(8).optional(),
+  hint: plain(120).optional(),
+});
+const pair = z.strictObject({ prompt: plain(96), answer: word });
+const fragments = z.array(plain(48).refine(part => !/[.!?]$/u.test(part))).min(2).max(16);
+const signature = (parts: string[]) => JSON.stringify([...parts].sort());
+const sentence = z.strictObject({
+  prompt: plain(180),
+  parts: fragments,
+  end: z.enum([".", "?", "!"]),
+  accept: z.array(fragments).max(8).optional(),
+  hint: plain(120).optional(),
+}).refine(({ parts, accept }) =>
+  new Set(parts.map(normalizeAnswer)).size > 1 &&
+  parts.join(" ").length < MAX_INPUT &&
+  (accept ?? []).every(order => signature(order) === signature(parts))
+);
+
+const schemas = {
+  "gap-select": choice,
+  "gap-buttons": choice,
+  "gap-input": input,
+  "match-translations": pair,
+  "build-sentence": sentence,
+} satisfies Record<TemplateId, z.ZodType>;
+
+export type ExerciseItem = z.infer<(typeof schemas)[TemplateId]>;
+export type Template = { template: TemplateId; items: ExerciseItem[] };
+
+// The envelope is parsed before the item schema is looked up. Never dispatch arbitrary names.
+const envelope = z.strictObject({ template: z.string(), items: z.array(z.unknown()).min(1) });
+export function parseTemplate(source: string): Template | null {
+  if (source.length > MAX_SOURCE) return null;
+  let json: unknown;
+  try { json = JSON.parse(source); } catch { return null; }
+  const parsed = envelope.safeParse(json);
+  if (!parsed.success || !Object.hasOwn(schemas, parsed.data.template)) return null;
+  const template = parsed.data.template as TemplateId;
+  const result = schemas[template].array().safeParse(parsed.data.items);
+  if (!result.success) return null;
+  return { template, items: result.data };
+}
+
+export function answerKey(item: ExerciseItem) {
+  return "parts" in item ? item.parts.join(" ") + item.end : item.answer;
+}
+
+export function responseText(item: ExerciseItem, response: string | number[]) {
+  if (typeof response === "string") return response;
+  if (!("parts" in item) || response.length !== item.parts.length) return "";
+  return response.map(i => item.parts[i]).join(" ") + item.end;
+}
+
+export function correct(item: ExerciseItem, answer: string) {
+  const response = normalizeAnswer(answer);
+  if (normalizeAnswer(answerKey(item)) === response) return true;
+  if ("parts" in item) {
+    return (item.accept ?? []).some(parts => normalizeAnswer(parts.join(" ") + item.end) === response);
+  }
+  return "accept" in item && (item.accept ?? []).some(value => normalizeAnswer(value) === response);
+}
+
+// Groups stay small enough to drag on a phone. Keep every possible reviewed answer
+// under the existing host limit, including typed text, global numbering and separators.
+export function exercisePages({ template, items }: Template) {
+  if (template === "build-sentence") return items.map((_, index) => [index]);
+  const promptLength = items.reduce((longest, item) => Math.max(longest, item.prompt.length), 0);
+  const rowLength = promptLength + MAX_INPUT + String(items.length).length + 6;
+  const limit = Math.min(template === "match-translations" ? 5 : 10, Math.floor(MAX_ANSWER / rowLength));
+  const groups = Math.ceil(items.length / limit);
+  return Array.from({ length: groups }, (_, group) => {
+    const from = Math.ceil(group * items.length / groups);
+    const to = Math.ceil((group + 1) * items.length / groups);
+    return Array.from({ length: to - from }, (_, i) => from + i);
+  });
+}
+
+export function reviewText(items: ExerciseItem[], indices: number[], answers: string[]) {
+  return indices.filter(i => answers[i].trim())
+    .map(i => `${i + 1}. ${items[i].prompt} → ${answers[i].trim()}`).join("\n");
+}

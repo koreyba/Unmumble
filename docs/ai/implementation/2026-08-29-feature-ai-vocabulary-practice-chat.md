@@ -6,6 +6,10 @@ description: Implemented chat tools, attempts, and ledger
 
 # AI Vocabulary Practice Chat Implementation
 
+## Built-in chat exercises
+
+The [exercise module](../../../lib/ai-chat/exercise/README.md) defines the saved attachment, model instructions and host feedback boundary. The composer opens a shared bottom sheet to insert an editable request. Each format has a separate component in `app/components/chat-exercises/`. Sentence building and translation matching share pointer capture and keyboard activation through `use-chip-drag.ts`. JSON exercises run locally using the app's own controls. Only custom HTML exercises start the isolated worker. The same canonical message, read-only and retry rules apply to both paths.
+
 ## Implemented Files
 
 - `app/components/ai-practice-chat.tsx`, `ai-chat-workspace.tsx`, and

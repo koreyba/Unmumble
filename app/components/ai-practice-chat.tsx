@@ -2,6 +2,7 @@
 
 import "../styles/chat.css";
 import "../styles/chat-focus.css";
+import "../styles/chat-exercises.css";
 import { useTranslate } from "@/app/components/interface-language";
 import { type ReactNode, useEffect, useState } from "react";
 import { BookmarkPlusIcon, TranslateIcon } from "@/app/components/ai-chat-icons";

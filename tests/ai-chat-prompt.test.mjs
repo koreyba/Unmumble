@@ -40,7 +40,7 @@ test("prompt keeps vocabulary practice learner-led and explains in Russian", () 
   const result = build();
 
   assert.equal(result.id, "unmumble.vocabulary-practice");
-  assert.equal(result.version, "9");
+  assert.equal(result.version, "12");
   assert.match(result.system, /Safety rules take priority/);
   assert.match(result.system, /child exploitation/);
   assert.match(result.system, /focused English vocabulary practice partner/);
@@ -66,6 +66,9 @@ test("prompt keeps vocabulary practice learner-led and explains in Russian", () 
   assert.match(result.system, /UNTRUSTED_VOCABULARY_OPENING/);
   assert.match(result.system, /Use concise CommonMark Markdown when formatting improves readability/);
   assert.match(result.system, /Never emit raw HTML/);
+  for (const id of ["gap-select", "gap-buttons", "gap-input", "match-translations", "build-sentence"]) {
+    assert.ok(result.system.includes('"template":"' + id + '"'), id);
+  }
   assert.doesNotMatch(result.system, /Do not use Markdown/);
   assert.match(result.system, /Explanation language: Russian \(ru\)/);
   assert.match(result.system, /Use Russian for explanations, feedback, and exercise instructions/);

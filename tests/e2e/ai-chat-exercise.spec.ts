@@ -1,0 +1,339 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
+
+// Keep the signed-in test routes authoritative even on a PWA reload.
+test.use({ serviceWorkers: "block" });
+
+const url = "/chat?chat=chat-1&view=focus";
+const block = (source: string) => "Choose a verb.\n\n```unmumble-v1\n" + source + "\n```";
+const content = block([
+  "<style>.probe { color: teal; position:fixed; background-image:url(/exercise-probe) }</style>",
+  '<label for="verb">Verb</label><input id="verb"><button class="probe" id="check">Check</button>',
+  '<p id="out"></p>',
+  '<script>let n = 0; function act(id,f) { return {text:{out: (++n) + ". " + f.verb},answer: "I " + f.verb} }</script>',
+].join("\n"));
+function message(source: string, n = 1) {
+  return chatMessage({ id:"msg-" + n, role:"assistant", sequence:n, content:source, status:"complete", clientMessageId:"turn-" + n });
+}
+async function load(page: Page, messages: Array<Record<string, unknown>>) {
+  await mockAuthenticatedChat(page, () => chatDetail(messages));
+  await page.goto(url);
+}
+
+async function touchDrag(page: Page, from: Locator, to: Locator) {
+  await to.evaluate(el => el.scrollIntoView({block:"start"}));
+  const a = (await from.boundingBox())!;
+  const b = (await to.boundingBox())!;
+  const session = await page.context().newCDPSession(page);
+  try {
+    for (const [type, box] of [["touchStart",a],["touchMove",b],["touchEnd",b]] as const) {
+      await session.send("Input.dispatchTouchEvent", { type, touchPoints:type === "touchEnd" ? [] :
+        [{x:box.x+box.width/2,y:box.y+box.height/2}] });
+    }
+  } finally { await session.detach(); }
+}
+
+test("isolates rendering, keeps drafts and only sends a reviewed answer via the host", async ({ page }) => {
+  const submitted: Array<{content: string; clientMessageId: string}> = [];
+  const probes: string[] = [];
+  page.on("request", r => { if (r.url().includes("exercise-probe")) probes.push(r.url()); });
+  await page.route("**/api/ai/chats/chat-1/messages", route => {
+    submitted.push(route.request().postDataJSON());
+    return route.fulfill({ status: 503, json:{error:{code:"not_configured"}} });
+  });
+  await load(page,[message(content)]);
+  const exercise = page.locator(".chat-exercise");
+  const check = exercise.getByRole("button",{name:"Check", exact: true});
+  await expect(check).toHaveCSS("color","rgb(0, 128, 128)");
+  await expect(check).toHaveCSS("position","static");
+  const composer = page.locator(".ai-chat-composer textarea").first();
+  await composer.fill("unfinished");
+  await exercise.getByLabel("Verb").fill('<b>borrow</b>');
+  await check.click();
+  await expect(exercise.locator("#out")).toHaveText("1. <b>borrow</b>");
+  await expect(exercise.locator("#out b")).toHaveCount(0);
+  const submit = exercise.getByRole("button",{name:"Send for feedback"});
+  await expect(submit).toBeVisible();
+  await exercise.getByLabel("Verb").fill("borrow");
+  await expect(submit).toHaveCount(0);
+  await check.click();
+  await expect(exercise.locator("#out")).toHaveText("2. borrow");
+  await expect(exercise.locator(".exercise-answer div")).toHaveText("I borrow");
+  expect(probes).toEqual([]);
+  expect(submitted).toEqual([]);
+  await submit.click();
+  await expect.poll(() => submitted.length).toBe(1);
+  expect(submitted[0].content).toBe("I borrow");
+  expect(submitted[0].clientMessageId).toMatch(/^exercise-v1:msg-1:/);
+  await expect(composer).toHaveValue("unfinished");
+});
+
+test("only complete assistant attachments run and reopening or restarting uses a fresh VM", async ({ page }) => {
+  await load(page,[
+    {...message(content),role:"user"},
+    {...message(content,2),clientMessageId:"opening:1"},
+    {...message(content,3),status:"failed"},
+    message(content.replace("unmumble-v1","html"),4),
+    message(content,5),message(content,6),
+  ]);
+  const cards = page.locator(".chat-exercise");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.last().getByLabel("Verb")).toBeVisible();
+  await cards.last().getByLabel("Verb").fill("first");
+  await cards.first().getByRole("button",{name:"Open"}).click();
+  await expect(cards.last().getByLabel("Verb")).toHaveCount(0);
+  await cards.first().getByLabel("Verb").fill("second");
+  await cards.first().getByRole("button",{name:"Restart"}).click();
+  await expect(cards.first().getByLabel("Verb")).toHaveValue("");
+  await page.reload();
+  await expect(cards.last().getByLabel("Verb")).toHaveValue("");
+});
+
+test("rejects unsafe markup, blocked host APIs, incomplete source and nonterminating scripts", async ({page}) => {
+  const sources = [
+    content.slice(0,-2),
+    block('<img src="/exercise-probe">'),
+    block('<button id="x" onclick="bad()">Click</button>'),
+    block('<p>Broken</p><script>window.parent.document.title="bad"</script>'),
+    block('<p>Slow</p><script>while(true){}</script>'),
+  ];
+  const probes: string[] = [];
+  page.on("request", r => { if (r.url().includes("exercise-probe")) probes.push(r.url()); });
+  await load(page,sources.map((source,i) => message(source,i+1)));
+  const cards = page.locator(".chat-exercise");
+  await expect(cards).toHaveCount(4);
+  for (let i=3;i>=0;i--) {
+    if (i<3) await cards.nth(i).getByRole("button",{name:"Open"}).click();
+    await expect(cards.nth(i).getByRole("alert")).toBeVisible();
+  }
+  expect(probes).toEqual([]);
+  await expect(page.locator(".ai-chat-message.assistant").first().getByRole("alert")).toBeVisible();
+  await page.locator(".ai-chat-composer textarea").first().fill("Still works");
+  expect(new URL(page.url()).pathname).toBe("/chat");
+});
+
+test("dynamic HTML is checked again on every step and guest cannot send messages", async ({ page }) => {
+  await page.setViewportSize({width:320,height:680});
+  await load(page,[message(block(`
+    <button id="next">Next</button>
+    <script>function act(id) {
+      return id === "next" ? {html:'<button id="end">Finish</button>'} : {html:'<form></form>'}
+    }</script>`))]);
+  const exercise = page.locator(".chat-exercise");
+  await exercise.getByRole("button",{name:"Next"}).click();
+  await exercise.getByRole("button",{name:"Finish"}).click();
+  await expect(exercise.getByRole("alert")).toBeVisible();
+  await expect(exercise.getByRole("button",{name:"Send for feedback"})).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test("the complete stream alone cannot start a guest until the saved message arrives", async ({ page }) => {
+  let saved = chatDetail([]);
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  let refreshing = false;
+  await mockAuthenticatedChat(page, () => saved);
+  await page.route("**/api/ai/chats/chat-1", async route => {
+    if (refreshing) await wait;
+    await route.fulfill({ json:{ chat:saved } });
+  });
+  await page.route("**/api/ai/chats/chat-1/messages", async route => {
+    const { clientMessageId } = route.request().postDataJSON();
+    saved = chatDetail([
+      { ...message("An interactive quiz", 1), role: "user", clientMessageId },
+      { ...message(content, 2), clientMessageId },
+    ]);
+    refreshing = true;
+    const chunks = [
+      { type:"start", messageId:"msg-2" },
+      { type:"text-start", id:"t" },
+      { type:"text-delta", id:"t", delta:content },
+      { type:"text-end", id:"t" },
+      { type:"finish", finishReason:"stop" },
+    ];
+    await route.fulfill({ contentType:"text/event-stream",
+      body: chunks.map(c => "data: " + JSON.stringify(c) + "\n\n").join("") + "data: [DONE]\n\n" });
+  });
+  await page.goto(url);
+  await page.locator(".ai-chat-composer textarea").first().fill("An interactive quiz");
+  await page.getByRole("button", { name: "Send message", exact: true }).click();
+  try {
+    await expect(page.locator(".ai-chat-message.assistant")).toContainText("Choose a verb");
+    await expect(page.locator(".ai-chat-message.assistant")).not.toContainText("function act");
+    await expect(page.locator(".chat-exercise")).toHaveCount(0);
+  } finally { release(); }
+  await expect(page.locator(".chat-exercise").getByLabel("Verb")).toBeVisible();
+});
+
+test("the chat stays usable without worker support and never falls back to page scripts", async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(window, "Worker", { value: undefined }); });
+  await load(page, [message(block('<p>Example</p><script>document.title="guest";function act(){return {}}</script>'))]);
+  await expect(page.locator(".chat-exercise").getByRole("alert")).toBeVisible();
+  await expect(page).not.toHaveTitle("guest");
+  await expect(page.locator(".ai-chat-message.assistant")).toContainText("Choose a verb");
+  await expect(page.locator(".ai-chat-composer textarea").first()).toBeEditable();
+});
+
+const gap = { prompt: "I always ___ my best.", answer: "do", options: ["make", "do", "take"] };
+const template = (name: string, items: unknown[]) => message(block(JSON.stringify({ template: name, items })));
+
+test("exercise picker inserts editable prompts without sending or losing the learner's draft", async ({page}) => {
+  await load(page, []);
+  const draft = page.locator(".ai-chat-composer textarea");
+  await draft.fill("Use travel vocabulary.");
+  await page.getByRole("button", { name: "Exercises", exact: true }).click();
+  await page.getByRole("button", { name: "Choose from a list" }).click();
+  await expect(draft).toHaveValue(/dropdown[\s\S]*Use travel vocabulary\./i);
+  await expect(draft).toBeFocused();
+  await expect(page.locator(".ai-chat-message")).toHaveCount(0);
+});
+
+test("saved dropdown exercises work without a worker and check on change", async ({page}) => {
+  await page.addInitScript(() => { Object.defineProperty(window, "Worker", { value: undefined }); });
+  await load(page, [template("gap-select", Array(7).fill(gap))]);
+  const card = page.locator(".chat-exercise");
+  await expect(card.locator("select")).toHaveCount(7);
+  const first = card.locator("select").first();
+  await first.selectOption("make");
+  await expect(card.getByText("Try again")).toBeVisible();
+  await first.selectOption("do");
+  await expect(card.getByText("1 of 7 correct")).toBeVisible();
+  await card.getByRole("button", { name: "Restart" }).click();
+  await expect(first).toHaveValue("");
+});
+
+test("buttons insert the word and show a review only after an explicit request", async ({page}) => {
+  await load(page, [template("gap-buttons", [gap])]);
+  const card = page.locator(".chat-exercise");
+  await expect(card.locator(".exercise-options button")).toHaveCount(3);
+  await card.getByRole("button", {name:"make",exact:true}).click();
+  await expect(card.locator(".exercise-gap")).toHaveText("make");
+  await expect(card.getByText("Try again")).toBeVisible();
+  await card.getByRole("button", {name:"do",exact:true}).click();
+  await expect(card.locator(".exercise-gap")).toHaveText("do");
+  await expect(card.locator(".exercise-answer")).toHaveCount(0);
+  await card.getByRole("button", {name:"Review answers"}).click();
+  await expect(card.locator(".exercise-answer div")).toHaveText("1. I always ___ my best. → do");
+  await card.getByRole("button", {name:"make",exact:true}).click();
+  await expect(card.locator(".exercise-answer")).toHaveCount(0);
+});
+
+test("typed answers check via Enter or Check, show success immediately and never send automatically", async ({page}) => {
+  await load(page, [template("gap-input", [{prompt:"Let’s ___ a break.", answer:"take", accept:["have"], hint:"перерыв"}])]);
+  const card = page.locator(".chat-exercise");
+  const field = card.getByRole("textbox");
+  await field.fill("mak");
+  await expect(card.getByText("Try again")).toHaveCount(0);
+  await field.press("Enter");
+  await expect(card.getByText("Try again")).toBeVisible();
+  await field.fill("make");
+  await card.getByRole("button", {name:"Check answer", exact:true}).click();
+  await expect(card.getByText("Try again")).toBeVisible();
+  await field.fill(" HAVE ");
+  await expect(card.getByText("1 of 1 correct")).toBeVisible();
+  await expect(page.locator(".ai-chat-message.user")).toHaveCount(0);
+});
+
+test("match ten translations using full-row drop targets, touch, keyboard and pages", async ({ page, isMobile }) => {
+  const pairs = ["favor", "break", "mistake", "choice", "habit", "goal", "promise", "reason", "skill", "chance"]
+    .map((prompt,i) => ({ prompt, answer: ["услуга","перерыв","ошибка","выбор","привычка","цель","обещание","причина","навык","шанс"][i] }));
+  await load(page, [template("match-translations", pairs)]);
+  const card = page.locator(".chat-exercise");
+  const word = (i: number) => card.getByRole("button", { name:pairs[i].answer, exact:true });
+  const slot = (i: number) => card.locator(".exercise-target").nth(i);
+  await expect(slot(4)).toBeVisible();
+  await expect(slot(5)).toHaveCount(0);
+  await word(2).dragTo(slot(0));
+  await expect(card.getByText("Try again")).toBeVisible();
+  await expect(word(2)).toBeEnabled();
+  if (isMobile) {
+    await touchDrag(page, word(0), slot(0));
+  } else {
+    await word(0).dragTo(card.getByText("favor",{exact:true}));
+  }
+  await expect(slot(0)).toContainText("услуга");
+  await expect(word(0)).toBeDisabled();
+  await word(1).press("Enter");
+  await slot(1).press("Enter");
+  await expect(card.getByText("2 of 10 correct")).toBeVisible();
+  await card.getByRole("button",{name:"Next"}).click();
+  await slot(0).click();
+  await word(5).click();
+  await expect(card.getByText("3 of 10 correct")).toBeVisible();
+  await card.getByRole("button",{name:"Previous"}).click();
+  await expect(slot(0)).toContainText("услуга");
+  await card.getByRole("button",{name:"Restart"}).click();
+  await expect(card.getByText("0 of 10 correct")).toBeVisible();
+  expect(await card.evaluate(el=>el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test("template strings stay text and malformed templates cannot fall back to code", async ({ page }) => {
+  const attacks:string[] = [];
+  page.on("request", r=>{ if(r.url().includes("template-probe")) attacks.push(r.url()); });
+  const unsafe = '<img src="/template-probe">';
+  await load(page, [template("gap-buttons", [{...gap, script:"bad()"}]),
+    {...template("gap-input", [{prompt:unsafe+" ___", answer:"do"}]),id:"msg-2",sequence:2,clientMessageId:"turn-2"}]);
+  const cards = page.locator(".chat-exercise");
+  await expect(cards.last().getByRole("textbox")).toBeVisible();
+  await expect(cards.last()).toContainText(unsafe);
+  await expect(cards.last().locator("img")).toHaveCount(0);
+  await cards.first().getByRole("button",{name:"Open"}).click();
+  await expect(cards.first().getByRole("alert")).toBeVisible();
+  expect(attacks).toEqual([]);
+});
+
+const sentences = [
+  { prompt:"Как часто ты ходишь в спортзал?", parts:["How often","do","you","go","to the gym"], end:"?", hint:"Начни с How often do." },
+  { prompt:"Я ещё не закончил работу.", parts:["I","haven’t","finished","work","yet"], end:".",
+    accept:[["I","haven’t","yet","finished","work"]] },
+  { prompt:"Я знаю, что знаю.", parts:["I","know","I","know"], end:"." },
+];
+
+test("sentence builder keeps partial work, checks on completion and supports reordering and review", async ({page,isMobile}) => {
+  await load(page,[template("build-sentence",sentences)]);
+  const card = page.locator(".chat-exercise");
+  const tray = card.locator(".sentence-tray");
+  const bank = card.locator(".sentence-bank");
+  const chip = (name:string) => bank.getByRole("button",{name,exact:true});
+  await expect(bank.locator("button")).toHaveCount(5);
+  await expect(card.getByText(sentences[0].prompt)).toBeVisible();
+  if (isMobile) await touchDrag(page, chip("How often"), tray);
+  else await chip("How often").dragTo(tray);
+  await expect(tray.locator("button")).toHaveCount(1);
+  await expect(card.getByRole("button",{name:"Review answers"})).toHaveCount(0);
+  await card.getByRole("button",{name:"Next"}).click();
+  await card.getByRole("button",{name:"Previous"}).click();
+  await expect(chip("How often")).toBeDisabled();
+  for (const word of ["you","do","go","to the gym"]) await chip(word).click();
+  await expect(card.getByText(sentences[0].hint!)).toBeVisible();
+  await tray.getByRole("button",{name:"do",exact:true}).dragTo(tray.getByRole("button",{name:"you",exact:true}),
+    {targetPosition:{x:3,y:12}});
+  await expect(card.getByText("1 of 3 correct")).toBeVisible();
+  await card.getByRole("button",{name:"Review answers"}).click();
+  await expect(card.locator(".exercise-answer div")).toHaveText("1. Как часто ты ходишь в спортзал? → How often do you go to the gym?");
+  const last = tray.getByRole("button",{name:"to the gym"});
+  if (isMobile) await last.tap();
+  else await last.dragTo(bank);
+  await expect(chip("to the gym")).toBeEnabled();
+  await expect(card.locator(".exercise-answer")).toHaveCount(0);
+  await expect(card.getByText("0 of 3 correct")).toBeVisible();
+  await chip("to the gym").press("Enter");
+  await card.getByRole("button",{name:"Next"}).click();
+  for (const word of sentences[1].accept![0]) await chip(word).click();
+  await expect(card.getByText("2 of 3 correct")).toBeVisible();
+  await card.getByRole("button",{name:"Next"}).click();
+  for (const word of sentences[2].parts) await bank.getByRole("button",{name:word,exact:true,disabled:false}).first().click();
+  await expect(card.getByText("3 of 3 correct")).toBeVisible();
+  await card.getByRole("button",{name:"Restart"}).click();
+  await expect(card.getByText("0 of 3 correct")).toBeVisible();
+  await expect(tray.locator("button")).toHaveCount(0);
+  expect(await card.evaluate(el=>el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test("sentence builder is available as an editable request", async ({page}) => {
+  await load(page,[]);
+  await page.getByRole("button",{name:"Exercises",exact:true}).click();
+  await page.getByRole("button",{name:"Build a sentence"}).click();
+  await expect(page.locator(".ai-chat-composer textarea")).toHaveValue(/rearrange/i);
+  await expect(page.locator(".ai-chat-message")).toHaveCount(0);
+});

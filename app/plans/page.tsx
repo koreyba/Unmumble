@@ -11,7 +11,7 @@ import { allowances, includesPlan, paidPlans, type Plan } from "@/lib/subscripti
 import type { Subscription } from "@/lib/subscriptions/access";
 
 // Illustrative monthly USD prices for the local preview. Never sent to a payment provider.
-const prices = { free: 0, chrome: 1, core: 5, pro: 10 };
+const prices = { free: 0, chrome: 2, core: 8, pro: 13 };
 const icons = { chrome: ChromeIcon, core: GlobeIcon, pro: SparkleIcon };
 
 function PlanPicker({ data, update, refresh }: Readonly<{

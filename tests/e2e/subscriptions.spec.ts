@@ -10,7 +10,7 @@ test("settings show usage, renewal status and plan capabilities without a live c
   const quota = { used: 2, limit: 30, resetAt, override: null };
   await page.route("**/api/subscription", route => route.fulfill({ json: {
     plan: "core", mode: "enforce", mock: false, owner: true, gift: null,
-    paid: [{ provider: "vendor", plan: "core", status: "canceling", until: resetAt, active: true }],
+    paid: [{ sourceKey: 1, provider: "vendor", plan: "core", status: "canceling", until: resetAt, active: true }],
     usage: { youglish: quota, characters: { ...quota, limit: 50000 }, turns: { ...quota, used: 0, limit: 0 } },
   } }));
   await page.route("**/api/integrations", route => route.fulfill({ json: { integrations: [] } }));

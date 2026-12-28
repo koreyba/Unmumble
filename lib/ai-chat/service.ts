@@ -226,7 +226,7 @@ export async function prepareAiChatGeneration(
     });
     const sourceId = exerciseSourceId(turn.user.clientMessageId);
     const original = sourceId && history.find(item => item.role === "assistant" && item.id === sourceId);
-    const task = original ? readExercise(original.content)?.intro : undefined;
+    const task = original ? readExercise(original.content) : undefined;
     const tools = feedback ? {} : dependencies.createTools(sharedTools, executor, input.timeZone);
     const prompt = dependencies.buildPrompt({
       exerciseFeedback: feedback,

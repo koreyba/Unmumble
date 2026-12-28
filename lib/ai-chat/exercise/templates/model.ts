@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MAX_ANSWER, MAX_SOURCE } from "../protocol.ts";
+import { MAX_ANSWER, MAX_SOURCE, REVIEW_SEPARATOR } from "../protocol.ts";
 import { TEMPLATE_LIMITS as limits, type TemplateId } from "./contract.ts";
 
 export function normalizeAnswer(text: string) {
@@ -111,7 +111,7 @@ export function correct(item: ExerciseItem, answer: string) {
 export function exercisePages({ template, items }: Template) {
   if (template === "build-sentence" || template === "flashcards") return items.map((_, index) => [index]);
   const promptLength = items.reduce((longest, item) => Math.max(longest, item.prompt.length), 0);
-  const rowLength = promptLength + limits.word + String(items.length).length + 6;
+  const rowLength = promptLength + limits.word + String(items.length).length + REVIEW_SEPARATOR.length + 3;
   const limit = Math.min(template === "match-translations" ? 5 : 10, Math.floor(MAX_ANSWER / rowLength));
   const groups = Math.ceil(items.length / limit);
   return Array.from({ length: groups }, (_, group) => {
@@ -123,5 +123,5 @@ export function exercisePages({ template, items }: Template) {
 
 export function reviewText(items: ExerciseItem[], indices: number[], answers: string[]) {
   return indices.filter(i => answers[i].trim())
-    .map(i => `${i + 1}. ${items[i].prompt} → ${answers[i].trim()}`).join("\n");
+    .map(i => `${i + 1}. ${items[i].prompt}${REVIEW_SEPARATOR}${answers[i].trim()}`).join("\n");
 }

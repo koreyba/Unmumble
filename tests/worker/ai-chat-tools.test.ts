@@ -158,7 +158,11 @@ it("stores the exact template, omits its answer key from follow-up history and g
   expect(call.prompt[0].content).not.toContain("gap-input");
   const history = JSON.stringify(call.prompt.slice(1));
   expect(history).toContain("Fill the gap.");
-  expect(history).toContain("→ have");
+  const submitted = call.prompt.at(-1);
+  if (submitted?.role !== "user" || submitted.content[0]?.type !== "text") throw new Error("Missing learner response");
+  expect(JSON.parse(submitted.content[0].text.split("EXERCISE_DATA ")[1])).toEqual({
+    task:"Fill the gap.", items:[{question:"1. I ___ a break.",learnerAnswer:"have"}],
+  });
   expect(history).not.toContain("gap-input");
 });
 

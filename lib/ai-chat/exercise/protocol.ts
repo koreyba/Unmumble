@@ -5,6 +5,7 @@ const MARKER = FENCE + "unmumble-v1";
 export const MAX_SOURCE = 12_000;
 export const MAX_ANSWER = 1_500;
 export const ANSWER_PREFIX = "exercise-v1:";
+export const REVIEW_SEPARATOR = " → ";
 
 // Keep the tutor's HTML vocabulary identical to the worker's allowlist.
 export const CUSTOM_STYLE = "<!--custom-style-->";

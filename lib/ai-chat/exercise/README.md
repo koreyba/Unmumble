@@ -25,6 +25,8 @@ The composer menu inserts an editable request before the existing draft. A learn
 
 Item counts come from the payload. Matching uses groups of at most five pairs with drag or two activations. Gap formats show up to ten rows at once. Long prompts reduce page size to keep the current page’s answer preview within 1,500 characters. A page change retains answers but clears its preview. Local checking uses the exercise key. Feedback sends only the visible preview after confirmation. The tutor evaluates that response independently.
 
+The visible preview and saved submission keep the numbered text. For template feedback the server labels each submitted row as `question` and `learnerAnswer` so the tutor can tell the given meaning from the English response. The labels come from the preview alone. Custom activities, missing source messages and ambiguous separators keep their original text as `answer`. All fields are untrusted.
+
 ### Flashcards
 
 Use one entry per word or phrase. The prompt and answer are required. The transcription and short English example can be omitted for simpler cards. Prefer short phrases. Each field can hold up to 180 characters. Longer phrases use a smaller heading to keep the full text readable on phones.

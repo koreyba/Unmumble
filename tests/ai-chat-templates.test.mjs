@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { templateIds, TEMPLATE_LIMITS } from "../lib/ai-chat/exercise/templates/contract.ts";
 import { templates } from "../lib/ai-chat/exercise/templates/catalog.ts";
 import { savedExercises } from "../lib/ai-chat/exercise/history.ts";
-import { EXERCISE_INSTRUCTIONS, pastExerciseMessage } from "../lib/ai-chat/exercise/instructions.ts";
+import { EXERCISE_INSTRUCTIONS, feedbackRequest, pastExerciseMessage } from "../lib/ai-chat/exercise/instructions.ts";
 import { MAX_ANSWER, MAX_SOURCE, readExercise } from "../lib/ai-chat/exercise/protocol.ts";
 import { correct, exercisePages, parseTemplate, responseText, reviewText } from "../lib/ai-chat/exercise/templates/model.ts";
 
@@ -145,6 +145,21 @@ test("typed answers allow configured alternatives but do not ignore meaning or p
   assert.ok(correct(item,"i cannot"));
   assert.ok(!correct(item,"I can"));
   assert.ok(!correct(item,"I cant"));
+});
+
+test("the tutor can distinguish the given translation from the assembled English answer", () => {
+  const item = templates["build-sentence"].example;
+  const task = {intro:"Build the sentence.",source:JSON.stringify({template:"build-sentence",items:[item]})};
+  const read = (answer, source=task) => JSON.parse(feedbackRequest(answer,source).split("EXERCISE_DATA ")[1]);
+  const text = reviewText([item,item],[0,1],["I haven't finished work yet.","I finished."]);
+  assert.deepEqual(read(text),{task:task.intro,items:[
+    {question:"1. "+item.prompt,learnerAnswer:"I haven't finished work yet."},
+    {question:"2. "+item.prompt,learnerAnswer:"I finished."},
+  ]});
+  // Avoid guessing which side is the response for custom activities and ambiguous older rows.
+  assert.equal(read(text,{intro:"Custom",source:"<p>Custom</p>"}).answer,text);
+  const ambiguous = "1. A → B → C";
+  assert.equal(read(ambiguous).answer,ambiguous);
 });
 
 test("each page can always be reviewed in full without disclosing keys or unsolved questions", () => {

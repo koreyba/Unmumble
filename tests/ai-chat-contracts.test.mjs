@@ -22,7 +22,7 @@ test("AI chat exposes conservative paid-request safety limits", () => {
     messageCharacters: 4_000,
     historyMessages: 40,
     historyCharacters: 32_000,
-    outputTokens: 2_400,
+    outputTokens: 20_000,
   });
 });
 

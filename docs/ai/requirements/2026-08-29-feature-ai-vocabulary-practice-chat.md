@@ -220,7 +220,7 @@ reverse translation, or answer checks.
 - Practice target snapshot/prompt data: at most 12 targets and 48,000 JSON
   characters.
 - Canonical history: latest 40 complete messages within 32,000 characters.
-- Model output: 2,400 tokens. Generation inactivity deadlines are 20 seconds to the
+- Model output: 20,000 tokens. Generation inactivity deadlines are 20 seconds to the
   first semantic chunk, 20 seconds between semantic chunks, and 15 seconds for a tool
   execution, because `add_phrases` may wait 8 seconds for DeepL. There is no absolute total or per-step model deadline while semantic
   output continues. The independent stale-attempt recovery lease is five minutes.

@@ -20,6 +20,7 @@ import {
   type AiChatUiMessage,
 } from "@/lib/ai-chat/client";
 import { observeCanonicalMessages } from "@/lib/ai-chat/canonical-sync";
+import { exerciseAnswerId } from "@/lib/ai-chat/exercise/protocol";
 import { requestAiChatJson } from "@/lib/ai-chat/client-http";
 import { useTranslate } from "@/app/components/interface-language";
 import { localTime } from "@/app/components/subscription-panel";
@@ -383,15 +384,15 @@ export function useAiChatTurnController({
     stop();
   }, [busy, chat.messages, clearError, stop, updateActiveClientMessageId]);
 
-  async function sendDraft() {
-    const text = draft.trim();
-    if (!text || turnBusy || !generationConfigured) return;
-    const clientMessageId = crypto.randomUUID();
+  async function sendDraft(exercise?: { messageId: string; answer: string }) {
+    const text = (exercise?.answer ?? draft).trim();
+    if (!text || turnBusy || activeClientMessageId.current || !generationConfigured) return;
+    const clientMessageId = exercise ? exerciseAnswerId(exercise.messageId) : crypto.randomUUID();
     outboundTurn.current = { clientMessageId, text };
     retryTerminalBaseline.current = null;
     setLocallyTerminalClientMessageId(null);
     updateActiveClientMessageId(clientMessageId);
-    updateDraft("");
+    if (!exercise) updateDraft("");
     setTurnControlError("");
     setTurnRecoveryNotice("");
     clearError();

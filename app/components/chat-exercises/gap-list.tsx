@@ -1,0 +1,30 @@
+import type { ReactNode } from "react";
+import { useTranslate } from "../interface-language";
+import { CheckIcon } from "../ui";
+import type { Question, TemplateProps } from "./session";
+
+export function GapList({ rows, renderField, renderBelow }: TemplateProps & {
+  renderField: (row: Question) => ReactNode;
+  renderBelow?: (row: Question) => ReactNode;
+}) {
+  const t = useTranslate();
+  return (
+    <ol className="exercise-rows" start={rows[0].index + 1}>
+      {rows.map(row => {
+        const [before, after] = row.item.prompt.split("___");
+        return (
+          <li key={row.index}>
+            <div className="exercise-line">
+              <span className="exercise-sentence" lang="en">{before}{renderField(row)}{after}</span>
+              <output data-mark={row.mark}>
+                {row.mark === "yes" && <><CheckIcon size={15} />{t("exercise.correct")}</>}
+                {row.mark === "no" && t("exercise.retry")}
+              </output>
+            </div>
+            {renderBelow?.(row)}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}

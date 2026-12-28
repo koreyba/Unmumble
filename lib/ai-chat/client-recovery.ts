@@ -1,4 +1,5 @@
 import type { AiChatClientDetail, AiChatClientMessage } from "./client.ts";
+import { isExerciseAnswer } from "./exercise/protocol.ts";
 
 export type AiChatOutboundTurn = {
   clientMessageId: string;
@@ -209,7 +210,8 @@ export function reconcileAiChatOutboundTurn(input: {
   if (accepted) {
     return { accepted: true, draft: input.currentDraft, recoverable: null };
   }
-  if (!input.currentDraft) {
+  // Keep the restricted feedback channel on retry. Never promote generated data to a command.
+  if (!input.currentDraft && !isExerciseAnswer(input.outbound.clientMessageId)) {
     return { accepted: false, draft: input.outbound.text, recoverable: null };
   }
   return { accepted: false, draft: input.currentDraft, recoverable: input.outbound };

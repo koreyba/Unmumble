@@ -155,6 +155,9 @@ of this follow-up. PR-preview deployment is authorized; production is not.
   truthfully, add atomic owner-safe removal, require same-turn reads for
   current/latest claims, and refresh recency only when reactivating from `pick`.
 
+- [x] **Interactive exercises** — increase the generation ceiling to 20,000 tokens
+  per model call and retain the independent 12,000-character exercise limit.
+
 - [x] **P15b · Resource-first mixed changes and usable terminal failures** — expose
   exactly two reads plus `propose_vocabulary_change_set`; resolve 1–30 weighted
   concrete additions, meaning additions/updates, moves, recent-N changes, and

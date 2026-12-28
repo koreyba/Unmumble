@@ -175,10 +175,10 @@ no continuation.
 ## Versioned Prompt Contract
 
 The prompt is isolated at `lib/ai-chat/prompts/vocabulary-practice.ts` with stable
-ID `unmumble.vocabulary-practice` and version `8`. The shared tool descriptions explain the
+ID `unmumble.vocabulary-practice` and version `18`. The shared tool descriptions explain the
 tools; the prompt names only the few that it needs for the review flow, and a test checks
 that they exist. Its contract is learner-led,
-uses CommonMark without raw HTML, treats openings/targets/tool results as untrusted
+uses CommonMark with a separate [interactive attachment](../../../lib/ai-chat/exercise/README.md), treats openings/targets/tool results as untrusted
 data, forbids inferred writes or autonomous category changes, and carries only a
 validated list cursor for continuation. A scope gate allows English learning and
 Unmumble vocabulary operations; a general subject is allowed only when the learner
@@ -186,6 +186,12 @@ explicitly makes it English practice. Other requests receive a brief redirect in
 configured explanation language and no tool call. Natural user references may resolve
 against bounded canonical history. The service passes prompt ID/version into privacy-safe lifecycle events; prompt text itself
 is never logged.
+
+On a saved exercise submission or retry, the service disables tools and selects
+the feedback instructions. These omit the authoring examples, HTML protocol,
+list continuation, and vocabulary operations. Safety, untrusted data boundaries,
+language, target context and earlier change records still apply. Text supplied
+by the learner never selects the feedback mode.
 
 ## Changes Without Confirmation
 
@@ -339,7 +345,7 @@ excluded.
 
 Existing chat ceilings remain: 16,384 request bytes; 4,000 message characters;
 100 chats per account/list response; latest 200 messages per detail; 40 complete
-model-history messages/32,000 characters; 2,400 output tokens; 20-second first-
+model-history messages/32,000 characters; 20,000 output tokens; 20-second first-
 semantic-chunk and inter-chunk inactivity deadlines plus a 15-second tool deadline,
 with no absolute total or per-step deadline while semantic output continues. Page and
 text limits come from each shared tool. Practice target

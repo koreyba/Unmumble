@@ -23,6 +23,8 @@ import {
   type AiChatOperationalEvent,
 } from "./observability.ts";
 import { createAiChatTools } from "./tools.ts";
+import { exerciseSourceId, isExerciseAnswer, readExercise } from "./exercise/protocol.ts";
+import { feedbackRequest, pastExerciseMessage } from "./exercise/instructions.ts";
 import {
   createAiChatToolExecutor,
   createAiChatToolTraceRepository,
@@ -194,12 +196,14 @@ export async function prepareAiChatGeneration(
       return runtime;
     }
 
+    // The saved turn determines both the prompt and tool permissions, including on retries.
+    const feedback = isExerciseAnswer(turn.user.clientMessageId);
     const isWrite = ({ annotations }: AgentTool) => annotations.readOnlyHint !== true;
     const [history, listContinuation, earlierWrites] = await Promise.all([
       input.chatRepository.getCanonicalHistory(input.userId, input.chatId, {
         beforeSequence: turn.user.sequence,
       }),
-      input.toolTraceRepository.readLatestListContinuation(
+      feedback ? null : input.toolTraceRepository.readLatestListContinuation(
         input.userId,
         input.chatId,
         { beforeSequence: turn.user.sequence },
@@ -220,17 +224,26 @@ export async function prepareAiChatGeneration(
       assistantMessageId: turn.assistant.id,
       attemptId: currentAttemptId,
     });
-    const tools = dependencies.createTools(sharedTools, executor, input.timeZone);
+    const sourceId = exerciseSourceId(turn.user.clientMessageId);
+    const original = sourceId && history.find(item => item.role === "assistant" && item.id === sourceId);
+    const task = original ? readExercise(original.content) : undefined;
+    const tools = feedback ? {} : dependencies.createTools(sharedTools, executor, input.timeZone);
+    let omittedExercises = false;
+    const messages = history.map(({ role, content, clientMessageId }) => {
+      if (role === "assistant" && clientMessageId?.startsWith("opening:")) {
+        return { role, content: protectVocabularyOpeningForModel(content) };
+      }
+      const text = pastExerciseMessage(role, content, clientMessageId);
+      if (role === "assistant" && text !== content) omittedExercises = true;
+      return { role, content: text };
+    });
     const prompt = dependencies.buildPrompt({
+      exerciseFeedback: feedback,
+      omittedExercises,
       explanationLanguage: chat.explanationLanguage,
       targets: practiceContext,
-      history: history.map(({ role, content, clientMessageId }) => ({
-        role,
-        content: role === "assistant" && clientMessageId?.startsWith("opening:")
-          ? protectVocabularyOpeningForModel(content)
-          : content,
-      })),
-      currentUserMessage: turn.user.content,
+      history: messages.filter(message => message.content.length > 0),
+      currentUserMessage: feedback ? feedbackRequest(turn.user.content, task) : turn.user.content,
       listContinuation: listContinuation && listContinuation.tool in tools ? listContinuation : null,
       earlierWrites,
     });

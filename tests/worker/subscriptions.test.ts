@@ -69,6 +69,47 @@ async function state() {
   return response.json<{ plan: string; usage: Record<string, { used: number; limit: number }> }>();
 }
 
+it("includes Pro for all accounts without creating a payment, gift or owner access", async () => {
+  const pro = { ...bindings, BILLING_DEFAULT_PLAN: "pro" as const };
+  const view = await send(api, undefined, "student", pro);
+  expect(await view.json()).toMatchObject({
+    plan: "pro", defaultPlan: "pro", paid: [], gift: null,
+    usage: { turns: { limit: 300 }, youglish: { limit: 100 }, characters: { limit: 100000 } },
+  });
+  expect(await (await send("/api/session", undefined, "student", pro)).json())
+    .toMatchObject({ user: { chatLocked: false, videosLocked: false } });
+  expect((await send(admin, { action: "lookup", email }, "student", pro)).status).toBe(403);
+  expect((await send(api, undefined, "guest", pro)).status).toBe(401);
+  expect((await send(api + "/plan", { plan: "pro", revision: 1 }, "student", pro)).status).toBe(409);
+  expect((await reserve(pro, "student", "turns", 1, "pro")).ok).toBe(true);
+  await ensureUser({ subject: "new", name: "New", email: "new@example.org" });
+  const result = await send(admin, { action: "list", query: "", page: 0 }, "owner", { ...pro, BILLING_MODE: "off" });
+  const { users } = await result.json<{ users: { plan: string; source: string }[] }>();
+  expect(users).toHaveLength(3);
+  for (const user of users) expect(user).toMatchObject({ plan: "pro", source: "default" });
+  const invalid = { ...bindings, BILLING_DEFAULT_PLAN: "unknown" };
+  expect(await summary(invalid, "student")).toMatchObject({ plan: "free", paid: [], gift: null });
+});
+
+it("keeps Pro through expiry, preserves personal limits and restores underlying plans on rollback", async () => {
+  const pro = { ...bindings, BILLING_DEFAULT_PLAN: "pro" as const };
+  await change({ action: "grant", plan: "chrome", until: null });
+  await change({ action: "limit", metric: "youglish", limit: 4 });
+  await mock("start", 1, "core");
+  const detail = await send(admin, { action: "lookup", email }, "owner", pro);
+  expect(await detail.json()).toMatchObject({
+    plan: "pro", paid: [{ plan: "core" }], gift: { plan: "chrome" }, usage: { youglish: { limit: 4 } },
+  });
+  expect((await send(api + "/plan", { plan: "pro", revision: 2 }, "student", pro)).status).toBe(409);
+  expect((await state()).plan).toBe("core");
+  await mock("expire", 2);
+  expect((await access(pro, "student")).plan).toBe("pro");
+  expect((await state()).plan).toBe("chrome");
+  await change({ action: "revoke" });
+  expect((await access(pro, "student")).plan).toBe("pro");
+  expect((await state()).plan).toBe("free");
+});
+
 it("protects the owner page and API with the authenticated subject and origin", async () => {
   expect((await send(api, undefined, "guest")).status).toBe(401);
   expect((await send("/admin")).status).toBe(403);

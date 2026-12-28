@@ -24,6 +24,7 @@
   "billing.source.active": "Etkin",
   "billing.source.canceling": "İptal edildi",
   "billing.source.grace": "Gecikmiş",
+  "billing.source.default": "Herkese açık",
   "billing.source.gift": "Hediye",
   "billing.usage": "Kullanım ve sınırlar",
   "billing.noHistory": "Henüz yönetici değişikliği yok.",

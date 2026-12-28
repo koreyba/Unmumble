@@ -18,6 +18,7 @@ function PlanPicker({ data, update, refresh }: Readonly<{
   data: Subscription; update: (data: Subscription) => void; refresh: () => void;
 }>) {
   const t = useTranslate();
+  const canChoose = data.mock && data.defaultPlan !== "pro";
   const [selected, setSelected] = useState<Plan | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
@@ -41,7 +42,7 @@ function PlanPicker({ data, update, refresh }: Readonly<{
   }
 
   function choice(plan: Plan) {
-    if (!data.mock) return null;
+    if (!canChoose) return null;
     const label = disabledLabel(plan);
     const resume = current?.plan === plan && !label;
     const disabled = Boolean(label) || blocked || (current?.status === "canceling" && !resume);
@@ -70,7 +71,7 @@ function PlanPicker({ data, update, refresh }: Readonly<{
   }
 
   function heading(plan: Plan) {
-    return <>{planName(plan)}{!data.mock && plan === data.plan && <span className="access-note">{t("billing.current")}</span>}</>;
+    return <>{planName(plan)}{!canChoose && plan === data.plan && <span className="access-note">{t("billing.current")}</span>}</>;
   }
   const features = {
     chrome: [t("billing.chrome")],
@@ -86,7 +87,7 @@ function PlanPicker({ data, update, refresh }: Readonly<{
   }
   return <>
     <header className="page-header plans-header">
-      <h1>{t(data.mock ? "billing.pick" : "billing.compare")}</h1>
+      <h1>{t(canChoose ? "billing.pick" : "billing.compare")}</h1>
       <p>{t("billing.base")}</p>
       <div aria-live="polite"><AccessStatus data={data} /></div>
     </header>
@@ -136,7 +137,7 @@ export default function PlansPage() {
       <a className="access-link access-back" href="/settings#subscription"><ChevronRightIcon />{t("nav.settings")}</a>
       {(failed || data === null) && <Notice tone="warning" action={<Button onClick={refresh}>{t("repeat.retry")}</Button>}>{t("billing.error")}</Notice>}
       {!failed && data === undefined && <Spinner />}
-      {!failed && data && <PlanPicker key={JSON.stringify([data.plan, data.paid, data.gift])} data={data} update={update} refresh={refresh} />}
+      {!failed && data && <PlanPicker key={JSON.stringify([data.plan, data.defaultPlan, data.paid, data.gift])} data={data} update={update} refresh={refresh} />}
     </main>
   </>;
 }

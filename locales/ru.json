@@ -24,6 +24,7 @@
   "billing.source.active": "Активна",
   "billing.source.canceling": "Отменена",
   "billing.source.grace": "Сбой оплаты",
+  "billing.source.default": "Доступен всем",
   "billing.source.gift": "Подарок",
   "billing.usage": "Расход и лимиты",
   "billing.noHistory": "Изменений от администратора пока нет.",

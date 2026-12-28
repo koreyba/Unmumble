@@ -22,6 +22,8 @@ Verify plan boundaries, owner isolation, quota races, simulation and data retent
 
 [Browser tests](../../../tests/e2e/subscriptions.spec.ts) cover navigation to plan comparison, absence of both management links and simulation controls in Settings, hidden subscriptions with no usage request, disabled generation and visible video history. Guest preview tests cover the existing entry points. Run on desktop and mobile Chromium.
 
+The default-plan regressions cover new and existing accounts, guest rejection, owner isolation, quota overrides, lower paid and gift plans, expiry and rollback. Browser coverage checks the shared Pro label and read-only prices on desktop and mobile.
+
 ## Test Data
 
 Use local sessions and synthetic user identifiers only. No charges or external provider calls are required.
@@ -32,10 +34,11 @@ Local results on the feature branch on 2026-12-28
 
 | Check | Result |
 | --- | --- |
-| npm run build, npm run test:ci, npm run test:worker | Build succeeded. 788 Node and 148 Worker tests passed |
+| npm run build, npm run test:ci, npm run test:worker | Build succeeded. 788 Node and 150 Worker tests passed |
 | npm run typecheck and npm run lint | Both passed without errors or warnings |
 | npm run test:preview -- --workers=2 | 26 passed |
-| CI=true npm run test:e2e -- --workers=3 --reporter=list | 332 passed. Two touch-only cases skipped on desktop and passed on mobile Chromium |
+| npm run test:e2e -- tests/e2e/subscriptions.spec.ts --workers=2 | 10 passed after the Stage Pro change |
+| CI=true npm run test:e2e -- --workers=3 --reporter=list | Before the Stage Pro change, 332 passed. Two touch-only cases skipped on desktop and passed on mobile Chromium |
 | npm test in mobile | Mobile web build succeeded. 12 passed. Signed OTA archive and APK release checks skipped |
 | npm run test:pages --prefix mobile | 32 passed. Both languages verified web authentication and the native home fallback for /admin and /plans |
 | npx ai-devkit@latest lint --feature subscriptions | 16 checks passed |

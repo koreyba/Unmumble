@@ -24,6 +24,7 @@
   "billing.source.active": "Aktiv",
   "billing.source.canceling": "Gekündigt",
   "billing.source.grace": "Überfällig",
+  "billing.source.default": "Für alle enthalten",
   "billing.source.gift": "Geschenk",
   "billing.usage": "Nutzung und Limits",
   "billing.noHistory": "Noch keine Änderungen durch den Admin.",

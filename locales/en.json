@@ -24,6 +24,7 @@
   "billing.source.active": "Active",
   "billing.source.canceling": "Ending",
   "billing.source.grace": "Past due",
+  "billing.source.default": "Included for everyone",
   "billing.source.gift": "Gift",
   "billing.usage": "Usage and limits",
   "billing.noHistory": "No admin changes yet.",

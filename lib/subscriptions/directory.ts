@@ -1,5 +1,5 @@
 import { resolveAccess, type PaidSource } from "./access";
-import type { BillingEnv, PaidPlan } from "./plans";
+import { defaultPlan, type BillingEnv, type PaidPlan } from "./plans";
 
 export type Profile = { id: string; createdAt: string; name: string; email: string };
 export const pageSize = 20;
@@ -37,10 +37,12 @@ export async function listAccounts(env: BillingEnv, search: string, page: number
     ORDER BY u.createdAt DESC, u.id`).bind(search, pattern, pageSize, pageSize * page, Number(env.BILLING_MOCK === "local")),
   ]);
   const now = Date.now();
+  const basePlan = defaultPlan(env);
   const users = (rows.results as Row[]).map(({ giftPlan, until, sources, ...profile }) => {
-    const current = resolveAccess(JSON.parse(sources) as PaidSource[], giftPlan ? { plan: giftPlan, until } : null, now);
+    const current = resolveAccess(JSON.parse(sources) as PaidSource[], giftPlan ? { plan: giftPlan, until } : null, now, basePlan);
     const paid = current.paid.find(row => row.active && row.plan === current.plan);
-    const source = paid?.status ?? (current.gift ? "gift" : "free");
+    const fallback = basePlan === "pro" ? "default" : "free";
+    const source = paid?.status ?? (current.gift?.plan === current.plan ? "gift" : fallback);
     return { ...profile, plan: current.plan, source };
   });
   return { users, total: Number((count.results[0] as { total: number }).total), page, pageSize };

@@ -23,13 +23,15 @@ const statusLabel = { grace: "billing.grace", canceling: "billing.end", active: 
 
 export function AccessStatus({ data, compact }: Readonly<{ data: Access; compact?: boolean }>) {
   const t = useTranslate();
-  const { gift, paid } = data;
+  const { gift } = data;
+  const paid = data.paid.filter(source => source.active || data.defaultPlan !== "pro");
   return <div className="access-status">
+    {data.defaultPlan === "pro" && <p>{planName(data.defaultPlan)} · {t("billing.source.default")}</p>}
     {data.mode !== "enforce" && <p>{t("billing.preview")}</p>}
     {gift && <p>{t("billing.gift")} · {planName(gift.plan)} · {gift.until === null
       ? t("billing.forever") : t("billing.end", { date: localTime(gift.until) })}</p>}
     {paid.map(source => <p key={source.sourceKey}>
-      {(!compact || gift || paid.length > 1 || !source.active) && <>{planName(source.plan)} · </>}{!source.active ? t("billing.expired")
+      {(!compact || gift || paid.length > 1 || !source.active || source.plan !== data.plan) && <>{planName(source.plan)} · </>}{!source.active ? t("billing.expired")
         : t(statusLabel[source.status],
           { date: localTime(source.until) })}
       {source.nextPlan && source.active && <> · {t("billing.next")} {planName(source.nextPlan)}</>}

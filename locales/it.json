@@ -24,6 +24,7 @@
   "billing.source.active": "Attivo",
   "billing.source.canceling": "Disdetto",
   "billing.source.grace": "In sospeso",
+  "billing.source.default": "Incluso per tutti",
   "billing.source.gift": "Regalo",
   "billing.usage": "Uso e limiti",
   "billing.noHistory": "Nessun intervento dell’amministratore.",

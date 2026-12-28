@@ -24,6 +24,7 @@
   "billing.source.active": "Ativa",
   "billing.source.canceling": "Cancelada",
   "billing.source.grace": "Em atraso",
+  "billing.source.default": "Incluído para todos",
   "billing.source.gift": "Presente",
   "billing.usage": "Uso e limites",
   "billing.noHistory": "Nenhuma alteração do administrador.",

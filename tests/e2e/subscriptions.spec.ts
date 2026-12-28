@@ -26,6 +26,27 @@ test("settings show usage, renewal status and plan capabilities without a live c
   await expect(section.getByText("refund")).toHaveCount(0);
 });
 
+test("settings show included Pro without an expired subscription warning or renewal", async ({ page }) => {
+  await stubAccount(page);
+  await page.route("**/api/session", route => route.fulfill({ json: {
+    user: { id: "reader", email: "reader@example.org", subscriptionsVisible: true },
+  } }));
+  const quota = { used: 0, limit: 100, resetAt: Date.now() + 86400000, override: null };
+  await page.route("**/api/subscription", route => route.fulfill({ json: {
+    plan: "pro", defaultPlan: "pro", mode: "off", mock: false, gift: null,
+    paid: [{ sourceKey: 1, provider: "vendor", plan: "pro", status: "revoked", active: false }],
+    usage: { youglish: quota, characters: { ...quota, limit: 100000 }, turns: { ...quota, limit: 300 } },
+  } }));
+  await page.route("**/api/integrations", route => route.fulfill({ json: { integrations: [] } }));
+  await page.route("**/api/settings/native-language", route => route.fulfill({ json: { languages: [] } }));
+  await page.goto("/settings");
+  const section = page.locator("#subscription");
+  await expect(section).toContainText("Pro · Included for everyone");
+  await expect(section).not.toContainText("Access ended");
+  await expect(section).not.toContainText("Renewal on");
+  await expect(section.locator('a[href="/plans"]')).toBeVisible();
+});
+
 test("settings do not request subscriptions when the customer flag is absent", async ({ page }) => {
   await stubAccount(page);
   let queries = 0;

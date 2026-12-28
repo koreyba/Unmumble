@@ -55,6 +55,7 @@ test("both Worker targets pin one subscription owner and keep billing disabled b
       assert.equal(vars.BILLING_ADMIN_ID, undefined);
       assert.equal(vars.BILLING_MOCK, undefined);
       assert.equal(vars.BILLING_MODE ?? "off", "off");
+      assert.equal(vars.BILLING_DEFAULT_PLAN ?? "free", target === previewConfig ? "pro" : "free");
       assert.equal(vars.BILLING_UI ?? "off", target === previewConfig ? "on" : "off");
     }
   }

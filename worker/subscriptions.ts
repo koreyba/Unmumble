@@ -148,6 +148,7 @@ async function changePlan(env: BillingEnv, user: string, body: Record<string, un
   if (!input.success) return reject(400, "Invalid choice.");
   const { plan, revision } = input.data;
   const current = await access(env, user);
+  if (current.defaultPlan === "pro") return reject(409, "Pro is already included.");
   const source = current.paid.find(row => row.provider === "mock" && row.active);
   if (current.paid.some(row => row.provider !== "mock" && row.active) ||
       (!source && includesPlan(current.plan, plan))) {

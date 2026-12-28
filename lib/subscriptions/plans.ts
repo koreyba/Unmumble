@@ -27,11 +27,17 @@ export type BillingEnv = {
   DB: D1Database;
   BILLING_MODE?: string;
   BILLING_UI?: string;
+  BILLING_DEFAULT_PLAN?: string;
   BILLING_ADMIN_ID_SHA256?: string;
   // A synthetic subject can be supplied for loopback simulations only.
   BILLING_ADMIN_ID?: string;
   BILLING_MOCK?: string;
 };
+
+// A shared entitlement never creates a paid source or changes a user's gift.
+export function defaultPlan(env: BillingEnv) {
+  return env.BILLING_DEFAULT_PLAN === "pro" ? "pro" : "free";
+}
 
 export function subscriptionsVisible(env: BillingEnv) {
   return env.BILLING_UI === "on";

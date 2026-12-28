@@ -25,6 +25,7 @@ These are provisional allowances for testing. A personal DeepL key uses the user
 
 ## User Stories & Use Cases
 
+- All signed-in users on Stage receive Pro at no charge, including existing accounts and future registrations. Display Pro as included, keep comparison available and hide purchase controls. Personal usage limits and owner access remain independent.
 - When customer subscriptions are visible, a learner sees access, its origin and expiry, consumption and reset dates in Settings. One YouGlish video ID counts once per UTC day. Replaying a video that day costs nothing. Enforcement requires sign-in for shared translation and YouGlish. The ordinary guest previews and browser speech remain available.
 - In local preview, the learner opens Compare plans at /plans and confirms their choice without a charge. Preview prices are $2 per month for Chrome, $8 for Core and $13 for Pro. No billing event controls appear in the learner experience.
 - The owner accesses /admin directly even when customer subscriptions are hidden. Settings contains no management or vocabulary download link. The owner browses a paginated directory, searches by name or email, opens an account by ID, gives or replaces a gift until a date or indefinitely, revokes it, changes or restores a limit, resets a counter and checks history.

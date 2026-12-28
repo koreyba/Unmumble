@@ -24,6 +24,7 @@
   "billing.source.active": "Активна",
   "billing.source.canceling": "Скасована",
   "billing.source.grace": "Борг",
+  "billing.source.default": "Доступний усім",
   "billing.source.gift": "Подарунок",
   "billing.usage": "Витрати й ліміти",
   "billing.noHistory": "Змін від адміністратора ще немає.",

@@ -12,11 +12,13 @@ Use the existing Worker and D1. No scheduled expiry job is required.
 
 ## Deployment Pipeline
 
-Run the repository build, type checks, tests and AI DevKit lint. Publish the feature branch for review only. Opening a pull request does not authorize a merge, production migrations or production deployment.
+Run the repository build, type checks, tests and AI DevKit lint. Review the feature branch, then use npm run deploy:preview for the shared Stage Worker. Do not merge or deploy to production as part of this rollout.
 
 ## Environment Configuration
 
 BILLING_UI controls the customer interface. The local walkthrough and Preview use on. Production uses off. A missing or unrecognized value hides the subscription panel, its customer API and /plans. Preview supports plan comparison without charging or changing plans. The private /admin and /api/admin/subscriptions routes always check the authenticated owner, independently of BILLING_UI and BILLING_MODE.
+
+BILLING_DEFAULT_PLAN=pro includes Pro for every signed-in account on Preview (Stage). It changes neither payment records nor the owner allowlist. Production has no override. Remove this setting or set it to free to restore each account's own plan. A missing or unrecognized value defaults to Free. The local walkthrough below uses Free to exercise plan changes. Add --var BILLING_DEFAULT_PLAN:pro to test the Stage behavior.
 
 BILLING_MODE defaults to off. Observe records consumption without restricting existing users. Enforce activates the plan matrix. Use lowercase values off, observe, enforce. BILLING_MOCK=local is for an isolated local database on loopback only. Only this local simulator accepts BILLING_ADMIN_ID for its synthetic owner.
 
@@ -43,7 +45,7 @@ As the learner, open Settings and choose Compare plans. Select a plan and confir
 
 ## Database Migrations
 
-Apply drizzle/0035_subscriptions.sql through the standard D1 migration flow. Existing accounts need no backfill. Free is implicit.
+Apply drizzle/0035_subscriptions.sql through the standard D1 migration flow. Existing accounts need no backfill. The default plan is resolved at request time.
 
 ## Secrets Management
 

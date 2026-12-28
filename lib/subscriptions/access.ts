@@ -1,4 +1,4 @@
-import { allowances, gracePeriod, includesPlan, metrics, mode, resetAt,
+import { allowances, defaultPlan, gracePeriod, includesPlan, metrics, mode, resetAt,
   type BillingEnv, type Metric, type PaidPlan, type Plan } from "./plans";
 
 export type PaidSource = {
@@ -13,16 +13,17 @@ type Gift = { plan: PaidPlan; until: number | null };
 type Limit = { metric: Metric; allowance: number };
 type Counter = { metric: Metric; used: number; period: number };
 
-export function resolveAccess<T extends PaidSource>(sources: T[], grant: Gift | null, now: number) {
+export function resolveAccess<T extends PaidSource>(sources: T[], grant: Gift | null, now: number, basePlan: Plan = "free") {
   const gift = grant && (grant.until === null || grant.until > now) ? grant : null;
-  let plan: Plan = gift?.plan ?? "free";
+  let plan = basePlan;
+  if (gift && includesPlan(gift.plan, plan)) plan = gift.plan;
   const paid = sources.map(source => {
     const until = source.periodEnd + (source.status === "grace" ? gracePeriod : 0);
     const active = source.status !== "revoked" && now < until;
     if (active && includesPlan(source.plan, plan)) plan = source.plan;
     return { ...source, until, active };
   });
-  return { plan: plan as Plan, paid, gift };
+  return { plan, defaultPlan: basePlan, paid, gift };
 }
 
 export async function access(env: BillingEnv, user: string, now = Date.now()) {
@@ -33,7 +34,7 @@ export async function access(env: BillingEnv, user: string, now = Date.now()) {
       .bind(user, Number(env.BILLING_MOCK === "local")),
     db.prepare("SELECT plan, until FROM access_gifts WHERE user_id = ?").bind(user),
   ]);
-  return resolveAccess(paid.results as (PaidSource & { sourceKey: number })[], gifts.results[0] as Gift | undefined ?? null, now);
+  return resolveAccess(paid.results as (PaidSource & { sourceKey: number })[], gifts.results[0] as Gift | undefined ?? null, now, defaultPlan(env));
 }
 
 export async function summary(env: BillingEnv, user: string, now = Date.now()) {

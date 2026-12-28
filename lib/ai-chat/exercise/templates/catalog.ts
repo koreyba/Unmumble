@@ -12,6 +12,10 @@ export const templates = {
     description: "drag translations from a shared word bank to English words or phrases",
     example: { prompt: "a break", answer: "перерыв" },
   },
+  flashcards: {
+    description: "one square two-sided flashcard or a deck, tap to flip, previous/next. One item per word or phrase. Include English IPA and a short English example unless asked to omit them. Keep the translation off the front and out of the introduction.",
+    example: { prompt: "departure", transcription: "/dɪˈpɑːtʃə/", answer: "отправление", example: "Our departure was delayed." },
+  },
   "build-sentence": {
     description: "rearrange words or phrases to build a sentence",
     example: {

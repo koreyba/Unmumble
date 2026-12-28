@@ -22,6 +22,10 @@ const input = z.strictObject({
   hint: plain(120).optional(),
 });
 const pair = z.strictObject({ prompt: plain(96), answer: word });
+const flashcard = pair.extend({
+  transcription: word.optional(),
+  example: plain(180).optional(),
+});
 const fragments = z.array(plain(48).refine(part => !/[.!?]$/u.test(part))).min(2).max(16);
 const signature = (parts: string[]) =>
   JSON.stringify(parts.map(normalizeAnswer).sort((a, b) => a.localeCompare(b, "en")));
@@ -42,6 +46,7 @@ const schemas = {
   "gap-buttons": choice,
   "gap-input": input,
   "match-translations": pair,
+  flashcards: flashcard,
   "build-sentence": sentence,
 } satisfies Record<TemplateId, z.ZodType>;
 
@@ -103,7 +108,7 @@ export function correct(item: ExerciseItem, answer: string) {
 // Groups stay small enough to drag on a phone. Keep every possible reviewed answer
 // under the existing host limit, including typed text, global numbering and separators.
 export function exercisePages({ template, items }: Template) {
-  if (template === "build-sentence") return items.map((_, index) => [index]);
+  if (template === "build-sentence" || template === "flashcards") return items.map((_, index) => [index]);
   const promptLength = items.reduce((longest, item) => Math.max(longest, item.prompt.length), 0);
   const rowLength = promptLength + MAX_INPUT + String(items.length).length + 6;
   const limit = Math.min(template === "match-translations" ? 5 : 10, Math.floor(MAX_ANSWER / rowLength));

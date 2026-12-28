@@ -208,8 +208,9 @@ optional legacy meaning; `meaningCount` preserves the full visible count and
 `meaningsTruncated` makes personal-meaning truncation explicit.
 
 Existing chat limits remain 16,384 request bytes, 4,000 message characters, and
-40/32,000 canonical history messages/characters. Output is capped at 2,400 tokens;
-generation inactivity deadlines are 20 seconds to the first semantic chunk,
+40/32,000 canonical history messages/characters. The model can generate up to 20,000 tokens per call.
+The renderer separately limits each interactive block to 12,000 UTF-16 code units.
+Generation inactivity deadlines are 20 seconds to the first semantic chunk,
 20 seconds between semantic chunks, and 15 seconds for tool execution. Active
 semantic output has no absolute total or per-step deadline. The generation adapter's
 first-activity watchdog begins before provider connection and is cleared by the first

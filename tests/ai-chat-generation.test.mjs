@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { toUIMessageStream } from "ai";
 import { MockLanguageModelV4, convertArrayToReadableStream } from "ai/test";
+import { AI_CHAT_LIMITS } from "../lib/ai-chat/contracts.ts";
 
 const generationModule = await import("../lib/ai-chat/generation.ts").catch(() => ({}));
 const runtimeModule = await import("../lib/ai-chat/runtime.ts").catch(() => ({}));
@@ -31,7 +32,7 @@ function createHarness() {
         chunkMs: 20_000,
         toolMs: 15_000,
       },
-      maxOutputTokens: 2_400,
+      maxOutputTokens: AI_CHAT_LIMITS.outputTokens,
       normalizeTelemetry: () => ({
         routedProviders: [],
         cost: null,
@@ -145,7 +146,7 @@ test("generation streams only canonical server prompt with a stable assistant id
       model: harness.model,
       system: "server system",
       messages: harness.input.prompt.messages,
-      maxOutputTokens: 2_400,
+      maxOutputTokens: 20_000,
       timeout: {
         firstChunkMs: 20_000,
         chunkMs: 20_000,

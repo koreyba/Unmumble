@@ -8,7 +8,8 @@ description: Verified agent-tool contracts and remaining end-to-end gates
 
 ## Interactive exercise coverage
 
-- The template tests validate the five authoring examples, varying item counts, alternatives, ambiguous options, invalid data and bounded answer previews.
+- The template tests validate the six authoring examples, varying item counts, alternatives, ambiguous options, invalid data and bounded answer previews.
+- Flashcards cover single cards, decks, flip animation, reduced motion, accessibility, restart, long text and custom styles.
 - Browser tests cover editable requests, direct validation, keyboard and pointer matching, touch emulation, changing groups, restarting and preserving drafts on desktop and mobile Chromium.
 - Sentence building covers removable and reorderable pieces, duplicate words, partial progress across pages, alternative orders and feedback invalidation.
 - The worker suite exercises persisted template messages and tool-free feedback with a simulated provider. A live generation check is separate.
@@ -117,7 +118,7 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   failure callbacks persist sanitized aggregate telemetry in the existing
   finish/fail batch, while lease expiry records `generation_interrupted` with
   `lease_expired` telemetry and adds no D1 statement.
-- [x] Prompt, structured generation timeouts, 2,400-token output, abort/cancel/error
+- [x] Prompt, structured generation timeouts, 20,000-token output, abort/cancel/error
   mapping, six-call bound, compact HTTP transport, owner-scoped routes, and the
   chat-only UI source contract are covered. Calls can be chained for five steps before the answer. Tool timeout/failure is terminal without provider resubmission. Any other
   non-`stop` finish is retryable `response_incomplete`; explicit cancellation wins
@@ -161,7 +162,7 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   cover auto-grow, full-screen dialog, focus trap/restoration, Escape, shared draft,
   and desktop/mobile layouts.
 - [x] Prompt tests import `lib/ai-chat/prompts/vocabulary-practice.ts`, assert ID
-  `unmumble.vocabulary-practice`/version `15`, learner-led/change/review rules,
+  `unmumble.vocabulary-practice`/version `16`, learner-led/change/review rules,
   English-learning scope with vocabulary-operation exceptions, same-turn fresh reads
   for current/latest claims, bounded continuation, and prompt ID/version on allowlisted
   lifecycle events.

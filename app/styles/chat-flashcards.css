@@ -1,0 +1,77 @@
+/* Sharing a grid cell lets the longer face size both sides, even with enlarged text. */
+.exercise-flashcard {
+  --edge: var(--exercise-fill, var(--exercise-accent));
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: min(100%, 300px);
+  aspect-ratio: 1;
+  margin: 14px auto 4px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: var(--exercise-radius, var(--radius-xl));
+  font: inherit;
+  text-align: center;
+  cursor: pointer;
+  perspective: 1100px;
+}
+.exercise-flashcard:focus-visible { outline: 2px solid var(--color-interactive); outline-offset: 4px; }
+.flashcard-face.ui-card {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  align-items: center;
+  min-width: 0;
+  padding: 18px clamp(14px, 5cqi, 24px);
+  border-radius: inherit;
+  border-color: color-mix(in srgb, var(--edge) 42%, var(--color-border));
+  font-size: var(--exercise-size, 17px);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  backface-visibility: hidden;
+  transform: rotateY(0);
+}
+.flashcard-face > :first-child { grid-row: 2; min-width: 0; }
+.flashcard-face strong {
+  display: block;
+  font-size: 1.85em;
+  font-weight: 650;
+  letter-spacing: -.035em;
+  line-height: 1.16;
+  text-wrap: balance;
+}
+.flashcard-detail {
+  display: block;
+  margin-top: 12px;
+  color: var(--color-text-secondary);
+  text-wrap: balance;
+}
+.flashcard-flip {
+  grid-row: 3;
+  align-self: end;
+  display: flex;
+  gap: 7px;
+  justify-content: center;
+  align-items: center;
+  padding-top: 16px;
+  font-weight: 550;
+  font-size: 14px;
+  color: var(--exercise-accent);
+}
+.flashcard-back.ui-card {
+  background: color-mix(in srgb, var(--edge) 6%, var(--color-card-background));
+  transform: rotateY(180deg);
+}
+.flashcard-back strong { font-size: 1.5em; }
+.flashcard-back .flashcard-detail { font-size: .94em; color: var(--color-text-primary); }
+.exercise-flashcard[aria-pressed=true] .flashcard-face { transform: rotateY(-180deg); }
+.exercise-flashcard[aria-pressed=true] .flashcard-back { transform: rotateY(0); }
+@media (hover: hover) {
+  .exercise-flashcard:hover .flashcard-face { border-color: var(--edge); box-shadow: var(--shadow-raised); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .flashcard-face { transition: transform 320ms ease-in-out, border-color 150ms, box-shadow 150ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flashcard-face { transition-property: none; }
+}

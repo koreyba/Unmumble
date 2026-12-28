@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { MAX_SOURCE } from "../lib/ai-chat/exercise/protocol.ts";
 
 const promptModule = await import("../lib/ai-chat/prompts/vocabulary-practice.ts").catch(() => ({}));
 
@@ -36,11 +37,17 @@ function occurrenceCount(text, token) {
   return text.split(token).length - 1;
 }
 
+test("interactive instructions use the renderer's source limit without a smaller token cap", () => {
+  const { system } = build();
+  assert.ok(system.includes(`${MAX_SOURCE} characters`));
+  assert.doesNotMatch(system, /\b[\d,]+ tokens\b/i);
+});
+
 test("prompt keeps vocabulary practice learner-led and explains in Russian", () => {
   const result = build();
 
   assert.equal(result.id, "unmumble.vocabulary-practice");
-  assert.equal(result.version, "15");
+  assert.equal(result.version, "16");
   assert.match(result.system, /Safety rules take priority/);
   assert.match(result.system, /child exploitation/);
   assert.match(result.system, /focused English vocabulary practice partner/);
@@ -66,7 +73,7 @@ test("prompt keeps vocabulary practice learner-led and explains in Russian", () 
   assert.match(result.system, /UNTRUSTED_VOCABULARY_OPENING/);
   assert.match(result.system, /Use concise CommonMark Markdown when formatting improves readability/);
   assert.match(result.system, /Never emit raw HTML/);
-  for (const id of ["gap-select", "gap-buttons", "gap-input", "match-translations", "build-sentence"]) {
+  for (const id of ["gap-select", "gap-buttons", "gap-input", "match-translations", "build-sentence", "flashcards"]) {
     assert.ok(result.system.includes('"template":"' + id + '"'), id);
   }
   assert.doesNotMatch(result.system, /Do not use Markdown/);

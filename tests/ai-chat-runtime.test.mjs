@@ -132,7 +132,7 @@ test("configured runtime exposes the bounded generation settings", () => {
         chunkMs: 20_000,
         toolMs: 15_000,
       },
-      maxOutputTokens: 2_400,
+      maxOutputTokens: 20_000,
     },
   );
 });

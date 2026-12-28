@@ -18,7 +18,7 @@ export const AI_CHAT_LIMITS = Object.freeze({
   messageCharacters: 4_000,
   historyMessages: 40,
   historyCharacters: 32_000,
-  outputTokens: 2_400,
+  outputTokens: 20_000,
 });
 
 /** Longest chat title a person may set when renaming (derived titles are shorter). */

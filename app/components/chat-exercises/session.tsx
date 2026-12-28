@@ -8,6 +8,7 @@ import { GapSelect } from "./gap-select";
 import { GapButtons } from "./gap-buttons";
 import { GapInput } from "./gap-input";
 import { MatchTranslations } from "./match-translations";
+import { Flashcards } from "./flashcards";
 import { BuildSentence } from "./build-sentence";
 import { exerciseStyle } from "./theme";
 
@@ -29,6 +30,7 @@ const renderers = {
   "gap-buttons": GapButtons,
   "gap-input": GapInput,
   "match-translations": MatchTranslations,
+  flashcards: Flashcards,
   "build-sentence": BuildSentence,
 } satisfies Record<TemplateId, ComponentType<TemplateProps>>;
 
@@ -41,6 +43,7 @@ export function TemplateSession({ task, busy, onSubmit }: Readonly<FeedbackProps
   const [attempts, setAttempts] = useState<Attempt[]>(() => task.items.map(() => ({ response: "", checked: false })));
   const answers = attempts.map(({ response }, i) => responseText(task.items[i], response));
   const solved = answers.map((value, i) => correct(task.items[i], value));
+  const graded = task.template !== "flashcards";
   const score = solved.filter(Boolean).length;
   const rows = pages[page].map((index): Question => {
     const {response, checked} = attempts[index];
@@ -64,23 +67,23 @@ export function TemplateSession({ task, busy, onSubmit }: Readonly<FeedbackProps
 
   return (
     <div className="exercise-template" style={exerciseStyle(task.theme)}>
-      <div className="exercise-progress">
+      {graded && <div className="exercise-progress">
         <progress value={score} max={task.items.length} aria-label={t("exercise.title")} />
         <output>{t("exercise.score", {score, total: task.items.length})}</output>
-      </div>
+      </div>}
       <Renderer key={page} rows={rows} />
       {pages.length > 1 && <div className="exercise-pages">
         <Button size="sm" disabled={page === 0} onClick={() => go(page-1)}>{t("trainer.previous")}</Button>
-        <span>{page + 1} / {pages.length}</span>
+        <span aria-live="polite" aria-atomic="true">{page + 1} / {pages.length}</span>
         <Button size="sm" disabled={page === pages.length-1} onClick={() => go(page+1)}>{t("trainer.next")}</Button>
       </div>}
-      <div className="exercise-footer">
+      {graded && <div className="exercise-footer">
         {task.template === "gap-input" && <small>{t("exercise.privacy")}</small>}
         {task.template === "match-translations" && <small>{t("exercise.drag")}</small>}
         {!review && preview && <Button variant="ghost" size="sm" onClick={() => setReview(true)}>
           {t("exercise.review")}
         </Button>}
-      </div>
+      </div>}
       {review && preview && <AnswerPreview answer={preview} busy={busy} onSubmit={answer => {
         setReview(false);
         onSubmit(answer);

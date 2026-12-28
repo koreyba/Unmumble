@@ -401,3 +401,85 @@ test("sentence builder is available as an editable request", async ({page}) => {
   await expect(page.locator(".ai-chat-composer textarea")).toHaveValue(/rearrange/i);
   await expect(page.locator(".ai-chat-message")).toHaveCount(0);
 });
+
+const flashcard = {
+  prompt:"departure", transcription:"/dɪˈpɑːtʃə/", answer:"отправление, вылет",
+  example:"Our departure was delayed by an hour.",
+};
+
+test("flashcards insert an editable request and keep the learner's draft", async ({page}) => {
+  await load(page,[]);
+  const draft = page.locator(".ai-chat-composer textarea");
+  await draft.fill("10 airport words");
+  await page.getByRole("button",{name:"Exercises",exact:true}).click();
+  await page.getByRole("button",{name:"Flashcards",exact:true}).click();
+  await expect(draft).toHaveValue(/flashcards[\s\S]*10 airport words/i);
+  await expect(page.locator(".ai-chat-message")).toHaveCount(0);
+});
+
+test("one square flashcard flips both ways without grading, layout shift or a worker", async ({page,isMobile}) => {
+  await page.addInitScript(() => { Object.defineProperty(window, "Worker", { value: undefined }); });
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await load(page,[template("flashcards",[flashcard])]);
+  const region = page.locator(".chat-exercise");
+  const card = region.getByRole("button",{name:/Flip card/});
+  await expect(card).toHaveAccessibleName(/departure.*dɪ/);
+  await expect(card).not.toHaveAccessibleName(/вылет/);
+  await expect(region.locator("progress, .exercise-pages, .exercise-footer, .exercise-surface")).toHaveCount(0);
+  const front = card.locator(".flashcard-face").first();
+  await expect(front).toHaveCSS("transition-property",/transform/);
+  const box = (await card.boundingBox())!;
+  expect(Math.abs(box.width - box.height)).toBeLessThan(1);
+  if (isMobile) await card.tap();
+  else await card.press("Enter");
+  await expect(card).toHaveAccessibleName(/вылет.*Our departure/);
+  await expect(card).toHaveAttribute("aria-pressed","true");
+  await expect(front).toHaveCSS("transform",/^matrix(3d)?\(-1,/);
+  expect((await card.boundingBox())!.height).toBeCloseTo(box.height);
+  await card.press("Space");
+  await expect(card).toHaveAccessibleName(/departure.*dɪ/);
+  await expect(card).toHaveAttribute("aria-pressed","false");
+});
+
+test("flashcards reset on page change, honor reduced motion and stay local", async ({page}) => {
+  await page.emulateMedia({reducedMotion:"reduce"});
+  const items = Array.from({length:10},(_,i)=>({...flashcard,prompt:"Word "+(i+1),answer:"Translation "+(i+1)}));
+  await load(page,[template("flashcards",items)]);
+  const region = page.locator(".chat-exercise");
+  const card = region.getByRole("button",{name:/Flip card/});
+  const next = region.getByRole("button",{name:"Next"});
+  const previous = region.getByRole("button",{name:"Previous"});
+  await expect(previous).toBeDisabled();
+  await expect(card.locator(".flashcard-face").first()).toHaveCSS("transition-property","none");
+  for (let i=1;i<=10;i++) {
+    await expect(region.getByText(i+" / 10",{exact:true})).toBeVisible();
+    await expect(card).toHaveAccessibleName(new RegExp("^Word "+i+" "));
+    await card.click();
+    await expect(card).toHaveAccessibleName(new RegExp("^Translation "+i+" "));
+    if (i<10) await next.click();
+  }
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(card).toHaveAccessibleName(/^Word 9 /);
+  await region.getByRole("button",{name:"Restart"}).click();
+  await expect(card).toHaveAccessibleName(/^Word 1 /);
+  await expect(previous).toBeDisabled();
+  await expect(page.locator(".ai-chat-message")).toHaveCount(1);
+});
+
+test("flashcards keep long text readable on narrow screens with custom styles", async ({page}) => {
+  await page.setViewportSize({width:320,height:680});
+  const item = {prompt:"<b>travel</b>",answer:"отправление".repeat(7),example:"Long example. ".repeat(12).trim()};
+  const change = message(block(JSON.stringify({restyle:{accent:"#2563eb",radius:8,fontSize:22}})),2);
+  await load(page,[template("flashcards",[item]),change]);
+  const card = page.locator(".exercise-flashcard");
+  await expect(card).toHaveAccessibleName(/<b>travel<\/b>/);
+  await expect(card.locator("b")).toHaveCount(0);
+  await expect(card).toHaveCSS("border-radius","8px");
+  const faces = card.locator(".flashcard-face");
+  await expect(faces.first()).toHaveCSS("font-size","22px");
+  for (const face of await faces.all()) {
+    expect(await face.evaluate(el=>el.scrollWidth <= el.clientWidth+1 && el.scrollHeight <= el.clientHeight+1)).toBe(true);
+  }
+  expect(await card.evaluate(el=>el.getBoundingClientRect().right<=innerWidth)).toBe(true);
+});

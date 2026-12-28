@@ -18,10 +18,23 @@ test("the model examples and short or long variations pass the real attachment b
       assert.equal(pastExerciseMessage("assistant", message), "Try this.\n[Interactive template]");
       const pages = exercisePages(task);
       assert.deepEqual(pages.flat(), items.map((_,i) => i));
+      if (template === "flashcards") assert.ok(pages.every(page => page.length === 1));
       if (template === "match-translations") {
         assert.ok(pages.every(page => page.length <= 5 && (n === 1 || page.length >= 2)));
       }
     }
+  }
+});
+
+test("flashcards accept a short bilingual pair or a full card, never executable fields", () => {
+  const parse = items => parseTemplate(JSON.stringify({template:"flashcards", items}));
+  const pair = {prompt:"gate", answer:"выход на посадку"};
+  const full = {...pair, transcription:"/ɡeɪt/", example:"Go to gate seven."};
+  assert.deepEqual(parse([pair, full])?.items, [pair, full]);
+  assert.equal(parse([]), null);
+  for (const extra of [{prompt:" "}, {answer:0}, {example:"x".repeat(181)}, {transcription:"a\nb"},
+    {html:"<script>"}, {onClick:"alert()"}]) {
+    assert.equal(parse([full, {...pair,...extra}]), null);
   }
 });
 

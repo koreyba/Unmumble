@@ -175,7 +175,7 @@ no continuation.
 ## Versioned Prompt Contract
 
 The prompt is isolated at `lib/ai-chat/prompts/vocabulary-practice.ts` with stable
-ID `unmumble.vocabulary-practice` and version `15`. The shared tool descriptions explain the
+ID `unmumble.vocabulary-practice` and version `16`. The shared tool descriptions explain the
 tools; the prompt names only the few that it needs for the review flow, and a test checks
 that they exist. Its contract is learner-led,
 uses CommonMark with a separate [interactive attachment](../../../lib/ai-chat/exercise/README.md), treats openings/targets/tool results as untrusted
@@ -339,7 +339,7 @@ excluded.
 
 Existing chat ceilings remain: 16,384 request bytes; 4,000 message characters;
 100 chats per account/list response; latest 200 messages per detail; 40 complete
-model-history messages/32,000 characters; 2,400 output tokens; 20-second first-
+model-history messages/32,000 characters; 20,000 output tokens; 20-second first-
 semantic-chunk and inter-chunk inactivity deadlines plus a 15-second tool deadline,
 with no absolute total or per-step deadline while semantic output continues. Page and
 text limits come from each shared tool. Practice target

@@ -25,6 +25,16 @@ The composer menu inserts an editable request before the existing draft. A learn
 
 Item counts come from the payload. Matching uses groups of at most five pairs with drag or two activations. Gap formats show up to ten rows at once. Long prompts reduce page size to keep the current page’s answer preview within 1,500 characters. A page change retains answers but clears its preview. Local checking uses the exercise key. Feedback sends only the visible preview after confirmation. The tutor evaluates that response independently.
 
+### Flashcards
+
+Use one entry per word or phrase. The prompt and answer are required. The transcription and short English example can be omitted for simpler cards.
+
+```json
+{"template":"flashcards","items":[{"prompt":"departure","transcription":"/dɪˈpɑːtʃə/","answer":"отправление","example":"Our departure was delayed."}]}
+```
+
+Each page shows a single card. Tap, click, Space or Enter flips it. Only the current face is exposed to assistive technology. Both faces share one grid cell to avoid a height change. The host provides a 3D transition when motion is enabled. Moving between cards and restarting always restore the front. Flips stay local and never submit answers, claim a score or change vocabulary progress.
+
 ### Sentence building
 
 The tutor supplies one item per sentence. The learner sees the prompt and a shuffled bank of English words or chunks. Keep `parts` in the intended order and final punctuation in `end`. Each optional alternative must use the same chunks with identical counts after the same case, whitespace and apostrophe normalization used in grading. Use two to sixteen chunks and up to 96 characters for the complete English sentence.

@@ -698,3 +698,20 @@ test.describe("Europe/Zagreb calendar-day labels", () => {
     expect(seenPostTz).toEqual(["Europe/Zagreb"]);
   });
 });
+
+test("a rating denied after downgrade opens the translated Review lock", async ({ page }) => {
+  await stubCatalog(page);
+  const user = { id: "u1", email: "user@example.org", name: "User", subscriptionsVisible: true };
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/phrases", route => route.fulfill({ json: { user, phrases: [] } }));
+  await page.route("**/api/practice-memory*", route => route.request().method() === "GET"
+    ? route.fulfill({ json: makeBoard() })
+    : route.fulfill({ status: 403, json: { code: "plan_required" } }));
+  await page.goto("/practice");
+  await page.getByRole("tab", { name: /Review/ }).click();
+  const due = page.locator(".repeat-row[data-phrase-id='p-due']");
+  await due.getByRole("button", { name: "Show translation" }).click({ timeout: 5000 });
+  await due.getByRole("button", { name: /Good/ }).click();
+  await expect(page.locator('a[href="/settings#subscription"]')).toContainText("Reviews require Core or Pro");
+  await expect(page.getByText("billing.studyLocked")).toHaveCount(0);
+});

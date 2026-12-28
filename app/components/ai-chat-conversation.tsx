@@ -215,7 +215,7 @@ export function ChatConversation({
                 )}
                 {failed && (
                   <Notice
-                    action={(
+                    action={!readOnly && (
                       <Button
                         disabled={turnBusy || !generationConfigured}
                         icon={<RetryIcon />}
@@ -225,7 +225,7 @@ export function ChatConversation({
                     className="ai-chat-message-failure"
                     tone="danger"
                   >
-                    {t(generationFailureMessage(message.metadata))}
+                    {t(readOnly ? "chat.failed" : generationFailureMessage(message.metadata))}
                   </Notice>
                 )}
               </article>
@@ -266,7 +266,14 @@ export function ChatConversation({
         />
       )}
 
-      {readOnly ? <Notice><LockedFeature visible={subscriptionsVisible} message="billing.chatLocked" /></Notice> : <AiChatComposer
+      {readOnly ? <Notice action={turnBusy && (
+        <Button size="sm" disabled={cancelling} onClick={stopPendingTurn}>
+          {t(cancelling ? "chat.stoppingResponse" : "chat.stop")}
+        </Button>
+      )}>
+        <LockedFeature visible={subscriptionsVisible} message="billing.chatLocked" />
+        {turnControlError && <span>{t(turnControlError)}</span>}
+      </Notice> : <AiChatComposer
         cancelling={cancelling}
         chatId={chat.id}
         draft={draft}

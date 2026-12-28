@@ -1132,6 +1132,7 @@
     let videosLocked = false;
     let checkingExample = true;
     let exampleRequest = 0;
+    let retryExampleRequest = null;
     let trainerReady = false;
     let guestLibrary = createGuestLibrary();
     let exampleMode = "all";
@@ -2953,6 +2954,7 @@
         return false;
       }
       exampleRequest += 1;
+      retryExampleRequest = null;
       checkingExample = billingMode === "enforce";
       ensureYouglishApi();
       if (!widgetReady || !widget) {
@@ -4046,6 +4048,8 @@
             exactSearchValidResultCount += 1;
           } else if (nextCaptionRaw.includes("[[[")) {
             exactSearchRejectedVideoId = searchVideoId;
+            exampleRequest += 1;
+            retryExampleRequest = null;
             const lastCandidate = exactSearchTotalResults !== null
               && exactSearchTrackNumber !== null
               && exactSearchTrackNumber + 1 >= exactSearchTotalResults;
@@ -4305,7 +4309,22 @@
       renderTrainerLabel(el.status, status);
     }
 
+    function retryExample() {
+      if (!retryExampleRequest || retryExampleRequest.video !== currentYouglishVideoId) return;
+      const { video, status } = retryExampleRequest;
+      requestedYouglishPlayback = true;
+      el.status.classList.remove("error");
+      if (status) {
+        trainerLabels.set(el.status, status);
+        renderTrainerLabel(el.status, status);
+      } else {
+        setTrainerLabel(el.status, "");
+      }
+      void checkExample(video);
+    }
+
     async function checkExample(video) {
+      retryExampleRequest = null;
       const request = ++exampleRequest;
       const enforce = billingMode === "enforce";
       if (enforce) {
@@ -4321,12 +4340,19 @@
         });
         if (enforce && response.ok) approved = (await response.json())?.ok === true;
       } catch { /* Treat a missing decision as unavailable during enforcement. */ }
-      if (!enforce || request !== exampleRequest || state.source !== "youglish") return;
+      if (!enforce || request !== exampleRequest || state.source !== "youglish"
+          || video !== currentYouglishVideoId || video === exactSearchRejectedVideoId) return;
       if (!approved) {
         widget?.pause?.();
-        showWidgetError(response?.status === 429
-          ? "You reached your daily YouGlish limit. Try browser speech or return tomorrow."
-          : "Could not check your YouGlish allowance. Try again.");
+        if (response?.status === 429) {
+          showWidgetError("You reached your daily YouGlish limit. Try browser speech or return tomorrow.");
+        } else {
+          // Keep the saved video's resume position while the allowance service recovers.
+          cancelPhrasePlay();
+          retryExampleRequest = { video, status: trainerLabels.get(el.status) };
+          el.status.classList.add("error");
+          setTrainerLabel(el.status, "Could not check your YouGlish allowance. Try again.");
+        }
         return;
       }
       checkingExample = false;
@@ -4722,6 +4748,10 @@
       else callWidget("previous");
     });
     el.playPauseBtn.addEventListener("click", () => {
+      if (checkingExample && state.source === "youglish") {
+        retryExample();
+        return;
+      }
       if (phrasePlayPending && state.source === "youglish" && !youglishPlayerReady) return;
       cancelPhrasePlay();
       recordCaptionTrace("ui.play-pause", { source: state.source });
@@ -4733,6 +4763,10 @@
       }
     });
     el.replayBtn.addEventListener("click", () => {
+      if (checkingExample && state.source === "youglish") {
+        retryExample();
+        return;
+      }
       recordCaptionTrace("ui.replay", { source: state.source });
       if (state.source === "tatoeba") {
         el.tatoebaAudio.currentTime = 0;

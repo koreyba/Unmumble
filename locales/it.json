@@ -48,6 +48,7 @@
   "billing.test.expire": "Termina ora",
   "billing.test.refund": "Rimborso",
   "billing.apply": "Conferma modifica",
+  "billing.resetError": "Azzeramento non confermato. Riprova in questa finestra o controlla la cronologia dell’account prima di un nuovo azzeramento.",
   "billing.changeError": "Modifica non riuscita. Aggiorna e riprova.",
   "billing.videosLocked": "I video completi richiedono Core o Pro. Vedi piani",
   "billing.simulate": "Simula pagamenti in locale",

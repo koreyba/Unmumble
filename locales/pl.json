@@ -48,6 +48,7 @@
   "billing.test.expire": "Zakończ teraz",
   "billing.test.refund": "Zwrot pieniędzy",
   "billing.apply": "Potwierdź zmianę",
+  "billing.resetError": "Brak potwierdzenia resetu. Spróbuj ponownie w tym oknie lub sprawdź historię konta przed nowym resetem.",
   "billing.changeError": "Nie udało się zapisać. Odśwież i spróbuj ponownie.",
   "billing.videosLocked": "Pełne filmy wymagają Core lub Pro. Zobacz plany",
   "billing.simulate": "Symuluj płatności lokalnie",

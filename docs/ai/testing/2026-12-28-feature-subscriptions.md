@@ -12,7 +12,7 @@ Verify plan boundaries, owner isolation, quota races, simulation and data retent
 
 ## Unit Tests
 
-[Trainer harness](../../../tests/subscription-trainer.test.mjs) verifies denial and autoplay suppression. [AI service](../../../tests/ai-chat-service.test.mjs) verifies failure cleanup.
+[Trainer harness](../../../tests/subscription-trainer.test.mjs) verifies denial and autoplay suppression. [AI service](../../../tests/ai-chat-service.test.mjs) verifies failure cleanup and a late completion after cancellation from another tab. The Worker suite simulates a lost reset response, duplicate submissions, stale periods and missing reply cleanup. Check that committed replies remain counted after chat deletion.
 
 ## Integration Tests
 
@@ -22,7 +22,7 @@ Verify plan boundaries, owner isolation, quota races, simulation and data retent
 
 [Browser tests](../../../tests/e2e/subscriptions.spec.ts) check the link to plan comparison, absence of both management links and simulation controls in Settings, hidden subscriptions with no usage request, the Pro notice for locked chat and visible video history. Guest preview tests cover the existing entry points. Run on desktop and mobile Chromium.
 
-The default-plan regressions cover new and existing accounts, guest rejection, owner isolation, quota overrides, lower paid and gift plans, expiry and rollback. Browser coverage checks the shared Pro label and read-only prices on desktop and mobile.
+The default-plan regressions cover new and existing accounts, guest rejection, owner isolation, quota overrides, lower paid and gift plans, expiry and rollback. The automated Settings check covers the included Pro label. The built Worker walkthrough covers the separate price comparison. [Chat recovery](../../../tests/e2e/ai-chat-recovery.spec.ts) covers Stop after downgrade, hidden Retry and immediate draft recovery on 403 or 429. [Review](../../../tests/e2e/repeat-tab.spec.ts) checks the localized lock after a rating is denied.
 
 ## Test Data
 
@@ -34,10 +34,10 @@ Local results on the feature branch on 2026-12-28
 
 | Check | Result |
 | --- | --- |
-| npm run build, npm run test:ci, npm run test:worker | Build succeeded. 788 Node and 153 Worker tests passed |
+| npm run build, npm run test:ci, npm run test:worker | Build succeeded. 792 Node and 156 Worker tests passed |
 | npm run typecheck and npm run lint | Both passed without errors or warnings |
 | npm run test:preview -- --workers=2 | 26 passed |
-| npm run test:e2e -- tests/e2e/subscriptions.spec.ts --workers=2 | 10 passed with owner-only AI costs |
+| Targeted subscription, chat recovery and Review browser tests on desktop and mobile | 46 passed |
 | CI=true npm run test:e2e -- --workers=3 --reporter=list | Before the Stage Pro change, 332 passed. Two touch-only cases skipped on desktop and passed on mobile Chromium |
 | npm test in mobile | Mobile web build succeeded. 12 passed. Signed OTA archive and APK release checks skipped |
 | npm run test:pages --prefix mobile | 32 passed. Both languages verified web authentication and the native home fallback for /admin and /plans |

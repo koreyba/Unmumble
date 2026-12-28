@@ -105,7 +105,7 @@ function changeParams(change: Change, account: Account, fields: FormData, term: 
       return { action: "grant", until, plan: textField(fields, "plan") };
     }
     case "limit": {
-      if (operation === "reset") return { action: "reset", metric: change.metric };
+      if (operation === "reset") return { action: "reset", metric: change.metric, period: account.usage[change.metric].resetAt };
       if (operation === "restore") return { ...change, limit: null };
       const value = textField(fields, "limit");
       return value ? { ...change, limit: Number(value) } : null;
@@ -127,6 +127,7 @@ function ChangeSheet({ change, account, close, save }: Readonly<{
   const [error, setError] = useState(false);
   const [operation, setOperation] = useState<string>(change.action);
   const [openedAt] = useState(Date.now);
+  const [resetId] = useState(() => crypto.randomUUID());
   const [term, setTerm] = useState<string>(() => initialTerm(account.gift));
   const title = changeTitle(t, change);
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -137,7 +138,9 @@ function ChangeSheet({ change, account, close, save }: Readonly<{
     if (!reason || !params) return setError(true);
     setBusy(true);
     try {
-      save(await requestAdmin<Account>({ ...params, target: account.target, reason }));
+      save(await requestAdmin<Account>({
+        ...params, target: account.target, reason, operationId: operation === "reset" ? resetId : undefined,
+      }));
     } catch { setError(true); }
     finally { setBusy(false); }
   }
@@ -163,7 +166,7 @@ function ChangeSheet({ change, account, close, save }: Readonly<{
       </>}
       {change.action === "limit" && <>
         <Field label={t("billing.action")} htmlFor="operation">
-          <SelectInput id="operation" value={operation} onChange={event => setOperation(event.target.value)}>
+          <SelectInput id="operation" value={operation} onChange={event => { setError(false); setOperation(event.target.value); }}>
             <option value="limit">{t("billing.limit")}</option>
             {account.usage[change.metric].override !== null && <option value="restore">{t("billing.restore")}</option>}
             <option value="reset">{t("billing.reset")}</option>
@@ -177,7 +180,7 @@ function ChangeSheet({ change, account, close, save }: Readonly<{
         <TextInput name="reason" id="reason" required maxLength={240} pattern=".*\S.*"
           defaultValue={change.action === "simulate" ? t("billing.simulate") : ""} />
       </Field>
-      {error && <Notice tone="danger">{t("billing.changeError")}</Notice>}
+      {error && <Notice tone="danger">{t(operation === "reset" ? "billing.resetError" : "billing.changeError")}</Notice>}
       <div className="ui-sheet__actions">
         <Button onClick={close} disabled={busy}>{t("chat.cancel")}</Button>
         <Button loading={busy} type="submit" variant={change.action === "revoke" ? "danger" : "primary"}>{t("billing.apply")}</Button>

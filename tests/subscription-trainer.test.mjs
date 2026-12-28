@@ -93,3 +93,53 @@ test("YouGlish starts playback after a confirmed allowance", async () => {
     assert.deepEqual(trainer.scriptErrors, []);
   } finally { trainer.close(); }
 });
+
+for (const control of ["playPause", "replay"]) {
+  test("YouGlish " + control + " retries the current allowance after a service outage", async t => {
+    const grant = Promise.withResolvers();
+    const clips = [];
+    const trainer = await createTrainer({
+      fetchImpl: async (url, init) => {
+        if (url === "/api/session") return Response.json({ user: { id: "learner" }, billingMode: "enforce" });
+        if (url === "/api/subscription/youglish") {
+          clips.push(JSON.parse(init.body).clip);
+          return clips.length === 1 ? new Response("", { status: 503 }) : grant.promise;
+        }
+        return Response.json({ phrases: [], examples: [], videos: [] });
+      },
+    });
+    t.after(trainer.close);
+    trainer.events.onVideoChange({ video: "abcdefghijk", trackNumber: 0 });
+    await nextTurn();
+    trainer.controls[control].click();
+    trainer.controls[control].click();
+    await nextTurn();
+    assert.deepEqual(clips, ["abcdefghijk", "abcdefghijk"]);
+    assert.equal(trainer.widgetCalls.play, 0);
+    grant.resolve(Response.json({ ok: true }));
+    await nextTurn();
+    assert.equal(trainer.widgetCalls.play, 1);
+    assert.doesNotMatch(trainer.providerStatus.textContent, /Could not check/);
+    assert.deepEqual(trainer.scriptErrors, []);
+  });
+}
+
+test("a delayed approval cannot resume a rejected final phrase candidate", async t => {
+  const grant = Promise.withResolvers();
+  const trainer = await createTrainer({
+    url: "https://listen-to-learn.test/trainer?phrase=it+was+there&phraseId=phrase-1",
+    fetchImpl: async url => {
+      if (url === "/api/session") return Response.json({ user: { id: "learner" }, billingMode: "enforce" });
+      if (url === "/api/subscription/youglish") return grant.promise;
+      return Response.json({ phrases: [], examples: [], videos: [] });
+    },
+  });
+  t.after(trainer.close);
+  trainer.events.onFetchDone({ totalResult: 1 });
+  trainer.events.onVideoChange({ trackNumber: 0, video: "badclip0002" });
+  trainer.events.onCaptionChange({ video: "badclip0002", caption: "[[[it]]] [[[was]]] lost but [[[there]]] were clues." });
+  grant.resolve(Response.json({ ok: true }));
+  await nextTurn();
+  assert.match(trainer.providerStatus.textContent, /No exact examples/i);
+  assert.equal(trainer.widgetCalls.play, 0);
+});

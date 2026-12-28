@@ -258,3 +258,50 @@ test("focus chat keeps messages, history and composer accessible on a small phon
   await page.locator(".ai-chat-mobile-chats").click();
   await expect(page.locator(".ai-chat-sidebar.open .ai-chat-list-item")).toContainText("Reliability practice");
 });
+
+for (const [status, code] of [[429, "quota_exhausted"], [403, "plan_required"]] as const) {
+  test("chat preserves the unsent draft and skips recovery after " + code, async ({ page }) => {
+    const detail = chatDetail([]);
+    await mockAuthenticatedChat(page, () => detail);
+    const resetAt = Date.UTC(2032, 1, 1);
+    await page.route("**/api/ai/chats/chat-1/messages", route => route.fulfill({
+      status, json: { code, resetAt, error: "Definitive rejection" },
+    }));
+    await page.goto("/chat?chat=chat-1");
+    const composer = page.getByLabel("Your practice request");
+    await composer.fill("Save this draft.");
+    let probes = 0;
+    page.on("request", req => { if (req.url().endsWith("/api/ai/chats/chat-1")) probes++; });
+    await page.getByRole("button", { name: "Send message" }).click();
+    const notice = page.locator(".ai-chat-inline-error");
+    await expect(notice).toContainText(status === 429 ? "AI usage limit" : "unavailable");
+    if (status === 429) await expect(notice).toContainText("2032");
+    await expect(composer).toHaveValue("Save this draft.");
+    await expect(page.locator("article").getByText("Save this draft.", { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/live connection was interrupted/i)).toHaveCount(0);
+    expect(probes).toBe(0);
+  });
+}
+
+test("a downgraded learner can stop a pending reply without a composer or retry", async ({ page }) => {
+  const assistant = chatMessage({ id: "assistant", role: "assistant", sequence: 2, content: "",
+    status: "pending", clientMessageId: "turn" });
+  const detail = chatDetail([chatMessage({ id: "user", role: "user", sequence: 1, content: "Try",
+    status: "complete", clientMessageId: "turn" }), assistant]);
+  await mockAuthenticatedChat(page, () => detail);
+  await page.route("**/api/session", route => route.fulfill({ json: {
+    user: { id: "user-1", email: "learner@example.com", name: "Learner", chatLocked: true, subscriptionsVisible: true },
+  } }));
+  await page.route("**/api/ai/chats/chat-1/messages/turn/cancel", route => {
+    Object.assign(assistant, { status: "failed", errorCode: "generation_cancelled" });
+    return route.fulfill({ json: { cancelled: true } });
+  });
+  await page.goto("/chat?chat=chat-1");
+  const stop = page.getByRole("button", { name: "Stop response" });
+  await stop.click({ timeout: 5000 });
+  await expect(page.getByText("The response failed.", { exact: true })).toBeVisible();
+  await expect(stop).toHaveCount(0);
+  await expect(page.locator(".ai-chat-composer")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(page.locator('a[href="/settings#subscription"]')).toContainText("Pro");
+});

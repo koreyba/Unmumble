@@ -56,6 +56,7 @@ export type AiChatGenerationRequest = {
   timeZone?: string;
   abortSignal?: AbortSignal;
   releaseAllowance?: () => Promise<void>;
+  bindAllowance?: (attemptId: string, lease: string) => Promise<void>;
 };
 
 type AiChatGenerationDependencies = {
@@ -155,6 +156,7 @@ export async function prepareAiChatGeneration(
       return { ok: false, error: { code: "internal_error", status: 500 } };
     }
     attemptId = currentAttemptId;
+    await input.bindAllowance?.(currentAttemptId, turn.attempt.leaseExpiresAt);
 
     const practiceContext = readAiChatPracticeContext(turn.user.practiceContext);
     if (!practiceContext) {
@@ -253,7 +255,7 @@ export async function prepareAiChatGeneration(
             if (completion.assistantId !== turn.assistant.id) {
               throw new Error("Unexpected assistant completion id.");
             }
-            await input.chatRepository.finishTurn(
+            const saved = await input.chatRepository.finishTurn(
               input.userId,
               input.chatId,
               input.message.clientMessageId,
@@ -266,6 +268,10 @@ export async function prepareAiChatGeneration(
                 terminal: completion.terminal,
               },
             );
+            if (saved.attempt?.id !== currentAttemptId || saved.attempt.status !== "complete") {
+              await input.releaseAllowance?.();
+              return;
+            }
             recordOperationalEvent({
               event: "ai_chat_generation_completed",
               attemptId: currentAttemptId,

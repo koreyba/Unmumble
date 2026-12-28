@@ -48,6 +48,7 @@
   "billing.test.expire": "Jetzt ablaufen lassen",
   "billing.test.refund": "Erstattung",
   "billing.apply": "Änderung bestätigen",
+  "billing.resetError": "Zurücksetzen nicht bestätigt. Hier erneut versuchen oder vor einem neuen Versuch den Kontoverlauf prüfen.",
   "billing.changeError": "Änderung fehlgeschlagen. Neu laden und erneut versuchen.",
   "billing.videosLocked": "Ganze Videos erfordern Core oder Pro. Tarife ansehen",
   "billing.simulate": "Abrechnung lokal simulieren",

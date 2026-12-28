@@ -55,7 +55,7 @@ async function deeplApiKey(userId?: string) {
       apiKey = (await readIntegrationSecret(userId, "deepl")) || undefined;
     } catch (error) {
       if (!(error instanceof IntegrationSecretError)) throw error;
-      if (mode(env) !== "off") throw new DeepLError("Cannot read the personal translation key.", "not_configured");
+      if (mode(env) === "enforce") throw new DeepLError("Cannot read the personal translation key.", "not_configured");
     }
   }
   const personal = Boolean(apiKey);

@@ -54,8 +54,9 @@ export async function POST(request: Request, context: ChatRouteContext) {
         code: reservation.status === 403 ? "plan_required" : "quota_exhausted" },
         { status: reservation.status, headers: { "Cache-Control": "no-store" } });
     }
-    releaseAllowance = () => reservation.release().catch(() => console.warn("Could not release chat allowance."));
-    const repository = createAiChatRepository(db);
+    releaseAllowance = () => reservation.release().catch(() => reservation.release())
+      .catch(() => console.warn("Could not clean up chat allowance."));
+    const repository = createAiChatRepository(db, { replySlotId: reservation.slot?.id });
     const generation = await prepareAiChatGeneration({
       userId: user.subject,
       chatId: chatId.value,
@@ -67,6 +68,7 @@ export async function POST(request: Request, context: ChatRouteContext) {
       timeZone: payload.value.timeZone,
       abortSignal: request.signal,
       releaseAllowance,
+      bindAllowance: reservation.slot?.bind,
     });
     if (!generation.ok) {
       await releaseAllowance();

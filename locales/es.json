@@ -48,6 +48,7 @@
   "billing.test.expire": "Finalizar ahora",
   "billing.test.refund": "Reembolso",
   "billing.apply": "Confirmar cambio",
+  "billing.resetError": "No se confirmó el reinicio. Reinténtalo en esta ventana o revisa el historial de la cuenta antes de iniciar otro.",
   "billing.changeError": "No se pudo guardar. Actualiza e inténtalo de nuevo.",
   "billing.videosLocked": "Los vídeos completos requieren Core o Pro. Ver planes",
   "billing.simulate": "Simular pagos localmente",

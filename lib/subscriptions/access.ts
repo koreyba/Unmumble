@@ -40,11 +40,13 @@ export async function access(env: BillingEnv, user: string, now = Date.now()) {
 export async function summary(env: BillingEnv, user: string, now = Date.now()) {
   const current = await access(env, user, now);
   const dailyReset = resetAt("youglish", now);
+  const monthlyReset = resetAt("turns", now);
   const [limits, counters] = await env.DB.batch([
     env.DB.prepare("SELECT metric, allowance FROM usage_limits WHERE user_id = ?").bind(user),
-    env.DB.prepare(`SELECT metric, used, period FROM usage_counters WHERE user_id = ? AND period > ?
+    env.DB.prepare(`SELECT metric, used, period FROM usage_counters WHERE user_id = ? AND period > ? AND metric = 'characters'
+      UNION ALL SELECT 'turns', COALESCE(sum(used), 0), ? FROM ai_reply_usage WHERE user_id = ? AND period = ? AND expires_at > ?
       UNION ALL SELECT 'youglish', count(*), ? FROM daily_examples WHERE user_id = ? AND period = ?`)
-      .bind(user, now, dailyReset, user, dailyReset),
+      .bind(user, now, monthlyReset, user, monthlyReset, now, dailyReset, user, dailyReset),
   ]);
   const usage = {} as Record<Metric, { used: number; limit: number; override: number | null; resetAt: number }>;
   for (const metric of metrics) {

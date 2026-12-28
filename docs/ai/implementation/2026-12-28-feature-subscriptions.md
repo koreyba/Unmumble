@@ -33,11 +33,11 @@ For a quota issue, select the metric and reset usage for this period, set an ind
 - New video saves and full playback require Core. Signed-in learners may still view their list and delete items. The trainer checks YouGlish when the widget reports a video. A missing session policy or invalid admission response prevents autoplay. A per-user daily digest deduplicates replay. The browser remains responsible for stopping playback.
 - Check MCP before consent and on each resource request. Existing grants do not confer product rights.
 - The authenticated extension route requires Chrome for shared DeepL. The Origin value distinguishes clients. It cannot prove the identity of an installed extension. Character limits apply across requests, including app background translation. Count Unicode code points in cleaned source texts and exclude context. A working personal key bypasses shared billing.
-- The hosted chat reserves one reply before generation. A rejected request or reported stream failure releases it. Existing rate limits still protect the service. Sudden Worker termination may leave a reservation counted until reset. Compare actual provider costs with allowances before launch.
+- The hosted chat reserves one reply before generation. A rejected request or reported stream failure releases it. Existing rate limits still protect the service. An unattached reservation expires after one minute. After attachment the attempt lease bounds it. Cancelled and failed attempts stop consuming quota even if deletion of the reservation fails. Compare actual provider costs with allowances before launch.
 
 ## Error Handling
 
-Distinguish sign-in, missing capability, exhausted allowance and temporary failures. Word saving remains available if automatic translation is unavailable.
+Distinguish sign-in, missing capability, exhausted allowance and temporary failures. Word saving remains available if automatic translation is unavailable. Observe mode preserves the shared DeepL fallback when a personal key cannot be read. Explicit chat plan and quota denials preserve the draft and skip connection recovery. Play or Replay retries a temporary YouGlish failure for the current video. A late approval cannot resume a rejected exact-match candidate.
 
 ## Performance Considerations
 

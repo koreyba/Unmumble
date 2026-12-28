@@ -39,6 +39,12 @@ The Worker authenticates the caller. Only loopback requests with the local simul
 
 Use the highest tier among the configured default, active gifts and active paid subscriptions. The Stage default is Pro. Switching it off restores normal expiry and downgrade behavior without writing any records. Only the exact value pro enables this override. End timestamps are exclusive UTC instants. Paid-through access survives cancellation. Upgrades can replace the active plan immediately. A scheduled lower tier needs a confirmed new paid period. Grace ends 72 hours after a failed period's boundary, independent of delivery time. A refund or revocation invalidates that source. UTC calendar buckets survive plan changes. Overrides replace quantities only.
 
+## Quota consistency
+
+A reset uses the period end visible to the owner and a UUID scoped to the open form. The audit entry, counter deletion and any outstanding reply slot deletions share one transaction. A unique index prevents replay from clearing later usage. Reject an expired period or an operation ID reused for a different reset.
+
+A reply reserves one slot before message creation. Link it to the pending attempt and its lease before generation. Count only live slots and completed replies. A terminal failure or cancellation immediately stops counting, even when cleanup fails. On success, the same database batch records the answer, increments the monthly counter and deletes the slot. A late completion after reset cannot consume new quota. Deleting a chat preserves the counter.
+
 ## Owner AI costs
 
 Only the owner directory and detail endpoints read costs. A single grouped query per page reads stored assistant attempts for the selected accounts. The message carries a copy, so never add message costs or upstream inference costs to an attempt total. Use OpenRouter's reported cost, including numeric zero. Exclude pending work and show the number of terminal attempts with numeric costs. Report the current UTC month by completion time and all saved history. Missing and deleted data cannot be reconstructed from the reply quota.

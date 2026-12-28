@@ -48,6 +48,7 @@
   "billing.test.expire": "Expire now",
   "billing.test.refund": "Refund",
   "billing.apply": "Confirm change",
+  "billing.resetError": "Reset unconfirmed. Retry in this window or check the account history before starting a new reset.",
   "billing.changeError": "Could not apply the change. Refresh and try again.",
   "billing.videosLocked": "Full videos require Core or Pro. View plans",
   "billing.simulate": "Simulate billing locally",

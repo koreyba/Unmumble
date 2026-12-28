@@ -632,4 +632,20 @@ export const accessAudit = sqliteTable("access_audit", {
   action: text("action").notNull(),
   details: text("details").notNull(),
   reason: text("reason").notNull(),
-}, table => [index("idx_access_audit_user").on(table.userId, table.id)]);
+}, table => [
+  index("idx_access_audit_user").on(table.userId, table.id),
+  uniqueIndex("idx_access_reset_operation")
+    .on(table.userId, table.actor, sql`json_extract(${table.details}, '$.operationId')`)
+    .where(sql`${table.action} = 'reset'`),
+]);
+
+export const aiReplySlots = sqliteTable("ai_reply_slots", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  period: integer("period").notNull(),
+  attemptId: text("attempt_id").references(() => aiChatAssistantAttempts.id, { onDelete: "cascade" }),
+  expiresAt: integer("expires_at").notNull(),
+}, table => [
+  index("idx_reply_slots_period").on(table.userId, table.period),
+  uniqueIndex("idx_reply_slot_attempt").on(table.attemptId),
+]);

@@ -48,6 +48,7 @@
   "billing.test.expire": "Şimdi sonlandır",
   "billing.test.refund": "Para iadesi",
   "billing.apply": "Değişikliği onayla",
+  "billing.resetError": "Sıfırlama onaylanmadı. Bu pencerede tekrar deneyin veya yeni bir sıfırlamadan önce hesap geçmişini kontrol edin.",
   "billing.changeError": "Kaydedilemedi. Yenileyip tekrar deneyin.",
   "billing.videosLocked": "Tam videolar için Core veya Pro gerekir. Planları gör",
   "billing.simulate": "Ödemeyi yerel olarak dene",

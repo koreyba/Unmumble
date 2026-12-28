@@ -24,7 +24,7 @@ BILLING_MODE defaults to off. Observe records consumption without restricting ex
 
 Preview and production each pin a single account in BILLING_ADMIN_ID_SHA256. The value is the lowercase hexadecimal SHA-256 digest of the exact UTF-8 Access subject, without a trailing newline. The signed-in account exposes this value before hashing as user.id in /api/me. Verify the subject separately for each environment before updating the matching Worker configuration and its source entry in wrangler.jsonc, then regenerate Worker types. Email never grants access. Missing or incorrect owner configuration, demo accounts and legacy records deny admin access.
 
-The owner and UI configuration takes effect only after a separate rollout. Configure the additional Cloudflare Access MFA policy and test it for both the admin pages and the admin API before public rollout.
+Deploying the owner fingerprint grants admin access to that authenticated account independently of the customer UI. The owner deferred an additional Cloudflare Access MFA step on 2026-12-28. This release relies on the existing authenticated session and owner check. Verify the page and API with the owner, a regular account and a guest.
 
 ## Deployment Steps
 
@@ -45,7 +45,7 @@ As the learner, open Settings and choose Compare plans. Select a plan and confir
 
 ## Database Migrations
 
-Apply drizzle/0035_subscriptions.sql through the standard D1 migration flow. Existing accounts need no backfill. The default plan is resolved at request time.
+Apply drizzle/0035_subscriptions.sql and drizzle/0036_reply_slots.sql in order through the standard D1 migration flow before the Worker rollout. Verify the pending list is empty. Preview applies pending migrations automatically. Apply production migrations explicitly before merging. Existing accounts need no backfill. The default plan is resolved at request time.
 
 ## Secrets Management
 

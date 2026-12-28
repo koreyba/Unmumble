@@ -48,6 +48,7 @@
   "billing.test.expire": "Expirer maintenant",
   "billing.test.refund": "Remboursement",
   "billing.apply": "Confirmer la modification",
+  "billing.resetError": "Réinitialisation non confirmée. Réessayez dans cette fenêtre ou vérifiez l’historique du compte avant de recommencer.",
   "billing.changeError": "Échec de la modification. Actualisez et réessayez.",
   "billing.videosLocked": "Les vidéos complètes nécessitent Core ou Pro. Voir les offres",
   "billing.simulate": "Simuler un paiement local",

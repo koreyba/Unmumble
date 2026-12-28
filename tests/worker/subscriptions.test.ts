@@ -1,4 +1,5 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
+import { createAiChatRepository } from "@/lib/ai-chat/repository";
 import { env } from "cloudflare:workers";
 import { applyD1Migrations, createExecutionContext, type D1Migration } from "cloudflare:test";
 import { GET as vocabulary, POST as addWord } from "@/app/api/phrases/route";
@@ -10,7 +11,7 @@ import { storeIntegrationSecret } from "@/lib/integration-secrets";
 import { admitExample, reserve } from "@/lib/subscriptions/meter";
 import { access, summary } from "@/lib/subscriptions/access";
 import { syncSubscription } from "@/lib/subscriptions/provider";
-import { day } from "@/lib/subscriptions/plans";
+import { day, resetAt } from "@/lib/subscriptions/plans";
 import { beforeAll, beforeEach, afterEach, expect, it, vi } from "vitest";
 import { appSessionCookie, issueAppSession } from "@/lib/app-session";
 import { d1AppSessionStore } from "@/lib/d1-app-sessions";
@@ -61,6 +62,8 @@ async function change(input: object) {
   const { target } = await inspect();
   return send(admin, { ...input, target, reason: "Support request" }, "owner");
 }
+const resetRequest = (metric: "turns" | "characters" | "youglish") =>
+  ({ action: "reset", metric, operationId: crypto.randomUUID(), period: resetAt(metric, Date.now()) });
 const play = (clip: string) => send(api + "/youglish", { clip });
 const mock = (action: string, revision: number, plan?: string) =>
   change({ action: "simulate", event: { action, revision, plan } });
@@ -218,7 +221,7 @@ it("changes a user's quota, resets it and returns to plan defaults", async () =>
   await change({ action: "limit", metric: "youglish", limit: 1 });
   expect((await play("new")).status).toBe(200);
   expect((await play("other")).status).toBe(429);
-  await change({ action: "reset", metric: "youglish" });
+  await change(resetRequest("youglish"));
   expect((await play("other")).status).toBe(200);
   await change({ action: "limit", metric: "youglish", limit: null });
   expect((await state()).usage.youglish).toMatchObject({ used: 1, limit: 3 });
@@ -285,7 +288,8 @@ it("expires both sources on their exact boundaries and ignores stale provider sn
     revision: 3, plan: "core", status: "grace", periodEnd: end, nextPlan: null } as const;
   expect(await syncSubscription(env.DB, snapshot)).toBe(true);
   expect(await syncSubscription(env.DB, { ...snapshot, revision: 2, status: "revoked" })).toBe(false);
-  expect(await syncSubscription(env.DB, { ...snapshot, revision: 4, user: "owner" })).toBe(false);
+  const accountCreatedAt = await env.DB.prepare("SELECT created_at FROM users WHERE id = 'owner'").first<string>("created_at");
+  expect(await syncSubscription(env.DB, { ...snapshot, revision: 4, user: "owner", accountCreatedAt: accountCreatedAt! })).toBe(false);
   await change({ action: "grant", plan: "pro", until: end });
   expect((await access(bindings, "student", end - 1)).plan).toBe("pro");
   expect((await access(bindings, "student", end)).plan).toBe("core");
@@ -300,7 +304,7 @@ it("expires both sources on their exact boundaries and ignores stale provider sn
 it("resets monthly usage at UTC rollover and isolates late releases from owner resets", async () => {
   await change({ action: "grant", plan: "pro", until: null });
   const held = await reserve(bindings, "student", "turns", 1, "pro");
-  await change({ action: "reset", metric: "turns" });
+  await change(resetRequest("turns"));
   await reserve(bindings, "student", "turns", 1, "pro");
   if (held.ok) await held.release();
   expect((await state()).usage.turns.used).toBe(1);
@@ -555,7 +559,7 @@ it("shows only the owner's per-account reported AI costs and separates this UTC 
   expect(await list.json()).toMatchObject({ users: [{ id: "student", aiMonth: month }] });
   expect(await state()).not.toHaveProperty("aiCosts");
   expect((await send(admin, { action: "detail", id: "owner" })).status).toBe(403);
-  const reset = await change({ action: "reset", metric: "turns" });
+  const reset = await change(resetRequest("turns"));
   expect(await reset.json()).toMatchObject({ aiCosts: expected });
 });
 
@@ -588,4 +592,79 @@ it("distinguishes unreported AI cost, no attempts and a reported zero", async ()
   expect(await inspect()).toMatchObject({ aiCosts: { history: { usd: null, attempts: 2, reported: 0 } } });
   await addAiAttempt("zero", "student", now, 0);
   expect(await inspect()).toMatchObject({ aiCosts: { history: { usd: 0, attempts: 3, reported: 1 } } });
+});
+
+it("replays a lost reset response once, rejecting expired periods and reused IDs for a different metric", async () => {
+  const reset = resetRequest("youglish");
+  await play("before");
+  const results = await Promise.all([change(reset), change(reset)]);
+  expect(results.map(response => response.status)).toEqual([200, 200]);
+  expect((await state()).usage.youglish.used).toBe(0);
+  await play("after");
+  expect((await change(reset)).status).toBe(200);
+  expect((await change({ ...reset, period: reset.period - day })).status).toBe(409);
+  expect((await change({ ...resetRequest("turns"), operationId: reset.operationId })).status).toBe(409);
+  expect((await change({ action: "reset", metric: "youglish" })).status).toBe(400);
+  expect((await state()).usage.youglish.used).toBe(1);
+  expect((await inspect()).history).toHaveLength(1);
+});
+
+it("counts only live or completed AI slots, even if cleanup never runs after failure or cancellation", async () => {
+  const pro = { ...bindings, BILLING_DEFAULT_PLAN: "pro" };
+  await change({ action: "limit", metric: "turns", limit: 1 });
+  const claim = () => reserve(pro, "student", "turns", 1, "pro");
+  const attempts = await Promise.all([claim(), claim()]);
+  expect(attempts.filter(result => result.ok)).toHaveLength(1);
+  const initial = attempts.find(result => result.ok)!;
+  await initial.release();
+  const chat = await createAiChatRepository(env.DB).createChat("student");
+  for (const outcome of ["cancel", "failure", "success"]) {
+    const held = await claim();
+    if (!held.ok || !held.slot) throw new Error("Missing slot");
+    const repo = createAiChatRepository(env.DB, { replySlotId: held.slot.id });
+    const turn = await repo.beginTurn("student", chat.id, {
+      clientMessageId: outcome, content: "Try again", practiceContext: [],
+    });
+    const attempt = turn.attempt!;
+    await held.slot.bind(attempt.id, attempt.leaseExpiresAt);
+    expect((await state()).usage.turns.used).toBe(1);
+    expect((await claim()).ok).toBe(false);
+    const finish = () => repo.finishTurn("student", chat.id, outcome, {
+      attemptId: attempt.id, content: "Answer", provider: "test", model: "test",
+      terminal: { termination: "provider_finish", finishReason: "stop" },
+    });
+    if (outcome === "cancel") {
+      await repo.cancelTurn("student", chat.id, outcome);
+      expect((await finish()).attempt?.status).toBe("failed");
+    } else if (outcome === "failure") {
+      await repo.failTurn("student", chat.id, outcome, "internal_error", attempt.id);
+    } else {
+      await finish();
+      await held.release();
+      await env.DB.prepare("DELETE FROM ai_chats WHERE id = ?").bind(chat.id).run();
+    }
+    expect((await state()).usage.turns.used).toBe(outcome === "success" ? 1 : 0);
+  }
+  expect((await claim()).ok).toBe(false);
+  await change(resetRequest("turns"));
+  const next = await claim();
+  expect(next.ok).toBe(true);
+  await initial.release();
+  expect((await state()).usage.turns.used).toBe(1);
+  expect((await summary(pro, "student", Date.now() + 61_000)).usage.turns.used).toBe(0);
+});
+
+it("falls back to metered shared translation on unreadable credentials only in observe mode or off", async () => {
+  Object.assign(env, { BILLING_MODE: "observe", DEEPL_DEFAULT_API_KEY: "shared",
+    INTEGRATIONS_ENCRYPTION_KEY: "A".repeat(43) });
+  await storeIntegrationSecret("student", "deepl", "personal");
+  Object.assign(env, { INTEGRATIONS_ENCRYPTION_KEY: "B".repeat(43) });
+  const upstream = vi.fn(async () => Response.json({ translations: [{ text: "привет" }] }));
+  vi.stubGlobal("fetch", upstream);
+  const call = () => translate(personalRequest("/api/translate", { text: "hello" }));
+  expect((await call()).status).toBe(200);
+  expect((await state()).usage.characters.used).toBe(5);
+  Object.assign(env, { BILLING_MODE: "enforce" });
+  expect((await call()).status).toBe(503);
+  expect(upstream).toHaveBeenCalledTimes(1);
 });

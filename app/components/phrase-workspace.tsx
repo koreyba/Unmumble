@@ -235,6 +235,22 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     }
   }, []);
 
+  const requestReview = useCallback(async <T,>(...args: Parameters<typeof requestPracticeJson>) => {
+    try {
+      return await requestPracticeJson<T>(...args);
+    } catch (reason) {
+      if (reason instanceof Error && reason.message === "billing.studyLocked") {
+        boardRequestSeqRef.current += 1;
+        boardAbortRef.current?.abort();
+        boardLoadingRef.current = false;
+        setReviewLoading(false);
+        setReviewBoard(null);
+        setReviewError("billing.studyLocked");
+      }
+      throw reason;
+    }
+  }, []);
+
   const handleReviewBoardChange = useCallback((next: ReviewBoard) => {
     boardRequestSeqRef.current += 1;
     boardAbortRef.current?.abort();
@@ -1409,7 +1425,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
                   <RepeatPanel
                     key={tour ? reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0 : undefined}
                     onReveal={tour ? () => setTourRevealed(true) : undefined}
-                    request={tour ? requestTourReview : undefined}
+                    request={tour ? requestTourReview : requestReview}
                     board={reviewBoard}
                     error={reviewError ? t(reviewError) : ""}
                     loading={reviewLoading || loading}

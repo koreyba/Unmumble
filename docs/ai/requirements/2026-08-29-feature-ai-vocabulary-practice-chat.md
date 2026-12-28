@@ -239,11 +239,13 @@ reverse translation, or answer checks.
   local and eventually consistent, so they are approximate edge abuse guards, not
   a globally atomic quota or exact billing ledger.
 - Tool-enabled requests accept only the code-owned concrete OpenRouter model
-  `deepseek/deepseek-v4-flash-0731`; preset and unlisted model identifiers fail as
+  `deepseek/deepseek-v4.1-flash-1214`. Preset and unlisted model identifiers fail as
   `not_configured`. The request disables provider plugins and requires
   `data_collection: deny`, ZDR routing, and `require_parameters: true` so only
   endpoints supporting every request parameter are eligible. Only the locally
   registered, traced AI SDK tools are serialized to OpenRouter.
+- Prefer lower-priced providers. Cap input at $0.0458 and output at $0.27 per
+  million tokens, with no additional request fee.
 
 All routes require the application session, owner-scoped D1 access, exact-origin
 mutations, and `no-store`. Provider credentials, prompts, private vocabulary,

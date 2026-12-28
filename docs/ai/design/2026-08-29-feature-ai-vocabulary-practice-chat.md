@@ -306,13 +306,14 @@ stable public codes.
 ## Provider, Abuse, and Operational Boundary
 
 Runtime configuration is valid only when it names the code-owned concrete model
-`deepseek/deepseek-v4-flash-0731`; presets and unlisted models fail closed as
+`deepseek/deepseek-v4.1-flash-1214`. Presets and unlisted models fail closed as
 `not_configured`. Each request disables OpenRouter plugins and sets
 `data_collection: deny`, ZDR, and `require_parameters: true` so an endpoint must
 support every sent parameter, including local function tools. The generation layer
 supplies local vocabulary tools explicitly, and an outbound serialization test
 verifies that those local tools remain while no preset or fallback-model fields
-reach OpenRouter.
+reach OpenRouter. OpenRouter prioritizes lower-priced eligible providers.
+All providers must meet the price ceilings, including on failover.
 
 There is no runtime preset dependency. Removing the preset also removes its
 OpenRouter response-cache configuration; requests explicitly disable provider

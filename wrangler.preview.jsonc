@@ -14,7 +14,7 @@
   "vars": {
     "ACCESS_TEAM_DOMAIN": "listen-to-learn-koreyba.cloudflareaccess.com",
     "ACCESS_AUD": "85d7b3fcc999788239cf6f922a2bcf6b63be99dd2e05df2af5e66e7645bea1a4",
-    "OPENROUTER_MODEL": "deepseek/deepseek-v4-flash-0731"
+    "OPENROUTER_MODEL": "deepseek/deepseek-v4.1-flash-1214"
   },
   "assets": {
     "directory": "./dist/client",

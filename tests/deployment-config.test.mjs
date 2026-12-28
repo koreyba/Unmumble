@@ -22,7 +22,7 @@ const PREVIEW_WORKER_ACCESS_AUD =
   "85d7b3fcc999788239cf6f922a2bcf6b63be99dd2e05df2af5e66e7645bea1a4";
 const LOGIN_ACCESS_AUD =
   "9b29b79b8bca8308e4933c030f464d5a1da798497182652fe75a1fd304975a29";
-const AI_CHAT_MODEL = "deepseek/deepseek-v4-flash-0731";
+const AI_CHAT_MODEL = "deepseek/deepseek-v4.1-flash-1214";
 
 test("Unmumble environments have explicit Worker and D1 names", () => {
   assert.equal(sourceConfig.name, "unmumble-prod");

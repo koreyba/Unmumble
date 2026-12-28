@@ -5,6 +5,14 @@ import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { generateText, jsonSchema, tool } from "ai";
 
 const runtimeModule = await import("../lib/ai-chat/runtime.ts").catch(() => ({}));
+const chatModel = "deepseek/deepseek-v4.1-flash-1214";
+const expectedProvider = {
+  data_collection: "deny",
+  zdr: true,
+  require_parameters: true,
+  sort: "price",
+  max_price: { prompt: 0.0458, completion: 0.27, request: 0 },
+};
 
 test("missing server key or model fails before OpenRouter model construction", () => {
   let providerConstructions = 0;
@@ -21,6 +29,7 @@ test("missing server key or model fails before OpenRouter model construction", (
     { apiKey: "secret", model: "model with spaces" },
     { apiKey: "secret", model: "model\nprivate-header" },
     { apiKey: "secret", model: "unknown" },
+    { apiKey: "secret", model: "deepseek/deepseek-v4-flash-0731" },
     { apiKey: "secret", model: `vendor/${"x".repeat(241)}` },
   ]) {
     assert.deepEqual(runtimeModule.createAiChatRuntime(config, dependencies), {
@@ -33,10 +42,10 @@ test("missing server key or model fails before OpenRouter model construction", (
 
 test("configured provenance accepts only the code-owned model allowlist", () => {
   assert.deepEqual(runtimeModule.describeAiChatConfiguredProvenance({
-    model: "  deepseek/deepseek-v4-flash-0731  ",
+    model: `  ${chatModel}  `,
   }), {
     provider: "openrouter",
-    model: "deepseek/deepseek-v4-flash-0731",
+    model: chatModel,
   });
   for (const model of [
     "@preset/free-unmubme-test",
@@ -53,10 +62,10 @@ test("configured provenance accepts only the code-owned model allowlist", () => 
 test("configured predicate uses the same key and model allowlist as runtime", () => {
   assert.equal(runtimeModule.isAiChatRuntimeConfigured({
     apiKey: "secret",
-    model: "deepseek/deepseek-v4-flash-0731",
+    model: chatModel,
   }), true);
   for (const config of [
-    { apiKey: "", model: "deepseek/deepseek-v4-flash-0731" },
+    { apiKey: "", model: chatModel },
     { apiKey: "secret", model: "@preset/free-unmubme-test" },
     { apiKey: "secret", model: "dynamic/model" },
   ]) {
@@ -65,15 +74,13 @@ test("configured predicate uses the same key and model allowlist as runtime", ()
 });
 
 test("configured runtime constructs the exact server-selected OpenRouter model", () => {
-  assert.deepEqual(runtimeModule.AI_CHAT_OPENROUTER_MODELS, [
-    "deepseek/deepseek-v4-flash-0731",
-  ]);
+  assert.deepEqual(runtimeModule.AI_CHAT_OPENROUTER_MODELS, [chatModel]);
   const languageModel = { provider: "openrouter.chat", modelId: "dynamic/model" };
   const calls = [];
   const result = runtimeModule.createAiChatRuntime(
     {
       apiKey: "  server-secret  ",
-      model: "  deepseek/deepseek-v4-flash-0731  ",
+      model: `  ${chatModel}  `,
     },
     {
       createOpenRouter(options) {
@@ -90,14 +97,10 @@ test("configured runtime constructs the exact server-selected OpenRouter model",
     { type: "provider", options: { apiKey: "server-secret" } },
     {
       type: "model",
-      model: "deepseek/deepseek-v4-flash-0731",
+      model: chatModel,
       settings: {
         plugins: [],
-        provider: {
-          data_collection: "deny",
-          zdr: true,
-          require_parameters: true,
-        },
+        provider: expectedProvider,
       },
     },
   ]);
@@ -105,7 +108,7 @@ test("configured runtime constructs the exact server-selected OpenRouter model",
   assert.equal(result.value.model, languageModel);
   assert.deepEqual(result.value.provenance, {
     provider: "openrouter",
-    model: "deepseek/deepseek-v4-flash-0731",
+    model: chatModel,
   });
   assert.equal(typeof result.value.normalizeTelemetry, "function");
   assert.equal(typeof result.value.mapFailure, "function");
@@ -114,7 +117,7 @@ test("configured runtime constructs the exact server-selected OpenRouter model",
 
 test("configured runtime exposes the bounded generation settings", () => {
   const result = runtimeModule.createAiChatRuntime(
-    { apiKey: "secret", model: "deepseek/deepseek-v4-flash-0731" },
+    { apiKey: "secret", model: chatModel },
     { createOpenRouter: () => () => ({}) },
   );
 
@@ -134,10 +137,10 @@ test("configured runtime exposes the bounded generation settings", () => {
   );
 });
 
-test("outbound OpenRouter request uses the tool-capable concrete model and only local AI SDK tools", async () => {
+test("outbound OpenRouter request enforces the model, price caps, privacy and local tools", async () => {
   let outboundBody;
   const result = runtimeModule.createAiChatRuntime(
-    { apiKey: "test-secret", model: "deepseek/deepseek-v4-flash-0731" },
+    { apiKey: "test-secret", model: chatModel },
     {
       createOpenRouter(options) {
         return createOpenRouter({
@@ -148,7 +151,7 @@ test("outbound OpenRouter request uses the tool-capable concrete model and only 
               id: "test-response",
               object: "chat.completion",
               created: 1,
-              model: "deepseek/deepseek-v4-flash-0731",
+              model: chatModel,
               choices: [{
                 index: 0,
                 message: { role: "assistant", content: "ok" },
@@ -184,15 +187,11 @@ test("outbound OpenRouter request uses the tool-capable concrete model and only 
   });
 
   assert.equal(generated.text, "ok");
-  assert.equal(outboundBody.model, "deepseek/deepseek-v4-flash-0731");
+  assert.equal(outboundBody.model, chatModel);
   assert.equal(Object.hasOwn(outboundBody, "preset"), false);
   assert.equal(Object.hasOwn(outboundBody, "models"), false);
   assert.deepEqual(outboundBody.plugins, []);
-  assert.deepEqual(outboundBody.provider, {
-    data_collection: "deny",
-    zdr: true,
-    require_parameters: true,
-  });
+  assert.deepEqual(outboundBody.provider, expectedProvider);
   assert.deepEqual(outboundBody.tools.map((entry) => entry.function.name), [
     "local_read",
   ]);

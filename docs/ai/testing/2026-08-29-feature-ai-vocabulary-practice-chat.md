@@ -154,7 +154,7 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   cover auto-grow, full-screen dialog, focus trap/restoration, Escape, shared draft,
   and desktop/mobile layouts.
 - [x] Prompt tests import `lib/ai-chat/prompts/vocabulary-practice.ts`, assert ID
-  `unmumble.vocabulary-practice`/version `8`, learner-led/change/review rules,
+  `unmumble.vocabulary-practice`/version `9`, learner-led/change/review rules,
   English-learning scope with vocabulary-operation exceptions, same-turn fresh reads
   for current/latest claims, bounded continuation, and prompt ID/version on allowlisted
   lifecycle events.
@@ -175,12 +175,12 @@ Local DeepL was not configured, so provider translation itself was not claimed.
 - [x] AI chat delegates saved-target resolution and the cross-table practice
   projection to a read-only vocabulary module; owner/legacy/selected semantics and
   the 49-statement creation path remain intact.
-- [x] Runtime tests reject presets/unlisted models and drive the real OpenRouter
-  provider serializer through fake fetch: the outbound request names the concrete
-  code-owned DeepSeek model, has no preset/fallback fields, disables plugins,
-  preserves one local AI SDK tool, requires data-collection denial plus ZDR and
-  full request-parameter support, sanitizes telemetry, and maps provider failures
-  to stable public codes.
+- [x] [Runtime tests](../../../tests/ai-chat-runtime.test.mjs) reject the previous
+  model and presets. A fake fetch captures the real SDK request to verify the
+  DeepSeek V4.1 Flash 1214 ID, price sorting, token rate limits and zero request
+  fee. The request keeps the local tool, disables plugins, omits presets and
+  fallback models, denies data collection and requires ZDR and full parameter
+  support. Separate tests check telemetry filtering and public error codes.
 - [x] Separate hashed-account and per-location aggregate-edge Cloudflare limits deny
   before D1/provider work and fail closed when bindings are absent or fail.
   Deployment configs bind 10/account/minute and approximate 100/location/minute
@@ -216,6 +216,15 @@ Local DeepL was not configured, so provider translation itself was not claimed.
 - [x] Preview migration 0020 is applied; `configured_provider` and
   `configured_model` columns are present and backfilled. The pending-chat index
   remains present and `PRAGMA foreign_key_check` remains clean.
+
+## DeepSeek V4.1 Flash 1214 check (2026-12-28)
+
+The local chat service completed four turns through OpenRouter using synthetic
+data in an in-memory SQLite database. It explained a grammar contrast, added a
+card and verified its translation, listed the latest two cards and corrected a
+sentence. The database contained the original card and one new card. ModelRun
+served all four turns for $0.000400891 in total. This sample includes prompt
+caching. The check covered the service and its tools, without a deployed Worker.
 
 ## Historical Manual Evidence (Not Rerun for This Slice)
 

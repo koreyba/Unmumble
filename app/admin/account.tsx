@@ -1,0 +1,218 @@
+"use client";
+
+import { useEffect, useState, type FormEvent } from "react";
+import { useTranslate } from "@/app/components/interface-language";
+import { AccessStatus, localTime, planName, Usage } from "@/app/components/subscription-panel";
+import { BottomSheet, Button, Field, IconButton, Notice, SelectInput, SettingsIcon, Spinner, TextInput } from "@/app/components/ui";
+import type { Subscription } from "@/lib/subscriptions/access";
+import type { Profile } from "@/lib/subscriptions/directory";
+import { day, includesPlan, paidPlans, type Metric, type PaidPlan } from "@/lib/subscriptions/plans";
+
+type Account = Subscription & {
+  profile: Profile;
+  target: { id: string; createdAt: string };
+  history: { actor: string; at: number; action: string; details: string; reason: string }[];
+};
+type TestEvent = { action: string; plan?: PaidPlan };
+type Change = { action: "grant" | "revoke" } | { action: "limit"; metric: Metric } | { action: "simulate"; event: TestEvent };
+
+export async function requestAdmin<T>(payload: object, signal?: AbortSignal): Promise<T> {
+  const response = await fetch("/api/admin/subscriptions", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal,
+  });
+  if (!response.ok) throw new Error();
+  return await response.json() as T;
+}
+
+export function Identity({ profile, heading }: { profile: Profile; heading?: boolean }) {
+  const name = profile.name || profile.email || profile.id;
+  const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
+  return <div className="member-identity">
+    <span className="member-avatar" aria-hidden="true">{initials}</span>
+    <div>{heading ? <h1>{name}</h1> : <strong>{name}</strong>}
+      {name !== profile.email && <small>{profile.email}</small>}
+    </div>
+  </div>;
+}
+
+function testEvents(account: Account) {
+  const source = account.paid.find(row => row.provider === "mock" && row.active);
+  const events: TestEvent[] = [];
+  if (!source || source.status === "active") {
+    for (const plan of paidPlans) {
+      if (source?.plan === plan || source?.nextPlan === plan) continue;
+      events.push({ action: !source ? "start" : includesPlan(plan, source.plan) ? "upgrade" : "downgrade", plan });
+    }
+  }
+  if (source) {
+    if (source.status === "active") events.push({ action: "cancel" }, { action: "fail" });
+    if (source.status !== "canceling") events.push({ action: "renew" });
+    if (source.status === "canceling" || (source.status === "active" && source.nextPlan)) events.push({ action: "resume" });
+    events.push({ action: "expire" }, { action: "refund" });
+  }
+  return events;
+}
+
+function eventLabel(t: ReturnType<typeof useTranslate>, event: TestEvent) {
+  return t("billing.test." + event.action) + (event.plan ? " · " + planName(event.plan) : "");
+}
+
+function historyLabel(t: ReturnType<typeof useTranslate>, item: Account["history"][number]) {
+  const info = JSON.parse(item.details);
+  if (item.action === "simulate") return eventLabel(t, info);
+  if (item.action === "grant") return [t("billing.gift"), planName(info.plan),
+    info.until ? localTime(info.until) : t("billing.forever")].join(" · ");
+  if (item.action === "revoke") return t("billing.revoke");
+  const label = item.action === "reset" ? t("billing.reset") : info.limit === null
+    ? t("billing.restore") : t("billing.custom") + " · " + info.limit;
+  return label + " · " + t("billing." + info.metric);
+}
+
+function localDate(value: number) {
+  return new Date(value - new Date(value).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+}
+
+function ChangeSheet({ change, account, close, save }: {
+  change: Change; account: Account; close: () => void; save: (account: Account) => void;
+}) {
+  const t = useTranslate();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(false);
+  const [operation, setOperation] = useState<string>(change.action);
+  const [openedAt] = useState(Date.now);
+  const [term, setTerm] = useState(account.gift ? (account.gift.until ? "custom" : "forever") : "30");
+  const title = change.action === "simulate" ? eventLabel(t, change.event)
+    : change.action === "limit" ? t("billing." + change.metric) : t("billing." + change.action);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const reason = String(fields.get("reason") ?? "").trim();
+    if (!reason) return setError(true);
+    let params: object;
+    if (change.action === "grant") {
+      const until = term === "forever" ? null : term === "custom" ? Date.parse(String(fields.get("until")))
+        : Math.max(Date.now(), account.gift?.until ?? 0) + Number(term) * day;
+      if (until !== null && (!Number.isFinite(until) || until <= Date.now())) return setError(true);
+      params = { action: "grant", until, plan: fields.get("plan") };
+    } else if (change.action === "limit") {
+      params = operation === "reset" ? { action: "reset", metric: change.metric }
+        : { ...change, limit: operation === "restore" ? null : Number(fields.get("limit")) };
+    } else if (change.action === "simulate") {
+      const source = account.paid.find(row => row.provider === "mock");
+      params = { ...change, event: { ...change.event, revision: (source?.revision ?? 0) + 1 } };
+    } else params = change;
+    setBusy(true);
+    try {
+      save(await requestAdmin<Account>({ ...params, target: account.target, reason }));
+    } catch { setError(true); }
+    finally { setBusy(false); }
+  }
+  return <BottomSheet open onClose={() => !busy && close()} title={title} subtitle={account.profile.email}>
+    <form className="access-stack" onSubmit={submit}>
+      {change.action === "grant" && <>
+        <Field label={t("billing.title")} htmlFor="plan">
+          <SelectInput name="plan" id="plan" defaultValue={account.gift?.plan ?? "pro"}>
+            {paidPlans.map(plan => <option value={plan} key={plan}>{planName(plan)}</option>)}
+          </SelectInput>
+        </Field>
+        <Field label={t("billing.duration")} htmlFor="duration" hint={t("billing.independent")}>
+          <SelectInput id="duration" value={term} onChange={event => setTerm(event.target.value)}>
+            {[7, 30, 90].map(days => <option key={days} value={days}>{t("billing.days", { count: days })}</option>)}
+            <option value="custom">{t("billing.until")}</option>
+            <option value="forever">{t("billing.forever")}</option>
+          </SelectInput>
+        </Field>
+        {term === "custom" && <Field label={t("billing.until")} htmlFor="until">
+          <TextInput id="until" name="until" type="datetime-local" required min={localDate(openedAt + 60000)}
+            defaultValue={localDate(account.gift?.until ?? openedAt + 30 * day)} />
+        </Field>}
+      </>}
+      {change.action === "limit" && <>
+        <Field label={t("billing.action")} htmlFor="operation">
+          <SelectInput id="operation" value={operation} onChange={event => setOperation(event.target.value)}>
+            <option value="limit">{t("billing.limit")}</option>
+            {account.usage[change.metric].override !== null && <option value="restore">{t("billing.restore")}</option>}
+            <option value="reset">{t("billing.reset")}</option>
+          </SelectInput>
+        </Field>
+        {operation === "limit" && <Field label={t("billing.custom")} htmlFor="limit">
+          <TextInput type="number" id="limit" name="limit" min={0} max={100000000} required defaultValue={account.usage[change.metric].limit} />
+        </Field>}
+      </>}
+      <Field label={t("billing.reason")} htmlFor="reason">
+        <TextInput name="reason" id="reason" required maxLength={240} pattern=".*\S.*"
+          defaultValue={change.action === "simulate" ? t("billing.simulate") : ""} />
+      </Field>
+      {error && <Notice tone="danger">{t("billing.changeError")}</Notice>}
+      <div className="ui-sheet__actions">
+        <Button onClick={close} disabled={busy}>{t("chat.cancel")}</Button>
+        <Button loading={busy} type="submit" variant={change.action === "revoke" ? "danger" : "primary"}>{t("billing.apply")}</Button>
+      </div>
+    </form>
+  </BottomSheet>;
+}
+
+export function AccountView({ id }: { id: string }) {
+  const t = useTranslate();
+  const [account, setAccount] = useState<Account>();
+  const [change, setChange] = useState<Change>();
+  const [attempt, retry] = useState(0);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (change) return;
+    const controller = new AbortController();
+    const refresh = () => retry(value => value + 1);
+    window.addEventListener("focus", refresh);
+    requestAdmin<Account>({ action: "detail", id }, controller.signal)
+      .then(data => { if (!controller.signal.aborted) { setAccount(data); setFailed(false); } })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", refresh);
+    };
+  }, [id, attempt, change]);
+  if (failed) return <Notice tone="danger" action={<Button onClick={() => retry(attempt + 1)}>{t("repeat.retry")}</Button>}>{t("billing.error")}</Notice>;
+  if (!account) return <Spinner />;
+  return <>
+    <header className="page-header member-header">
+      <Identity profile={account.profile} heading />
+      <span className="access-note">{t("billing.joined")} · {localTime(Date.parse(account.profile.createdAt))}</span>
+    </header>
+    <section className="member-section">
+      <h2>{t("billing.title")}</h2>
+      <div className="access-stack">
+        <strong className="member-current">{planName(account.plan)}</strong>
+        <AccessStatus data={account} compact />
+        <div className="access-actions">
+          <Button size="sm" variant="primary" onClick={() => setChange({ action: "grant" })}>{t("billing.grant")}</Button>
+          {account.gift && <Button size="sm" quietDanger onClick={() => setChange({ action: "revoke" })}>{t("billing.revoke")}</Button>}
+        </div>
+      </div>
+    </section>
+    <section className="member-section">
+      <h2>{t("billing.usage")}</h2>
+      <Usage data={account} action={metric => <IconButton label={t("billing.action") + " · " + t("billing." + metric)}
+        onClick={() => setChange({ action: "limit", metric })}><SettingsIcon /></IconButton>} />
+    </section>
+    {account.mock && <details className="member-simulation">
+      <summary>{t("billing.simulate")}</summary>
+      <div className="access-actions">{testEvents(account).map(event =>
+        <Button size="sm" key={event.action + event.plan} onClick={() => setChange({ action: "simulate", event })}>
+          {eventLabel(t, event)}
+        </Button>)}</div>
+    </details>}
+    <section className="member-section">
+      <h2>{t("repeat.history")}</h2>
+      <ol className="access-stack">
+        {!account.history.length && <li className="access-note">{t("billing.noHistory")}</li>}
+        {account.history.map((item, index) => <li key={index}>
+          <strong>{historyLabel(t, item)}</strong>
+          <p>{item.reason}</p>
+          <small className="access-note">{localTime(item.at)} · {item.actor}</small>
+        </li>)}
+      </ol>
+    </section>
+    {change && <ChangeSheet account={account} change={change} close={() => setChange(undefined)}
+      save={updated => { setAccount(updated); setChange(undefined); }} />}
+  </>;
+}

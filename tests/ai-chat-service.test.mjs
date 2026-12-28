@@ -549,3 +549,16 @@ test("turn cancellation delegates only owner and stable turn identity to persist
   }]);
   assert.deepEqual(result, { ok: true, turn: terminalTurn });
 });
+
+test("failed streamed generations release their allowance", async () => {
+  const harness = createHarness();
+  let released = 0;
+  await serviceModule.prepareAiChatGeneration({
+    ...request, chatRepository: harness.repository, sharedTools: SHARED_TOOLS,
+    toolTraceRepository: harness.toolTraceRepository, releaseAllowance: async () => { released++; },
+  }, harness.dependencies);
+  await harness.calls.generation.repository.failPendingAssistant({
+    assistantId: "assistant-row", errorCode: "internal_error",
+  });
+  assert.equal(released, 1);
+});

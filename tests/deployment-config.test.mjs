@@ -47,6 +47,19 @@ test("Unmumble environments have explicit Worker and D1 names", () => {
   );
 });
 
+test("both Worker targets pin one subscription owner and keep billing disabled by default", () => {
+  for (const [source, target] of [[sourceConfig, productionConfig], [sourceConfig.env.preview, previewConfig]]) {
+    assert.match(target.vars.BILLING_ADMIN_ID_SHA256, /^[0-9a-f]{64}$/);
+    assert.equal(source.vars.BILLING_ADMIN_ID_SHA256, target.vars.BILLING_ADMIN_ID_SHA256);
+    for (const { vars } of [source, target]) {
+      assert.equal(vars.BILLING_ADMIN_ID, undefined);
+      assert.equal(vars.BILLING_MOCK, undefined);
+      assert.equal(vars.BILLING_MODE ?? "off", "off");
+      assert.equal(vars.BILLING_UI ?? "off", target === previewConfig ? "on" : "off");
+    }
+  }
+});
+
 test("branch previews apply preview D1 migrations before uploading a version", () => {
   const result = spawnSync(
     process.execPath,

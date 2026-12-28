@@ -19,6 +19,7 @@ function formatProgress(secondsValue: number) {
 
 type VideoGridProps = {
   viewerId?: string;
+  locked?: boolean;
   videos: SavedVideo[];
   progress: Record<string, YouTubeProgressEntry>;
   loading: boolean;
@@ -41,11 +42,11 @@ function thumbnail(videoId: string, viewerId?: string) {
   return { backgroundImage: `url(${youtubeThumbnailUrl(videoId)})` };
 }
 
-export function SavedVideoGrid({ viewerId, focus, videos, progress, loading, busy, onSelect, onRemove }: VideoGridProps) {
+export function SavedVideoGrid({ viewerId, locked, focus, videos, progress, loading, busy, onSelect, onRemove }: VideoGridProps) {
   const t = useTranslate();
   if (loading) return <ListSkeleton label={t("videos.loading")} rows={2} />;
   if (focus) {
-    return <WatchHistory viewerId={viewerId} videos={videos} progress={progress} busy={busy} onSelect={onSelect} onRemove={onRemove} />;
+    return <WatchHistory viewerId={viewerId} locked={locked} videos={videos} progress={progress} busy={busy} onSelect={onSelect} onRemove={onRemove} />;
   }
   if (videos.length === 0) {
     return (
@@ -65,6 +66,7 @@ export function SavedVideoGrid({ viewerId, focus, videos, progress, loading, bus
             <button
               aria-label={t("videos.continueTitle", { title: video.originQuery || t("videos.untitled") })}
               className="video-thumbnail"
+              disabled={locked}
               onClick={() => onSelect(video)}
               style={thumbnail(video.videoId, viewerId)}
               type="button"
@@ -79,7 +81,7 @@ export function SavedVideoGrid({ viewerId, focus, videos, progress, loading, bus
                 <span>{t("videos.lastOpened")} {new Date(video.updatedAt).toLocaleDateString()}</span>
               </div>
               <div className="video-card-actions">
-                <Button onClick={() => onSelect(video)} variant="primary">{t("videos.continue")}</Button>
+                <Button disabled={locked} onClick={() => onSelect(video)} variant="primary">{t("videos.continue")}</Button>
                 <Button disabled={busy} onClick={() => void onRemove(video)} quietDanger>{t("videos.remove")}</Button>
               </div>
             </div>
@@ -90,7 +92,7 @@ export function SavedVideoGrid({ viewerId, focus, videos, progress, loading, bus
   );
 }
 
-function WatchHistory({ viewerId, videos, progress, busy, onSelect, onRemove }: Omit<VideoGridProps, "loading" | "focus">) {
+function WatchHistory({ viewerId, locked, videos, progress, busy, onSelect, onRemove }: Omit<VideoGridProps, "loading" | "focus">) {
   const t = useTranslate();
   const [menuId, setMenuId] = useState<string | null>(null);
   const selected = videos.find(video => video.id === menuId);
@@ -112,7 +114,7 @@ function WatchHistory({ viewerId, videos, progress, busy, onSelect, onRemove }: 
         const title = video.originQuery || t("videos.untitled");
         return (
           <article key={video.id}>
-            <button type="button" className="watch-item" onClick={() => onSelect(video)} aria-label={t("videos.continueTitle", { title })}>
+            <button type="button" className="watch-item" disabled={locked} onClick={() => onSelect(video)} aria-label={t("videos.continueTitle", { title })}>
               <span className="watch-frame" style={thumbnail(video.videoId, viewerId)}>
                 <span><PlayIcon size={20} /></span>
               </span>
@@ -142,7 +144,7 @@ function WatchHistory({ viewerId, videos, progress, busy, onSelect, onRemove }: 
       <BottomSheet open={Boolean(selected)} onClose={() => setMenuId(null)} title={selected?.originQuery || t("videos.untitled")} subtitle={selected?.originCaption}>
         {selected && (
           <div className="ui-sheet__actions">
-            <Button block variant="primary" onClick={() => onSelect(selected)}>{t("videos.continueWatching")}</Button>
+            <Button block variant="primary" disabled={locked} onClick={() => onSelect(selected)}>{t("videos.continueWatching")}</Button>
             <Button block variant="danger" disabled={busy} onClick={() => {
               setMenuId(null);
               void onRemove(selected);

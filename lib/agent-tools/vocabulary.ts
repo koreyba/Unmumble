@@ -74,7 +74,7 @@ const editSchema = z.strictObject({
   context: z.string().trim().max(VOCABULARY_LIMITS.contextCharacters).optional().describe(`Replacement example sentence (up to ${VOCABULARY_LIMITS.contextCharacters} chars; empty string clears it).`),
 });
 
-export function vocabularyTools({ db, user }: Pick<ToolContext, "db" | "user">) {
+export function vocabularyTools({ db, user, origin }: Pick<ToolContext, "db" | "user"> & { origin?: string }) {
   const subject = user.subject;
   const repo = createVocabularyRepository(db);
   const planner = createVocabularyMutationPlanner(db);
@@ -213,7 +213,7 @@ export function vocabularyTools({ db, user }: Pick<ToolContext, "db" | "user">) 
     description: "Save 1–100 phrases with optional translation and context per row (default category: to_learn). Each distinct translation gets its own phraseId; matching comma-separated variants reuse the existing card and progress. DeepL translates missing meanings by context unless manually cleared. Check zero-based rows for errors, translationPending and warnings (context_conflict keeps the earlier example; context_not_saved means the example could not be saved without a translation).",
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     inputSchema: z.object(importSchema),
-    run: async ({ phrases, category }) => result(await importPhrases(db, user, phrases, category)),
+    run: async ({ phrases, category }) => result(await importPhrases(db, user, phrases, category, origin)),
   }), defineTool({
     name: "move_phrases",
     description: "Move up to 10 saved cards to a learning category (to_learn, learning or learned). Safe and reversible.",

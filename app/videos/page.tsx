@@ -39,6 +39,9 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
         </header>
 
         <div className="page-notices">
+          {viewer?.videosLocked && <Notice>
+            {viewer.subscriptionsVisible ? <a href="/settings#subscription">{t("billing.videosLocked")}</a> : t("billing.unavailable")}
+          </Notice>}
           {error && <Notice tone="danger">{t(error)}</Notice>}
           {notice && (
             <Notice
@@ -64,6 +67,7 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
           ) : (
             <SavedVideoGrid
               viewerId={viewer?.id}
+              locked={viewer?.videosLocked}
               focus={focus}
               videos={videos}
               progress={progress}

@@ -53,6 +53,8 @@ function generationFailureMessage(metadata: AiChatUiMetadata | undefined) {
 }
 
 export function ChatConversation({
+  readOnly,
+  subscriptionsVisible,
   chat,
   draft,
   generationConfigured,
@@ -61,6 +63,8 @@ export function ChatConversation({
   refresh,
   sidebarOpen,
 }: Readonly<{
+  readOnly?: boolean;
+  subscriptionsVisible?: boolean;
   chat: AiChatClientDetail;
   draft: string;
   generationConfigured: boolean;
@@ -260,7 +264,8 @@ export function ChatConversation({
         />
       )}
 
-      <AiChatComposer
+      {readOnly ? <Notice>{subscriptionsVisible
+        ? <a href="/settings#subscription">{t("billing.chatLocked")}</a> : t("billing.unavailable")}</Notice> : <AiChatComposer
         cancelling={cancelling}
         chatId={chat.id}
         draft={draft}
@@ -274,7 +279,7 @@ export function ChatConversation({
         turnBusy={turnBusy}
         turnControlError={turnControlError}
         turnRecoveryNotice={turnRecoveryNotice}
-      />
+      />}
     </section>
   );
 }

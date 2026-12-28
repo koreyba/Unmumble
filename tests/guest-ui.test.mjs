@@ -125,7 +125,7 @@ test("worker resolves the optional session before generic public routing", async
   assert.ok(sessionBranch >= 0, "worker must expose the optional session endpoint");
   assert.ok(sessionBranch < publicBranch, "session must be resolved before generic public routing");
   assert.match(worker, /resolveAppSession\(request, sessionStore/);
-  assert.match(worker, /optionalSessionResponse\(identity\)/);
+  assert.match(worker, /optionalSessionResponse\(identity, policy,/);
 });
 
 test("worker exchanges Access only at login and authorizes every account API with the app session", async () => {

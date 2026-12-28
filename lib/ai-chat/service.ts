@@ -55,6 +55,7 @@ export type AiChatGenerationRequest = {
   sharedTools: readonly AgentTool[];
   timeZone?: string;
   abortSignal?: AbortSignal;
+  releaseAllowance?: () => Promise<void>;
 };
 
 type AiChatGenerationDependencies = {
@@ -279,6 +280,7 @@ export async function prepareAiChatGeneration(
             if (failure.assistantId !== turn.assistant.id) {
               throw new Error("Unexpected assistant failure id.");
             }
+            await input.releaseAllowance?.();
             await input.chatRepository.failTurn(
               input.userId,
               input.chatId,

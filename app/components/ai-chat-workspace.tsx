@@ -53,7 +53,7 @@ function chatListTime(value: string) {
     : date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-export function ChatWorkspace() {
+export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: { readOnly?: boolean; subscriptionsVisible?: boolean }) {
   const t = useTranslate();
   const [chats, setChats] = useState<AiChatClientSummary[]>([]);
   const [chat, setChat] = useState<AiChatClientDetail | null>(null);
@@ -334,6 +334,7 @@ export function ChatWorkspace() {
         <Button
           block
           className="ai-chat-new"
+          disabled={readOnly}
           icon={<PlusIcon />}
           loading={creating}
           onClick={() => void createChat()}
@@ -397,6 +398,9 @@ export function ChatWorkspace() {
             <Skeleton className="ai-chat-skeleton-bubble" />
             <Skeleton className="ai-chat-skeleton-bubble" />
           </output>
+        ) : !chat && readOnly ? (
+          <div className="ai-chat-empty-panel">{subscriptionsVisible
+            ? <a href="/settings#subscription">{t("billing.chatLocked")}</a> : t("billing.unavailable")}</div>
         ) : !chat ? (
           <EmptyState
             action={(
@@ -417,7 +421,9 @@ export function ChatWorkspace() {
           <ChatConversation
             chat={chat}
             draft={drafts[chat.id] || ""}
-            generationConfigured={generationConfigured}
+            readOnly={readOnly}
+            subscriptionsVisible={subscriptionsVisible}
+            generationConfigured={generationConfigured && !readOnly}
             key={chat.id}
             onDraftChange={(value) => setDrafts((current) => ({ ...current, [chat.id]: value }))}
             onOpenSidebar={() => setSidebarOpen(true)}

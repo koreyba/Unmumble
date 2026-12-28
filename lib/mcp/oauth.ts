@@ -4,6 +4,7 @@ import {
 } from "@cloudflare/workers-oauth-provider";
 import { appSessionTokenFromRequest, hashAppSessionToken, resolveAppSession } from "@/lib/app-session";
 import { d1AppSessionStore } from "@/lib/d1-app-sessions";
+import { requirePlan } from "@/lib/subscriptions/access";
 import { handleMcp } from "./server";
 
 const authorizePath = "/oauth/authorize";
@@ -32,6 +33,11 @@ async function authorize(request: Request, env: Env, oauth: OAuthHelpers) {
       const login = new URL("/login", url);
       login.searchParams.set("returnTo", url.pathname + url.search);
       return Response.redirect(login.href, 303);
+    }
+    if (await requirePlan(env, user.subject, "core")) {
+      return new Response("Connect your agent with Unmumble Core or Pro. Check your plan in Settings.", {
+        status: 403, headers: { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" },
+      });
     }
     const client = await oauth.describeConsent(auth);
     const scope = ["vocabulary", ...["examples", "offline_access"].filter(name => auth.scope.includes(name))];
@@ -68,6 +74,8 @@ async function authorize(request: Request, env: Env, oauth: OAuthHelpers) {
     const { headers } = await oauth.denyConsent(request, handle);
     return new Response(null, { status: 303, headers });
   }
+  const denied = await requirePlan(env, user.subject, "core");
+  if (denied) return denied;
   return completeConsent(request, env, oauth, handle, user.subject);
 }
 
@@ -137,6 +145,8 @@ function providerOptions(origin: string): OAuthProviderOptions<Env> {
           ? await validLegacyGrant(getOAuthApi(providerOptions(origin), bindings), auth.token, subject, created_at)
           : props.accountCreatedAt === created_at;
         if (!valid) return new Response(null, { status: 401 });
+        const denied = await requirePlan(bindings, subject, "core");
+        if (denied) return denied;
         return handleMcp(req, bindings.DB, identity, auth.scope.includes("examples"));
       },
     },

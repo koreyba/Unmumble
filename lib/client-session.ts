@@ -1,6 +1,9 @@
 export type AccountSessionUser = {
   id: string;
   email: string;
+  subscriptionsVisible?: boolean;
+  chatLocked?: boolean;
+  videosLocked?: boolean;
   name: string;
 };
 
@@ -70,6 +73,9 @@ export async function accountSession(fetcher: SessionFetcher = fetch) {
       if (!data.user || typeof data.user.id !== "string" || !data.user.id) return null;
       return {
         id: data.user.id,
+        ...(data.user.subscriptionsVisible === true ? { subscriptionsVisible: true } : {}),
+        ...(data.user.videosLocked === true ? { videosLocked: true } : {}),
+        ...(data.user.chatLocked === true ? { chatLocked: true } : {}),
         email: typeof data.user.email === "string" ? data.user.email : "",
         name: typeof data.user.name === "string" ? data.user.name : "",
       };

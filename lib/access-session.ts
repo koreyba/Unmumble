@@ -44,11 +44,15 @@ export function accessTokenFromRequest(request: Request) {
   return boundedToken(request.headers.get(ACCESS_ASSERTION_HEADER));
 }
 
-export function optionalSessionResponse(identity: VerifiedAccessIdentity | null) {
+export function optionalSessionResponse(identity: VerifiedAccessIdentity | null,
+  billingMode: "off" | "enforce" | "observe" = "off", features?: {
+    chatLocked?: boolean; videosLocked?: boolean; subscriptionsVisible?: boolean;
+  }) {
   return Response.json(
     {
+      ...(billingMode !== "off" ? { billingMode } : {}),
       user: identity
-        ? { id: identity.subject, email: identity.email, name: identity.name }
+        ? { id: identity.subject, email: identity.email, name: identity.name, ...features }
         : null,
     },
     { headers: { "Cache-Control": "no-store" } },

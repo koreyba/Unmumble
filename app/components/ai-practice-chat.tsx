@@ -103,7 +103,7 @@ export function AiPracticeChat({ focus = false, askBeforeChat = false }: Readonl
       </div>
     </section>;
   } else if (viewer) {
-    content = <ChatWorkspace />;
+    content = <ChatWorkspace readOnly={viewer.chatLocked} subscriptionsVisible={viewer.subscriptionsVisible} />;
   } else {
     content = (
       <div className="chat-guest">

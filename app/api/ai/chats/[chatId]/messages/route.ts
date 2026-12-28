@@ -1,3 +1,6 @@
+import { env } from "cloudflare:workers";
+import { billingForRequest } from "@/lib/subscriptions/plans";
+import { reserve } from "@/lib/subscriptions/meter";
 import { createUIMessageStreamResponse } from "ai";
 import { getD1 } from "@/db";
 import { agentTools } from "@/lib/agent-tools";
@@ -42,8 +45,16 @@ export async function POST(request: Request, context: ChatRouteContext) {
     return aiChatErrorResponse(rateLimit.error);
   }
 
+  let releaseAllowance: (() => Promise<void>) | undefined;
   try {
     const db = getD1();
+    const reservation = await reserve(billingForRequest(env, new URL(request.url)), user.subject, "turns", 1, "pro");
+    if (!reservation.ok) {
+      return Response.json({ error: reservation.message, resetAt: reservation.resetAt,
+        code: reservation.status === 403 ? "plan_required" : "quota_exhausted" },
+        { status: reservation.status, headers: { "Cache-Control": "no-store" } });
+    }
+    releaseAllowance = () => reservation.release().catch(() => console.warn("Could not release chat allowance."));
     const repository = createAiChatRepository(db);
     const generation = await prepareAiChatGeneration({
       userId: user.subject,
@@ -55,13 +66,19 @@ export async function POST(request: Request, context: ChatRouteContext) {
       sharedTools: agentTools({ db, user, origin: new URL(request.url).origin, canUseExamples: true }),
       timeZone: payload.value.timeZone,
       abortSignal: request.signal,
+      releaseAllowance,
     });
-    if (!generation.ok) return aiChatErrorResponse(generation.error);
+    if (!generation.ok) {
+      await releaseAllowance();
+      return aiChatErrorResponse(generation.error);
+    }
+    releaseAllowance = undefined;
     return createUIMessageStreamResponse({
       stream: generation.stream,
       headers: { "Cache-Control": "no-store" },
     });
   } catch (error) {
+    await releaseAllowance?.();
     return aiChatRouteErrorResponse(error);
   }
 }

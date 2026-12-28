@@ -218,7 +218,11 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
       if (seq === boardRequestSeqRef.current) setReviewBoard(data);
     } catch (reason) {
       if (reason instanceof Error && reason.name === "AbortError") return;
-      if (seq === boardRequestSeqRef.current) setReviewError("repeat.loadError");
+      if (seq === boardRequestSeqRef.current) {
+        const locked = reason instanceof Error && reason.message === "billing.studyLocked";
+        if (locked) setReviewBoard(null);
+        setReviewError(locked ? "billing.studyLocked" : "repeat.loadError");
+      }
     } finally {
       if (seq === boardRequestSeqRef.current) {
         boardLoadingRef.current = false;
@@ -1394,7 +1398,9 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
                   </div>
                 ))}
 
-                {reviewOpen ? (
+                {reviewOpen && reviewError === "billing.studyLocked" ? (
+                  sessionUser?.subscriptionsVisible ? <a href="/settings#subscription">{t("billing.studyLocked")}</a> : t("billing.unavailable")
+                ) : reviewOpen ? (
                   <RepeatPanel
                     key={tour ? reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0 : undefined}
                     onReveal={tour ? () => setTourRevealed(true) : undefined}

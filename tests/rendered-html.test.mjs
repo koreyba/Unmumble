@@ -879,7 +879,7 @@ test("mobile example controls align to two columns and collapse Tatoeba actions"
   assert.match(await readFile(new URL("../public/app-theme.css", import.meta.url), "utf8"), /\[hidden\] \{ display: none !important; \}/);
   assert.match(trainer, /const validYouTubeVideo = isYouGlish && \/\^\[A-Za-z0-9_-\]\{11\}\$\//);
   assert.match(trainer, /const canSaveVideo = validYouTubeVideo && Boolean\(currentYouglishRestoreQuery\);/);
-  assert.match(trainer, /button\.hidden = fullVideoMode \|\| !canSaveVideo;/);
+  assert.match(trainer, /button\.hidden = videosLocked \|\| fullVideoMode \|\| !canSaveVideo;/);
 });
 
 test("saved example button names the remove action", async () => {

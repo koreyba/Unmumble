@@ -46,11 +46,15 @@ export async function POST(request: Request) {
     const [translation] = await translateEnglishToNativeLanguage(
       [text],
       context && context !== text ? context : "",
-      { request, targetLanguage, preferQuality: access === "extension" },
+      { request, targetLanguage, preferQuality: access === "extension", extension: access === "extension" },
     );
 
     return Response.json({ translation });
   } catch (error) {
+    if (error instanceof DeepLError && (error.code === "plan_required" || error.code === "quota_exhausted")) {
+      return Response.json({ error: error.message, code: error.code },
+        { status: error.code === "plan_required" ? 403 : 429, headers: { "Cache-Control": "no-store" } });
+    }
     console.error("Translation route failed:", error);
     if (error instanceof DeepLError && error.code === "not_configured") {
       return Response.json({ error: error.message }, { status: 503 });

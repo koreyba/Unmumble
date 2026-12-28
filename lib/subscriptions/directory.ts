@@ -1,0 +1,49 @@
+import { resolveAccess, type PaidSource } from "./access";
+import type { BillingEnv, PaidPlan } from "./plans";
+
+export type Profile = { id: string; createdAt: string; name: string; email: string };
+export const pageSize = 20;
+type Row = Profile & { giftPlan: PaidPlan | null; until: number | null; sources: string };
+
+// SQLite lower() only folds ASCII. Match single-code-point case pairs in
+// international names and escape the GLOB operators in the search term.
+function namePattern(value: string) {
+  const pattern = Array.from(value, char => {
+    if (char === "*" || char === "?" || char === "[") return "[" + char + "]";
+    const lower = char.toLowerCase(), upper = char.toUpperCase();
+    return lower !== upper && [...lower].length === 1 && [...upper].length === 1
+      ? "[" + lower + upper + "]" : char;
+  }).join("");
+  return "*" + pattern + "*";
+}
+
+export async function listAccounts(env: BillingEnv, search: string, page: number) {
+  // Select a bounded page first. Resolve the same paid/gift precedence as the
+  // account view without sending payment IDs, counters or audit notes.
+  const where = "instr(lower(email), lower(?)) > 0 OR display_name GLOB ?";
+  const pattern = namePattern(search);
+  const [count, rows] = await env.DB.batch([
+    env.DB.prepare("SELECT count(*) AS total FROM users WHERE " + where).bind(search, pattern),
+    env.DB.prepare(`WITH selected AS (
+      SELECT id, created_at AS createdAt, display_name AS name, email FROM users
+      WHERE ${where} ORDER BY created_at DESC, id LIMIT ? OFFSET ?
+    )
+    SELECT u.*, g.plan AS giftPlan, g.until,
+      (SELECT json_group_array(json_object(
+        'plan', b.plan, 'periodEnd', b.period_end, 'status', b.status, 'provider', b.provider,
+        'revision', b.revision, 'nextPlan', b.next_plan))
+        FROM billing_sources b WHERE b.user_id = u.id AND (b.provider <> 'mock' OR ? = 1)) AS sources
+    FROM selected u LEFT JOIN access_gifts g ON g.user_id = u.id
+    ORDER BY u.createdAt DESC, u.id`).bind(search, pattern, pageSize, pageSize * page, Number(env.BILLING_MOCK === "local")),
+  ]);
+  const now = Date.now();
+  const users = (rows.results as Row[]).map(({ giftPlan, until, sources, ...profile }) => {
+    const current = resolveAccess(JSON.parse(sources) as PaidSource[], giftPlan ? { plan: giftPlan, until } : null, now);
+    const paid = current.paid.find(row => row.active && row.plan === current.plan);
+    const source = paid ? paid.status : current.gift ? "gift" : "free";
+    return { ...profile, plan: current.plan, source };
+  });
+  return { users, total: Number((count.results[0] as { total: number }).total), page, pageSize };
+}
+
+export type Directory = Awaited<ReturnType<typeof listAccounts>>;

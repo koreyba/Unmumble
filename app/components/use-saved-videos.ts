@@ -103,7 +103,7 @@ export function useSavedVideos(focus = false) {
       const mergedProgress = mergeYouTubeProgress(serverProgress, readProgressState(storageKey, legacyKeys));
       setProgress(mergedProgress.videos);
       setLoading(false);
-      openLegacyDirectLink(mergedProgress.videos);
+      if (!sessionUser.videosLocked) openLegacyDirectLink(mergedProgress.videos);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not load account videos.");
       setLoading(false);
@@ -120,7 +120,7 @@ export function useSavedVideos(focus = false) {
           return;
         }
         if (unavailable) setError("preview.saveUnavailable");
-        if (save) {
+        if (save && !sessionUser.videosLocked) {
           try {
             await finishPendingSave(save);
           } catch {
@@ -150,6 +150,7 @@ export function useSavedVideos(focus = false) {
   }
 
   function selectVideo(video: SavedVideo) {
+    if (viewer?.videosLocked) return;
     const resume = readYouTubeResume({ version: 1, videos: progress }, video.videoId);
     const fullVideoUrl = buildFullVideoTrainerUrl(video, resume);
     if (fullVideoUrl) window.location.assign(fullVideoUrl);
@@ -241,7 +242,7 @@ export function useSavedVideos(focus = false) {
 
   return {
     pendingSaveItem, viewer, videos, progress, loading, busy, error, notice,
-    canUndo: undoRemoval !== null,
+    canUndo: !viewer?.videosLocked && undoRemoval !== null,
     selectVideo, removeVideo, undoRemove,
   };
 }

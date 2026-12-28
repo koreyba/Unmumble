@@ -60,7 +60,7 @@ async function consent(subject: string, examples = false) {
       body: new URLSearchParams({ handle: handle!, decision, subject }),
     });
   }
-  return { decide, client_id, path };
+  return { decide, client_id, path, cookie };
 }
 
 async function connect(subject: string, examples = false) {
@@ -839,4 +839,22 @@ it("builds direct and widget links for providers, accents and exact saved exampl
   expect((await peer.call("start_listening_practice", target)).isError).toBe(true);
   await call("delete_example", target);
   expect((await call("start_listening_practice", target)).isError).toBe(true);
+});
+
+it("rechecks the plan for an existing OAuth bearer after launch", async () => {
+  const { access_token } = await connect("downgraded");
+  const response = await worker.fetch(new Request(resource, {
+    method: "POST", headers: { authorization: "Bearer " + access_token,
+      "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", method: "tools/list", params: {}, id: 1 }),
+  }), { ...env, BILLING_MODE: "enforce" } as Env, createExecutionContext());
+  expect(response.status).toBe(403);
+});
+
+it("shows the plan requirement before granting MCP access", async () => {
+  const { path, cookie } = await consent("mcp-not-entitled");
+  const response = await worker.fetch(new Request(origin + path, { headers: { cookie } }),
+    { ...env, BILLING_MODE: "enforce" } as Env, createExecutionContext());
+  expect(response.status).toBe(403);
+  expect(await response.text()).toContain("Core");
 });

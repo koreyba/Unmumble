@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { catalogFixture } from "../../tests/e2e/helpers/catalog.ts";
-import { testMedia } from "./media.mjs";
+import { monitor, testMedia } from "./media.mjs";
 
 const www = fileURLToPath(new URL("../www/", import.meta.url));
 // Library starts on single sounds and offers whole phrases on the next tab.
@@ -37,6 +37,68 @@ async function packagedPhone(t, locale) {
 }
 
 testMedia(packagedPhone);
+
+async function androidSpeech(page) {
+  // Capacitor injects the APK's script before the packaged or OTA page runs.
+  await page.addInitScript({ content: `
+    if (window === top) {
+      delete window.SpeechSynthesisUtterance;
+      delete window.speechSynthesis;
+      window.calls = [];
+      window.pending = [];
+      window.Capacitor = { Plugins: { Pronunciation: {
+        speak: ({ text }) => new Promise((resolve, reject) => {
+          window.calls.push(text);
+          window.pending.push({ resolve, reject });
+        }),
+        stop: async () => { window.calls.push("stop"); },
+      } } };
+    }
+    ${readFileSync(new URL("../native/android/pronunciation.js", import.meta.url), "utf8")}
+  ` });
+  return () => page.evaluate(() => window.calls);
+}
+
+test("Android pronunciation switches phrases, stops on navigation and recovers after a voice error", async t => {
+  const page = await packagedPhone(t);
+  const calls = await androidSpeech(page);
+  const button = name => page.getByRole("button", { name, exact: true });
+  await page.goto("https://localhost/practice");
+  await button("Listen to “figure out”").tap();
+  await page.getByRole("tab", { name: "Review" }).tap();
+  await button("Listen to “put off”").tap();
+  await page.evaluate(() => window.pending[0].reject());
+  await button("Stop reading “put off”").tap();
+  assert.deepEqual(await calls(), ["figure out", "stop", "put off", "stop"]);
+  assert.equal(await page.locator(".phrase-speech-error").count(), 0);
+
+  await page.goto("https://localhost/library");
+  await button("Listen to “tell him”").tap();
+  await page.evaluate(() => window.pending[0].reject());
+  await page.locator(".phrase-speech-error").waitFor();
+  await button("Listen to “tell him”").tap();
+  await page.evaluate(() => window.pending[1].resolve());
+  await button("Listen to “tell him”").waitFor();
+  assert.deepEqual(await calls(), ["tell him", "tell him"]);
+  assert.equal(await page.locator(".phrase-speech-error").count(), 0);
+});
+
+test("Android pronunciation reads the selected caption word and stops on a new selection", async t => {
+  const page = await packagedPhone(t);
+  const calls = await androidSpeech(page);
+  await monitor(page);
+  await page.route("**/api/translate", route => route.fulfill({ json: { translation: "Пожалуйста" } }));
+  await page.goto("https://localhost/trainer.html?phrase=tell+me");
+  await page.locator("#allowMedia").click();
+  const words = page.locator("#captionText .caption-word");
+  await words.first().tap();
+  const speak = page.locator("#speakTranslationBtn");
+  await speak.tap();
+  assert.equal(await speak.getAttribute("aria-pressed"), "true");
+  await words.nth(1).tap();
+  assert.deepEqual(await calls(), ["Please", "stop"]);
+  assert.equal(await speak.getAttribute("aria-pressed"), "false");
+});
 
 test("the packaged app renders its routes without a remote website", async t => {
   const page = await packagedPhone(t);

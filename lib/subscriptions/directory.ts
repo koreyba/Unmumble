@@ -1,3 +1,4 @@
+import { accountAiCosts } from "./ai-costs";
 import { resolveAccess, type PaidSource } from "./access";
 import { defaultPlan, type BillingEnv, type PaidPlan } from "./plans";
 
@@ -11,6 +12,7 @@ function namePattern(value: string) {
   const pattern = Array.from(value, char => {
     if (char === "*" || char === "?" || char === "[") return "[" + char + "]";
     const lower = char.toLowerCase(), upper = char.toUpperCase();
+    if (upper === "Σ") return "[σςΣ]";
     return lower !== upper && [...lower].length === 1 && [...upper].length === 1
       ? "[" + lower + upper + "]" : char;
   }).join("");
@@ -19,7 +21,7 @@ function namePattern(value: string) {
 
 export async function listAccounts(env: BillingEnv, search: string, page: number) {
   // Select a bounded page first. Resolve the same paid/gift precedence as the
-  // account view without sending payment IDs, counters or audit notes.
+  // account view without sending payment IDs, quota counters or audit notes.
   const where = "instr(lower(email), lower(?)) > 0 OR display_name GLOB ?";
   const pattern = namePattern(search);
   const [count, rows] = await env.DB.batch([
@@ -38,12 +40,14 @@ export async function listAccounts(env: BillingEnv, search: string, page: number
   ]);
   const now = Date.now();
   const basePlan = defaultPlan(env);
-  const users = (rows.results as Row[]).map(({ giftPlan, until, sources, ...profile }) => {
+  const members = rows.results as Row[];
+  const costs = await accountAiCosts(env.DB, members.map(member => member.id), now);
+  const users = members.map(({ giftPlan, until, sources, ...profile }) => {
     const current = resolveAccess(JSON.parse(sources) as PaidSource[], giftPlan ? { plan: giftPlan, until } : null, now, basePlan);
     const paid = current.paid.find(row => row.active && row.plan === current.plan);
     const fallback = basePlan === "pro" ? "default" : "free";
     const source = paid?.status ?? (current.gift?.plan === current.plan ? "gift" : fallback);
-    return { ...profile, plan: current.plan, source };
+    return { ...profile, plan: current.plan, source, aiMonth: costs.get(profile.id)!.month };
   });
   return { users, total: Number((count.results[0] as { total: number }).total), page, pageSize };
 }

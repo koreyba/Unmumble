@@ -23,6 +23,8 @@ All stored billing times use Unix milliseconds. Dates in the UI use local time. 
 
 To give someone access, open /admin with the configured owner account, filter by a name or email fragment and open the correct account. Choose Give or extend a gift and the plan. Add 7, 30 or 90 days to the remaining term, select a future local time or choose No expiry. Enter a reason and submit. The same action replaces the current gift. Choose Revoke gift to end it immediately. Only the provider can stop paid renewal.
 
+The owner directory shows reported AI costs this UTC month. Open an account to see previous months included in the saved history total and the number of attempts with a reported amount. [AI cost aggregation](../../../lib/subscriptions/ai-costs.ts) reads OpenRouter data once per assistant attempt. Deleted chats and unreported charges are excluded. Compare with the provider invoice for reconciliation.
+
 For a quota issue, select the metric and reset usage for this period, set an individual limit, or restore the plan limit. A limit persists across renewals but cannot unlock a missing capability. Each change writes an audit entry in the same D1 batch. History displays the latest 50 changes.
 
 ## Integration Points

@@ -461,7 +461,7 @@ test("browser stream exposes only assistant text and stable public failures", as
       performance: {},
       finishReason: "stop",
       rawFinishReason: "PRIVATE_FINISH_REASON",
-      providerMetadata: { openrouter: { trace: "PRIVATE_PROVIDER_METADATA" } },
+      providerMetadata: { openrouter: { trace: "PRIVATE_PROVIDER_METADATA", usage: { cost: 0.12345678 } } },
     },
     {
       type: "finish",
@@ -477,7 +477,7 @@ test("browser stream exposes only assistant text and stable public failures", as
         outputTokens: 1,
         outputTokenDetails: { textTokens: 1, reasoningTokens: 0 },
         totalTokens: 2,
-        raw: { private: "PRIVATE_RAW_USAGE" },
+        raw: { private: "PRIVATE_RAW_USAGE", cost: 0.12345678 },
       },
     },
   ];
@@ -525,6 +525,7 @@ test("browser stream exposes only assistant text and stable public failures", as
     "PRIVATE_RESPONSE_ID",
     "PRIVATE_FINISH_REASON",
     "PRIVATE_RAW_USAGE",
+    "12345678",
     "providerMetadata",
     "tool-input-available",
     "tool-output-available",

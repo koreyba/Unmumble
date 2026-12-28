@@ -20,7 +20,7 @@ Verify plan boundaries, owner isolation, quota races, simulation and data retent
 
 ## End-to-End Tests
 
-[Browser tests](../../../tests/e2e/subscriptions.spec.ts) cover navigation to plan comparison, absence of both management links and simulation controls in Settings, hidden subscriptions with no usage request, disabled generation and visible video history. Guest preview tests cover the existing entry points. Run on desktop and mobile Chromium.
+[Browser tests](../../../tests/e2e/subscriptions.spec.ts) check the link to plan comparison, absence of both management links and simulation controls in Settings, hidden subscriptions with no usage request, the Pro notice for locked chat and visible video history. Guest preview tests cover the existing entry points. Run on desktop and mobile Chromium.
 
 The default-plan regressions cover new and existing accounts, guest rejection, owner isolation, quota overrides, lower paid and gift plans, expiry and rollback. Browser coverage checks the shared Pro label and read-only prices on desktop and mobile.
 
@@ -34,10 +34,10 @@ Local results on the feature branch on 2026-12-28
 
 | Check | Result |
 | --- | --- |
-| npm run build, npm run test:ci, npm run test:worker | Build succeeded. 788 Node and 150 Worker tests passed |
+| npm run build, npm run test:ci, npm run test:worker | Build succeeded. 788 Node and 153 Worker tests passed |
 | npm run typecheck and npm run lint | Both passed without errors or warnings |
 | npm run test:preview -- --workers=2 | 26 passed |
-| npm run test:e2e -- tests/e2e/subscriptions.spec.ts --workers=2 | 10 passed after the Stage Pro change |
+| npm run test:e2e -- tests/e2e/subscriptions.spec.ts --workers=2 | 10 passed with owner-only AI costs |
 | CI=true npm run test:e2e -- --workers=3 --reporter=list | Before the Stage Pro change, 332 passed. Two touch-only cases skipped on desktop and passed on mobile Chromium |
 | npm test in mobile | Mobile web build succeeded. 12 passed. Signed OTA archive and APK release checks skipped |
 | npm run test:pages --prefix mobile | 32 passed. Both languages verified web authentication and the native home fallback for /admin and /plans |
@@ -52,6 +52,8 @@ Ran a built local Worker with real D1 storage, two synthetic sessions and Chromi
 On the revised UI, checked a fresh local learner and an owner against the built Worker in Chromium. Verified the Settings link, plan confirmation, immediate upgrade, deferred downgrade, cancellation and keeping the active plan. Verified partial search, saved query on return, browser history navigation, gifts, revocation, per-account allowance edits, restore, failed payment, recovery, refund and expiry. The learner returned to Free. Tested mobile width and both color schemes. Removed only the temporary QA learner and verified foreign keys.
 
 A separate local Worker verified the Preview combination of visible customer UI and disabled billing. All three paid plans were readable without purchase actions. With both flags off and a synthetic owner fingerprint, Settings contained no subscription or management links, /plans returned 404 and the owner could still open /admin and list accounts.
+
+Verified the owner-only AI cost display on a local Worker with production flags and synthetic identities. Confirmed month rollover, stored history, partial coverage, zero cost, small values, isolation across accounts and unchanged spend after quota reset. Verified the hidden customer UI, 404 on the plan page and customer summary and 403 on owner resources for ordinary users. The local owner could open the directory and inspect monthly and historical amounts. Verified that the chat stream and regular chat, subscription, session and vocabulary export responses exclude costs, including for the owner. Checked recovery after the last account disappears from the current directory page.
 
 ## Review coverage
 

@@ -21,6 +21,7 @@ test("settings show usage, renewal status and plan capabilities without a live c
   await expect(section).toContainText("2 / 30");
   await expect(section).toContainText("Ends");
   await expect(section).not.toContainText("Simulate");
+  await expect(page.locator(".member-spending, .member-cost")).toHaveCount(0);
   await expect(section.locator('a[href="/plans"]')).toBeVisible();
   await expect(page.locator('a[href="/admin"], a[href*="export=words"]')).toHaveCount(0);
   await expect(section.getByText("refund")).toHaveCount(0);

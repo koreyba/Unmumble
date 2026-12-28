@@ -5,11 +5,13 @@ import { useTranslate } from "@/app/components/interface-language";
 import { AccessStatus, localTime, planName, Usage } from "@/app/components/subscription-panel";
 import { BottomSheet, Button, Field, Notice, SelectInput, Spinner, TextInput } from "@/app/components/ui";
 import type { Subscription } from "@/lib/subscriptions/access";
+import type { AiCost, AiCosts } from "@/lib/subscriptions/ai-costs";
 import type { Profile } from "@/lib/subscriptions/directory";
 import { day, includesPlan, paidPlans, type Metric, type PaidPlan } from "@/lib/subscriptions/plans";
 
 type Account = Subscription & {
   profile: Profile;
+  aiCosts: AiCosts;
   target: { id: string; createdAt: string };
   history: { id: number; actor: string; at: number; action: string; details: string; reason: string }[];
 };
@@ -184,6 +186,40 @@ function ChangeSheet({ change, account, close, save }: Readonly<{
   </BottomSheet>;
 }
 
+const dollars = new Intl.NumberFormat("en-US", {
+  style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 8,
+});
+
+export function costAmount(cost: AiCost) {
+  if (cost.usd === null) return "—";
+  if (cost.usd > 0 && cost.usd < 1e-8) return "<" + dollars.format(1e-8);
+  return dollars.format(cost.usd);
+}
+
+function AiSpending({ costs }: Readonly<{ costs: AiCosts }>) {
+  const t = useTranslate();
+  return <section className="member-section member-spending">
+    <h2>{t("billing.aiCost")}</h2>
+    <div className="access-stack">
+      <dl>
+        {(["month", "history"] as const).map(period => {
+          const cost = costs[period];
+          return <div key={period}>
+            <dt>{t(period === "month" ? "billing.costMonth" : "billing.costHistory")}</dt>
+            <dd>
+              <strong>{costAmount(cost)}</strong>
+              <small className="access-note">{cost.attempts
+                ? t("billing.costCoverage", { reported: cost.reported, attempts: cost.attempts })
+                : t("billing.noAttempts")}</small>
+            </dd>
+          </div>;
+        })}
+      </dl>
+      <p className="access-note">{t("billing.costNote")}</p>
+    </div>
+  </section>;
+}
+
 export function AccountView({ id }: Readonly<{ id: string }>) {
   const t = useTranslate();
   const [account, setAccount] = useState<Account>();
@@ -225,6 +261,7 @@ export function AccountView({ id }: Readonly<{ id: string }>) {
       <h2>{t("billing.usage")}</h2>
       <Usage data={account} onEdit={metric => setChange({ action: "limit", metric })} />
     </section>
+    <AiSpending costs={account.aiCosts} />
     {account.mock && <details className="member-simulation">
       <summary>{t("billing.simulate")}</summary>
       <div className="access-actions">{testEvents(account).map(event =>

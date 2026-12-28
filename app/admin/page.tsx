@@ -7,7 +7,7 @@ import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { planName } from "@/app/components/subscription-panel";
 import { Button, ChevronRightIcon, Notice, SearchField, SearchIcon, Spinner } from "@/app/components/ui";
 import type { Directory } from "@/lib/subscriptions/directory";
-import { AccountView, Identity, requestAdmin } from "./account";
+import { AccountView, costAmount, Identity, requestAdmin } from "./account";
 
 function selectedId() {
   const match = /^#user=(.+)$/.exec(location.hash);
@@ -27,6 +27,11 @@ function UserDirectory({ query, search, page, paginate }: Readonly<{
       try {
         const data = await requestAdmin<Directory>({ action: "list", query, page }, controller.signal);
         if (!controller.signal.aborted) {
+          const lastPage = Math.max(0, Math.ceil(data.total / data.pageSize) - 1);
+          if (page > lastPage) {
+            paginate(lastPage);
+            return;
+          }
           setResults(data);
           setFailed(false);
         }
@@ -41,7 +46,7 @@ function UserDirectory({ query, search, page, paginate }: Readonly<{
       clearTimeout(timer);
       window.removeEventListener("focus", refresh);
     };
-  }, [query, page, attempt]);
+  }, [query, page, attempt, paginate]);
 
   return <>
     <header className="page-header directory-header">
@@ -54,13 +59,19 @@ function UserDirectory({ query, search, page, paginate }: Readonly<{
     {!failed && results?.total === 0 && <p className="access-note">{t("billing.empty")}</p>}
     {!failed && results && results.total > 0 && <>
         <div className="directory-line directory-labels">
-          <span>{t("settings.account")}</span><span>{t("billing.title")}</span><span className="member-date">{t("billing.joined")}</span>
+          <span>{t("settings.account")}</span><span>{t("billing.title")}</span>
+          <span className="directory-cost-label">{t("billing.aiMonth")}</span><span className="member-date">{t("billing.joined")}</span>
         </div>
         {results.users.map(user => <a key={user.id} className="directory-line member" href={"#user=" + encodeURIComponent(user.id)}>
           <Identity profile={user} />
           <span className="member-plan">
             <strong data-plan={user.plan}>{planName(user.plan)}</strong>
             {user.source !== "free" && <small>{t("billing.source." + user.source)}</small>}
+          </span>
+          <span className="member-cost">
+            <small>{t("billing.aiMonth")}</small>
+            {costAmount(user.aiMonth)}
+            {user.aiMonth.reported < user.aiMonth.attempts && <small className="cost-partial">{t("billing.partialCost")}</small>}
           </span>
           <span className="member-date">{new Date(user.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>
           <ChevronRightIcon />

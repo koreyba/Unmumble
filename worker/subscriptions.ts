@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { readBoundedJsonObject } from "@/lib/ai-chat/contracts";
+import { accountAiCosts } from "@/lib/subscriptions/ai-costs";
 import { listAccounts, type Profile } from "@/lib/subscriptions/directory";
 import { access, requirePlan, summary, type PaidSource } from "@/lib/subscriptions/access";
 import { admitExample } from "@/lib/subscriptions/meter";
@@ -125,7 +126,11 @@ async function admin(env: BillingEnv, actor: string, body: Record<string, unknow
   if (!profile) return reject(404, "Account not found.");
   const history = await db.prepare(`SELECT id, actor, at, action, details, reason FROM access_audit
     WHERE user_id = ? ORDER BY id DESC LIMIT 50`).bind(target.id).all();
-  return json({ target, profile, mock, history: history.results, ...await summary(env, target.id) });
+  const now = Date.now();
+  const [accessSummary, costs] = await Promise.all([
+    summary(env, target.id, now), accountAiCosts(db, [target.id], now),
+  ]);
+  return json({ target, profile, mock, history: history.results, aiCosts: costs.get(target.id), ...accessSummary });
 }
 
 export function isPlansPage(path: string) {

@@ -3,6 +3,7 @@ import { env } from "cloudflare:workers";
 import { applyD1Migrations, createExecutionContext, type D1Migration } from "cloudflare:test";
 import { GET as vocabulary, POST as addWord } from "@/app/api/phrases/route";
 import { POST as translate } from "@/app/api/translate/route";
+import { GET as chatDetail } from "@/app/api/ai/chats/[chatId]/route";
 import { POST as message } from "@/app/api/ai/chats/[chatId]/messages/route";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context";
 import { storeIntegrationSecret } from "@/lib/integration-secrets";
@@ -203,6 +204,8 @@ it("keeps vocabulary and history usable while gating study, video writes and hos
 });
 
 it("charges distinct YouGlish examples once across tabs and serializes the last unit", async () => {
+  const now = Date.now();
+  vi.stubGlobal("Date", class extends Date { static now() { return now; } });
   const repeated = await Promise.all([play("clip-1"), play("clip-1"), play("clip-2")]);
   expect(repeated.map(r => r.status)).toEqual([200, 200, 200]);
   const last = await Promise.all([play("clip-3"), play("clip-4")]);
@@ -499,8 +502,8 @@ it("rejects support actions on a recreated account as a conflict without recordi
 });
 
 it("searches mixed case non-Latin names and treats pattern characters literally", async () => {
-  await env.DB.prepare("UPDATE users SET display_name = 'Марія [Анна]*' WHERE id = 'student'").run();
-  for (const [query, total] of [["МАРІЯ", 1], ["нНа]", 1], ["*", 1], ["?", 0], ["[а]", 0]] as const) {
+  await env.DB.prepare("UPDATE users SET display_name = 'Марія [Анна]* Σίσυφος' WHERE id = 'student'").run();
+  for (const [query, total] of [["МАРІЯ", 1], ["ΣΊΣΥΦΟΣ", 1], ["Σίσυφος", 1], ["нНа]", 1], ["*", 1], ["?", 0], ["[а]", 0]] as const) {
     const response = await send(admin, { action: "list", query, page: 0 }, "owner");
     expect(await response.json()).toMatchObject({ total });
   }
@@ -516,4 +519,73 @@ it("forgets previous-day example references on next admission and isolates accou
   expect(old.results).toEqual([{ user_id: "owner" }]);
   expect((await summary(bindings, "student", midnight)).usage.youglish.used).toBe(1);
   expect((await summary(bindings, "owner", midnight)).usage.youglish.used).toBe(0);
+});
+
+async function addAiAttempt(id: string, user: string, when: string, cost: unknown, status = "complete") {
+  const usage = JSON.stringify({ cost, upstreamInferenceCost: 123 });
+  const sql = (query: string, ...args: string[]) => env.DB.prepare(query).bind(...args);
+  await env.DB.batch([
+    sql("INSERT INTO ai_chats (id, user_id, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)", id, user, when),
+    sql(`INSERT INTO ai_chat_messages (id,chat_id,role,sequence,status,client_message_id,created_at,updated_at,usage_json)
+      VALUES ('u:'||?1,?1,'user',0,'complete',?1,?2,?2,NULL),
+        ('a:'||?1,?1,'assistant',1,'complete',?1,?2,?2,?3)`, id, when, usage),
+    sql(`INSERT INTO ai_chat_assistant_attempts (id,user_id,chat_id,user_message_id,assistant_message_id,
+      attempt_number,status,lease_expires_at,created_at,updated_at,completed_at,provider,usage_json)
+      VALUES (?1,?2,?1,'u:'||?1,'a:'||?1,1,?3,?4,?4,?4,?4,'openrouter',?5)`, id, user, status, when, usage),
+  ]);
+}
+
+it("shows only the owner's per-account reported AI costs and separates this UTC month from saved history", async () => {
+  const start = new Date();
+  start.setUTCDate(1);
+  start.setUTCHours(0, 0, 0, 0);
+  const now = start.toISOString();
+  await addAiAttempt("previous", "student", new Date(+start - 1).toISOString(), 0.125);
+  await addAiAttempt("first", "student", now, 0.00001234);
+  await addAiAttempt("second", "student", now, 0.00002);
+  await addAiAttempt("cached", "student", now, 0);
+  await addAiAttempt("missing", "student", now, null, "failed");
+  await addAiAttempt("invalid", "student", now, "7.00");
+  await addAiAttempt("pending", "student", now, 4, "pending");
+  await addAiAttempt("other", "owner", now, 9);
+  const month = { usd: expect.closeTo(0.00003234, 10), reported: 3, attempts: 5 };
+  const expected = { month, history: { usd: expect.closeTo(0.12503234, 10), reported: 4, attempts: 6 } };
+  expect(await inspect()).toMatchObject({ aiCosts: expected });
+  const list = await send(admin, { action: "list", query: "student", page: 0 }, "owner");
+  expect(await list.json()).toMatchObject({ users: [{ id: "student", aiMonth: month }] });
+  expect(await state()).not.toHaveProperty("aiCosts");
+  expect((await send(admin, { action: "detail", id: "owner" })).status).toBe(403);
+  const reset = await change({ action: "reset", metric: "turns" });
+  expect(await reset.json()).toMatchObject({ aiCosts: expected });
+});
+
+it("keeps cost data out of normal chat, settings, export and session responses, even for the owner", async () => {
+  for (const who of ["student", "owner"]) {
+    await addAiAttempt(who, who, new Date().toISOString(), 0.12345678);
+    const headers = { [AUTHENTICATED_USER_HEADER]: encodeUserContext({ subject: who, email: who + "@example.org", name: who }) };
+    const detail = await chatDetail(new Request(origin + "/api/ai/chats/" + who, { headers }),
+      { params: Promise.resolve({ chatId: who }) });
+    const words = await vocabulary(new Request(origin + "/api/phrases?export=words", { headers }));
+    for (const response of [detail, words, await send(api, undefined, who), await send("/api/session", undefined, who)]) {
+      expect(response.status).toBe(200);
+      expect(await response.text()).not.toMatch(/0\.12345678|"(?:aiCosts|aiMonth|cost|upstreamInferenceCost|usd)"/);
+    }
+    const result = await send(admin, { action: "detail", id: who }, "owner");
+    expect(await result.json()).toMatchObject({ aiCosts: { history: { usd: 0.12345678 } } });
+  }
+  for (const who of ["student", "guest"]) {
+    const response = await send(admin, { action: "detail", id: "student" }, who);
+    expect(response.status).toBe(who === "student" ? 403 : 401);
+    expect(await response.text()).not.toContain("0.12345678");
+  }
+});
+
+it("distinguishes unreported AI cost, no attempts and a reported zero", async () => {
+  expect(await inspect()).toMatchObject({ aiCosts: { history: { usd: null, attempts: 0, reported: 0 } } });
+  const now = new Date().toISOString();
+  await addAiAttempt("interrupted", "student", now, null, "expired");
+  await addAiAttempt("negative", "student", now, -1);
+  expect(await inspect()).toMatchObject({ aiCosts: { history: { usd: null, attempts: 2, reported: 0 } } });
+  await addAiAttempt("zero", "student", now, 0);
+  expect(await inspect()).toMatchObject({ aiCosts: { history: { usd: 0, attempts: 3, reported: 1 } } });
 });

@@ -1,6 +1,6 @@
 import { MAX_INPUT } from "@/lib/ai-chat/exercise/templates/model";
 import { useTranslate } from "../interface-language";
-import { Button, TextInput } from "../ui";
+import { Button, CheckIcon, TextInput } from "../ui";
 import { GapList } from "./gap-list";
 import type { TemplateProps } from "./session";
 
@@ -23,10 +23,11 @@ export function GapInput({ rows }: TemplateProps) {
       )}
       renderBelow={({item, value, mark, answer}) => (
         <div className="exercise-check">
-          <small dir="auto">{"hint" in item && item.hint}</small>
-          <Button size="sm" disabled={!value.trim() || mark === "yes"} onClick={() => answer(value)}>
+          <Button size="sm" variant="soft" icon={<CheckIcon size={15} />}
+            disabled={!value.trim() || mark === "yes"} onClick={() => answer(value)}>
             {t("exercise.check")}
           </Button>
+          {"hint" in item && item.hint && <small dir="auto">{item.hint}</small>}
         </div>
       )}
     />

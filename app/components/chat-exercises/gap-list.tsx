@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { useTranslate } from "../interface-language";
+import { CheckIcon } from "../ui";
 import type { Question, TemplateProps } from "./session";
 
 export function GapList({ rows, renderField, renderBelow }: TemplateProps & {
@@ -16,7 +17,7 @@ export function GapList({ rows, renderField, renderBelow }: TemplateProps & {
             <div className="exercise-line">
               <span className="exercise-sentence" lang="en">{before}{renderField(row)}{after}</span>
               <output data-mark={row.mark}>
-                {row.mark === "yes" && <>✓ {t("exercise.correct")}</>}
+                {row.mark === "yes" && <><CheckIcon size={15} />{t("exercise.correct")}</>}
                 {row.mark === "no" && t("exercise.retry")}
               </output>
             </div>

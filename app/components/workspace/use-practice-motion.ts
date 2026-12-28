@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { practiceTimeBucket, type PracticeTimeBucket } from "@/lib/practice-time-groups";
 import { phraseDetail, type Phrase, type PhraseStatus } from "./model";
+import { DEFAULT_FLIP_DURATION, DEFAULT_FLIP_EASING, prefersReducedMotion } from "../ui/motion";
 import type { DropOrigin } from "./use-practice-drag";
 
 export type FlyPill = {
@@ -39,14 +40,6 @@ type FlipSnapshot = FlipSnapshotOptions & {
   rects: Map<string, DOMRect>;
   headingRects: Map<string, DOMRect>;
 };
-
-export const DEFAULT_FLIP_DURATION = 240;
-export const DEFAULT_FLIP_EASING = "cubic-bezier(.22, 1, .36, 1)";
-
-export function prefersReducedMotion(): boolean {
-  return typeof window === "undefined"
-    || Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-}
 
 export function rowFlyOrigin(rect: DOMRect): DropOrigin {
   return { x: rect.left + Math.min(rect.width * 0.35, 140), y: rect.top + Math.min(rect.height / 2, 34) };

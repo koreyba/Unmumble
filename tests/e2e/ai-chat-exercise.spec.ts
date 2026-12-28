@@ -483,3 +483,78 @@ test("flashcards keep long text readable on narrow screens with custom styles", 
   }
   expect(await card.evaluate(el=>el.getBoundingClientRect().right<=innerWidth)).toBe(true);
 });
+
+test("short dropdown sentences use the whole row and typing keeps Check beside its hint", async ({page,isMobile}) => {
+  const typed = message(block(JSON.stringify({template:"gap-input",items:[{
+    prompt:"Yesterday I ___ to the cinema.",answer:"went",hint:"Use the past tense.",
+  }]})),2);
+  await load(page,[template("gap-select",[{...gap,prompt:"I always ___ my best at school."}]),typed]);
+  const cards = page.locator(".chat-exercise");
+  const check = cards.last().getByRole("button",{name:"Check answer"});
+  const sentence = cards.last().locator(".exercise-sentence");
+  await expect(check).toBeVisible();
+  expect(Math.abs((await check.boundingBox())!.x-(await sentence.boundingBox())!.x)).toBeLessThan(3);
+  await cards.first().getByRole("button",{name:"Open"}).click();
+  const line = cards.first().locator(".exercise-line");
+  await expect(line.locator("select")).toBeVisible();
+  if (!isMobile) {
+    expect((await line.boundingBox())!.height).toBeLessThan((await line.locator("select").boundingBox())!.height+10);
+  }
+  expect(await line.evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true);
+});
+
+test("opening a past exercise keeps the jump action outside the scrolling answers", async ({page}) => {
+  const history = Array.from({length:12},(_,i)=>message("Example number "+i+".",i+2));
+  const latest = message(block(JSON.stringify({template:"gap-select",items:[gap]})),14);
+  await load(page,[template("gap-select",Array(6).fill(gap)),...history,latest]);
+  const exercise = page.locator(".chat-exercise").first();
+  await exercise.getByRole("button",{name:"Open"}).click();
+  const jump = page.locator(".ai-chat-jump-latest");
+  await expect(jump).toBeVisible();
+  const log = page.getByRole("log");
+  await expect.poll(async () => {
+    const rect = (await log.boundingBox())!;
+    return (await jump.boundingBox())!.y - rect.y - rect.height;
+  }).toBeGreaterThanOrEqual(-1);
+  await jump.click();
+  await expect(jump).toBeHidden();
+  await expect(page.getByRole("article").last()).toBeInViewport();
+});
+
+test("translations keep visible drop zones and wrap long labels on a narrow phone", async ({page}) => {
+  await page.setViewportSize({width:320,height:710});
+  const pairs=[{prompt:"boarding pass",answer:"посадочный талон"},{prompt:"departure gate",answer:"выход на посадку"},
+    {prompt:"luggage",answer:"багаж"}];
+  await load(page,[template("match-translations",pairs)]);
+  const card = page.locator(".chat-exercise");
+  const slot = card.locator(".exercise-target").first();
+  await expect(slot).toHaveCSS("border-top-style","dashed");
+  await expect(slot).toHaveCSS("border-top-width","1px");
+  await card.getByRole("button",{name:"посадочный талон",exact:true}).click();
+  await slot.click();
+  await expect(slot).toContainText("посадочный талон");
+  await expect(slot).toHaveCSS("border-top-style","solid");
+  expect(await card.evaluate(el=>[el,...el.querySelectorAll("button")].every(node=>node.scrollWidth<=node.clientWidth+1))).toBe(true);
+});
+
+test("the builder animates the moved word only when motion is enabled", async ({page}) => {
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  await load(page,[template("build-sentence",[sentences[0]])]);
+  const piece = page.locator(".sentence-bank").getByRole("button",{name:"How often"});
+  const tray = page.locator(".sentence-tray");
+  await expect(piece).toBeVisible();
+  // Observe the animation when React commits, independent of how fast the runner takes its next step.
+  await tray.evaluate(el=>{
+    const observer = new MutationObserver(()=>{
+      const chip = el.querySelector("button");
+      if (chip) el.dataset.motion = String(chip.getAnimations().some(a=>a instanceof Animation && !(a instanceof CSSTransition)));
+    });
+    observer.observe(el,{childList:true});
+  });
+  await piece.click();
+  await expect(tray).toHaveAttribute("data-motion","true");
+  await page.emulateMedia({reducedMotion:"reduce"});
+  await tray.getByRole("button",{name:"How often"}).click();
+  await piece.click();
+  await expect(tray).toHaveAttribute("data-motion","false");
+});

@@ -1,11 +1,7 @@
 import { type RefObject, useLayoutEffect, useRef } from "react";
 import type { ReviewBoardItem, ReviewNewItem } from "@/lib/vocabulary/spaced-repetition";
-import {
-  animateTranslateY,
-  DEFAULT_FLIP_EASING,
-  type GhostKind,
-  prefersReducedMotion,
-} from "./use-practice-motion";
+import { DEFAULT_FLIP_EASING, prefersReducedMotion } from "../ui/motion";
+import { animateTranslateY, type GhostKind } from "./use-practice-motion";
 
 export type DepartGhostHandler = (
   item: { text: string; sub: string; rect: DOMRect },

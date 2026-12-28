@@ -12,6 +12,7 @@ description: Verified agent-tool contracts and remaining end-to-end gates
 - Flashcards cover single cards, decks, flip animation, reduced motion, accessibility, restart, long text and custom styles.
 - Browser tests cover editable requests, direct validation, keyboard and pointer matching, touch emulation, changing groups, restarting and preserving drafts on desktop and mobile Chromium.
 - Sentence building covers removable and reorderable pieces, duplicate words, partial progress across pages, alternative orders and feedback invalidation.
+- Layout tests cover inline dropdowns, check buttons next to hints, visible translation targets at 320px and the jump button staying clear of answers in earlier messages. Sentence movement is tested with motion enabled and disabled.
 - The worker suite exercises persisted template messages and tool-free feedback with a simulated provider. A live generation check is separate.
 
 ## 2026-09-01 Reliability Audit Addendum

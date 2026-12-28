@@ -4,6 +4,7 @@ import { useTranslate } from "../interface-language";
 import { ChipButton } from "../ui";
 import type { Question, TemplateProps } from "./session";
 import { shuffled, useChipDrag } from "./use-chip-drag";
+import { useSentenceMotion } from "./use-sentence-motion";
 
 type Sentence = Extract<ExerciseItem, { parts: string[] }>;
 const RETURN_TO_BANK = -1;
@@ -39,6 +40,8 @@ function SentenceBoard({row, item}: Readonly<{row: Question; item: Sentence}>) {
   const [bank] = useState(() => initialBank(item));
   const order = row.order ?? [];
   const chosen = orderedParts(item, order);
+  const { root, lift, cancelDrag, bind } = useChipDrag(destination, place);
+  const capturePositions = useSentenceMotion(root, row.order);
 
   function place(id: number, position: number) {
     const previous = order.indexOf(id);
@@ -49,10 +52,10 @@ function SentenceBoard({row, item}: Readonly<{row: Question; item: Sentence}>) {
       const offset = previous >= 0 && previous < position ? 1 : 0;
       next.splice(position - offset, 0, id);
     }
+    capturePositions(id);
     row.answer(next);
   }
 
-  const { root, lift, cancelDrag, bind } = useChipDrag(destination, place);
   const over = lift?.over;
   let feedback = t(order.length ? "exercise.reorder" : "exercise.assemble");
   if (row.mark === "no") feedback = item.hint || t("exercise.retry");
@@ -69,7 +72,7 @@ function SentenceBoard({row, item}: Readonly<{row: Question; item: Sentence}>) {
       <fieldset className="sentence-tray" lang="en" aria-label={item.prompt}
         data-mark={row.mark} data-over={over != null && over >= 0 || undefined}>
         {order.map((id, i) => (
-          <ChipButton key={id}
+          <ChipButton key={id} data-piece={id}
             data-edge={edge(i)}
             onKeyDown={event => { if (event.key === "Escape") cancelDrag(); }}
             {...bind(id, () => place(id, RETURN_TO_BANK))}>{chosen[i]}</ChipButton>
@@ -79,7 +82,7 @@ function SentenceBoard({row, item}: Readonly<{row: Question; item: Sentence}>) {
       <output className="sentence-feedback" data-mark={row.mark}>{feedback}</output>
       <div className="sentence-bank" lang="en" data-over={over === RETURN_TO_BANK || undefined}>
         {bank.map(id => (
-          <ChipButton key={id} disabled={order.includes(id)}
+          <ChipButton key={id} data-piece={id} disabled={order.includes(id)}
             onKeyDown={event => { if (event.key === "Escape") cancelDrag(); }}
             {...bind(id, () => place(id, order.length))}>{item.parts[id]}</ChipButton>
         ))}

@@ -160,7 +160,7 @@ body:has(.site-navigation[data-focus]) {
   }
 
   :is(.page-shell, .ai-chat-shell, .home-focus, .feedback-dialog, .ui-sheet, .ai-chat-selection-actions) {
-    .ui-button { border: 0; font-weight: 600; }
+    .ui-button { border: var(--ui-button-border, 0); font-weight: 600; }
     .ui-empty { background: none; border: 0; text-wrap: pretty; }
     .ui-empty__title { font-size: 23px; font-weight: 650; letter-spacing: -.035em; line-height: 1.15; }
     .ui-empty__text { color: var(--quiet); font-size: 15px; }

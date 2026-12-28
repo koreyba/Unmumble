@@ -20,7 +20,7 @@ vi.mock("@openrouter/ai-sdk-provider", () => ({
   createOpenRouter: () => () => provider.model,
 }));
 vi.mock("../../lib/ai-chat/server-config", () => ({
-  getAiChatServerConfig: () => ({ apiKey: "test", model: "deepseek/deepseek-v4-flash-0731" }),
+  getAiChatServerConfig: () => ({ apiKey: "test", model: "deepseek/deepseek-v4.1-flash-1214" }),
   getAiChatRateLimitBindings: () => {
     const limiter = { limit: async () => ({ success: true }) };
     return { userLimiter: limiter, edgeAggregateLimiter: limiter };

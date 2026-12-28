@@ -7,7 +7,7 @@ import {
 } from "./contracts.ts";
 
 export const AI_CHAT_OPENROUTER_MODELS = Object.freeze([
-  "deepseek/deepseek-v4-flash-0731",
+  "deepseek/deepseek-v4.1-flash-1214",
 ] as const);
 
 export type AiChatServerConfig = {
@@ -186,6 +186,9 @@ export function createAiChatRuntime(
           data_collection: "deny",
           zdr: true,
           require_parameters: true,
+          sort: "price",
+          // Keep the V4 Flash 0731 rates (USD per million tokens) as ceilings, with no per-request fee.
+          max_price: { prompt: 0.0458, completion: 0.27, request: 0 },
         },
       }),
       provenance: configuredProvenance,

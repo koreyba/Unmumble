@@ -138,7 +138,7 @@ const request = {
   message: { clientMessageId: "turn-a", content: "Give me one sentence." },
   serverConfig: {
     apiKey: "server-only",
-    model: "deepseek/deepseek-v4-flash-0731",
+    model: "deepseek/deepseek-v4.1-flash-1214",
   },
   abortSignal: new AbortController().signal,
 };
@@ -164,7 +164,7 @@ test("turn preparation uses stored targets and canonical history only", async ()
   }]);
   assert.deepEqual(harness.calls.begin.input.configuredProvenance, {
     provider: "openrouter",
-    model: "deepseek/deepseek-v4-flash-0731",
+    model: "deepseek/deepseek-v4.1-flash-1214",
   });
   assert.deepEqual(harness.calls.history.options, { beforeSequence: 3 });
   assert.deepEqual(harness.calls.promptInput, {

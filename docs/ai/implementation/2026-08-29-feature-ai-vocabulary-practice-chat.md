@@ -249,7 +249,9 @@ location-local and eventually consistent: this is approximate abuse control, not
 globally atomic quota or exact billing.
 
 Runtime configuration accepts only the code-owned concrete model
-`deepseek/deepseek-v4-flash-0731`; preset and unlisted identifiers fail closed.
+`deepseek/deepseek-v4.1-flash-1214`. Preset and unlisted identifiers fail closed.
+Each request uses `provider.sort` set to `price` and `provider.max_price` to cap
+the input and output rates in USD per million tokens and exclude per-request fees.
 Requests disable provider plugins and require `data_collection: deny`, ZDR, and
 `require_parameters: true`, which excludes endpoints that cannot support every
 request parameter. The actual provider serializer is tested with a fake fetch: it

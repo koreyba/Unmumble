@@ -29,13 +29,16 @@ preview only; current-revision preview checks and authenticated smoke remain a g
 
 - `OPENROUTER_API_KEY`: Cloudflare Worker secret, never a committed var.
 - `OPENROUTER_MODEL`: committed non-secret concrete model ID
-  `deepseek/deepseek-v4-flash-0731`. Runtime rejects preset/unlisted IDs, disables
+  `deepseek/deepseek-v4.1-flash-1214`. Runtime rejects preset/unlisted IDs, disables
   provider plugins, requires data-collection denial, ZDR, and full request-parameter
-  support, and serializes only locally registered AI SDK tools. Preset response
-  caching is no longer configured; DeepSeek prompt caching remains automatic and
-  requires no application setting.
+  support, and serializes only locally registered AI SDK tools. Providers manage
+  prompt caching automatically.
+- OpenRouter prioritizes lower prices. Each endpoint must charge at most $0.0458
+  per million input tokens and $0.27 per million output tokens, with no request
+  fee. If none qualify, generation fails. Total cost depends on token usage
+  across all steps in a reply.
 - Prompt contract: `lib/ai-chat/prompts/vocabulary-practice.ts`, ID
-  `unmumble.vocabulary-practice`, version `8`; ID/version are allowlisted operational
+  `unmumble.vocabulary-practice`, version `9`. ID/version are allowlisted operational
   metadata, while prompt text remains private.
 - `AI_CHAT_USER_RATE_LIMITER`: 10 authenticated generation requests/minute per
   SHA-256 account key; `AI_CHAT_EDGE_AGGREGATE_RATE_LIMITER`: approximate aggregate

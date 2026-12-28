@@ -91,10 +91,12 @@ test("only feedback turns omit authoring and tool instructions while keeping the
   assert.match(system, /UNTRUSTED_VOCABULARY_OPENING/);
   assert.match(system, /Use Russian for explanations/);
   assert.match(system, /do not call tools/i);
-  assert.doesNotMatch(system, /gap-select|<script>|add_phrases|log_practice|restyle/);
+  assert.doesNotMatch(system, /gap-select|add_phrases|log_practice|restyle/);
+  assert.ok(!system.includes("function act("));
   const ordinary = build({currentUserMessage}).system;
   assert.match(ordinary, /EXERCISE_DATA.*untrusted/);
   assert.match(ordinary, /gap-select/);
+  assert.ok(ordinary.includes("function act("));
   assert.ok(system.length < ordinary.length / 2);
 });
 

@@ -130,7 +130,8 @@ it("persists a completed exercise and grades through a tool-free turn, including
   for (const attempt of [first,retry]) {
     const system = String(attempt.doStreamCalls[0].prompt[0].content);
     expect(system).toContain("EXERCISE_DATA");
-    expect(system).not.toMatch(/gap-select|<script>|log_practice/);
+    expect(system).not.toMatch(/gap-select|log_practice/);
+    expect(system).not.toContain("function act(");
   }
   const inputs = JSON.stringify(retry.doStreamCalls[0].prompt.slice(1));
   expect(inputs).toContain("EXERCISE_DATA");

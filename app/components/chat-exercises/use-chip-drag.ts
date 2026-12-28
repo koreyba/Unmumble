@@ -21,7 +21,7 @@ export function useChipDrag(
 ) {
   const root = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
-  const moved = useRef(false);
+  const consumed = useRef(false);
   const [lift, setLift] = useState<Lift | null>(null);
 
   function cancelDrag() {
@@ -32,9 +32,9 @@ export function useChipDrag(
   function move(event: PointerEvent) {
     const active = drag.current;
     if (!active || active.id !== event.pointerId || !root.current) return;
-    if (!moved.current) {
+    if (!consumed.current) {
       if (Math.hypot(event.clientX - active.x, event.clientY - active.y) < 5) return;
-      moved.current = true;
+      consumed.current = true;
       onLift?.();
     }
     const bounds = root.current.getBoundingClientRect();
@@ -47,12 +47,18 @@ export function useChipDrag(
     });
   }
 
-  function drop(event: PointerEvent) {
+  function drop(event: PointerEvent, activate: () => void) {
     const active = drag.current;
     if (!active || event.pointerId !== active.id || !root.current) return;
-    const position = locate(root.current, event);
     cancelDrag();
-    if (moved.current && position !== null) place(active.chip, position);
+    if (consumed.current) {
+      const position = locate(root.current, event);
+      if (position !== null) place(active.chip, position);
+    } else if (event.pointerType === "touch") {
+      // Touch browsers can omit the compatibility click during a layout change.
+      consumed.current = true;
+      activate();
+    }
   }
 
   function cancelPointer(event: PointerEvent) {
@@ -65,16 +71,16 @@ export function useChipDrag(
       onPointerDown(event: PointerEvent<HTMLButtonElement>) {
         if (!event.isPrimary || event.button !== 0 || drag.current) return;
         event.currentTarget.setPointerCapture(event.pointerId);
-        moved.current = false;
+        consumed.current = false;
         drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, chip };
       },
       onPointerMove: move,
-      onPointerUp: drop,
+      onPointerUp: (event: PointerEvent) => drop(event, activate),
       onLostPointerCapture: cancelPointer,
       onPointerCancel: cancelPointer,
       onClick(event: MouseEvent) {
-        // Ignore the synthetic click following pointer capture, but keep keyboard activation.
-        if (!moved.current || event.detail === 0) activate();
+        // A drag or touch tap already acted. Keyboard activation has no pointer sequence.
+        if (!consumed.current || event.detail === 0) activate();
       },
     };
   }

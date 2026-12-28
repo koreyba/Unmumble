@@ -366,6 +366,20 @@ test("sentence builder keeps partial work, checks on completion and supports reo
   expect(await card.evaluate(el=>el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
+test("a touch tap returns a word even when the browser omits the compatibility click", async ({page,isMobile}) => {
+  test.skip(!isMobile,"Touch input only");
+  await load(page,[template("build-sentence",[sentences[0]])]);
+  const card = page.locator(".chat-exercise");
+  const word = card.locator(".sentence-bank").getByRole("button",{name:"How often"});
+  await word.tap();
+  const chosen = card.locator(".sentence-tray").getByRole("button",{name:"How often"});
+  await expect(chosen).toBeVisible();
+  await chosen.evaluate(button => button.addEventListener("click", e => e.stopPropagation(), {once:true}));
+  await chosen.tap();
+  await expect(word).toBeEnabled();
+  await expect(chosen).toHaveCount(0);
+});
+
 test("accepted word order keeps its capitalization in the tray, feedback and preview", async ({page}) => {
   const prompt = "Вчера она ушла.";
   await load(page,[template("build-sentence", [{

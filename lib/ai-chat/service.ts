@@ -237,7 +237,7 @@ export async function prepareAiChatGeneration(
         content: role === "assistant" && clientMessageId?.startsWith("opening:")
           ? protectVocabularyOpeningForModel(content)
           : pastExerciseMessage(role, content, clientMessageId),
-      })),
+      })).filter(message => message.content.length > 0),
       currentUserMessage: feedback ? feedbackRequest(turn.user.content, task) : turn.user.content,
       listContinuation: listContinuation && listContinuation.tool in tools ? listContinuation : null,
       earlierWrites,

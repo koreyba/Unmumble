@@ -585,6 +585,8 @@ test("late completion after Stop in another tab releases the slot without report
 test("exercise feedback has no tools and carries the matching saved task without the code", async () => {
   const harness = createHarness({ history: [
     {id:"source", role:"assistant", content:"Choose a verb.\n```unmumble-v1\n<p>private program</p>\n```"},
+    {id:"empty", role:"assistant", content:"```unmumble-v1\n<p>no intro</p>\n```"},
+    {id:"echo", role:"assistant", content:"[Interactive template]"},
     {id:"other", role:"assistant", content:"Other task"},
   ] });
   const result = await serviceModule.prepareAiChatGeneration({
@@ -597,5 +599,6 @@ test("exercise feedback has no tools and carries the matching saved task without
   assert.match(harness.calls.promptInput.currentUserMessage,/Choose a verb/);
   assert.equal(harness.calls.promptInput.exerciseFeedback,true);
   assert.equal(harness.calls.listContinuation,undefined);
+  assert.deepEqual(harness.calls.promptInput.history.map(row => row.content), ["Choose a verb.","Other task"]);
   assert.doesNotMatch(JSON.stringify(harness.calls.promptInput),/private program|<DELETE>/);
 });

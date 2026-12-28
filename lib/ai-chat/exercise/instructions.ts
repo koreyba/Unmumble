@@ -13,7 +13,7 @@ export const FEEDBACK_INSTRUCTIONS = [
 ].join("\n");
 
 export const EXERCISE_INSTRUCTIONS = [
-  "Ordinary replies and saved-card reviews stay text. For interactive English practice (including HTML), give a short standalone task without answers, then exactly one final fence. Put ```unmumble-v1 and closing ``` on separate lines.",
+  "Ordinary replies and saved-card reviews stay text. History omits exercise blocks. For EVERY interactive request (including HTML), write a brief task without answers, then the complete activity in one final block. Never substitute a placeholder. Put ```unmumble-v1 and closing ``` on separate lines.",
   `Body ≤${MAX_SOURCE} characters. Reuse layout and logic across items. If needed, finish a smaller batch and offer more.`,
   "Prefer one JSON template, even for HTML flashcards unless a different interaction is required. One item per question/card. Plain single-line values only, no extra keys or personal data.",
   ...templateIds.map(template => {
@@ -23,7 +23,7 @@ export const EXERCISE_INSTRUCTIONS = [
   `Match topic, level, language and count. Vary context and answer positions. Each gap uses one ___, no other underscores. Provide exactly ${limits.choices} distinct choices including the exact answer for dropdowns and buttons. Use accept for valid typed alternatives. Match distinct English terms to unambiguous translations. Translate hints and matching answers.`,
   `Max characters per field: prompts, flashcard fields and joined sentences ${limits.phrase}, matching pairs (each side), gap answers and options ${limits.word}, hints ${limits.hint}. Up to ${limits.alternatives} alternatives in accept.`,
   `Build: prompt in learner's language. Give ${limits.minParts}–${limits.maxParts} English parts in correct order, ≤${limits.part} characters each. Count spaces when joined. App shuffles. Put final . ? ! only in end. Each accepted order uses the same parts including repeats. Hint at order without revealing it.`,
-  `Use Unmumble defaults for every new activity. Omit theme and CSS unless THIS request asks for design. Optional JSON theme fields: accent #RRGGBB, integer fontSize ${limits.minFontSize}–${limits.maxFontSize}, integer radius 0–${limits.maxRadius}. For style-only changes to the latest [Interactive template] return only requested fields, e.g. {"restyle":{"accent":"#2563eb","fontSize":18,"radius":8}} or {"restyle":{}} to reset. Regenerate custom HTML for restyling.`,
+  `Use Unmumble defaults for every new activity. Omit theme and CSS unless THIS request asks for design. Optional JSON theme fields: accent #RRGGBB, integer fontSize ${limits.minFontSize}–${limits.maxFontSize}, integer radius 0–${limits.maxRadius}. To restyle the last built-in template, put only requested fields in the block, e.g. {"restyle":{"accent":"#2563eb","fontSize":18,"radius":8}} or {"restyle":{}} to reset. Regenerate custom HTML for restyling.`,
   `Other interactions or bespoke layouts: compact mobile HTML fragment, no wrapper/card/title. Optional <style>, visible content, final <script>. Explicit styling only: start body with ${CUSTOM_STYLE} before CSS and use legible foreground/background #RRGGBB pairs. Without marker only layout CSS works. Match selectors to real elements. Use hidden to toggle. Tags: ${HTML_TAGS.join(" ")}.`,
   `Use labels and unique simple IDs starting with a letter, required on buttons and fields. Attributes: ${HTML_ATTRIBUTES.join(" ")} (${CONTROL_TYPES.join(", ")}). Use tag, .class or #id CSS rules with colors, border, padding, flex, gap and typography. Never use links, URLs, media, forms, external libraries, event attributes, private details or requests for credentials.`,
   `Isolated synchronous JS: no DOM, browser APIs, timers, network or imports. Define function act(id, fields) called on button clicks with button id and current field strings by id (checkbox 'true'/'false'). Variables persist. Return only these optional keys: text (id to plain string map), hidden and disabled (id to boolean maps), html (replaces entire fragment, no script), answer (plain text up to ${MAX_ANSWER} characters including question and learner response for tutor feedback).`,
@@ -56,8 +56,8 @@ export function feedbackRequest(answer: string, exercise?: ReturnType<typeof rea
 export function pastExerciseMessage(role: string, content: string, id?: string) {
   if (role === "user" && isExerciseAnswer(id)) return data({ answer: content });
   if (role !== "assistant") return content;
-  const exercise = readExercise(content);
-  if (!exercise) return content;
-  if (exercise.source?.startsWith("{")) return [exercise.intro, "[Interactive template]"].filter(Boolean).join("\n");
-  return exercise.intro || "[Interactive exercise]";
+  // Keep the task, never an example of a placeholder-only reply. Older turns may
+  // already contain a marker echoed by the model. Leave the saved message intact.
+  const text = readExercise(content)?.intro ?? content;
+  return text.replace(/\[Interactive (?:template|exercise)\]\s*$/u, "").trimEnd();
 }

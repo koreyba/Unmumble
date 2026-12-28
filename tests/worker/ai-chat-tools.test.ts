@@ -164,6 +164,7 @@ it("stores the exact template, omits its answer key from follow-up history and g
     task:"Fill the gap.", items:[{question:"1. I ___ a break.",learnerAnswer:"have"}],
   });
   expect(history).not.toContain("gap-input");
+  expect(history).not.toContain("[Interactive template]");
 });
 
 it("offers exactly the MCP tools", async () => {

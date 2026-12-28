@@ -16,7 +16,7 @@ test("the model examples and short or long variations pass the real attachment b
       const message = "Try this.\n\n```unmumble-v1\n" + source + "\n```";
       const task = parseTemplate(readExercise(message).source);
       assert.deepEqual(task, {template, items});
-      assert.equal(pastExerciseMessage("assistant", message), "Try this.\n[Interactive template]");
+      assert.equal(pastExerciseMessage("assistant", message), "Try this.");
       const pages = exercisePages(task);
       assert.deepEqual(pages.flat(), items.map((_,i) => i));
       if (template === "flashcards") assert.ok(pages.every(page => page.length === 1));
@@ -25,6 +25,15 @@ test("the model examples and short or long variations pass the real attachment b
       }
     }
   }
+});
+
+test("the model never sees a placeholder to imitate instead of an exercise", () => {
+  const marker = "[Interactive template]";
+  assert.ok(!EXERCISE_INSTRUCTIONS.includes(marker));
+  assert.equal(pastExerciseMessage("assistant","Choose a word. "+marker), "Choose a word.");
+  assert.equal(pastExerciseMessage("assistant",marker), "");
+  assert.equal(pastExerciseMessage("assistant","Use it.\n[Interactive exercise]"), "Use it.");
+  assert.equal(pastExerciseMessage("user",marker), marker);
 });
 
 test("flashcards accept a short bilingual pair or a full card, never executable fields", () => {

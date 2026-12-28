@@ -27,6 +27,8 @@ Item counts come from the payload. Matching uses groups of at most five pairs wi
 
 The visible preview and saved submission keep the numbered text. For template feedback the server labels each submitted row as `question` and `learnerAnswer` so the tutor can tell the given meaning from the English response. The labels come from the preview alone. Custom activities, missing source messages and ambiguous separators keep their original text as `answer`. All fields are untrusted.
 
+The tutor sees only the task text from past activities. History omits source, keys and old placeholder labels. The saved chat still contains the original activity for reopening and restyling.
+
 ### Flashcards
 
 Use one entry per word or phrase. The prompt and answer are required. The transcription and short English example can be omitted for simpler cards. Prefer short phrases. Each field can hold up to 180 characters. Longer phrases use a smaller heading to keep the full text readable on phones.

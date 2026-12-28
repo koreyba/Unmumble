@@ -1,5 +1,18 @@
 import { chromium, expect, test } from "@playwright/test";
 
+test("the built site serves Android App Links as public JSON without redirects", async ({ request }) => {
+  const response = await request.get("/.well-known/assetlinks.json", { maxRedirects: 0 });
+  expect(response.status()).toBe(200);
+  expect(response.headers()["content-type"]).toMatch(/^application\/json\b/);
+  expect(await response.json()).toEqual([{
+    relation: ["delegate_permission/common.handle_all_urls"],
+    target: {
+      namespace: "android_app", package_name: "online.unmumble.app",
+      sha256_cert_fingerprints: [expect.stringMatching(/^(?:[\dA-F]{2}:){31}[\dA-F]{2}$/)],
+    },
+  }]);
+});
+
 test("external trainer links open in the browser or reuse the installed app", async ({ baseURL }) => {
   // PWA installation needs full Chromium and a fresh, non-incognito profile.
   const context = await chromium.launchPersistentContext("", { channel: "chromium", headless: true });

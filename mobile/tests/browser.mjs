@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { catalogFixture } from "../../tests/e2e/helpers/catalog.ts";
-import { testMedia } from "./media.mjs";
+import { monitor, testMedia } from "./media.mjs";
 
 const www = fileURLToPath(new URL("../www/", import.meta.url));
 // Library starts on single sounds and offers whole phrases on the next tab.
@@ -37,6 +37,132 @@ async function packagedPhone(t, locale) {
 }
 
 testMedia(packagedPhone);
+
+async function touchGesture(page) {
+  const session = await page.context().newCDPSession(page);
+  return (type, x, y) => session.send("Input.dispatchTouchEvent", {
+    type, touchPoints: x == null ? [] : [{ x, y }],
+  });
+}
+
+test("pulling down refreshes server changes on release and keeps the selected Practice tab", async t => {
+  const page = await packagedPhone(t);
+  const user = { id: "learner" };
+  let word = "before";
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/phrases", route => route.fulfill({ json: {
+    user, phrases: [{ id: "term", text: word, status: "to_learn", translation: "", context: "", sourceType: "custom" }],
+  } }));
+  const url = "https://localhost/practice?from=link#top";
+  await page.goto(url);
+  await page.getByRole("tab", { name: /To Learn/ }).tap();
+  const term = page.locator(".phrase-row__text").first();
+  await term.filter({ hasText: "before" }).waitFor();
+  word = "after";
+  const touch = await touchGesture(page);
+  const { x, y } = await term.boundingBox();
+  await touch("touchStart", x + 5, y + 5);
+  await page.locator(".practice-drag-preview").waitFor();
+  await touch("touchMove", x + 5, y + 137);
+  assert.equal(await page.locator("#pull-refresh").count(), 0);
+  await touch("touchCancel");
+  await page.locator(".practice-drag-preview").waitFor({ state: "hidden" });
+  await touch("touchStart", x + 5, y + 5);
+  await touch("touchMove", x + 5, y + 137);
+  await page.locator("#pull-refresh").waitFor();
+  assert.equal(await term.innerText(), "before");
+  await Promise.all([page.waitForEvent("domcontentloaded"), touch("touchEnd")]);
+  await term.filter({ hasText: "after" }).waitFor();
+  assert.equal(page.url(), url);
+});
+
+test("pull to refresh respects scrolling, short or sideways gestures, cancellation and open dialogs", async t => {
+  const page = await packagedPhone(t);
+  const touch = await touchGesture(page);
+  let loads = 0;
+  page.on("domcontentloaded", () => loads++);
+  await page.goto("https://localhost/");
+  await page.evaluate(() => window.scrollTo(0, 500));
+  assert.ok(await page.evaluate(() => window.scrollY > 0));
+  await touch("touchStart", 180, 200);
+  await touch("touchMove", 180, 340);
+  await touch("touchEnd");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  for (const [x, y, end] of [[180, 225, "touchEnd"], [350, 310, "touchEnd"], [180, 340, "touchCancel"]]) {
+    await touch("touchStart", 180, 200);
+    await touch("touchMove", x, y);
+    await touch(end);
+  }
+  await page.evaluate(() => document.body.appendChild(document.createElement("dialog")).showModal());
+  await touch("touchStart", 180, 200);
+  await touch("touchMove", 180, 340);
+  await touch("touchEnd");
+  assert.equal(await page.locator("#pull-refresh").count(), 0);
+  assert.equal(await page.locator("dialog[open]").count(), 1);
+  assert.equal(loads, 1);
+});
+
+async function androidSpeech(page) {
+  // Capacitor injects the APK's script before the packaged or OTA page runs.
+  await page.addInitScript({ content: `
+    if (window === top) {
+      delete window.SpeechSynthesisUtterance;
+      delete window.speechSynthesis;
+      window.calls = [];
+      window.pending = [];
+      window.Capacitor = { Plugins: { Pronunciation: {
+        speak: ({ text }) => new Promise((resolve, reject) => {
+          window.calls.push(text);
+          window.pending.push({ resolve, reject });
+        }),
+        stop: async () => { window.calls.push("stop"); },
+      } } };
+    }
+    ${readFileSync(new URL("../native/android/pronunciation.js", import.meta.url), "utf8")}
+  ` });
+  return () => page.evaluate(() => window.calls);
+}
+
+test("Android pronunciation switches phrases, stops on navigation and recovers after a voice error", async t => {
+  const page = await packagedPhone(t);
+  const calls = await androidSpeech(page);
+  const button = name => page.getByRole("button", { name, exact: true });
+  await page.goto("https://localhost/practice");
+  await button("Listen to “figure out”").tap();
+  await page.getByRole("tab", { name: "Review" }).tap();
+  await button("Listen to “put off”").tap();
+  await page.evaluate(() => window.pending[0].reject());
+  await button("Stop reading “put off”").tap();
+  assert.deepEqual(await calls(), ["figure out", "stop", "put off", "stop"]);
+  assert.equal(await page.locator(".phrase-speech-error").count(), 0);
+
+  await page.goto("https://localhost/library");
+  await button("Listen to “tell him”").tap();
+  await page.evaluate(() => window.pending[0].reject());
+  await page.locator(".phrase-speech-error").waitFor();
+  await button("Listen to “tell him”").tap();
+  await page.evaluate(() => window.pending[1].resolve());
+  await button("Listen to “tell him”").waitFor();
+  assert.deepEqual(await calls(), ["tell him", "tell him"]);
+  assert.equal(await page.locator(".phrase-speech-error").count(), 0);
+});
+
+test("Android pronunciation reads the selected caption word and stops on a new selection", async t => {
+  const page = await packagedPhone(t);
+  const calls = await androidSpeech(page);
+  await monitor(page);
+  await page.route("**/api/translate", route => route.fulfill({ json: { translation: "Пожалуйста" } }));
+  await page.goto("https://localhost/trainer.html?phrase=tell+me");
+  await page.locator("#allowMedia").click();
+  const words = page.locator("#captionText .caption-word");
+  await words.first().tap();
+  const speak = page.locator("#speakTranslationBtn");
+  await speak.tap();
+  assert.equal(await speak.getAttribute("aria-pressed"), "true");
+  await words.nth(1).tap();
+  assert.deepEqual(await calls(), ["Please", "stop"]);
+  assert.equal(await speak.getAttribute("aria-pressed"), "false");
+});
 
 test("the packaged app renders its routes without a remote website", async t => {
   const page = await packagedPhone(t);

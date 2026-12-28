@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "online.unmumble.app",
+      "sha256_cert_fingerprints": [
+        "DE:6E:06:99:D6:21:83:B4:92:B2:51:88:30:D8:53:1E:5E:1E:73:DA:EB:F8:2E:3A:AB:34:46:B6:2A:97:37:20"
+      ]
+    }
+  }
+]

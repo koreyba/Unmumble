@@ -6,6 +6,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -16,6 +17,34 @@ public class UnmumblePlugin extends Plugin {
 
     @Override public void load() { api = new AccountApi(getContext()); }
     @Override protected void handleOnDestroy() { queue.shutdownNow(); }
+
+    // Capacitor forwards both the launch intent and subsequent singleTask intents here.
+    @Override protected void handleOnNewIntent(Intent intent) {
+        if (Intent.ACTION_VIEW.equals(intent.getAction())) openAppLink(intent.getData());
+    }
+
+    @Override public Boolean shouldOverrideLoad(Uri url) {
+        // Absolute links inside the app should also stay in the local, signed UI.
+        return openAppLink(url) ? Boolean.TRUE : null;
+    }
+
+    private boolean openAppLink(Uri url) {
+        if (url == null || !("https".equals(url.getScheme()) || "http".equals(url.getScheme()))) return false;
+        String host = getContext().getString(R.string.app_link_host);
+        if (!host.equalsIgnoreCase(url.getHost()) || url.getUserInfo() != null) return false;
+        int port = url.getPort();
+        if (port != -1 && port != ("https".equals(url.getScheme()) ? 443 : 80)) return false;
+        String path = url.getPath();
+        if (path == null || path.isEmpty()) path = "/";
+        else if (path.length() > 1 && path.endsWith("/")) path = path.substring(0, path.length() - 1);
+        String[] paths = getContext().getResources().getStringArray(R.array.app_link_paths);
+        if (!Arrays.asList(paths).contains(path)) return false;
+
+        Uri target = Uri.parse(getBridge().getLocalUrl()).buildUpon()
+            .path(path).encodedQuery(url.getEncodedQuery()).encodedFragment(url.getEncodedFragment()).build();
+        getBridge().getWebView().post(() -> getBridge().getWebView().loadUrl(target.toString()));
+        return true;
+    }
 
     @PluginMethod public void syncSelection(PluginCall call) {
         SelectionBundle.activate(getContext(), getBridge().getServerBasePath(), call.getString("digest"));

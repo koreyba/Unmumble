@@ -42,12 +42,22 @@ if (platform === "android") {
   for (const name of readdirSync("native/android").filter(name => name.endsWith(".java"))) {
     copyFileSync("native/android/" + name, main + "java/online/unmumble/app/" + name);
   }
+  copyFileSync("native/android/pronunciation.js", main + "assets/public/pronunciation.js");
+  // Use the same exact paths for Android's resolver and explicit intents sent directly to the activity.
+  const paths = JSON.parse(readFileSync("native/android/app-links.json", "utf8"));
+  const links = paths.flatMap(path => path === "/" ? ["", "/"] : [path, path + "/"]);
+  const host = local ? "unmumble.test" : new URL(site).hostname;
   writeFileSync(main + "AndroidManifest.xml", readFileSync("native/android/AndroidManifest.xml", "utf8")
+    .replace("<!-- APP_LINK_PATHS -->", links.map(path => `<data android:path="${path}"/>`).join("\n                "))
     .replace('android:usesCleartextTraffic="false"', 'android:usesCleartextTraffic="' + local + '"'));
   copyFileSync("native/android/selection.xml", res + "values/selection.xml");
   mkdirSync(res + "values-night", { recursive: true });
   copyFileSync("native/android/selection-night.xml", res + "values-night/selection.xml");
-  writeFileSync(res + "values/origin.xml", '<resources><string name="api_origin">' + site + '</string></resources>');
+  writeFileSync(res + "values/origin.xml", `<resources>
+    <string name="api_origin">${site}</string>
+    <string name="app_link_host">${host}</string>
+    <string-array name="app_link_paths">${paths.map(path => `<item>${path}</item>`).join("")}</string-array>
+  </resources>`);
   const strings = res + "values/strings.xml";
   writeFileSync(strings, readFileSync(strings, "utf8")
     .replace(/(<string name="(?:app_name|title_activity_main)">)[^<]*/g, "$1" + label));

@@ -4309,8 +4309,11 @@
       renderTrainerLabel(el.status, status);
     }
 
-    function retryExample() {
-      if (!retryExampleRequest || retryExampleRequest.video !== currentYouglishVideoId) return;
+    // Both Play and Replay must wait for the same decision. Only a failed check
+    // starts a new request. Repeated taps during that request stay blocked.
+    function waitForExampleApproval() {
+      if (!checkingExample || state.source !== "youglish") return false;
+      if (!retryExampleRequest || retryExampleRequest.video !== currentYouglishVideoId) return true;
       const { video, status } = retryExampleRequest;
       requestedYouglishPlayback = true;
       el.status.classList.remove("error");
@@ -4321,6 +4324,7 @@
         setTrainerLabel(el.status, "");
       }
       void checkExample(video);
+      return true;
     }
 
     async function checkExample(video) {
@@ -4748,10 +4752,7 @@
       else callWidget("previous");
     });
     el.playPauseBtn.addEventListener("click", () => {
-      if (checkingExample && state.source === "youglish") {
-        retryExample();
-        return;
-      }
+      if (waitForExampleApproval()) return;
       if (phrasePlayPending && state.source === "youglish" && !youglishPlayerReady) return;
       cancelPhrasePlay();
       recordCaptionTrace("ui.play-pause", { source: state.source });
@@ -4763,10 +4764,7 @@
       }
     });
     el.replayBtn.addEventListener("click", () => {
-      if (checkingExample && state.source === "youglish") {
-        retryExample();
-        return;
-      }
+      if (waitForExampleApproval()) return;
       recordCaptionTrace("ui.replay", { source: state.source });
       if (state.source === "tatoeba") {
         el.tatoebaAudio.currentTime = 0;

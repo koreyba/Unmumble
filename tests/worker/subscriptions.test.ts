@@ -618,7 +618,7 @@ it("counts only live or completed AI slots, even if cleanup never runs after fai
   const initial = attempts.find(result => result.ok)!;
   await initial.release();
   const chat = await createAiChatRepository(env.DB).createChat("student");
-  for (const outcome of ["cancel", "failure", "success"]) {
+  for (const outcome of ["cancel", "failure", "reset", "success"]) {
     const held = await claim();
     if (!held.ok || !held.slot) throw new Error("Missing slot");
     const repo = createAiChatRepository(env.DB, { replySlotId: held.slot.id });
@@ -638,7 +638,17 @@ it("counts only live or completed AI slots, even if cleanup never runs after fai
       expect((await finish()).attempt?.status).toBe("failed");
     } else if (outcome === "failure") {
       await repo.failTurn("student", chat.id, outcome, "internal_error", attempt.id);
+    } else if (outcome === "reset") {
+      const reset = resetRequest("turns");
+      expect((await change(reset)).status).toBe(200);
+      const newSlot = await claim();
+      if (!newSlot.ok) throw new Error("Reset did not free the pending reply.");
+      await finish();
+      expect((await change(reset)).status).toBe(200);
+      expect((await state()).usage.turns.used).toBe(1);
+      await newSlot.release();
     } else {
+      await finish();
       await finish();
       await held.release();
       await env.DB.prepare("DELETE FROM ai_chats WHERE id = ?").bind(chat.id).run();

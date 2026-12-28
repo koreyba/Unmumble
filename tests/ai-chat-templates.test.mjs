@@ -34,6 +34,7 @@ test("the model never sees a placeholder to imitate instead of an exercise", () 
   assert.equal(pastExerciseMessage("assistant",marker), "");
   assert.equal(pastExerciseMessage("assistant","Use it.\n[Interactive exercise]"), "Use it.");
   assert.equal(pastExerciseMessage("user",marker), marker);
+  assert.equal(pastExerciseMessage("assistant","Ordinary reply.  \n"), "Ordinary reply.  \n");
 });
 
 test("flashcards accept a short bilingual pair or a full card, never executable fields", () => {

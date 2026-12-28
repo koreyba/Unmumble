@@ -63,5 +63,6 @@ export function pastExerciseMessage(role: string, content: string, id?: string) 
   // Keep the task, never an example of a placeholder-only reply. Older turns may
   // already contain a marker echoed by the model. Leave the saved message intact.
   const text = readExercise(content)?.intro ?? content;
-  return text.replace(/\[Interactive (?:template|exercise)\]\s*$/u, "").trimEnd();
+  const marker = /\[Interactive (?:template|exercise)\]\s*$/u.exec(text);
+  return marker ? text.slice(0, marker.index).trimEnd() : text;
 }

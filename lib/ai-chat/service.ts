@@ -234,7 +234,7 @@ export async function prepareAiChatGeneration(
         return { role, content: protectVocabularyOpeningForModel(content) };
       }
       const text = pastExerciseMessage(role, content, clientMessageId);
-      if (role === "assistant" && text !== content.trimEnd()) omittedExercises = true;
+      if (role === "assistant" && text !== content) omittedExercises = true;
       return { role, content: text };
     });
     const prompt = dependencies.buildPrompt({

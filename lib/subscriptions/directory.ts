@@ -40,7 +40,7 @@ export async function listAccounts(env: BillingEnv, search: string, page: number
   const users = (rows.results as Row[]).map(({ giftPlan, until, sources, ...profile }) => {
     const current = resolveAccess(JSON.parse(sources) as PaidSource[], giftPlan ? { plan: giftPlan, until } : null, now);
     const paid = current.paid.find(row => row.active && row.plan === current.plan);
-    const source = paid ? paid.status : current.gift ? "gift" : "free";
+    const source = paid?.status ?? (current.gift ? "gift" : "free");
     return { ...profile, plan: current.plan, source };
   });
   return { users, total: Number((count.results[0] as { total: number }).total), page, pageSize };

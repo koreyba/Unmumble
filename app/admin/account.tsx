@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { AccessStatus, localTime, planName, Usage } from "@/app/components/subscription-panel";
-import { BottomSheet, Button, Field, IconButton, Notice, SelectInput, SettingsIcon, Spinner, TextInput } from "@/app/components/ui";
+import { BottomSheet, Button, Field, Notice, SelectInput, Spinner, TextInput } from "@/app/components/ui";
 import type { Subscription } from "@/lib/subscriptions/access";
 import type { Profile } from "@/lib/subscriptions/directory";
 import { day, includesPlan, paidPlans, type Metric, type PaidPlan } from "@/lib/subscriptions/plans";
@@ -11,7 +11,7 @@ import { day, includesPlan, paidPlans, type Metric, type PaidPlan } from "@/lib/
 type Account = Subscription & {
   profile: Profile;
   target: { id: string; createdAt: string };
-  history: { actor: string; at: number; action: string; details: string; reason: string }[];
+  history: { id: number; actor: string; at: number; action: string; details: string; reason: string }[];
 };
 type TestEvent = { action: string; plan?: PaidPlan };
 type Change = { action: "grant" | "revoke" } | { action: "limit"; metric: Metric } | { action: "simulate"; event: TestEvent };
@@ -20,11 +20,11 @@ export async function requestAdmin<T>(payload: object, signal?: AbortSignal): Pr
   const response = await fetch("/api/admin/subscriptions", {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal,
   });
-  if (!response.ok) throw new Error();
+  if (!response.ok) throw new Error("Could not load or update this account");
   return await response.json() as T;
 }
 
-export function Identity({ profile, heading }: { profile: Profile; heading?: boolean }) {
+export function Identity({ profile, heading }: Readonly<{ profile: Profile; heading?: boolean }>) {
   const name = profile.name || profile.email || profile.id;
   const initials = name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
   return <div className="member-identity">
@@ -35,15 +35,16 @@ export function Identity({ profile, heading }: { profile: Profile; heading?: boo
   </div>;
 }
 
+function testPlans(source: Account["paid"][number] | undefined) {
+  if (!source) return paidPlans.map(plan => ({ action: "start", plan }));
+  if (source.status !== "active") return [];
+  return paidPlans.filter(plan => plan !== source.plan && plan !== source.nextPlan)
+    .map(plan => ({ action: includesPlan(plan, source.plan) ? "upgrade" : "downgrade", plan }));
+}
+
 function testEvents(account: Account) {
   const source = account.paid.find(row => row.provider === "mock" && row.active);
-  const events: TestEvent[] = [];
-  if (!source || source.status === "active") {
-    for (const plan of paidPlans) {
-      if (source?.plan === plan || source?.nextPlan === plan) continue;
-      events.push({ action: !source ? "start" : includesPlan(plan, source.plan) ? "upgrade" : "downgrade", plan });
-    }
-  }
+  const events: TestEvent[] = testPlans(source);
   if (source) {
     if (source.status === "active") events.push({ action: "cancel" }, { action: "fail" });
     if (source.status !== "canceling") events.push({ action: "renew" });
@@ -63,8 +64,8 @@ function historyLabel(t: ReturnType<typeof useTranslate>, item: Account["history
   if (item.action === "grant") return [t("billing.gift"), planName(info.plan),
     info.until ? localTime(info.until) : t("billing.forever")].join(" · ");
   if (item.action === "revoke") return t("billing.revoke");
-  const label = item.action === "reset" ? t("billing.reset") : info.limit === null
-    ? t("billing.restore") : t("billing.custom") + " · " + info.limit;
+  const limit = info.limit === null ? t("billing.restore") : t("billing.custom") + " · " + info.limit;
+  const label = item.action === "reset" ? t("billing.reset") : limit;
   return label + " · " + t("billing." + info.metric);
 }
 
@@ -72,35 +73,66 @@ function localDate(value: number) {
   return new Date(value - new Date(value).getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 }
 
-function ChangeSheet({ change, account, close, save }: {
+function initialTerm(gift: Account["gift"]) {
+  if (!gift) return "30";
+  return gift.until === null ? "forever" : "custom";
+}
+
+function textField(fields: FormData, name: string) {
+  const value = fields.get(name);
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function giftEnd(term: string, fields: FormData, gift: Account["gift"]) {
+  if (term === "forever") return null;
+  if (term === "custom") return Date.parse(textField(fields, "until"));
+  return Math.max(Date.now(), gift?.until ?? 0) + Number(term) * day;
+}
+
+function changeTitle(t: ReturnType<typeof useTranslate>, change: Change) {
+  if (change.action === "simulate") return eventLabel(t, change.event);
+  if (change.action === "limit") return t("billing." + change.metric);
+  return t("billing." + change.action);
+}
+
+function changeParams(change: Change, account: Account, fields: FormData, term: string, operation: string) {
+  switch (change.action) {
+    case "grant": {
+      const until = giftEnd(term, fields, account.gift);
+      if (until !== null && (!Number.isFinite(until) || until <= Date.now())) return null;
+      return { action: "grant", until, plan: textField(fields, "plan") };
+    }
+    case "limit": {
+      if (operation === "reset") return { action: "reset", metric: change.metric };
+      if (operation === "restore") return { ...change, limit: null };
+      const value = textField(fields, "limit");
+      return value ? { ...change, limit: Number(value) } : null;
+    }
+    case "simulate": {
+      const source = account.paid.find(row => row.provider === "mock");
+      return { ...change, event: { ...change.event, revision: (source?.revision ?? 0) + 1 } };
+    }
+    case "revoke":
+      return change;
+  }
+}
+
+function ChangeSheet({ change, account, close, save }: Readonly<{
   change: Change; account: Account; close: () => void; save: (account: Account) => void;
-}) {
+}>) {
   const t = useTranslate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const [operation, setOperation] = useState<string>(change.action);
   const [openedAt] = useState(Date.now);
-  const [term, setTerm] = useState(account.gift ? (account.gift.until ? "custom" : "forever") : "30");
-  const title = change.action === "simulate" ? eventLabel(t, change.event)
-    : change.action === "limit" ? t("billing." + change.metric) : t("billing." + change.action);
+  const [term, setTerm] = useState<string>(() => initialTerm(account.gift));
+  const title = changeTitle(t, change);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    const reason = String(fields.get("reason") ?? "").trim();
-    if (!reason) return setError(true);
-    let params: object;
-    if (change.action === "grant") {
-      const until = term === "forever" ? null : term === "custom" ? Date.parse(String(fields.get("until")))
-        : Math.max(Date.now(), account.gift?.until ?? 0) + Number(term) * day;
-      if (until !== null && (!Number.isFinite(until) || until <= Date.now())) return setError(true);
-      params = { action: "grant", until, plan: fields.get("plan") };
-    } else if (change.action === "limit") {
-      params = operation === "reset" ? { action: "reset", metric: change.metric }
-        : { ...change, limit: operation === "restore" ? null : Number(fields.get("limit")) };
-    } else if (change.action === "simulate") {
-      const source = account.paid.find(row => row.provider === "mock");
-      params = { ...change, event: { ...change.event, revision: (source?.revision ?? 0) + 1 } };
-    } else params = change;
+    const reason = textField(fields, "reason");
+    const params = changeParams(change, account, fields, term, operation);
+    if (!reason || !params) return setError(true);
     setBusy(true);
     try {
       save(await requestAdmin<Account>({ ...params, target: account.target, reason }));
@@ -152,16 +184,16 @@ function ChangeSheet({ change, account, close, save }: {
   </BottomSheet>;
 }
 
-export function AccountView({ id }: { id: string }) {
+export function AccountView({ id }: Readonly<{ id: string }>) {
   const t = useTranslate();
   const [account, setAccount] = useState<Account>();
   const [change, setChange] = useState<Change>();
-  const [attempt, retry] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (change) return;
     const controller = new AbortController();
-    const refresh = () => retry(value => value + 1);
+    const refresh = () => setAttempt(value => value + 1);
     window.addEventListener("focus", refresh);
     requestAdmin<Account>({ action: "detail", id }, controller.signal)
       .then(data => { if (!controller.signal.aborted) { setAccount(data); setFailed(false); } })
@@ -171,7 +203,7 @@ export function AccountView({ id }: { id: string }) {
       window.removeEventListener("focus", refresh);
     };
   }, [id, attempt, change]);
-  if (failed) return <Notice tone="danger" action={<Button onClick={() => retry(attempt + 1)}>{t("repeat.retry")}</Button>}>{t("billing.error")}</Notice>;
+  if (failed) return <Notice tone="danger" action={<Button onClick={() => setAttempt(attempt + 1)}>{t("repeat.retry")}</Button>}>{t("billing.error")}</Notice>;
   if (!account) return <Spinner />;
   return <>
     <header className="page-header member-header">
@@ -191,8 +223,7 @@ export function AccountView({ id }: { id: string }) {
     </section>
     <section className="member-section">
       <h2>{t("billing.usage")}</h2>
-      <Usage data={account} action={metric => <IconButton label={t("billing.action") + " · " + t("billing." + metric)}
-        onClick={() => setChange({ action: "limit", metric })}><SettingsIcon /></IconButton>} />
+      <Usage data={account} onEdit={metric => setChange({ action: "limit", metric })} />
     </section>
     {account.mock && <details className="member-simulation">
       <summary>{t("billing.simulate")}</summary>
@@ -205,7 +236,7 @@ export function AccountView({ id }: { id: string }) {
       <h2>{t("repeat.history")}</h2>
       <ol className="access-stack">
         {!account.history.length && <li className="access-note">{t("billing.noHistory")}</li>}
-        {account.history.map((item, index) => <li key={index}>
+        {account.history.map(item => <li key={item.id}>
           <strong>{historyLabel(t, item)}</strong>
           <p>{item.reason}</p>
           <small className="access-note">{localTime(item.at)} · {item.actor}</small>

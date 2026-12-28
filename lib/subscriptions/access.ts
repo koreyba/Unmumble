@@ -13,7 +13,7 @@ type Gift = { plan: PaidPlan; until: number | null };
 type Limit = { metric: Metric; allowance: number };
 type Counter = { metric: Metric; used: number; period: number };
 
-export function resolveAccess(sources: PaidSource[], grant: Gift | null, now: number) {
+export function resolveAccess<T extends PaidSource>(sources: T[], grant: Gift | null, now: number) {
   const gift = grant && (grant.until === null || grant.until > now) ? grant : null;
   let plan: Plan = gift?.plan ?? "free";
   const paid = sources.map(source => {
@@ -28,12 +28,12 @@ export function resolveAccess(sources: PaidSource[], grant: Gift | null, now: nu
 export async function access(env: BillingEnv, user: string, now = Date.now()) {
   const db = env.DB;
   const [paid, gifts] = await db.batch([
-    db.prepare(`SELECT provider, revision, plan, status, period_end AS periodEnd, next_plan AS nextPlan
+    db.prepare(`SELECT rowid AS sourceKey, provider, revision, plan, status, period_end AS periodEnd, next_plan AS nextPlan
       FROM billing_sources WHERE user_id = ? AND (provider <> 'mock' OR ? = 1)`)
       .bind(user, Number(env.BILLING_MOCK === "local")),
     db.prepare("SELECT plan, until FROM access_gifts WHERE user_id = ?").bind(user),
   ]);
-  return resolveAccess(paid.results as PaidSource[], gifts.results[0] as Gift | undefined ?? null, now);
+  return resolveAccess(paid.results as (PaidSource & { sourceKey: number })[], gifts.results[0] as Gift | undefined ?? null, now);
 }
 
 export async function summary(env: BillingEnv, user: string, now = Date.now()) {

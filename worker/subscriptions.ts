@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { readBoundedJsonObject } from "@/lib/ai-chat/contracts";
 import { listAccounts, type Profile } from "@/lib/subscriptions/directory";
-import { access, requirePlan, summary } from "@/lib/subscriptions/access";
+import { access, requirePlan, summary, type PaidSource } from "@/lib/subscriptions/access";
 import { admitExample } from "@/lib/subscriptions/meter";
-import { includesPlan, localSimulation, metrics, mode, paidPlans, plans, resetAt, subscriptionsVisible, type BillingEnv } from "@/lib/subscriptions/plans";
+import { includesPlan, localSimulation, metrics, mode, paidPlans, plans, resetAt, subscriptionsVisible, type BillingEnv, type Plan } from "@/lib/subscriptions/plans";
 import { simulate, simulation } from "@/lib/subscriptions/provider";
 
 const headers = { "Cache-Control": "private, no-store" };
@@ -113,7 +113,7 @@ async function admin(env: BillingEnv, actor: string, body: Record<string, unknow
   const profile = await db.prepare("SELECT id, created_at AS createdAt, display_name AS name, email FROM users WHERE id = ? AND created_at = ?")
     .bind(target.id, target.createdAt).first<Profile>();
   if (!profile) return reject(404, "Account not found.");
-  const history = await db.prepare(`SELECT actor, at, action, details, reason FROM access_audit
+  const history = await db.prepare(`SELECT id, actor, at, action, details, reason FROM access_audit
     WHERE user_id = ? ORDER BY id DESC LIMIT 50`).bind(target.id).all();
   return json({ target, profile, mock, history: history.results, ...await summary(env, target.id) });
 }
@@ -126,70 +126,83 @@ export function isAdminPage(path: string) {
   return path === "/admin" || path === "/admin/" || path === "/admin.rsc";
 }
 
+function planAction(source: PaidSource | undefined, plan: Plan) {
+  if (!source) return "start";
+  if (plan === "free") return "cancel";
+  if (plan === source.plan) return "resume";
+  return includesPlan(plan, source.plan) ? "upgrade" : "downgrade";
+}
+
+async function changePlan(env: BillingEnv, user: string, body: Record<string, unknown>) {
+  const input = choice.safeParse(body);
+  if (!input.success) return reject(400, "Invalid choice.");
+  const { plan, revision } = input.data;
+  const current = await access(env, user);
+  const source = current.paid.find(row => row.provider === "mock" && row.active);
+  if (current.paid.some(row => row.provider !== "mock" && row.active) ||
+      (!source && includesPlan(current.plan, plan))) {
+    return reject(409, "Plan unavailable.");
+  }
+  const action = planAction(source, plan);
+  const changed = await simulate(env.DB, user, { action, revision, plan: plan === "free" ? undefined : plan });
+  if (!changed) return reject(409, "Invalid or stale transition.");
+  return json({ ...await summary(env, user), mock: true });
+}
+
+async function checkExample(env: BillingEnv, user: string, body: Record<string, unknown>) {
+  const clip = z.string().trim().min(1).max(200).safeParse(body.clip);
+  if (!clip.success) return reject(400, "Invalid example.");
+  if (mode(env) === "off") return json({ ok: true });
+  // Keep video references private to one account and UTC day.
+  const now = Date.now();
+  const input = JSON.stringify([user, resetAt("youglish", now), clip.data]);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+  const reference = btoa(String.fromCodePoint(...new Uint8Array(digest)));
+  const result = await admitExample(env, user, reference, now);
+  return result.ok ? json({ ok: true }) : json({ error: result.message, resetAt: result.resetAt }, result.status);
+}
+
+async function subscriptionPost(request: Request, url: URL, env: BillingEnv, user: string, mock: boolean) {
+  if (request.method !== "POST") return reject(405, "POST required.");
+  if (request.headers.get("Origin") !== url.origin ||
+      !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type") || "")) return reject(403, "Invalid origin or content type.");
+  const data = await readBoundedJsonObject(request, 4096);
+  if (!data.ok) return reject(data.error.status, "Invalid request.");
+  if (url.pathname === adminPath) return admin(env, user, data.value, mock);
+  if (url.pathname === "/api/subscription/plan" && mock) return changePlan(env, user, data.value);
+  if (url.pathname === "/api/subscription/youglish") return checkExample(env, user, data.value);
+  return reject(404, "Not found.");
+}
+
+function checkFeature(env: BillingEnv, user: string, path: string, method: string) {
+  if (mode(env) !== "enforce") return null;
+  const canonical = decodeURIComponent(path).replace(/\/{2,}/g, "/").replace(/\/$/, "").toLowerCase();
+  if (["POST", "PATCH"].includes(method) && /^\/api\/ai\/chats(?:\/[^/]+\/(?:messages|targets))?$/.test(canonical)) {
+    return requirePlan(env, user, "pro");
+  }
+  if (canonical === "/api/practice-memory" ||
+    (canonical === "/api/practice-memory/settings" && method === "PUT") ||
+    (canonical === "/api/practice-memory/history" && method === "PATCH") ||
+    (canonical === "/api/videos" && method === "POST")) {
+    return requirePlan(env, user, "core");
+  }
+  return null;
+}
+
 export async function subscriptionRequest(request: Request, env: BillingEnv, user: string) {
   const url = new URL(request.url);
   const path = url.pathname;
   const mock = localSimulation(env, url);
   if (isAdminPage(path) || path === adminPath) {
     if (!owner(env, user, mock)) return reject(403, "Owner access required.");
-    if (isAdminPage(path)) return null;
+    return path === adminPath ? subscriptionPost(request, url, env, user, mock) : null;
   }
-  if (isPlansPage(path) || path === "/api/subscription" || path === "/api/subscription/plan") {
-    if (!subscriptionsVisible(env)) return reject(404, "Not found.");
-    if (isPlansPage(path)) return null;
-    if (path === "/api/subscription") {
-      if (request.method !== "GET") return reject(405, "GET required.");
-      return json({ ...await summary(env, user), mock });
-    }
+  const customerUI = isPlansPage(path) || path === "/api/subscription" || path === "/api/subscription/plan";
+  if (customerUI && !subscriptionsVisible(env)) return reject(404, "Not found.");
+  if (path === "/api/subscription") {
+    if (request.method !== "GET") return reject(405, "GET required.");
+    return json({ ...await summary(env, user), mock });
   }
-  if (path === adminPath || path.startsWith("/api/subscription/")) {
-    if (request.method !== "POST") return reject(405, "POST required.");
-    if (request.headers.get("Origin") !== url.origin ||
-      !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type") || "")) return reject(403, "Invalid origin or content type.");
-    const data = await readBoundedJsonObject(request, 4096);
-    if (!data.ok) return reject(data.error.status, "Invalid request.");
-    if (path === adminPath) return admin(env, user, data.value, mock);
-    if (path === "/api/subscription/plan" && mock) {
-      const input = choice.safeParse(data.value);
-      if (!input.success) return reject(400, "Invalid choice.");
-      const { plan, revision } = input.data;
-      const current = await access(env, user);
-      const source = current.paid.find(row => row.provider === "mock" && row.active);
-      if (current.paid.some(row => row.provider !== "mock" && row.active) ||
-          (!source && (plan === "free" || includesPlan(current.plan, plan)))) {
-        return reject(409, "Plan unavailable.");
-      }
-      const action = !source ? "start" : plan === "free" ? "cancel" : plan === source.plan ? "resume"
-        : includesPlan(plan, source.plan) ? "upgrade" : "downgrade";
-      const changed = await simulate(env.DB, user, { action, revision, plan: plan === "free" ? undefined : plan });
-      if (!changed) return reject(409, "Invalid or stale transition.");
-      return json({ ...await summary(env, user), mock });
-    }
-    if (path === "/api/subscription/youglish") {
-      const clip = z.string().trim().min(1).max(200).safeParse(data.value.clip);
-      if (!clip.success) return reject(400, "Invalid example.");
-      if (mode(env) === "off") return json({ ok: true });
-      // Keep video references out of the usage history. Deduplication is private
-      // to one account and UTC day, including when a request crosses midnight.
-      const now = Date.now();
-      const input = JSON.stringify([user, resetAt("youglish", now), clip.data]);
-      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
-      const reference = btoa(String.fromCharCode(...new Uint8Array(digest)));
-      const result = await admitExample(env, user, reference, now);
-      return result.ok ? json({ ok: true }) : json({ error: result.message, resetAt: result.resetAt }, result.status);
-    }
-    return reject(404, "Not found.");
-  }
-  if (mode(env) !== "enforce") return null;
-  const canonical = decodeURIComponent(path).replace(/\/{2,}/g, "/").replace(/\/$/, "").toLowerCase();
-  if (["POST", "PATCH"].includes(request.method) && /^\/api\/ai\/chats(?:\/[^/]+\/(?:messages|targets))?$/.test(canonical)) {
-    return requirePlan(env, user, "pro");
-  }
-  if (canonical === "/api/practice-memory" ||
-    (canonical === "/api/practice-memory/settings" && request.method === "PUT") ||
-    (canonical === "/api/practice-memory/history" && request.method === "PATCH") ||
-    (canonical === "/api/videos" && request.method === "POST")) {
-    return requirePlan(env, user, "core");
-  }
-  return null;
+  if (path.startsWith("/api/subscription/")) return subscriptionPost(request, url, env, user, mock);
+  return checkFeature(env, user, path, request.method);
 }

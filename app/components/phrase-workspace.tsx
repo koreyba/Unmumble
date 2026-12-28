@@ -1,5 +1,7 @@
 "use client";
 
+import { LockedFeature } from "@/app/components/subscription-panel";
+
 import "../styles/workspace.css";
 import "../styles/library-focus.css";
 import "../styles/repeat.css";
@@ -1398,9 +1400,10 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
                   </div>
                 ))}
 
-                {reviewOpen && reviewError === "billing.studyLocked" ? (
-                  sessionUser?.subscriptionsVisible ? <a href="/settings#subscription">{t("billing.studyLocked")}</a> : t("billing.unavailable")
-                ) : reviewOpen ? (
+                {reviewOpen && reviewError === "billing.studyLocked" && (
+                  <LockedFeature visible={sessionUser?.subscriptionsVisible} message="billing.studyLocked" />
+                )}
+                {reviewOpen && reviewError !== "billing.studyLocked" && (
                   <RepeatPanel
                     key={tour ? reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0 : undefined}
                     onReveal={tour ? () => setTourRevealed(true) : undefined}
@@ -1418,7 +1421,8 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
                     searchQuery={practiceSearch}
                     speakingId={speech.speakingId}
                   />
-                ) : (
+                )}
+                {!reviewOpen && (
                   <>
                 {focus && practiceFiltered && (
                   <div className="filter-chips">

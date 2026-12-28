@@ -37,6 +37,7 @@ Local results on the feature branch on 2026-12-28
 | npm run test:preview -- --workers=2 | 26 passed |
 | CI=true npm run test:e2e -- --workers=3 --reporter=list | 332 passed. Two touch-only cases skipped on desktop and passed on mobile Chromium |
 | npm test in mobile | Mobile web build succeeded. 12 passed. Signed OTA archive and APK release checks skipped |
+| npm run test:pages --prefix mobile | 32 passed. Both languages verified web authentication and the native home fallback for /admin and /plans |
 | npx ai-devkit@latest lint --feature subscriptions | 16 checks passed |
 
 No live payment provider, actual billable API calls, live YouGlish playback, native device release or production deployment were tested.

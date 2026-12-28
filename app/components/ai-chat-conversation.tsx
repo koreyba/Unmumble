@@ -1,5 +1,7 @@
 "use client";
 
+import { LockedFeature } from "@/app/components/subscription-panel";
+
 import { useTranslate } from "@/app/components/interface-language";
 import {
   type ReactNode,
@@ -264,8 +266,7 @@ export function ChatConversation({
         />
       )}
 
-      {readOnly ? <Notice>{subscriptionsVisible
-        ? <a href="/settings#subscription">{t("billing.chatLocked")}</a> : t("billing.unavailable")}</Notice> : <AiChatComposer
+      {readOnly ? <Notice><LockedFeature visible={subscriptionsVisible} message="billing.chatLocked" /></Notice> : <AiChatComposer
         cancelling={cancelling}
         chatId={chat.id}
         draft={draft}

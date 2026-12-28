@@ -42,7 +42,7 @@ function thumbnail(videoId: string, viewerId?: string) {
   return { backgroundImage: `url(${youtubeThumbnailUrl(videoId)})` };
 }
 
-export function SavedVideoGrid({ viewerId, locked, focus, videos, progress, loading, busy, onSelect, onRemove }: VideoGridProps) {
+export function SavedVideoGrid({ viewerId, locked, focus, videos, progress, loading, busy, onSelect, onRemove }: Readonly<VideoGridProps>) {
   const t = useTranslate();
   if (loading) return <ListSkeleton label={t("videos.loading")} rows={2} />;
   if (focus) {
@@ -92,7 +92,7 @@ export function SavedVideoGrid({ viewerId, locked, focus, videos, progress, load
   );
 }
 
-function WatchHistory({ viewerId, locked, videos, progress, busy, onSelect, onRemove }: Omit<VideoGridProps, "loading" | "focus">) {
+function WatchHistory({ viewerId, locked, videos, progress, busy, onSelect, onRemove }: Readonly<Omit<VideoGridProps, "loading" | "focus">>) {
   const t = useTranslate();
   const [menuId, setMenuId] = useState<string | null>(null);
   const selected = videos.find(video => video.id === menuId);

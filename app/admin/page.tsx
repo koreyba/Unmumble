@@ -10,17 +10,17 @@ import type { Directory } from "@/lib/subscriptions/directory";
 import { AccountView, Identity, requestAdmin } from "./account";
 
 function selectedId() {
-  const match = location.hash.match(/^#user=(.+)$/);
+  const match = /^#user=(.+)$/.exec(location.hash);
   try { return match ? decodeURIComponent(match[1]) : ""; } catch { return ""; }
 }
 
-function UserDirectory({ query, search, page, paginate }: {
+function UserDirectory({ query, search, page, paginate }: Readonly<{
   query: string; search: (value: string) => void; page: number; paginate: (value: number) => void;
-}) {
+}>) {
   const t = useTranslate();
   const [results, setResults] = useState<Directory>();
   const [failed, setFailed] = useState(false);
-  const [attempt, retry] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
@@ -34,7 +34,7 @@ function UserDirectory({ query, search, page, paginate }: {
         if (!controller.signal.aborted) setFailed(true);
       }
     }, query ? 180 : 0);
-    const refresh = () => retry(value => value + 1);
+    const refresh = () => setAttempt(value => value + 1);
     window.addEventListener("focus", refresh);
     return () => {
       controller.abort();
@@ -49,8 +49,10 @@ function UserDirectory({ query, search, page, paginate }: {
       <SearchField icon={<SearchIcon />} aria-label={t("billing.search")} placeholder={t("billing.search")}
         value={query} maxLength={254} onChange={event => search(event.target.value)} />
     </header>
-    {failed ? <Notice tone="danger" action={<Button onClick={() => retry(attempt + 1)}>{t("repeat.retry")}</Button>}>{t("billing.error")}</Notice>
-      : !results ? <Spinner /> : results.total === 0 ? <p className="access-note">{t("billing.empty")}</p> : <>
+    {failed && <Notice tone="danger" action={<Button onClick={() => setAttempt(attempt + 1)}>{t("repeat.retry")}</Button>}>{t("billing.error")}</Notice>}
+    {!failed && !results && <Spinner />}
+    {!failed && results?.total === 0 && <p className="access-note">{t("billing.empty")}</p>}
+    {!failed && results && results.total > 0 && <>
         <div className="directory-line directory-labels">
           <span>{t("settings.account")}</span><span>{t("billing.title")}</span><span className="member-date">{t("billing.joined")}</span>
         </div>
@@ -76,7 +78,7 @@ export default function AccessAdmin() {
   const t = useTranslate();
   const [id, setId] = useState("");
   const [query, setQuery] = useState("");
-  const [page, paginate] = useState(0);
+  const [page, setPage] = useState(0);
   useEffect(() => {
     function navigate() {
       setId(selectedId());
@@ -92,7 +94,7 @@ export default function AccessAdmin() {
       {id ? <>
         <a className="access-link access-back" href="#users"><ChevronRightIcon />{t("billing.users")}</a>
         <AccountView key={id} id={id} />
-      </> : <UserDirectory query={query} search={value => { setQuery(value); paginate(0); }} page={page} paginate={paginate} />}
+      </> : <UserDirectory query={query} search={value => { setQuery(value); setPage(0); }} page={page} paginate={setPage} />}
     </main>
   </>;
 }

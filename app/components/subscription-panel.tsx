@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslate } from "./interface-language";
-import { ArrowUpRightIcon, Button, ButtonLink, Notice } from "./ui";
+import { ArrowUpRightIcon, Button, ButtonLink, IconButton, Notice, SettingsIcon } from "./ui";
 import { metrics, type Metric, type Plan } from "@/lib/subscriptions/plans";
 import type { Subscription } from "@/lib/subscriptions/access";
 
@@ -12,28 +12,37 @@ export const localTime = (time: number) => new Date(time).toLocaleString(undefin
   dateStyle: "medium", timeStyle: "short",
 });
 
-export function AccessStatus({ data, compact }: { data: Access; compact?: boolean }) {
+export function LockedFeature({ visible, message }: Readonly<{
+  visible?: boolean; message: "billing.studyLocked" | "billing.chatLocked";
+}>) {
+  const t = useTranslate();
+  return visible ? <a href="/settings#subscription">{t(message)}</a> : t("billing.unavailable");
+}
+
+const statusLabel = { grace: "billing.grace", canceling: "billing.end", active: "billing.renew", revoked: "billing.expired" };
+
+export function AccessStatus({ data, compact }: Readonly<{ data: Access; compact?: boolean }>) {
   const t = useTranslate();
   const { gift, paid } = data;
   return <div className="access-status">
     {data.mode !== "enforce" && <p>{t("billing.preview")}</p>}
     {gift && <p>{t("billing.gift")} · {planName(gift.plan)} · {gift.until === null
       ? t("billing.forever") : t("billing.end", { date: localTime(gift.until) })}</p>}
-    {paid.map((source, i) => <p key={i}>
+    {paid.map(source => <p key={source.sourceKey}>
       {(!compact || gift || paid.length > 1 || !source.active) && <>{planName(source.plan)} · </>}{!source.active ? t("billing.expired")
-        : t(source.status === "grace" ? "billing.grace" : source.status === "canceling" ? "billing.end" : "billing.renew",
+        : t(statusLabel[source.status],
           { date: localTime(source.until) })}
       {source.nextPlan && source.active && <> · {t("billing.next")} {planName(source.nextPlan)}</>}
     </p>)}
   </div>;
 }
 
-export function Usage({ data, action }: { data: Access; action?: (key: Metric) => ReactNode }) {
+export function Usage({ data, onEdit }: Readonly<{ data: Access; onEdit?: (key: Metric) => void }>) {
   const t = useTranslate();
   return <div className="access-usage">
     {metrics.map(key => {
       const row = data.usage[key];
-      if (!action && !row.limit && !row.used && row.override === null) return null;
+      if (!onEdit && !row.limit && !row.used && row.override === null) return null;
       const id = "metric-" + key;
       return <div className="access-usage__row" key={key}>
         <div className="subscription-meter">
@@ -41,7 +50,8 @@ export function Usage({ data, action }: { data: Access; action?: (key: Metric) =
           {row.limit > 0 && <progress aria-labelledby={id} value={Math.min(row.used, row.limit)} max={row.limit} />}
           <small>{row.override !== null && <>{t("billing.custom")} · </>}{t("billing.resetAt", { date: localTime(row.resetAt) })}</small>
         </div>
-        {action?.(key)}
+        {onEdit && <IconButton label={t("billing.action") + " · " + t("billing." + key)}
+          onClick={() => onEdit(key)}><SettingsIcon /></IconButton>}
       </div>;
     })}
   </div>;
@@ -63,7 +73,7 @@ export function useSubscription() {
     try {
       const response = await fetch("/api/subscription", { cache: "no-store", signal: controller.signal });
       if (response.status === 404 && !controller.signal.aborted) return update(null);
-      if (!response.ok) throw new Error();
+      if (!response.ok) throw new Error("Could not load subscription");
       const value = await response.json() as Subscription;
       if (!controller.signal.aborted) update(value);
     } catch {

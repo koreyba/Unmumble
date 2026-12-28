@@ -14,11 +14,11 @@ import type { Subscription } from "@/lib/subscriptions/access";
 const prices = { free: 0, chrome: 1, core: 5, pro: 10 };
 const icons = { chrome: ChromeIcon, core: GlobeIcon, pro: SparkleIcon };
 
-function PlanPicker({ data, update, refresh }: {
+function PlanPicker({ data, update, refresh }: Readonly<{
   data: Subscription; update: (data: Subscription) => void; refresh: () => void;
-}) {
+}>) {
   const t = useTranslate();
-  const [selected, select] = useState<Plan | null>(null);
+  const [selected, setSelected] = useState<Plan | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   const source = data.paid.find(row => row.provider === "mock");
@@ -26,17 +26,28 @@ function PlanPicker({ data, update, refresh }: {
   const scheduled = current?.status === "canceling" ? "free" : current?.nextPlan;
   const blocked = current?.status === "grace" || data.paid.some(row => row.active && row.provider !== "mock");
 
+  function actionTitle(plan: Plan) {
+    if (plan === "free") return t("billing.stop");
+    const key = plan === current?.plan ? "billing.keep" : "billing.choose";
+    return t(key, { plan: planName(plan) });
+  }
+
+  function disabledLabel(plan: Plan) {
+    if (plan === scheduled) return t("billing.next");
+    if (current?.plan === plan) return scheduled && !blocked ? null : t("billing.current");
+    if (!current && data.plan === plan) return t("billing.current");
+    if (!current && includesPlan(data.plan, plan)) return t("billing.included");
+    return null;
+  }
+
   function choice(plan: Plan) {
     if (!data.mock) return null;
-    const resume = current?.plan === plan && scheduled && !blocked;
-    const covered = !current && includesPlan(data.plan, plan);
-    const same = current?.plan === plan || (!current && data.plan === plan);
-    const disabled = !resume && (same || blocked || covered || plan === scheduled || current?.status === "canceling");
-    const label = resume ? t("billing.keep", { plan: planName(plan) }) : same ? t("billing.current")
-      : plan === scheduled ? t("billing.next") : covered ? t("billing.included")
-      : plan === "free" ? t("billing.stop") : t("billing.choose", { plan: planName(plan) });
-    return <Button block={plan !== "free"} variant={disabled ? "soft" : plan === "core" || resume ? "primary" : "secondary"}
-      disabled={disabled} onClick={() => select(plan)}>{label}</Button>;
+    const label = disabledLabel(plan);
+    const resume = current?.plan === plan && !label;
+    const disabled = Boolean(label) || blocked || (current?.status === "canceling" && !resume);
+    const variant = plan === "core" || resume ? "primary" : "secondary";
+    return <Button block={plan !== "free"} variant={disabled ? "soft" : variant}
+      disabled={disabled} onClick={() => setSelected(plan)}>{label ?? actionTitle(plan)}</Button>;
   }
 
   async function confirm() {
@@ -46,14 +57,14 @@ function PlanPicker({ data, update, refresh }: {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ plan: selected, revision: (source?.revision ?? 0) + 1 }),
       });
-      if (!response.ok) throw new Error();
+      if (!response.ok) throw new Error("Could not change subscription");
       update(await response.json() as Subscription);
     } catch {
       setError(true);
       refresh();
     } finally {
       setBusy(false);
-      select(null);
+      setSelected(null);
       window.scrollTo({ top: 0 });
     }
   }
@@ -66,8 +77,13 @@ function PlanPicker({ data, update, refresh }: {
     core: [t("billing.everything", { plan: planName("chrome") }), t("billing.study"), t("billing.agent")],
     pro: [t("billing.everything", { plan: planName("core") }), t("billing.pro")],
   };
-  const returning = selected && selected === current?.plan;
-  const deferred = selected && current && !includesPlan(selected, current.plan);
+  function timing(plan: Plan) {
+    if (!current) return t("billing.immediate");
+    const date = localTime(current.until);
+    if (plan === current.plan) return t("billing.renew", { date });
+    if (!includesPlan(plan, current.plan)) return t("billing.effective", { plan: planName(current.plan), date });
+    return t("billing.immediate");
+  }
   return <>
     <header className="page-header plans-header">
       <h1>{t(data.mock ? "billing.pick" : "billing.compare")}</h1>
@@ -95,17 +111,15 @@ function PlanPicker({ data, update, refresh }: {
       <div><h2>{heading("free")}</h2><p>{t("billing.free")} · {t("billing.examplesDay", { count: allowances.free.youglish })}</p></div>
       {choice("free")}
     </section>
-    {selected && <BottomSheet open onClose={() => !busy && select(null)}
-      title={selected === "free" ? t("billing.stop") : returning ? t("billing.keep", { plan: planName(selected) })
-        : t("billing.choose", { plan: planName(selected) })}>
+    {selected && <BottomSheet open onClose={() => !busy && setSelected(null)}
+      title={actionTitle(selected)}>
       <div className="access-stack">
         {selected !== "free" && <p className="plan-price"><strong>{`$${prices[selected]}`}</strong> {t("billing.month")}</p>}
-        <p>{deferred ? t("billing.effective", { plan: planName(current.plan), date: localTime(current.until) })
-          : returning ? t("billing.renew", { date: localTime(current.until) }) : t("billing.immediate")}</p>
+        <p>{timing(selected)}</p>
         {data.gift && <AccessStatus data={data} />}
         <p className="access-note">{t("billing.noCharge")}</p>
         <div className="ui-sheet__actions">
-          <Button disabled={busy} onClick={() => select(null)}>{t("chat.cancel")}</Button>
+          <Button disabled={busy} onClick={() => setSelected(null)}>{t("chat.cancel")}</Button>
           <Button variant="primary" loading={busy} onClick={confirm}>{t("billing.apply")}</Button>
         </div>
       </div>
@@ -120,10 +134,9 @@ export default function PlansPage() {
     <SiteNavigation active="settings" focus account={<SignedInSiteAccount />} />
     <main className="page-shell plans-page">
       <a className="access-link access-back" href="/settings#subscription"><ChevronRightIcon />{t("nav.settings")}</a>
-      {failed || data === null
-        ? <Notice tone="warning" action={<Button onClick={refresh}>{t("repeat.retry")}</Button>}>{t("billing.error")}</Notice>
-        : data ? <PlanPicker key={JSON.stringify([data.plan, data.paid, data.gift])} data={data} update={update} refresh={refresh} />
-        : <Spinner />}
+      {(failed || data === null) && <Notice tone="warning" action={<Button onClick={refresh}>{t("repeat.retry")}</Button>}>{t("billing.error")}</Notice>}
+      {!failed && data === undefined && <Spinner />}
+      {!failed && data && <PlanPicker key={JSON.stringify([data.plan, data.paid, data.gift])} data={data} update={update} refresh={refresh} />}
     </main>
   </>;
 }

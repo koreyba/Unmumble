@@ -49,46 +49,38 @@ export async function simulate(db: D1Database, user: string, input: z.infer<type
     return syncSubscription(db, { ...base, plan, status: "active", periodEnd: now + 30 * day, nextPlan: null }, audit);
   }
   if (!old || !active) return false;
-  const next: SubscriptionSnapshot = { ...old, ...base };
+  const change = transition(old, input, now);
+  if (!change) return false;
+  return syncSubscription(db, { ...old, ...base, ...change }, audit);
+}
+
+function transition(old: PaidSource, { action, plan }: z.infer<typeof simulation>, now: number): Partial<PaidSource> | null {
   switch (action) {
     case "upgrade":
     case "downgrade":
-      if (!plan || plan === old.plan || old.status !== "active"
-        || includesPlan(plan, old.plan) !== (action === "upgrade")) return false;
-      if (action === "upgrade") next.plan = plan;
-      next.nextPlan = action === "downgrade" ? plan : null;
-      break;
+      return switchPlan(old, action, plan);
     case "cancel":
-      if (old.status !== "active") return false;
-      next.status = "canceling";
-      next.nextPlan = null;
-      break;
+      return old.status === "active" ? { status: "canceling", nextPlan: null } : null;
     case "resume":
-      if (old.status !== "canceling" && !(old.status === "active" && old.nextPlan)) return false;
-      next.status = "active";
-      next.nextPlan = null;
-      break;
+      if (old.status !== "canceling" && !(old.status === "active" && old.nextPlan)) return null;
+      return { status: "active", nextPlan: null };
     case "renew":
-      if (old.status === "canceling") return false;
-      next.status = "active";
-      next.plan = old.nextPlan ?? old.plan;
-      next.nextPlan = null;
-      next.periodEnd = Math.max(old.periodEnd, now) + 30 * day;
-      break;
+      if (old.status === "canceling") return null;
+      return { status: "active", plan: old.nextPlan ?? old.plan, nextPlan: null,
+        periodEnd: Math.max(old.periodEnd, now) + 30 * day };
     case "fail":
-      if (old.status !== "active") return false;
-      next.status = "grace";
-      next.periodEnd = now;
-      break;
+      return old.status === "active" ? { status: "grace", periodEnd: now } : null;
     case "expire":
-      next.status = "canceling";
-      next.periodEnd = now;
-      next.nextPlan = null;
-      break;
+      return { status: "canceling", periodEnd: now, nextPlan: null };
     case "refund":
-      next.status = "revoked";
-      next.nextPlan = null;
-      break;
+      return { status: "revoked", nextPlan: null };
+    default:
+      return null;
   }
-  return syncSubscription(db, next, audit);
+}
+
+function switchPlan(old: PaidSource, action: "upgrade" | "downgrade", plan?: PaidSource["plan"]) {
+  if (!plan || plan === old.plan || old.status !== "active") return null;
+  if (includesPlan(plan, old.plan) !== (action === "upgrade")) return null;
+  return action === "upgrade" ? { plan, nextPlan: null } : { nextPlan: plan };
 }

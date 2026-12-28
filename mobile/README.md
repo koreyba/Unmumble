@@ -24,6 +24,10 @@ npm run ios
 
 Open `ios/App/App.xcodeproj` and select the same signing team for App and Translate. Both require Keychain Sharing for the session group in `Session.entitlements` and App Groups with `group.online.unmumble.app` for the verified popup. Run the app from Xcode. Use the npm scripts after changing shared screens, web assets or Android sources. A plain Capacitor sync skips the Android overlay.
 
+## Pull to refresh
+
+On packaged screens, drag down from the top until the refresh icon changes color and release. This reloads the current URL and fetches fresh account data. Check that the selected Practice tab survives a refresh and that scrolling, swiping a row, dragging a card and interacting with an open dialog do not trigger it.
+
 ## Android pronunciation and links
 
 The APK supplies an English TextToSpeech adapter when Android WebView lacks speech synthesis. Capacitor loads it before both packaged and OTA pages. Check pronunciation in Library, Practice, Review and the trainer with an English system voice installed. Tapping again or leaving the app stops playback.

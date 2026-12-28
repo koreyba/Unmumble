@@ -52,28 +52,33 @@ function SentenceBoard({row, item}: Readonly<{row: Question; item: Sentence}>) {
 
   const { root, lift, cancelDrag, bind } = useChipDrag(destination, place);
   const over = lift?.over;
-  const feedback = row.mark === "yes" ? "✓ " + t("exercise.correct") + " · " + row.value
-    : row.mark === "no" ? item.hint || t("exercise.retry")
-    : t(order.length ? "exercise.reorder" : "exercise.assemble");
+  let feedback = t(order.length ? "exercise.reorder" : "exercise.assemble");
+  if (row.mark === "no") feedback = item.hint || t("exercise.retry");
+  if (row.mark === "yes") feedback = "✓ " + t("exercise.correct") + " · " + row.value;
+
+  function edge(index: number) {
+    if (over === index) return "before";
+    if (over === order.length && index === order.length - 1) return "after";
+  }
 
   return (
-    <div className="sentence-builder" ref={root} onKeyDown={event => {
-      if (event.key === "Escape") cancelDrag();
-    }}>
+    <div className="sentence-builder" ref={root}>
       <div className="sentence-prompt" dir="auto">{item.prompt}</div>
-      <div className="sentence-tray" lang="en" role="group" aria-label={item.prompt}
+      <fieldset className="sentence-tray" lang="en" aria-label={item.prompt}
         data-mark={row.mark} data-over={over != null && over >= 0 || undefined}>
         {order.map((id, i) => (
           <button type="button" key={id}
-            data-edge={over === i ? "before" : over === order.length && i === order.length - 1 ? "after" : undefined}
+            data-edge={edge(i)}
+            onKeyDown={event => { if (event.key === "Escape") cancelDrag(); }}
             {...bind(id, () => place(id, RETURN_TO_BANK))}>{item.parts[id]}</button>
         ))}
         {row.value && <span className="sentence-end">{item.end}</span>}
-      </div>
-      <div className="sentence-feedback" role="status" data-mark={row.mark}>{feedback}</div>
+      </fieldset>
+      <output className="sentence-feedback" data-mark={row.mark}>{feedback}</output>
       <div className="sentence-bank" lang="en" data-over={over === RETURN_TO_BANK || undefined}>
         {bank.map(id => (
           <button type="button" key={id} disabled={order.includes(id)}
+            onKeyDown={event => { if (event.key === "Escape") cancelDrag(); }}
             {...bind(id, () => place(id, order.length))}>{item.parts[id]}</button>
         ))}
       </div>

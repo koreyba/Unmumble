@@ -1,6 +1,6 @@
 import type { AiChatPublicMessage } from "../public-contracts.ts";
 
-// One versioned, final attachment inside the existing canonical text message.
+// One versioned attachment inside the existing canonical text message.
 // Ordinary HTML, Markdown code fences and vocabulary openings are never runnable.
 const FENCE = "```";
 const MARKER = FENCE + "unmumble-v1";
@@ -14,12 +14,17 @@ export function readExercise(text: string) {
   const intro = text.slice(0, offset).trim();
   const invalid = { intro, source: null };
   const block = text.slice(offset).trimEnd();
-  if (intro.includes(FENCE) || !block.startsWith(MARKER + "\n") || !block.endsWith("\n" + FENCE)) {
+  const end = block.indexOf(FENCE, MARKER.length);
+  if (intro.includes(FENCE) || !block.startsWith(MARKER + "\n") || end < 0 || block[end - 1] !== "\n") {
     return invalid;
   }
-  const source = block.slice(MARKER.length + 1, -FENCE.length).trim();
-  if (!source || source.length > MAX_SOURCE || source.includes(FENCE)) return invalid;
-  return { intro, source };
+  const source = block.slice(MARKER.length + 1, end).trim();
+  if (!source || source.length > MAX_SOURCE) return invalid;
+  const after = block.slice(end + FENCE.length);
+  if (!after) return { intro, source };
+  // Only data templates can have a follow-up. Custom code must still be final.
+  if (!source.startsWith("{") || !after.startsWith("\n") || after.includes(FENCE)) return invalid;
+  return { intro: [intro, after.trim()].filter(Boolean).join("\n\n"), source };
 }
 
 export function isExerciseAnswer(id?: string) {

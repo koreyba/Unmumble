@@ -129,6 +129,7 @@ it("persists a completed exercise and grades through a tool-free turn, including
   expect(retry.doStreamCalls[0].tools ?? []).toHaveLength(0);
   const inputs = JSON.stringify(retry.doStreamCalls[0].prompt.slice(1));
   expect(inputs).toContain("EXERCISE_DATA");
+  expect(inputs).toContain("Give feedback on this submission in the configured explanation language");
   expect(inputs).toContain("Choose a verb.");
   expect(inputs).not.toContain("function act");
   const normal = script(["OK"]);

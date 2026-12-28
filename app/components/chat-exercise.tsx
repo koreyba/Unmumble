@@ -18,7 +18,7 @@ function ExerciseSurface({ source, busy, onSubmit }: Readonly<ExerciseProps>) {
   const answer = state.answer;
   return (
     <>
-      {state.status === "loading" && <span role="status">{t("exercise.loading")}</span>}
+      {state.status === "loading" && <output>{t("exercise.loading")}</output>}
       {state.status === "failed" && <p role="alert">{t("exercise.error")}</p>}
       {state.status === "ready" && <small>{t("exercise.privacy")}</small>}
       <div ref={host} className="exercise-surface" />

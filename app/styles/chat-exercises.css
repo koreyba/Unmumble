@@ -60,8 +60,8 @@
   background: var(--color-control-background);
 }
 .exercise-sentence input { width: 7em; text-align: center; }
-.exercise-line [role=status] { font-size: 13px; font-weight: 600; }
-.exercise-line [role=status]:empty { display: none; }
+.exercise-line output { font-size: 13px; font-weight: 600; }
+.exercise-line output:empty { display: none; }
 .exercise-check { margin-top: 6px; }
 .exercise-check small { flex: 1; min-width: 68px; }
 .exercise-gap {
@@ -77,6 +77,7 @@
   text-align: center;
   font-weight: 600;
 }
+.exercise-options, .sentence-tray { min-width: 0; margin: 0; padding: 0; border: 0; }
 .exercise-options { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 7px; }
 .exercise-options button { min-width: min(68px, 100%); font-weight: 550; }
 .exercise-matching, .sentence-builder { position: relative; user-select: none; -webkit-user-select: none; }
@@ -150,7 +151,7 @@
 .sentence-tray[data-mark="yes"] { background: var(--color-success-background); border-style: solid; }
 .sentence-builder [data-over] { outline: 2px solid var(--exercise-accent); outline-offset: 2px; }
 .sentence-end { font-size: 20px; margin-inline-start: -4px; }
-.sentence-feedback { font-size: 13px; color: var(--color-text-secondary); margin: 9px 0 15px; }
+.sentence-feedback { display: block; font-size: 13px; color: var(--color-text-secondary); margin: 9px 0 15px; }
 .sentence-builder button {
   font-size: 16px;
   font-weight: 550;

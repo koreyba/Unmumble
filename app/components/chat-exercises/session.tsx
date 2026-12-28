@@ -44,10 +44,11 @@ export function TemplateSession({ task, busy, onSubmit }: Readonly<FeedbackProps
   const rows = pages[page].map((index): Question => {
     const {response, checked} = attempts[index];
     const value = answers[index];
+    const incorrect = checked && value.trim() ? "no" : undefined;
     return {
       index, value, item: task.items[index],
       order: Array.isArray(response) ? response : undefined,
-      mark: solved[index] ? "yes" : checked && value.trim() ? "no" : undefined,
+      mark: solved[index] ? "yes" : incorrect,
       answer(next, check = true) {
         setReview(false);
         setAttempts(prev => prev.map((entry, i) => i === index ? {response:next, checked:check} : entry));
@@ -64,7 +65,7 @@ export function TemplateSession({ task, busy, onSubmit }: Readonly<FeedbackProps
     <div className="exercise-template">
       <div className="exercise-progress">
         <progress value={score} max={task.items.length} aria-label={t("exercise.title")} />
-        <span role="status">{t("exercise.score", {score, total: task.items.length})}</span>
+        <output>{t("exercise.score", {score, total: task.items.length})}</output>
       </div>
       <Renderer key={page} rows={rows} />
       {pages.length > 1 && <div className="exercise-pages">

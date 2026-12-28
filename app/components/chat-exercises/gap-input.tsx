@@ -8,7 +8,7 @@ export function GapInput({ rows }: TemplateProps) {
   const t = useTranslate();
   return (
     <GapList rows={rows}
-      field={({item, value, mark, answer, index}) => (
+      renderField={({item, value, mark, answer, index}) => (
         <input aria-label={`${index+1}. ${item.prompt}`} aria-invalid={mark === "no"}
           autoCapitalize="none" autoComplete="off" autoCorrect="off" spellCheck={false}
           maxLength={MAX_INPUT} data-mark={mark} value={value}
@@ -21,7 +21,7 @@ export function GapInput({ rows }: TemplateProps) {
           }}
         />
       )}
-      below={({item, value, mark, answer}) => (
+      renderBelow={({item, value, mark, answer}) => (
         <div className="exercise-check">
           <small dir="auto">{"hint" in item && item.hint}</small>
           <Button size="sm" disabled={!value.trim() || mark === "yes"} onClick={() => answer(value)}>

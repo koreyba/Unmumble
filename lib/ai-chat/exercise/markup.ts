@@ -15,18 +15,21 @@ const properties = new Set([
 ]);
 
 // CSS is data. Never forward a stylesheet, a selector or a function to the browser.
+function allowedValue(key: string, value: string) {
+  if (!value || value.length > 64 || !/^[a-z\d#.% -]+$/u.test(value)) return false;
+  if (/\d{4}|\de\d|-[.\d]/u.test(value)) return false;
+  if (key === "display") return /^(?:block|flex|inline|inline-block|inline-flex|none)$/u.test(value);
+  if (key === "font-size") return /^(?:1[2-9]|2\d|3[0-2])px$/u.test(value);
+  if (key === "line-height") return /^[12](?:\.\d)?$/u.test(value);
+  return key === "font-weight" || !/\d(?:em|rem|vh|vw|cm|in|pt|ex|lh|ch)/u.test(value);
+}
+
 function declarations(source: string) {
   const result: Record<string, string> = {};
   for (const pair of source.split(";")) {
     const [name, raw] = pair.split(":").map(s => s.trim().toLowerCase());
     const key = name === "background" ? "background-color" : name;
-    if (!properties.has(key) || !raw || raw.length > 64) continue;
-    if (!/^[a-z0-9#.% -]+$/u.test(raw) || /[0-9]{4}|[0-9]e[0-9]|-[.0-9]/u.test(raw)) continue;
-    if (key === "display" && !/^(?:block|flex|inline|inline-block|inline-flex|none)$/u.test(raw)) continue;
-    if (key === "font-size" && !/^(?:1[2-9]|2[0-9]|3[0-2])px$/u.test(raw)) continue;
-    if (key === "line-height" && !/^[12](?:\.[0-9])?$/u.test(raw)) continue;
-    if (key !== "font-weight" && /[0-9](?:em|rem|vh|vw|cm|in|pt|ex|lh|ch)/u.test(raw)) continue;
-    result[key] = raw;
+    if (properties.has(key) && allowedValue(key, raw)) result[key] = raw;
   }
   return result;
 }
@@ -67,6 +70,17 @@ export function compileExercise(source: string, replacement = false) {
   let program: string | null = null;
   let css = "";
   let count = 0;
+  function readResource(node: Tree.Element, depth: number) {
+    if (depth !== 0 || node.attrs.length) throw new Error("Invalid resource");
+    const content = node.childNodes.map(n => "value" in n ? n.value : "").join("");
+    if (node.tagName === "style") {
+      css += content;
+      return;
+    }
+    if (replacement || program !== null) throw new Error("Unexpected script");
+    program = content;
+  }
+
   function convert(node: Tree.ChildNode, depth: number): ExerciseNode | null {
     if (++count > 300 || depth > 16) throw new Error("Markup too complex");
     if (node.nodeName === "#text" && "value" in node) return node.value;
@@ -76,13 +90,7 @@ export function compileExercise(source: string, replacement = false) {
     }
     const tag = node.tagName;
     if (tag === "style" || tag === "script") {
-      if (depth !== 0 || node.attrs.length) throw new Error("Invalid resource");
-      const content = node.childNodes.map(n => "value" in n ? n.value : "").join("");
-      if (tag === "style") css += content;
-      else {
-        if (replacement || program !== null) throw new Error("Unexpected script");
-        program = content;
-      }
+      readResource(node, depth);
       return null;
     }
     if (!tags.has(tag)) throw new Error("Unsupported element");

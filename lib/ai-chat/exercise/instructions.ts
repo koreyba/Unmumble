@@ -16,11 +16,12 @@ export const EXERCISE_INSTRUCTIONS = [
 ].join("\n");
 
 function data(value: unknown) {
-  return "EXERCISE_DATA " + JSON.stringify(value).replaceAll("<", "\\u003c").replaceAll(">", "\\u003e");
+  return "EXERCISE_DATA " + JSON.stringify(value).replaceAll("<", String.raw`\u003c`).replaceAll(">", String.raw`\u003e`);
 }
 
 export function feedbackRequest(answer: string, task?: string) {
-  return "Give English feedback on this exercise submission only.\n" + data({ task: task?.slice(0, 600), answer });
+  return "Give feedback on this submission in the configured explanation language. Keep English examples in English.\n"
+    + data({ task: task?.slice(0, 600), answer });
 }
 
 export function pastExerciseMessage(role: string, content: string, id?: string) {

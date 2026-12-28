@@ -15,7 +15,7 @@ test("only one bounded final v1 attachment is recognized", () => {
   for (const plain of [source, '```html\n' + source + '\n```', 'quote ' + packet.slice(11)]) {
     assert.equal(readExercise(plain), null);
   }
-  for (const malformed of [packet.slice(0,-1),packet + " more",packet + "\n" + packet, fence + 'x'.repeat(MAX_SOURCE + 1) + '\n```']) {
+  for (const malformed of [packet.slice(0,-1),packet + " more",packet + "\nMore.",packet + "\n" + packet, fence + 'x'.repeat(MAX_SOURCE + 1) + '\n```']) {
     assert.equal(readExercise(malformed)?.source, null);
   }
 });

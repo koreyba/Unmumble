@@ -23,7 +23,8 @@ const input = z.strictObject({
 });
 const pair = z.strictObject({ prompt: plain(96), answer: word });
 const fragments = z.array(plain(48).refine(part => !/[.!?]$/u.test(part))).min(2).max(16);
-const signature = (parts: string[]) => JSON.stringify([...parts].sort());
+const signature = (parts: string[]) =>
+  JSON.stringify(parts.map(normalizeAnswer).sort((a, b) => a.localeCompare(b, "en")));
 const sentence = z.strictObject({
   prompt: plain(180),
   parts: fragments,

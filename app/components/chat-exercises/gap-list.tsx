@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { useTranslate } from "../interface-language";
 import type { Question, TemplateProps } from "./session";
 
-export function GapList({ rows, field, below }: TemplateProps & {
-  field: (row: Question) => ReactNode;
-  below?: (row: Question) => ReactNode;
+export function GapList({ rows, renderField, renderBelow }: TemplateProps & {
+  renderField: (row: Question) => ReactNode;
+  renderBelow?: (row: Question) => ReactNode;
 }) {
   const t = useTranslate();
   return (
@@ -14,13 +14,13 @@ export function GapList({ rows, field, below }: TemplateProps & {
         return (
           <li key={row.index}>
             <div className="exercise-line">
-              <span className="exercise-sentence" lang="en">{before}{field(row)}{after}</span>
-              <span role="status" data-mark={row.mark}>
+              <span className="exercise-sentence" lang="en">{before}{renderField(row)}{after}</span>
+              <output data-mark={row.mark}>
                 {row.mark === "yes" && <>✓ {t("exercise.correct")}</>}
                 {row.mark === "no" && t("exercise.retry")}
-              </span>
+              </output>
             </div>
-            {below?.(row)}
+            {renderBelow?.(row)}
           </li>
         );
       })}

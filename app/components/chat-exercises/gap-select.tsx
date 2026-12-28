@@ -2,7 +2,7 @@ import { GapList } from "./gap-list";
 import type { TemplateProps } from "./session";
 
 export function GapSelect({ rows }: TemplateProps) {
-  return <GapList rows={rows} field={({ item, value, mark, answer, index }) => (
+  return <GapList rows={rows} renderField={({ item, value, mark, answer, index }) => (
     <select aria-label={`${index+1}. ${item.prompt}`} value={value}
       data-mark={mark} aria-invalid={mark === "no"} onChange={event => answer(event.target.value)}>
       <option value="" disabled>—</option>

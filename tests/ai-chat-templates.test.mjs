@@ -24,6 +24,29 @@ test("the model examples and short or long variations pass the real attachment b
   }
 });
 
+test("a single closed JSON template tolerates a follow-up sentence as ordinary text", () => {
+  const task = {template:"gap-buttons", items:[templates["gap-buttons"].example]};
+  const message = "Choose.\n```unmumble-v1\n" + JSON.stringify(task) + "\n```";
+  const result = readExercise(message + "\n\nWant another?");
+  assert.deepEqual(parseTemplate(result.source), task);
+  assert.equal(result.intro, "Choose.\n\nWant another?");
+  for (const suffix of [" inline", "\n" + message, "\n```html\n<p>Hi</p>\n```"]) {
+    assert.equal(readExercise(message + suffix).source, null);
+  }
+});
+
+test("sentence alternatives can capitalize a moved word but must keep every chunk", () => {
+  const parts = ["I", "don't", "drink", "coffee", "in", "the", "morning"];
+  const parse = first => parseTemplate(JSON.stringify({template:"build-sentence",items:[{
+    prompt:"Я не пью кофе по утрам.", parts, end:".",
+    accept:[[first, "the", "morning", "I", "don't", "drink", "coffee"]],
+  }]}));
+  const task = parse("In");
+  assert.ok(task);
+  assert.ok(correct(task.items[0], "in the morning I don't drink coffee."));
+  assert.equal(parse("During"), null);
+});
+
 test("reject malformed templates, ambiguous options and undeclared instructions", () => {
   const {example: gap} = templates["gap-buttons"];
   const valid = {template:"gap-buttons", items:[gap]};

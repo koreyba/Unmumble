@@ -52,6 +52,19 @@ async function startProgram(source: string) {
   };
 }
 
+function applyPatches(result: Record<string, unknown>, ids: Set<string>, update: ExerciseUpdate) {
+  for (const key of ["text", "hidden", "disabled"] as const) {
+    const changes = result[key];
+    if (changes === undefined) continue;
+    if (!record(changes)) throw new Error("Invalid patch");
+    const expected = key === "text" ? "string" : "boolean";
+    for (const [id, value] of Object.entries(changes)) {
+      if (!ids.has(id) || typeof value !== expected) throw new Error("Invalid patch target");
+    }
+    Object.assign(update, { [key]: changes });
+  }
+}
+
 export async function createExercise(source: string) {
   let view = compileExercise(source);
   const program = view.program ? await startProgram(view.program) : null;
@@ -72,17 +85,7 @@ export async function createExercise(source: string) {
         update.nodes = view.nodes;
       }
       if ("answer" in result) update.answer = checkAnswer(result.answer);
-      for (const key of ["text", "hidden", "disabled"] as const) {
-        const changes = result[key];
-        if (changes === undefined) continue;
-        if (!record(changes)) throw new Error("Invalid patch");
-        for (const [id, value] of Object.entries(changes)) {
-          if (!view.ids.has(id) || typeof value !== (key === "text" ? "string" : "boolean")) {
-            throw new Error("Invalid patch target");
-          }
-        }
-        Object.assign(update, { [key]: changes });
-      }
+      applyPatches(result, view.ids, update);
       return update;
     },
   };

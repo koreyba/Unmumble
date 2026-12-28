@@ -1,27 +1,5 @@
 import { MAX_ANSWER, type ExerciseNode, type ExerciseRequest, type ExerciseUpdate } from "./protocol.ts";
-
-const baseRules = `
-  :host { display:block; min-width:0; contain:content; max-height: min(60vh, 560px);
-    overflow:auto; overflow-wrap:anywhere; color:inherit; font:inherit; }
-  * { box-sizing:border-box; max-width:100%; min-width:0 }
-  [hidden] { display:none !important }
-  :focus-visible { outline:2px solid var(--color-interactive-solid); outline-offset:2px }
-  :is(p,h2,h3,h4,ol,ul):first-child { margin-top:0 }
-  :is(p,h2,h3,h4,ol,ul):last-child { margin-bottom:0 }
-  p,h2,h3,h4 { margin: 0 0 .65em; line-height:1.45 }
-  h2,h3,h4 { font-size:1.1em }
-  button,select,input,textarea {
-    color:inherit; background:var(--color-surface, transparent); font:inherit; font-size:16px;
-    min-height:44px; padding:8px 12px; margin:4px 3px 4px 0; border-radius:12px;
-    border:1px solid var(--color-interactive-border, currentColor);
-  }
-  input:not([type=checkbox]),textarea { display:block; width:100% }
-  input[type=checkbox] { min-height:0; width:18px; height:18px; vertical-align:middle }
-  button,summary { cursor:pointer; font-weight:600 }
-  button:hover { background:var(--color-overlay-soft) }
-  button:disabled { opacity:.55; cursor:default }
-  table { border-collapse:collapse } td,th { padding:5px; border:1px solid var(--color-border) }
-`;
+import baseRules from "./surface.css?inline";
 
 // Only the trusted compiler produces these nodes. No DOM parsing of strings,
 // guest event handlers, URL-bearing attributes or stylesheet injection.
@@ -32,9 +10,17 @@ function materialize(node: ExerciseNode): Node {
   for (const key of ["hidden", "disabled", "aria-label", "lang", "placeholder", "for", "value", "selected", "checked"]) {
     if (Object.hasOwn(node.attrs, key)) el.setAttribute(key, node.attrs[key]);
   }
-  if (el instanceof HTMLButtonElement) el.type = "button";
+  // Class names in generated markup are private to the allowlisted CSS matcher.
+  if (el instanceof HTMLButtonElement) {
+    el.type = "button";
+    el.className = "ui-button";
+  }
+  if (el instanceof HTMLSelectElement) el.className = "ui-select";
   if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
-    if (el instanceof HTMLInputElement) el.type = node.attrs.type === "checkbox" ? "checkbox" : "text";
+    if (el instanceof HTMLInputElement) {
+      el.type = node.attrs.type === "checkbox" ? "checkbox" : "text";
+      if (el.type === "text") el.className = "ui-input";
+    } else el.className = "ui-textarea";
     el.autocomplete = "off";
     el.maxLength = MAX_ANSWER;
     el.spellcheck = false;

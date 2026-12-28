@@ -34,7 +34,7 @@ const sentence = z.strictObject({
 }).refine(({ parts, accept }) =>
   new Set(parts.map(normalizeAnswer)).size > 1 &&
   parts.join(" ").length < MAX_INPUT &&
-  (accept ?? []).every(order => signature(order) === signature(parts))
+  (accept ?? []).every(order => order.join(" ").length < MAX_INPUT && signature(order) === signature(parts))
 );
 
 const schemas = {
@@ -46,10 +46,18 @@ const schemas = {
 } satisfies Record<TemplateId, z.ZodType>;
 
 export type ExerciseItem = z.infer<(typeof schemas)[TemplateId]>;
-export type Template = { template: TemplateId; items: ExerciseItem[] };
+export const themeSchema = z.strictObject({
+  accent: z.string().regex(/^#[\da-f]{6}$/iu).optional(),
+  fontSize: z.number().int().min(14).max(22).optional(),
+  radius: z.number().int().min(0).max(28).optional(),
+});
+export type ExerciseTheme = z.infer<typeof themeSchema>;
+export type Template = { template: TemplateId; items: ExerciseItem[]; theme?: ExerciseTheme };
 
 // The envelope is parsed before the item schema is looked up. Never dispatch arbitrary names.
-const envelope = z.strictObject({ template: z.string(), items: z.array(z.unknown()).min(1) });
+const envelope = z.strictObject({
+  template: z.string(), items: z.array(z.unknown()).min(1), theme: themeSchema.optional(),
+});
 export function parseTemplate(source: string): Template | null {
   if (source.length > MAX_SOURCE) return null;
   let json: unknown;
@@ -59,17 +67,28 @@ export function parseTemplate(source: string): Template | null {
   const template = parsed.data.template as TemplateId;
   const result = schemas[template].array().safeParse(parsed.data.items);
   if (!result.success) return null;
-  return { template, items: result.data };
+  return { ...parsed.data, template, items: result.data };
 }
 
 export function answerKey(item: ExerciseItem) {
   return "parts" in item ? item.parts.join(" ") + item.end : item.answer;
 }
 
+// A moved chunk may need different capitalization. Only use the spelling of
+// a complete accepted order, keeping the learner's actual sequence on a miss.
+export function orderedParts(item: Extract<ExerciseItem, { parts: string[] }>, order: number[]) {
+  const chosen = order.map(i => item.parts[i]);
+  if (order.length !== item.parts.length) return chosen;
+  const normalized = chosen.map(normalizeAnswer);
+  return [item.parts, ...(item.accept ?? [])].find(parts =>
+    parts.every((part, i) => normalizeAnswer(part) === normalized[i])
+  ) ?? chosen;
+}
+
 export function responseText(item: ExerciseItem, response: string | number[]) {
   if (typeof response === "string") return response;
   if (!("parts" in item) || response.length !== item.parts.length) return "";
-  return response.map(i => item.parts[i]).join(" ") + item.end;
+  return orderedParts(item, response).join(" ") + item.end;
 }
 
 export function correct(item: ExerciseItem, answer: string) {

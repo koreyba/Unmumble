@@ -1,4 +1,5 @@
 import { GapList } from "./gap-list";
+import { ChipButton } from "../ui";
 import type { TemplateProps } from "./session";
 
 export function GapButtons({ rows }: TemplateProps) {
@@ -8,8 +9,8 @@ export function GapButtons({ rows }: TemplateProps) {
       renderBelow={({item, value, mark, answer, index}) => (
         <fieldset className="exercise-options" lang="en" aria-label={`${index+1}. ${item.prompt}`}>
           {"options" in item && item.options.map(option => (
-            <button type="button" key={option} data-mark={option === value ? mark : undefined}
-              aria-pressed={option === value} onClick={() => answer(option)}>{option}</button>
+            <ChipButton key={option} data-mark={option === value ? mark : undefined}
+              active={option === value} onClick={() => answer(option)}>{option}</ChipButton>
           ))}
         </fieldset>
       )}

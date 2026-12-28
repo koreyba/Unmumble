@@ -16,7 +16,8 @@ import { ArrowDownIcon, MenuIcon, RetryIcon, SparkleIcon } from "@/app/component
 import { ChatSelectionActions } from "@/app/components/ai-chat-selection-actions";
 import { AiChatComposer } from "@/app/components/ai-chat-composer";
 import { ChatExercise } from "./chat-exercise";
-import { isExerciseAnswer, readExercise, savedExercises } from "@/lib/ai-chat/exercise/protocol";
+import { isExerciseAnswer, readExercise } from "@/lib/ai-chat/exercise/protocol";
+import { savedExercises } from "@/lib/ai-chat/exercise/history";
 import { ReportReply } from "@/app/components/report-reply";
 import { InteractiveEnglishText } from "@/app/components/interactive-english-text";
 import { Badge, Button, EmptyState, Notice } from "@/app/components/ui";

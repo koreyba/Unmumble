@@ -42,6 +42,11 @@ test("compiles only known elements, plain text, field properties and limited CSS
   }
 });
 
+test("six-digit colors survive numeric size limits without allowing arbitrary CSS", () => {
+  const { nodes } = compileExercise('<p style="color:#fff;background:#2563eb;border:1px solid #123456;width:4000px;padding:5000em;background-image:url(x)">Word</p>');
+  assert.deepEqual(nodes[0].style, {color:"#fff", "background-color":"#2563eb", border:"1px solid #123456"});
+});
+
 test("JavaScript keeps local state but has no browser, network, messaging, native or server bindings", async () => {
   const app = await createExercise(script(`
     let n=0;

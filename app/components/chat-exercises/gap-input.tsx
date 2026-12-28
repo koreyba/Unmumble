@@ -1,6 +1,6 @@
 import { MAX_INPUT } from "@/lib/ai-chat/exercise/templates/model";
 import { useTranslate } from "../interface-language";
-import { Button } from "../ui";
+import { Button, TextInput } from "../ui";
 import { GapList } from "./gap-list";
 import type { TemplateProps } from "./session";
 
@@ -9,7 +9,7 @@ export function GapInput({ rows }: TemplateProps) {
   return (
     <GapList rows={rows}
       renderField={({item, value, mark, answer, index}) => (
-        <input aria-label={`${index+1}. ${item.prompt}`} aria-invalid={mark === "no"}
+        <TextInput aria-label={`${index+1}. ${item.prompt}`} invalid={mark === "no"}
           autoCapitalize="none" autoComplete="off" autoCorrect="off" spellCheck={false}
           maxLength={MAX_INPUT} data-mark={mark} value={value}
           onChange={event => answer(event.target.value, false)}

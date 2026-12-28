@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { templateIds, templates } from "../lib/ai-chat/exercise/templates/catalog.ts";
+import { savedExercises } from "../lib/ai-chat/exercise/history.ts";
 import { EXERCISE_INSTRUCTIONS, pastExerciseMessage } from "../lib/ai-chat/exercise/instructions.ts";
 import { MAX_ANSWER, MAX_SOURCE, readExercise } from "../lib/ai-chat/exercise/protocol.ts";
-import { correct, exercisePages, MAX_INPUT, parseTemplate, reviewText } from "../lib/ai-chat/exercise/templates/model.ts";
+import { correct, exercisePages, MAX_INPUT, parseTemplate, responseText, reviewText } from "../lib/ai-chat/exercise/templates/model.ts";
 
 test("the model examples and short or long variations pass the real attachment boundary", () => {
   for (const template of templateIds) {
@@ -14,7 +15,7 @@ test("the model examples and short or long variations pass the real attachment b
       const message = "Try this.\n\n```unmumble-v1\n" + source + "\n```";
       const task = parseTemplate(readExercise(message).source);
       assert.deepEqual(task, {template, items});
-      assert.equal(pastExerciseMessage("assistant", message), "Try this.");
+      assert.equal(pastExerciseMessage("assistant", message), "Try this.\n[Interactive template]");
       const pages = exercisePages(task);
       assert.deepEqual(pages.flat(), items.map((_,i) => i));
       if (template === "match-translations") {
@@ -44,7 +45,39 @@ test("sentence alternatives can capitalize a moved word but must keep every chun
   const task = parse("In");
   assert.ok(task);
   assert.ok(correct(task.items[0], "in the morning I don't drink coffee."));
+  assert.equal(responseText(task.items[0], [4,5,6,0,1,2,3]), "In the morning I don't drink coffee.");
+  assert.equal(responseText(task.items[0], [4,5,6,0,1,3,2]), "in the morning I don't coffee drink.");
   assert.equal(parse("During"), null);
+});
+
+test("template styling is optional, bounded and cannot accept arbitrary CSS", () => {
+  const data = {template:"gap-buttons",items:[templates["gap-buttons"].example]};
+  const parse = theme => parseTemplate(JSON.stringify({...data, theme}));
+  const theme = {accent:"#2563eb", fontSize:18, radius:0};
+  assert.deepEqual(parse(theme), {...data, theme});
+  for (const unsafe of [{accent:"url(x)"},{accent:"#ff00ff;display:none"},{fontSize:1},{radius:100},{color:"red"},{position:"fixed"}]) {
+    assert.equal(parse(unsafe),null);
+  }
+  assert.match(EXERCISE_INSTRUCTIONS, /Unmumble.*default/);
+});
+
+test("style-only follow-ups are limited to saved data templates and can return to defaults", () => {
+  const task = {template:"gap-input",items:[templates["gap-input"].example]};
+  const row = (id, value) => ({id, status:"complete",role:"assistant",clientMessageId:id,
+    content:"Try this.\n```unmumble-v1\n" + (typeof value === "string" ? value : JSON.stringify(value)) + "\n```"});
+  const base = row("base",task);
+  const blue = row("blue",{restyle:{accent:"#2563eb"}});
+  const big = row("big",{restyle:{fontSize:19}});
+  const reset = row("reset",{restyle:{}});
+  const {exercises} = savedExercises([base,blue,big,reset]);
+  const read = id => parseTemplate(exercises.get(id).source);
+  assert.deepEqual(read("base"), task);
+  assert.deepEqual(read("big"), {...task,theme:{accent:"#2563eb",fontSize:19}});
+  assert.deepEqual(read("reset"),task);
+  for (const before of [[],[row("html","<p>Custom</p>")],[{...base,role:"user"}],
+    [{...base,status:"failed"}],[{...base,clientMessageId:"opening:1"}]]) {
+    assert.equal(savedExercises([...before,blue]).exercises.get("blue").source,null);
+  }
 });
 
 test("reject malformed templates, ambiguous options and undeclared instructions", () => {

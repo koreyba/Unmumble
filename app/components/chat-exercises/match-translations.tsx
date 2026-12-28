@@ -1,6 +1,7 @@
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import { answerKey, correct } from "@/lib/ai-chat/exercise/templates/model";
 import { useTranslate } from "../interface-language";
+import { Button, ChipButton } from "../ui";
 import type { TemplateProps } from "./session";
 import { shuffled, useChipDrag } from "./use-chip-drag";
 
@@ -59,7 +60,7 @@ export function MatchTranslations({ rows }: TemplateProps) {
           <li key={index} data-drop-row={i}>
             <div className="exercise-pair">
               <span lang="en">{item.prompt}</span>
-              <button type="button" className="exercise-target" disabled={mark === "yes"}
+              <Button className="exercise-target" disabled={mark === "yes"}
                 onKeyDown={handleKey}
                 aria-label={`${item.prompt} — ${value || t("exercise.match-translations")}`}
                 aria-pressed={target === i} data-over={lift?.over === i || undefined}
@@ -68,19 +69,19 @@ export function MatchTranslations({ rows }: TemplateProps) {
                   else { setMiss(null); setTarget(target === i ? null : i); }
                 }}>
                 {targetLabel(value, i)}
-              </button>
+              </Button>
             </div>
           </li>
         ))}
       </ol>
       <div className="exercise-bank">
         {bank.map(({ id, word }, i) => (
-          <button type="button" key={id} disabled={used[i]} aria-pressed={selected === i}
+          <ChipButton key={id} disabled={used[i]} active={selected === i}
             onKeyDown={handleKey}
             {...bind(i, () => {
               if (target !== null) place(i, target);
               else { setMiss(null); setSelected(selected === i ? null : i); }
-            })}>{word}</button>
+            })}>{word}</ChipButton>
         ))}
       </div>
       {lift && <span className="exercise-lift" aria-hidden="true"

@@ -68,6 +68,27 @@ test("isolates rendering, keeps drafts and only sends a reviewed answer via the 
   await expect(composer).toHaveValue("unfinished");
 });
 
+test("custom markup uses the site kit in both themes and keeps explicit colors scoped", async ({page}) => {
+  await load(page,[message(block('<input id="x"><button id="flip" class="ui-visually-hidden">Flip</button><button id="test" style="color:white;background:#2563eb">Custom</button><script>function act(){return {text:{flip:"Back"}}}</script>'))]);
+  const surface = page.locator(".exercise-surface");
+  const flip = surface.getByRole("button",{name:"Flip"});
+  const custom = surface.getByRole("button",{name:"Custom"});
+  await expect(flip).toHaveClass(/ui-button/);
+  await expect(flip).not.toHaveClass(/ui-visually-hidden/);
+  await expect(surface.getByRole("textbox")).toHaveClass("ui-input");
+  const colors = new Set<string>();
+  for (const mode of ["dark","light"]) {
+    await page.locator("html").evaluate((root, mode) => root.setAttribute("data-theme",mode),mode);
+    await expect(custom).toHaveCSS("background-color","rgb(37, 99, 235)");
+    await expect.poll(() => flip.evaluate(el => getComputedStyle(el).color)).toBe(
+      await page.locator(".chat-exercise").evaluate(el=>getComputedStyle(el).color));
+    colors.add(await flip.evaluate(el=>getComputedStyle(el).color));
+  }
+  expect(colors.size).toBe(2);
+  await flip.click();
+  await expect(surface.getByRole("button",{name:"Back"})).toBeVisible();
+});
+
 test("only complete assistant attachments run and reopening or restarting uses a fresh VM", async ({ page }) => {
   await load(page,[
     {...message(content),role:"user"},
@@ -202,6 +223,20 @@ test("saved dropdown exercises work without a worker and check on change", async
   await expect(first).toHaveValue("");
 });
 
+test("a style-only reply reuses the saved exercise without changing the original", async ({page}) => {
+  const change = message(block(JSON.stringify({restyle:{accent:"#2563eb",radius:4,fontSize:19}})),2);
+  await load(page,[template("gap-buttons",[gap]), change]);
+  const cards = page.locator(".chat-exercise");
+  const firstWord = cards.last().locator(".exercise-options .ui-chip").first();
+  await expect(firstWord).toHaveCSS("border-radius","4px");
+  await expect(firstWord).toHaveCSS("background-color","rgb(37, 99, 235)");
+  await expect(firstWord).toHaveCSS("font-size","19px");
+  await cards.last().getByRole("button",{name:"do",exact:true}).click();
+  await expect(cards.last().getByText("1 of 1 correct")).toBeVisible();
+  await cards.first().getByRole("button",{name:"Open"}).click();
+  await expect(cards.first().locator(".exercise-options .ui-chip").first()).not.toHaveCSS("border-radius","4px");
+});
+
 test("buttons insert the word and show a review only after an explicit request", async ({page}) => {
   await load(page, [template("gap-buttons", [gap])]);
   const card = page.locator(".chat-exercise");
@@ -328,6 +363,20 @@ test("sentence builder keeps partial work, checks on completion and supports reo
   await expect(card.getByText("0 of 3 correct")).toBeVisible();
   await expect(tray.locator("button")).toHaveCount(0);
   expect(await card.evaluate(el=>el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test("accepted word order keeps its capitalization in the tray, feedback and preview", async ({page}) => {
+  const prompt = "Вчера она ушла.";
+  await load(page,[template("build-sentence", [{
+    prompt, parts:["She","left","yesterday"], end:".", accept:[["Yesterday","she","left"]],
+  }])]);
+  const card = page.locator(".chat-exercise");
+  const bank = card.locator(".sentence-bank");
+  for (const name of ["yesterday","She","left"]) await bank.getByRole("button",{name,exact:true}).click();
+  await expect(card.locator(".sentence-tray button")).toHaveText(["Yesterday","she","left"]);
+  await expect(card.locator(".sentence-feedback")).toContainText("Yesterday she left.");
+  await card.getByRole("button",{name:"Review answers"}).click();
+  await expect(card.locator(".exercise-answer div")).toHaveText("1. " + prompt + " → Yesterday she left.");
 });
 
 test("sentence builder is available as an editable request", async ({page}) => {

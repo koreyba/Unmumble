@@ -1,5 +1,3 @@
-import type { AiChatPublicMessage } from "../public-contracts.ts";
-
 // One versioned attachment inside the existing canonical text message.
 // Ordinary HTML, Markdown code fences and vocabulary openings are never runnable.
 const FENCE = "```";
@@ -29,19 +27,6 @@ export function readExercise(text: string) {
 
 export function isExerciseAnswer(id?: string) {
   return Boolean(id?.startsWith(ANSWER_PREFIX));
-}
-
-export function savedExercises(messages: readonly AiChatPublicMessage[]) {
-  const exercises = new Map<string, NonNullable<ReturnType<typeof readExercise>>>();
-  let latest = "";
-  for (const message of messages) {
-    if (message.role !== "assistant" || message.status !== "complete"
-      || message.clientMessageId.startsWith("opening:")) continue;
-    const exercise = readExercise(message.content);
-    if (exercise) exercises.set(message.id, exercise);
-    if (exercise?.source) latest = message.id;
-  }
-  return { exercises, latest };
 }
 
 export function exerciseAnswerId(sourceId: string) {

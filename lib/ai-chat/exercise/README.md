@@ -5,7 +5,7 @@ The shared web and mobile chat can display one interactive attachment at the end
 ## Message lifecycle
 
 1. The tutor writes a short task in ordinary Markdown, then a single final code fence with the language name `unmumble-v1`. Its body is a template JSON object or a custom HTML fragment up to 12,000 UTF-16 code units. The existing text stream and database preserve it verbatim. For JSON templates only, any follow-up paragraph outside the single fence joins the task text. Ordinary HTML and HTML code samples still use the standard Markdown policy.
-2. `protocol.ts` indexes only complete assistant messages from the saved chat. User messages, vocabulary openings, live deltas and failed attempts cannot start an exercise. The existing list preview drops fenced code. Older clients may show source code.
+2. `history.ts` indexes only complete assistant messages from the saved chat. User messages, vocabulary openings, live deltas and failed attempts cannot start an exercise. The existing list preview drops fenced code. Older clients may show source code.
 3. `chat-exercise.tsx` activates a single exercise, defaulting to the newest. Built-in templates use local React state. Only custom HTML starts a worker. Restart, switching exercises, leaving the conversation, or reloading discards inputs and runtime state. A saved exercise can be reopened. An explicitly submitted answer and the tutor's reply stay in chat history.
 4. `exercise.worker.ts` parses the fragment and evaluates the script in a separate QuickJS WebAssembly instance. `browser.ts` creates elements in a contained shadow tree and applies changes. Only button clicks dispatch an action. Changes to a field invalidate an outstanding answer preview.
 5. The learner reviews the exact proposed text outside the generated surface and chooses whether to send it. The chat preserves any existing draft. The feedback turn carries an `exercise-v1:<source message id>:<uuid>` client message ID across retries. The server uses the saved turn, locates the task in the same owner's recent canonical history and passes untrusted data to the tutor with an empty tool set. If the task is outside that window, the submitted text must carry enough context by itself. A prefix can only reduce permissions. It supplies no authorization.
@@ -34,6 +34,14 @@ The tutor supplies one item per sentence. The learner sees the prompt and a shuf
 ```
 
 Each sentence has its own page. The session keeps the ordering as indices, so identical words are separate pieces. Only a complete sentence produces a reviewable answer. Changing the order or removing a piece invalidates the preview. The app supplies all drag, tap and keyboard behavior.
+
+## Appearance
+
+The site UI kit supplies cards, buttons, chips and fields. Custom activities import the same trusted `public/ui.css` through `surface.css?inline` inside the shadow root. The host chooses the classes for controls. Generated class names stay in the CSS matcher. Light and dark themes inherit the current chat palette. By default the tutor omits custom styling.
+
+On request a template can include an optional top-level `theme` with a six-digit hex `accent`, integer `fontSize` (14–22 px) or integer `radius` (0–28 px). Only these controls are mapped to local CSS variables. Grading, review and submission stay under host control.
+
+For a style-only follow-up send a single object such as `{"restyle":{"accent":"#2563eb","radius":8}}` in the same versioned fence. The client resolves this against the previous saved template in this conversation. It preserves the questions, creates a separate attempt and never replays custom HTML. An empty `restyle` restores the default appearance. A missing previous template fails closed. For bespoke layouts the tutor can generate a new HTML activity with the CSS subset below.
 
 ## Custom HTML authoring contract
 

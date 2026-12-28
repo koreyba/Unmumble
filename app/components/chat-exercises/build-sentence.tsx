@@ -1,6 +1,7 @@
 import { useState, type PointerEvent } from "react";
-import { correct, responseText, type ExerciseItem } from "@/lib/ai-chat/exercise/templates/model";
+import { correct, orderedParts, responseText, type ExerciseItem } from "@/lib/ai-chat/exercise/templates/model";
 import { useTranslate } from "../interface-language";
+import { ChipButton } from "../ui";
 import type { Question, TemplateProps } from "./session";
 import { shuffled, useChipDrag } from "./use-chip-drag";
 
@@ -37,6 +38,7 @@ function SentenceBoard({row, item}: Readonly<{row: Question; item: Sentence}>) {
   const t = useTranslate();
   const [bank] = useState(() => initialBank(item));
   const order = row.order ?? [];
+  const chosen = orderedParts(item, order);
 
   function place(id: number, position: number) {
     const previous = order.indexOf(id);
@@ -67,19 +69,19 @@ function SentenceBoard({row, item}: Readonly<{row: Question; item: Sentence}>) {
       <fieldset className="sentence-tray" lang="en" aria-label={item.prompt}
         data-mark={row.mark} data-over={over != null && over >= 0 || undefined}>
         {order.map((id, i) => (
-          <button type="button" key={id}
+          <ChipButton key={id}
             data-edge={edge(i)}
             onKeyDown={event => { if (event.key === "Escape") cancelDrag(); }}
-            {...bind(id, () => place(id, RETURN_TO_BANK))}>{item.parts[id]}</button>
+            {...bind(id, () => place(id, RETURN_TO_BANK))}>{chosen[i]}</ChipButton>
         ))}
         {row.value && <span className="sentence-end">{item.end}</span>}
       </fieldset>
       <output className="sentence-feedback" data-mark={row.mark}>{feedback}</output>
       <div className="sentence-bank" lang="en" data-over={over === RETURN_TO_BANK || undefined}>
         {bank.map(id => (
-          <button type="button" key={id} disabled={order.includes(id)}
+          <ChipButton key={id} disabled={order.includes(id)}
             onKeyDown={event => { if (event.key === "Escape") cancelDrag(); }}
-            {...bind(id, () => place(id, order.length))}>{item.parts[id]}</button>
+            {...bind(id, () => place(id, order.length))}>{item.parts[id]}</ChipButton>
         ))}
       </div>
       {lift && <span className="exercise-lift" lang="en" aria-hidden="true"

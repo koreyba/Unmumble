@@ -17,7 +17,8 @@ const properties = new Set([
 // CSS is data. Never forward a stylesheet, a selector or a function to the browser.
 function allowedValue(key: string, value: string) {
   if (!value || value.length > 64 || !/^[a-z\d#.% -]+$/u.test(value)) return false;
-  if (/\d{4}|\de\d|-[.\d]/u.test(value)) return false;
+  const dimensions = value.replace(/#[\da-f]{6}\b/gu, "#");
+  if (/\d{4}|\de\d|-[.\d]/u.test(dimensions)) return false;
   if (key === "display") return /^(?:block|flex|inline|inline-block|inline-flex|none)$/u.test(value);
   if (key === "font-size") return /^(?:1[2-9]|2\d|3[0-2])px$/u.test(value);
   if (key === "line-height") return /^[12](?:\.\d)?$/u.test(value);

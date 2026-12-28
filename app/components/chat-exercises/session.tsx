@@ -9,6 +9,7 @@ import { GapButtons } from "./gap-buttons";
 import { GapInput } from "./gap-input";
 import { MatchTranslations } from "./match-translations";
 import { BuildSentence } from "./build-sentence";
+import { exerciseStyle } from "./theme";
 
 type Attempt = { response: string | number[]; checked: boolean };
 
@@ -62,7 +63,7 @@ export function TemplateSession({ task, busy, onSubmit }: Readonly<FeedbackProps
   }
 
   return (
-    <div className="exercise-template">
+    <div className="exercise-template" style={exerciseStyle(task.theme)}>
       <div className="exercise-progress">
         <progress value={score} max={task.items.length} aria-label={t("exercise.title")} />
         <output>{t("exercise.score", {score, total: task.items.length})}</output>

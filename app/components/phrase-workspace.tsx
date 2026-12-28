@@ -220,11 +220,13 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
       if (seq === boardRequestSeqRef.current) setReviewBoard(data);
     } catch (reason) {
       if (reason instanceof Error && reason.name === "AbortError") return;
-      if (seq === boardRequestSeqRef.current) {
-        const locked = reason instanceof Error && reason.message === "billing.studyLocked";
-        if (locked) setReviewBoard(null);
-        setReviewError(locked ? "billing.studyLocked" : "repeat.loadError");
+      if (seq !== boardRequestSeqRef.current) return;
+      if (reason instanceof Error && reason.message === "billing.studyLocked") {
+        setReviewBoard(null);
+        setReviewError("billing.studyLocked");
+        return;
       }
+      setReviewError("repeat.loadError");
     } finally {
       if (seq === boardRequestSeqRef.current) {
         boardLoadingRef.current = false;

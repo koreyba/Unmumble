@@ -37,79 +37,89 @@ const mutation = z.discriminatedUnion("action", [
   support.extend({ action: z.literal("limit"), metric, limit: z.number().int().min(0).max(100_000_000).nullable() }).strict(),
 ]);
 
-async function admin(env: BillingEnv, actor: string, body: Record<string, unknown>, mock: boolean) {
-  const db = env.DB;
-  const directory = list.safeParse(body);
-  if (directory.success) return json(await listAccounts(env, directory.data.query, directory.data.page));
-  const selected = detail.safeParse(body);
-  const query = lookup.safeParse(body);
-  let target: { id: string; createdAt: string };
-  if (body.action === "simulate") {
-    if (!mock) return reject(404, "Not found.");
-    const parsed = simulateChange.safeParse(body);
-    if (!parsed.success) return reject(400, "Invalid simulation.");
-    const { event, reason } = parsed.data;
-    target = parsed.data.target;
-    const updated = await simulate(db, target.id, event, Date.now(), {
-      actor, createdAt: target.createdAt, reason, details: JSON.stringify(event),
-    });
-    if (!updated) return reject(409, "Invalid or stale transition.");
-  } else if (selected.success) {
-    const match = await db.prepare("SELECT id, created_at AS createdAt FROM users WHERE id = ?")
-      .bind(selected.data.id).first<typeof target>();
-    if (!match) return reject(404, "Account not found.");
-    target = match;
-  } else if (query.success) {
-    const rows = await db.prepare(`SELECT id, created_at AS createdAt FROM users
-      WHERE email = ? COLLATE NOCASE LIMIT 2`).bind(query.data.email).all<typeof target>();
-    if (!rows.results.length) return reject(404, "Account not found.");
-    if (rows.results.length > 1) return reject(409, "Multiple accounts share this email.");
-    target = rows.results[0];
-  } else {
-    const parsed = mutation.safeParse(body);
-    if (!parsed.success) return reject(400, "Invalid change. Include a reason.");
-    const input = parsed.data;
-    target = input.target;
-    const now = Date.now();
-    const id = target.id;
-    let write: D1PreparedStatement;
-    switch (input.action) {
-      case "grant":
-        if (input.until !== null && input.until <= now) return reject(400, "Select a future expiry.");
-        write = db.prepare(`INSERT INTO access_gifts(user_id, plan, until) VALUES (?, ?, ?)
-          ON CONFLICT(user_id) DO UPDATE SET plan = excluded.plan, until = excluded.until`)
-          .bind(id, input.plan, input.until);
-        break;
-      case "revoke":
-        write = db.prepare("DELETE FROM access_gifts WHERE user_id = ?").bind(id);
-        break;
-      case "reset":
-        write = input.metric === "youglish"
-          ? db.prepare("DELETE FROM daily_examples WHERE user_id = ? AND period = ?").bind(id, resetAt(input.metric, now))
-          : db.prepare("DELETE FROM usage_counters WHERE user_id = ? AND metric = ? AND period = ?")
-            .bind(id, input.metric, resetAt(input.metric, now));
-        break;
-      case "limit":
-        write = input.limit === null
-          ? db.prepare("DELETE FROM usage_limits WHERE user_id = ? AND metric = ?").bind(id, input.metric)
-          : db.prepare(`INSERT INTO usage_limits(user_id, metric, allowance) VALUES (?, ?, ?)
-            ON CONFLICT(user_id, metric) DO UPDATE SET allowance = excluded.allowance`)
-            .bind(id, input.metric, input.limit);
-    }
-    const { reason, action, ...details } = input;
-    // The NOT NULL constraint rolls the entire batch back on account recreation.
-    const audit = db.prepare(`INSERT INTO access_audit(user_id, actor, at, action, details, reason)
-      VALUES ((SELECT id FROM users WHERE id = ? AND created_at = ?), ?, ?, ?, ?, ?)`)
-      .bind(id, target.createdAt, actor, now, action, JSON.stringify({ ...details, target: undefined }), reason);
-    try {
-      await db.batch([audit, write]);
-    } catch (error) {
-      // Only a stale selection is a conflict. Preserve storage failures.
-      const current = await db.prepare("SELECT created_at FROM users WHERE id = ?").bind(id).first<{ created_at: string }>();
-      if (current?.created_at !== target.createdAt) return reject(409, "Account changed. Reopen the user.");
-      throw error;
-    }
+const adminAction = z.discriminatedUnion("action", [list, detail, lookup, simulateChange, ...mutation.options]);
+type SupportChange = z.infer<typeof mutation>;
+type Target = SupportChange["target"];
+
+function supportWrite(db: D1Database, input: SupportChange, now: number) {
+  const id = input.target.id;
+  switch (input.action) {
+    case "grant":
+      if (input.until !== null && input.until <= now) return reject(400, "Select a future expiry.");
+      return db.prepare(`INSERT INTO access_gifts(user_id, plan, until) VALUES (?, ?, ?)
+        ON CONFLICT(user_id) DO UPDATE SET plan = excluded.plan, until = excluded.until`)
+        .bind(id, input.plan, input.until);
+    case "revoke":
+      return db.prepare("DELETE FROM access_gifts WHERE user_id = ?").bind(id);
+    case "reset":
+      return input.metric === "youglish"
+        ? db.prepare("DELETE FROM daily_examples WHERE user_id = ? AND period = ?").bind(id, resetAt(input.metric, now))
+        : db.prepare("DELETE FROM usage_counters WHERE user_id = ? AND metric = ? AND period = ?")
+          .bind(id, input.metric, resetAt(input.metric, now));
+    case "limit":
+      return input.limit === null
+        ? db.prepare("DELETE FROM usage_limits WHERE user_id = ? AND metric = ?").bind(id, input.metric)
+        : db.prepare(`INSERT INTO usage_limits(user_id, metric, allowance) VALUES (?, ?, ?)
+          ON CONFLICT(user_id, metric) DO UPDATE SET allowance = excluded.allowance`)
+          .bind(id, input.metric, input.limit);
   }
+}
+
+async function applySupportChange(db: D1Database, actor: string, input: SupportChange) {
+  const { target, reason, action, ...details } = input;
+  const { id } = target;
+  const now = Date.now();
+  const write = supportWrite(db, input, now);
+  if (write instanceof Response) return write;
+  // The NOT NULL constraint rolls the entire batch back on account recreation.
+  const audit = db.prepare(`INSERT INTO access_audit(user_id, actor, at, action, details, reason)
+    VALUES ((SELECT id FROM users WHERE id = ? AND created_at = ?), ?, ?, ?, ?, ?)`)
+    .bind(id, target.createdAt, actor, now, action, JSON.stringify(details), reason);
+  try {
+    await db.batch([audit, write]);
+  } catch (error) {
+    // Only a stale selection is a conflict. Preserve storage failures.
+    const current = await db.prepare("SELECT created_at FROM users WHERE id = ?").bind(id).first<{ created_at: string }>();
+    if (current?.created_at !== target.createdAt) return reject(409, "Account changed. Reopen the user.");
+    throw error;
+  }
+  return target;
+}
+
+async function adminTarget(db: D1Database, actor: string, input: Exclude<z.infer<typeof adminAction>, { action: "list" }>) {
+  switch (input.action) {
+    case "detail":
+      return await db.prepare("SELECT id, created_at AS createdAt FROM users WHERE id = ?")
+        .bind(input.id).first<Target>() ?? reject(404, "Account not found.");
+    case "lookup": {
+      const rows = await db.prepare(`SELECT id, created_at AS createdAt FROM users
+        WHERE email = ? COLLATE NOCASE LIMIT 2`).bind(input.email).all<Target>();
+      if (!rows.results.length) return reject(404, "Account not found.");
+      if (rows.results.length > 1) return reject(409, "Multiple accounts share this email.");
+      return rows.results[0];
+    }
+    case "simulate": {
+      const { event, reason, target } = input;
+      const updated = await simulate(db, target.id, event, Date.now(), {
+        actor, createdAt: target.createdAt, reason, details: JSON.stringify(event),
+      });
+      return updated ? target : reject(409, "Invalid or stale transition.");
+    }
+    default:
+      return applySupportChange(db, actor, input);
+  }
+}
+
+async function admin(env: BillingEnv, actor: string, body: Record<string, unknown>, mock: boolean) {
+  if (body.action === "simulate" && !mock) return reject(404, "Not found.");
+  const parsed = adminAction.safeParse(body);
+  if (!parsed.success) return reject(400, "Invalid request. Include a reason for changes.");
+  const input = parsed.data;
+  if (input.action === "list") return json(await listAccounts(env, input.query, input.page));
+
+  const db = env.DB;
+  const target = await adminTarget(db, actor, input);
+  if (target instanceof Response) return target;
   const profile = await db.prepare("SELECT id, created_at AS createdAt, display_name AS name, email FROM users WHERE id = ? AND created_at = ?")
     .bind(target.id, target.createdAt).first<Profile>();
   if (!profile) return reject(404, "Account not found.");

@@ -47,7 +47,7 @@ test("prompt keeps vocabulary practice learner-led and explains in Russian", () 
   const result = build();
 
   assert.equal(result.id, "unmumble.vocabulary-practice");
-  assert.equal(result.version, "18");
+  assert.equal(result.version, "19");
   assert.match(result.system, /Safety rules take priority/);
   assert.match(result.system, /child exploitation/);
   assert.match(result.system, /focused English vocabulary practice partner/);
@@ -81,6 +81,24 @@ test("prompt keeps vocabulary practice learner-led and explains in Russian", () 
   assert.match(result.system, /Use Russian for explanations, feedback, and exercise instructions/);
   assert.match(result.system, /When the learner asks, generate examples, vary context, give translation exercises, check answers, and explain errors/);
   assert.deepEqual(result.messages, [{ role: "user", content: "Give me one example." }]);
+});
+
+test("teaching rules guide ordinary practice without overriding submitted exercise feedback", () => {
+  const practice = build().system;
+  const feedback = build({ exerciseFeedback: true }).system;
+  for (const rule of [
+    "Recognize follow-ups in an English exercise or roleplay",
+    "translate only the requested text",
+    "Distinguish errors from stylistic or regional preferences",
+    "Distinguish a usual pattern from an absolute rule",
+    "Use natural examples at the learner's requested difficulty",
+    "give one targeted clue and wait",
+    "Follow the separate grading rules for saved-card review",
+  ]) {
+    assert.equal(occurrenceCount(practice, rule), 1, rule);
+    assert.equal(occurrenceCount(feedback, rule), 0, rule);
+  }
+  assert.match(feedback, /Only evaluate the submitted English exercise independently/);
 });
 
 test("shortened exercise history gets a single format reminder without clipping the learner's request", () => {

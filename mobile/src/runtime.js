@@ -4,6 +4,9 @@ import { LiveUpdate } from "@capawesome/capacitor-live-update";
 import { activateBundle, channel, scheme, stageUpdate } from "./updates.js";
 import { beginLogin, demoLogin, finishLogin } from "./auth.js";
 import { nativeFetch } from "./transport.js";
+import { installPullToRefresh } from "./pull-to-refresh.js";
+
+window.addEventListener("DOMContentLoaded", installPullToRefresh, { once: true });
 
 async function checkUpdates(api) {
   const currentBundleId = await activateBundle(LiveUpdate, api, import.meta.env.MOBILE_POPUP_HASH);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { activateBundle } from "../src/updates.js";
 
@@ -86,6 +86,17 @@ test("mobile navigation includes the light and dark brand assets", () => {
   for (const theme of ["light", "dark"]) assert.ok(existsSync("www/brand/unmumble-logo-" + theme + ".png"));
 });
 
+test("Android App Links cover every navigable app screen without intercepting web actions", () => {
+  // Owner tools and billing are web-only. /logout would revoke the device session on page load.
+  const excluded = new Set(["/admin", "/plans", "/logout"]);
+  const pages = readdirSync("../app", { recursive: true })
+    .filter(file => /(^|\/)page\.tsx$/.test(file))
+    .map(file => "/" + file.replace(/\/?page\.tsx$/, ""))
+    .filter(path => !excluded.has(path));
+  const paths = JSON.parse(readFileSync("native/android/app-links.json"));
+  assert.deepEqual(paths.sort(), [...pages, "/trainer", "/trainer.html"].sort());
+});
+
 test("generated update archive matches the public key pinned in the app", { skip: !process.env.TEST_RELEASE }, async () => {
   const { createHash, verify } = await import("node:crypto");
   const config = JSON.parse(readFileSync("capacitor.config.json"));
@@ -107,6 +118,8 @@ test("release contains an installable signed APK and only public update assets",
   const entries = execFileSync("unzip", ["-Z1", apk], { encoding: "utf8" }).split("\n");
   assert.ok(entries.includes("assets/public/index.html"));
   assert.ok(entries.includes("assets/public/trainer.html"));
+  const pronunciation = execFileSync("unzip", ["-p", apk, "assets/public/pronunciation.js"]);
+  assert.ok(pronunciation.equals(readFileSync("native/android/pronunciation.js")));
   for (const [file, name] of [[apk, "assets/public/selection.html"], ["release/mobile/unmumble.aab", "base/assets/public/selection.html"]]) {
     assert.ok(execFileSync("unzip", ["-p", file, name]).equals(readFileSync("www/selection.html")));
   }
@@ -114,5 +127,14 @@ test("release contains an installable signed APK and only public update assets",
   const runtime = execFileSync("unzip", ["-p", apk, "assets/public/mobile-runtime.js"], { encoding: "utf8" });
   assert.match(runtime, /https:\/\/unmumble\.online\/mobile\/v2\//);
   assert.doesNotMatch(runtime, /127\.0\.0\.1/);
-  execFileSync("apksigner", ["verify", apk]);
+  const cert = execFileSync("apksigner", ["verify", "--print-certs", apk], { encoding: "utf8" });
+  const digest = cert.match(/Signer #1 certificate SHA-256 digest: ([a-f0-9]{64})/i)?.[1];
+  assert.ok(digest, "Missing APK signing certificate");
+  const statements = JSON.parse(readFileSync("../public/.well-known/assetlinks.json"));
+  const { appId } = JSON.parse(readFileSync("capacitor.config.json"));
+  assert.ok(statements.some(({ relation, target }) =>
+    relation.includes("delegate_permission/common.handle_all_urls") &&
+    target.namespace === "android_app" && target.package_name === appId &&
+    target.sha256_cert_fingerprints.includes(digest.toUpperCase().match(/../g).join(":"))
+  ), "App Links must trust the release signing certificate");
 });

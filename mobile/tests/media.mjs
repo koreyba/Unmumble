@@ -21,7 +21,7 @@ const widget = `
   window.onYouglishAPIReady();
 `;
 
-async function monitor(page) {
+export async function monitor(page) {
   const requests = [];
   page.on("request", request => {
     if (new URL(request.url()).hostname !== "localhost") requests.push(request.url());

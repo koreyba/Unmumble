@@ -24,6 +24,24 @@ npm run ios
 
 Open `ios/App/App.xcodeproj` and select the same signing team for App and Translate. Both require Keychain Sharing for the session group in `Session.entitlements` and App Groups with `group.online.unmumble.app` for the verified popup. Run the app from Xcode. Use the npm scripts after changing shared screens, web assets or Android sources. A plain Capacitor sync skips the Android overlay.
 
+## Pull to refresh
+
+On packaged screens, drag down from the top until the refresh icon changes color and release. This reloads the current URL and fetches fresh account data. Check that the selected Practice tab survives a refresh and that scrolling, swiping a row, dragging a card and interacting with an open dialog do not trigger it.
+
+## Android pronunciation and links
+
+The APK supplies an English TextToSpeech adapter when Android WebView lacks speech synthesis. Capacitor loads it before both packaged and OTA pages. Check pronunciation in Library, Practice, Review and the trainer with an English system voice installed. Tapping again or leaving the app stops playback.
+
+Add new navigable screens to `native/android/app-links.json`. The build uses this list for both the manifest and in-app navigation. Authentication, logout, APIs, owner tools and web checkout stay outside external app navigation. The local debug build uses `unmumble.test`.
+
+The website serves [assetlinks.json](../public/.well-known/assetlinks.json) for the signed Android package. If Play uses a different app signing certificate, add its SHA-256 fingerprint before distribution. After installing the release APK, check that Android reports `unmumble.online` as verified and opens the requested screen without specifying a package.
+
+```sh
+adb shell pm get-app-links online.unmumble.app
+adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://unmumble.online/practice
+adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d 'https://unmumble.online/trainer?phrase=hold%20off'
+```
+
 ## Account and selected text
 
 Apply D1 migration 0031 and serve the matching Worker before testing sign-in. Only the system browser handles Google login. A same-origin approval form issues a two-minute, single-use code bound to a device-generated verifier. The app exchanges it for an independent, revocable session. Only native storage sees the session token. The app and its text action use the same device session. Signing out of the app revokes it without logging the browser out.

@@ -3172,22 +3172,26 @@
       appendCaptionSegment(raw.slice(last), false);
     }
 
-    try {
-      el.speakTranslationBtn.hidden = typeof window.SpeechSynthesisUtterance !== "function"
-        || typeof window.speechSynthesis?.speak !== "function" || typeof window.speechSynthesis.cancel !== "function";
-    } catch {
-      // WebViews can block speech even when the constructor is present.
-      el.speakTranslationBtn.hidden = true;
-    }
+    import("/english-speech.js").then(({ getSynth, englishVoice, createEnglishUtterance }) => {
+      const synth = getSynth();
+      if (!synth) return;
+      // Start loading voices before the first tap. Keep speak() in the tap handler.
+      englishVoice(synth);
+      el.speakTranslationBtn.addEventListener("click", () => togglePronunciation(synth, createEnglishUtterance));
+      el.speakTranslationBtn.hidden = false;
+    }).catch(() => {
+      // Leave pronunciation hidden if the optional module is unavailable.
+    });
 
     function stopPronunciation() {
       if (!pronunciation) return;
+      const { synth } = pronunciation;
       pronunciation = null;
       el.speakTranslationBtn.setAttribute("aria-pressed", "false");
-      try { window.speechSynthesis.cancel(); } catch { /* The voice service may have stopped. */ }
+      try { synth.cancel(); } catch { /* The voice service may have stopped. */ }
     }
 
-    function togglePronunciation() {
+    function togglePronunciation(synth, createEnglishUtterance) {
       if (pronunciation) return stopPronunciation();
       const failed = () => {
         activeTranslation.speechFailed = true;
@@ -3196,17 +3200,16 @@
       activeTranslation.speechFailed = false;
       renderTranslationSave();
       try {
-        const utterance = new SpeechSynthesisUtterance(activeTranslation.source);
-        utterance.lang = "en-US";
+        const utterance = createEnglishUtterance(synth, activeTranslation.source);
         utterance.onend = utterance.onerror = event => {
-          if (pronunciation !== utterance) return;
+          if (pronunciation?.utterance !== utterance) return;
           pronunciation = null;
           el.speakTranslationBtn.setAttribute("aria-pressed", "false");
           if (event.type === "error") failed();
         };
-        pronunciation = utterance;
+        pronunciation = { synth, utterance };
         el.speakTranslationBtn.setAttribute("aria-pressed", "true");
-        window.speechSynthesis.speak(utterance);
+        synth.speak(utterance);
       } catch {
         stopPronunciation();
         failed();
@@ -4625,7 +4628,6 @@
     }
 
     el.clearTranslationBtn.addEventListener("click", hideTranslation);
-    el.speakTranslationBtn.addEventListener("click", togglePronunciation);
     window.addEventListener("pagehide", stopPronunciation);
     window.addEventListener("resize", () => {
       if (!el.translationInput.hidden) resizeTranslationInput();

@@ -969,7 +969,11 @@
   <script src="/video-progress-sync.js"></script>
   <script src="/practice-focus.js"></script>
   <script type="module">
-    import { renderSelectionToolbar } from "/selection-toolbar.js";
+    import { observeTextSelection, renderSelectionToolbar } from "/selection-toolbar.js";
+    observeTextSelection(el.captionText, {
+      capture: captureCaptionSelection,
+      clear: () => { if (practiceView) hideSelectionActions(); },
+    });
     mountSelectionToolbar(renderSelectionToolbar);
   </script>
   <script>
@@ -4545,22 +4549,6 @@
     }
 
     if (practiceView) {
-      // A press on an action can collapse the native range before its click.
-      // Let the click consume the saved text before changing the layout.
-      let pressing = false;
-      function syncSelection() {
-        if (el.selectionActions.hidden || pressing || el.selectionActions.contains(document.activeElement)) return;
-        const selection = window.getSelection();
-        if (!selection || selection.isCollapsed ||
-            !nodeInsideCaption(selection.anchorNode) || !nodeInsideCaption(selection.focusNode)) {
-          hideSelectionActions();
-        }
-      }
-      document.addEventListener("pointerdown", () => { pressing = true; }, true);
-      const release = () => requestAnimationFrame(() => { pressing = false; syncSelection(); });
-      document.addEventListener("pointerup", release, true);
-      document.addEventListener("pointercancel", release, true);
-      document.addEventListener("selectionchange", syncSelection);
       document.addEventListener("click", event => {
         // An off-target click must not dismiss the guide's To Learn button.
         if (trainerTour) return;
@@ -4597,12 +4585,7 @@
       if (!event.repeat && (event.key === "Enter" || event.key === " ")) translateCaptionWord(event);
     });
     el.captionText.addEventListener("mouseup", () => requestAnimationFrame(captureCaptionSelection));
-    el.captionText.addEventListener("touchend", () => setTimeout(captureCaptionSelection, 0));
     el.captionText.addEventListener("keyup", captureCaptionSelection);
-    document.addEventListener("selectionchange", () => {
-      const selection = window.getSelection();
-      if (selection && !selection.isCollapsed) captureCaptionSelection();
-    });
     function takeCaptionSelection() {
       const text = selectedCaptionText;
       if (practiceView) clearCaptionSelection();

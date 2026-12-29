@@ -8,6 +8,7 @@ description: Verified agent-tool contracts and remaining end-to-end gates
 
 ## Shared selection toolbar
 
+- [Packaged mobile tests](../../../mobile/tests/browser.mjs) simulate a cancelled touch followed by native selection and a handle adjustment. Translate receives the final phrase and its sentence. Chat tests also cover the last line after resizing, clearing the selection and ranges that cross messages.
 - [Chat browser tests](../../../tests/e2e/ai-chat-selection.spec.ts) passed on desktop and mobile Chromium. They cover dragging within a word, reversing across Markdown, click and tap, dismissal, and a 320px layout. The tests check translation and save payloads with mocked APIs, then open the trainer and compare both toolbars.
 - [Trainer browser tests](../../../tests/e2e/practice-focus.spec.ts) cover the same actions during caption playback, including selection reversal and a subsequent click.
 

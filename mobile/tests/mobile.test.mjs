@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { activateBundle } from "../src/updates.js";
 
 test("mobile build produces the local entry point and trainer assets", () => {
-  for (const name of ["index.html", "trainer.html", "theme-controller.js", "caption-navigation.js", "favicon.svg"]) {
+  for (const name of ["index.html", "trainer.html", "theme-controller.js", "caption-navigation.js", "english-speech.js", "favicon.svg"]) {
     assert.ok(existsSync(new URL("../www/" + name, import.meta.url)), "missing " + name);
   }
   assert.match(readFileSync(new URL("../www/trainer.html", import.meta.url), "utf8"), /mobile-runtime\.js/);

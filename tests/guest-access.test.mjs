@@ -37,6 +37,7 @@ test("guest allowlist exposes only UI, static assets and read-only Tatoeba", () 
     "/api/session",
     "/api/catalog",
     "/caption-navigation.js",
+    "/english-speech.js",
     "/trainer-labels.js",
     "/interface-language.js",
     "/locales/pt-BR.json",
@@ -76,6 +77,7 @@ test("guest allowlist rejects account APIs, integrations, login and unknown path
   }
   assert.equal(isPublicGuestRequest(request("/api/tatoeba", "POST")), false);
   assert.equal(isPublicGuestRequest(request("/api/catalog", "POST")), false);
+  assert.equal(isPublicGuestRequest(request("/english-speech.js", "POST")), false);
   assert.equal(isPublicGuestRequest(request("/ai", "POST")), false);
   assert.equal(isPublicGuestRequest(request("/extension", "POST")), false);
   assert.equal(isPublicGuestRequest(request("/privacy", "POST")), false);

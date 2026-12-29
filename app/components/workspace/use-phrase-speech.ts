@@ -1,28 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createEnglishUtterance, englishVoice, getSynth } from "@/public/english-speech";
 import type { Phrase } from "./model";
-
-function getSynth() {
-  if (typeof window === "undefined" || typeof window.SpeechSynthesisUtterance !== "function") return null;
-  try {
-    const synth = window.speechSynthesis;
-    return typeof synth?.speak === "function" && typeof synth.cancel === "function" ? synth : null;
-  } catch {
-    return null;
-  }
-}
-
-function englishVoice(synth: SpeechSynthesis) {
-  try {
-    const voices = synth.getVoices().filter(voice => /^en([-_]|$)/i.test(voice.lang));
-    // Match the extension's preferred voice. Avoid picking arbitrary novelty voices on macOS.
-    return voices.find(voice => voice.name === "Google US English" && navigator.onLine)
-      ?? voices.find(voice => /^(Samantha|Ava|Alex|Allison)\b/i.test(voice.name))
-      ?? voices.find(voice => voice.default);
-  } catch {
-    // Voice enumeration can be restricted even when speaking by language works.
-    return undefined;
-  }
-}
 
 export type SpeakablePhrase = Pick<Phrase, "id" | "text">;
 
@@ -67,10 +45,7 @@ export function usePhraseSpeech(list: string) {
     try {
       stop();
       if (speakingId === phrase.id) return;
-      const utterance = new SpeechSynthesisUtterance(phrase.text.trim().replace(/\s+/g, " "));
-      const voice = englishVoice(synth);
-      if (voice) utterance.voice = voice;
-      utterance.lang = voice?.lang || "en-US";
+      const utterance = createEnglishUtterance(synth, phrase.text);
       const finish = (error: boolean) => {
         // Canceled phrases can send late events after the next tap.
         if (active.current !== utterance) return;

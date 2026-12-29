@@ -127,7 +127,8 @@ body:has(.site-navigation[data-focus]):has(.ai-chat-shell[data-chat-state="signe
     backdrop-filter: none;
     border-bottom: 1px solid var(--hairline);
   }
-  .ai-chat-conversation-header h2 { font-size: 20px; line-height: 1.25; font-weight: 650; letter-spacing: -.03em; }
+  .ai-chat-conversation-header h2,
+  .ai-chat-composer-dialog > header h2 { margin: 0; font-size: 20px; line-height: 1.25; font-weight: 650; letter-spacing: -.03em; }
   .ai-chat-generation-status { border: 0; color: var(--quiet); background: none; }
   .ai-chat-generation-status:not(.busy) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .ai-chat-messages { padding: 24px 6px 20px 2px; gap: 24px; }
@@ -136,13 +137,12 @@ body:has(.site-navigation[data-focus]):has(.ai-chat-shell[data-chat-state="signe
   .ai-chat-composer-region { background: none; border: 0; padding: 12px 2px 2px; }
   .ai-chat-composer { border: 0; border-radius: 20px; box-shadow: none; }
   .ai-chat-composer:focus-within { box-shadow: 0 0 0 2px var(--mark); }
-  .ai-chat-composer textarea { font-size: 16px; font-weight: 420; }
+  .ai-chat-conversation { --ai-chat-composer-weight: 420; }
   .ai-chat-composer-dialog {
     top: var(--chat-viewport-top, 0px);
     height: var(--chat-viewport-height, 100dvh);
     background: var(--paper);
   }
-  .ai-chat-composer-dialog > header h2 { font-weight: 650; }
   .feedback-trigger {
     display: flex;
     position: fixed;
@@ -191,7 +191,8 @@ body:has(.site-navigation[data-focus]):has(.ai-chat-shell[data-chat-state="signe
     .ai-chat-shell { padding: 0 0 2px; }
     .ai-chat-conversation-header { grid-template-areas: "chats title"; grid-template-columns: 44px minmax(0, 1fr); }
     .ai-chat-conversation-title { align-self: center; }
-    .ai-chat-conversation-header h2 { font-size: 18px; }
+    .ai-chat-conversation-header h2,
+    .ai-chat-composer-dialog > header h2 { font-size: 18px; }
     .ai-chat-generation-status.busy { grid-area: title; align-self: end; padding-bottom: 3px; font-size: 11px; }
     .ai-chat-conversation-header:has(.busy) .ai-chat-conversation-title { align-self: start; padding-top: 6px; }
     .ai-chat-messages { gap: 20px; padding: 18px 0; }

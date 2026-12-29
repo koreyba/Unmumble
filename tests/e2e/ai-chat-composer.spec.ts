@@ -26,6 +26,21 @@ test("the placeholder and a pasted phrase fit before the next keystroke", async 
   await expect.poll(() => overflow(field)).toBe(0);
 });
 
+test("expanding a draft preserves the text and heading typography", async ({ page }) => {
+  const field = await openComposer(page);
+  await field.fill("First line\nSecond line");
+  const typography = (input: Locator) => input.evaluate(el => {
+    const { fontFamily, fontSize, fontWeight, lineHeight } = getComputedStyle(el);
+    return { fontFamily, fontSize, fontWeight, lineHeight };
+  });
+  const compact = await typography(field);
+  const heading = await typography(page.locator(".ai-chat-conversation-header h2"));
+  await page.locator(".ai-chat-composer-expand").click();
+  const dialog = page.getByRole("dialog");
+  expect(await typography(dialog.locator("textarea"))).toEqual(compact);
+  expect(await typography(dialog.getByRole("heading"))).toEqual(heading);
+});
+
 test("a draft reflows on resize and when returning from the expanded editor", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 800 });
   const field = await openComposer(page);

@@ -42,7 +42,7 @@ The APK supplies an English TextToSpeech adapter when Android WebView lacks spee
 
 Add new navigable screens to `native/android/app-links.json`. The build uses this list for both the manifest and in-app navigation. Authentication, logout, APIs, owner tools and web checkout stay outside external app navigation. The local debug build uses `unmumble.test`.
 
-The website serves [assetlinks.json](../public/.well-known/assetlinks.json) for the signed Android package. If Play uses a different app signing certificate, add its SHA-256 fingerprint before distribution. After installing the release APK, check that Android reports `unmumble.online` as verified and opens the requested screen without specifying a package.
+The website's [assetlinks.json](../public/.well-known/assetlinks.json) lists both signing certificates for `online.unmumble.app`. Check the Play fingerprint against the **App signing key** in Play Console and the direct download against the signed APK. Keep the [preview test](../tests/preview/pwa-links.spec.ts) in sync when certificates change. For each installation channel, check that Android reports `unmumble.online` as verified and opens the requested screen without specifying a package.
 
 ```sh
 adb shell pm get-app-links online.unmumble.app

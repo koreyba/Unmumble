@@ -33,8 +33,8 @@
 
 ## 3. Подпись и тест
 
-1. При первой загрузке откройте [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756?hl=ru). Для обновления уже установленных APK сохраните прежний ключ подписи приложения. Выберите импорт имеющегося ключа по инструкции Play с PEPK. Не загружайте исходный ключ, пароль или ключ OTA. Если для пакета уже назначен иной ключ, сначала проверьте возможность обновления.
-2. Сверьте SHA-256 сертификата **app signing key** с установленным APK — `de6e0699d62183b492b2518830d8531e5e1e73daebf82e3aab3446b62a973720`. Для следующих выпусков можно зарегистрировать отдельный upload key и адаптировать подпись AAB в CI. Версия для Play должна быть выше предыдущего versionCode.
+1. Google Play и сайт распространяют APK с разными подписями. Для [Android App Links](README.md) сохраните оба отпечатка в [assetlinks.json](../public/.well-known/assetlinks.json). Это позволяет открывать ссылки в обеих сборках. Установка обновления поверх существующего APK по-прежнему требует совместимой подписи.
+2. Для Play сверяйте SHA-256 сертификата **App signing key** в [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756?hl=ru). Для APK с сайта используйте `apksigner verify --print-certs unmumble.apk`. При смене сертификатов обновите и [тест App Links](../tests/preview/pwa-links.spec.ts). Для новой сборки Play увеличьте versionCode.
 3. В Testing → Closed testing создайте трек, выберите страны, добавьте тестировщиков и укажите контакт для отзывов. Загрузите `unmumble.aab` и [примечания EN](play/listing/en-US/release-notes.txt) и [RU](play/listing/ru-RU/release-notes.txt). Устраните ошибки формы, проверьте отчёт до запуска и отправьте изменения на проверку через Publishing overview.
 4. После публикации трека скопируйте ссылку вступления. Используйте [приглашение, задания и журнал отзывов](play/closed-test.md). На новом личном аккаунте к заявке Production нужны **12 участников закрытого теста с непрерывным стажем 14 дней**. Проверяющие Google получают отдельный код через App access. Его нельзя распространять среди тестировщиков.
 

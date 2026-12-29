@@ -24,7 +24,7 @@ No new alert channel is installed. Investigate sustained timeouts or unexpected 
 
 ## Dashboards
 
-The existing chat spend report covers OpenRouter. It excludes Workers AI dictation. The per-location limits are abuse controls and cannot guarantee a free-quota ceiling.
+Open a user in `/admin` for current UTC month and lifetime dictation totals. OpenRouter spending stays separate. Audio includes unsent drafts. Message totals include typed edits. Estimates use the [Whisper unit price](https://developers.cloudflare.com/workers-ai/models/whisper/) at processing time, initially $0.000453 per audio minute before the shared free allowance. Update `microUsdPerMinute` on a price change. Check for “Could not record dictation usage” warnings if coverage drops.
 
 ## Incident Response
 

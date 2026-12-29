@@ -71,6 +71,46 @@ test("appends speech to an editable draft without sending, then discards a cance
   expect(messages).toBe(0);
 });
 
+test("sends one receipt, restores it after denial and drops it when the dictated parts are removed", async ({ page }) => {
+  let clips = 0;
+  await page.route("**/api/ai/dictation", route => {
+    clips++;
+    return route.fulfill({ json: { text: "clip" + clips, voiceMessageId: "dictation:" + clips } });
+  });
+  const sent: { clientMessageId: string; content: string }[] = [];
+  await page.route("**/api/ai/chats/chat-1/messages", route => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 403, json: { code: "plan_required" } });
+  });
+  const { field, mic, stop } = await open(page);
+  await field.fill("Start");
+  for (const draft of ["Start clip1", "Start clip1 clip2"]) {
+    await mic.click();
+    await expect(page.getByText(/0:0[1-9]/)).toBeVisible();
+    await stop.click();
+    await expect(field).toHaveValue(draft);
+  }
+  const edited = "Start clip1 clip2!";
+  await field.fill(edited);
+  const send = page.getByRole("button", { name: "Send message" });
+  for (let i = 0; i < 2; i++) {
+    await send.click();
+    await expect.poll(() => sent.length).toBe(i + 1);
+    await expect(field).toHaveValue(edited);
+    expect(sent[i]).toMatchObject({ content: edited, clientMessageId: "dictation:2" });
+  }
+  await field.fill("Start clip1");
+  await send.click();
+  await expect.poll(() => sent.length).toBe(3);
+  await expect(field).toHaveValue("Start clip1");
+  expect(sent[2].clientMessageId).toBe("dictation:1");
+  await field.fill("Start");
+  await send.click();
+  await expect.poll(() => sent.length).toBe(4);
+  expect(sent[3].clientMessageId).not.toContain("dictation:");
+  expect(clips).toBe(2);
+});
+
 test("keeps the existing draft when microphone permission is denied", async ({ page }) => {
   const { field, mic } = await open(page, "denied");
   await field.fill("Keep me");

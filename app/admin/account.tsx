@@ -6,12 +6,14 @@ import { AccessStatus, localTime, planName, Usage } from "@/app/components/subsc
 import { BottomSheet, Button, Field, Notice, SelectInput, Spinner, TextInput } from "@/app/components/ui";
 import type { Subscription } from "@/lib/subscriptions/access";
 import type { AiCost, AiCosts } from "@/lib/subscriptions/ai-costs";
+import type { DictationUsage } from "@/lib/dictation/usage";
 import type { Profile } from "@/lib/subscriptions/directory";
 import { day, includesPlan, paidPlans, type Metric, type PaidPlan } from "@/lib/subscriptions/plans";
 
 type Account = Subscription & {
   profile: Profile;
   aiCosts: AiCosts;
+  voiceUsage: DictationUsage | null;
   target: { id: string; createdAt: string };
   history: { id: number; actor: string; at: number; action: string; details: string; reason: string }[];
 };
@@ -223,6 +225,43 @@ function AiSpending({ costs }: Readonly<{ costs: AiCosts }>) {
   </section>;
 }
 
+function audioDuration(seconds: number) {
+  const tenths = Math.round(seconds * 10);
+  const whole = Math.floor(tenths / 10) % 60;
+  const fraction = tenths % 10;
+  return Math.floor(tenths / 600) + ":" + String(whole).padStart(2, "0") + (fraction ? "." + fraction : "");
+}
+
+function VoiceSpending({ usage }: Readonly<{ usage: DictationUsage | null }>) {
+  const t = useTranslate();
+  const rows = [
+    [t("billing.voiceMessages"), (period) => period.messages.toLocaleString()],
+    [t("billing.voiceCharacters"), (period) => period.characters.toLocaleString()],
+    [t("billing.voiceClips"), (period) => period.clips.toLocaleString()],
+    [t("billing.voiceDuration"), (period) => audioDuration(period.seconds)],
+    [t("billing.voiceCost"), (period) => dollars.format(period.estimatedUsd)],
+  ] satisfies [string, (period: DictationUsage["month"]) => string][];
+  return <section className="member-section">
+    <h2 id="voice-heading">{t("billing.voiceInput")}</h2>
+    {!usage ? <p className="access-note">{t("billing.voiceUnavailable")}</p> :
+      <div className="access-stack">
+        <table className="member-voice" aria-labelledby="voice-heading">
+          <thead><tr>
+            <td />
+            <th scope="col">{t("billing.costMonth")}</th>
+            <th scope="col">{t("billing.voiceHistory")}</th>
+          </tr></thead>
+          <tbody>{rows.map(([label, format]) => <tr key={label}>
+            <th scope="row">{label}</th>
+            <td>{format(usage.month)}</td>
+            <td>{format(usage.history)}</td>
+          </tr>)}</tbody>
+        </table>
+        <p className="access-note">{t("billing.voiceNote")}</p>
+      </div>}
+  </section>;
+}
+
 export function AccountView({ id }: Readonly<{ id: string }>) {
   const t = useTranslate();
   const [account, setAccount] = useState<Account>();
@@ -265,6 +304,7 @@ export function AccountView({ id }: Readonly<{ id: string }>) {
       <Usage data={account} onEdit={metric => setChange({ action: "limit", metric })} />
     </section>
     <AiSpending costs={account.aiCosts} />
+    <VoiceSpending usage={account.voiceUsage} />
     {account.mock && <details className="member-simulation">
       <summary>{t("billing.simulate")}</summary>
       <div className="access-actions">{testEvents(account).map(event =>

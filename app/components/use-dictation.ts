@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AI_CHAT_MESSAGE_MAX_CHARACTERS } from "@/lib/ai-chat/contracts";
 import { encodeRecording, recordClip, supportsDictation } from "@/lib/dictation/recorder";
+import { voiceId, type ChatDraft, type UpdateDraft } from "@/lib/dictation/draft";
 
 type Phase = "idle" | "permission" | "recording" | "transcribing";
 
@@ -16,12 +17,12 @@ async function transcribe(clip: Blob, signal: AbortSignal) {
   if (signal.aborted) return;
   if (response.status === 429) return { error: "chat.limitReached" };
   if (!response.ok) throw new Error("Transcription failed");
-  const { text } = await response.json() as { text?: unknown };
+  const { text, voiceMessageId } = await response.json() as { text?: unknown; voiceMessageId?: unknown };
   if (typeof text !== "string" || !text.trim()) throw new Error("Empty transcript");
-  return { text: text.trim() };
+  return { text: text.trim(), voiceMessageId: voiceId(voiceMessageId) };
 }
 
-export function useDictation(enabled: boolean, draft: string, update: (value: string) => void) {
+export function useDictation(enabled: boolean, draft: ChatDraft, update: UpdateDraft) {
   const [supported, setSupported] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [seconds, setSeconds] = useState(0);
@@ -49,7 +50,7 @@ export function useDictation(enabled: boolean, draft: string, update: (value: st
   // Never apply an older transcript to a replaced draft or a different chat.
   useLayoutEffect(() => () => {
     if (session.current) cancel();
-  }, [cancel, enabled, draft]);
+  }, [cancel, enabled, draft.text]);
 
   const active = phase !== "idle";
   useEffect(() => {
@@ -101,9 +102,12 @@ export function useDictation(enabled: boolean, draft: string, update: (value: st
       const result = await transcribe(clip, signal);
       if (signal.aborted || !result) return;
       if (result.error) return setError(result.error);
-      const next = draft + (draft && !/\s$/.test(draft) ? " " : "") + result.text;
+      const prefix = draft.text + (draft.text && !/\s$/.test(draft.text) ? " " : "");
+      const next = prefix + result.text;
       if (next.length > AI_CHAT_MESSAGE_MAX_CHARACTERS) return setError("chat.dictationFull");
-      update(next);
+      update(next, result.voiceMessageId
+        ? [...(draft.voice ?? []), { id: result.voiceMessageId, start: prefix.length, end: next.length }]
+        : draft.voice);
     } catch (reason) {
       if (!signal.aborted) {
         setError(reason instanceof DOMException && reason.name === "NotAllowedError"

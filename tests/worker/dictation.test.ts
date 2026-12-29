@@ -1,6 +1,11 @@
+/// <reference types="@cloudflare/vitest-plugin/types" />
 import { env } from "cloudflare:workers";
-import { beforeEach, expect, it, vi } from "vitest";
+import { applyD1Migrations, type D1Migration } from "cloudflare:test";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "../../app/api/ai/dictation/route";
+import { ensureUser } from "../../lib/auth";
+import { createAiChatRepository } from "../../lib/ai-chat/repository";
+import { accountDictationUsage } from "../../lib/dictation/usage";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "../../lib/user-context";
 
 const origin = "https://unmumble.test";
@@ -9,7 +14,15 @@ const audio = btoa("\x01\x08".repeat(8000));
 const run = vi.fn();
 const limit = vi.fn();
 
-beforeEach(() => {
+beforeAll(async () => {
+  await applyD1Migrations(env.DB, (env as Env & { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS);
+});
+
+const usage = () => accountDictationUsage(env.DB, user.subject);
+
+beforeEach(async () => {
+  await env.DB.prepare("DELETE FROM users").run();
+  await ensureUser(user);
   run.mockReset().mockResolvedValue({ text: "  Привет, world!  ", words: [] });
   limit.mockReset().mockResolvedValue({ success: true });
   Object.assign(env, {
@@ -31,10 +44,17 @@ async function submit(body: unknown = { audio }, source = origin, signedIn = tru
   return result;
 }
 
-it("sends a bounded mono PCM WAV to ordinary Whisper, returning only the editable text", async () => {
+it("sends a bounded mono PCM WAV to ordinary Whisper, returning editable text and a receipt", async () => {
   const response = await submit();
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ text: "Привет, world!" });
+  const result = await response.json<{ voiceMessageId: string }>();
+  expect(result).toEqual({ text: "Привет, world!", voiceMessageId: expect.stringMatching(/^dictation:[a-f0-9-]{36}$/) });
+  const row = await env.DB.prepare("SELECT * FROM dictation_usage").first();
+  expect(row).toEqual({
+    id: result.voiceMessageId, user_id: user.subject, audio_month: expect.stringMatching(/^\d{4}-\d{2}$/),
+    samples: 8000, micro_usd_per_minute: 453, sent_month: null, sent_characters: null,
+  });
+  expect((await usage()).history).toEqual({ clips: 1, seconds: 0.5, estimatedUsd: 0.000003775, messages: 0, characters: 0 });
   expect(run).toHaveBeenCalledTimes(1);
   const [model, payload, options] = run.mock.calls[0];
   expect(model).toBe("@cf/openai/whisper");
@@ -68,6 +88,7 @@ it("rejects malformed, silent, short, unaligned, oversized and client-selected m
   }
   expect((await submit({ audio: "A".repeat(1280100) })).status).toBe(413);
   expect(run).not.toHaveBeenCalled();
+  expect((await usage()).history.clips).toBe(0);
 });
 
 it("rejects unavailable providers and limits before inference", async () => {
@@ -78,6 +99,7 @@ it("rejects unavailable providers and limits before inference", async () => {
   Object.assign(env, { DICTATION_MODEL: "@cf/openai/whisper", AI: undefined });
   expect((await submit()).status).toBe(503);
   expect(run).not.toHaveBeenCalled();
+  expect((await usage()).history.clips).toBe(0);
 });
 
 it("does not expose provider failures, blank transcripts or oversized text", async () => {
@@ -89,6 +111,45 @@ it("does not expose provider failures, blank transcripts or oversized text", asy
     run.mockResolvedValueOnce({ text });
     expect((await submit()).status).toBe(422);
   }
+  expect((await usage()).history).toMatchObject({ clips: 2, seconds: 1, messages: 0 });
+});
+
+it("counts two processed clips and one edited message, even on retries, without accepting a foreign receipt", async () => {
+  const other = { ...user, subject: "other", email: "other@example.test" };
+  await ensureUser(other);
+  const first = await (await submit()).json<{ voiceMessageId: string }>();
+  const second = await (await submit()).json<{ voiceMessageId: string }>();
+  expect(second.voiceMessageId).not.toBe(first.voiceMessageId);
+  const repo = createAiChatRepository(env.DB);
+  const otherChat = await repo.createChat(other.subject);
+  const input = { content: "Hi 🌎", clientMessageId: second.voiceMessageId, practiceContext: [] };
+  await repo.beginTurn(other.subject, otherChat.id, input);
+  expect((await usage()).month.messages).toBe(0);
+  expect((await accountDictationUsage(env.DB, other.subject)).history.messages).toBe(0);
+  const chat = await repo.createChat(user.subject);
+  const turn = await repo.beginTurn(user.subject, chat.id, input);
+  await expect(repo.beginTurn(user.subject, chat.id, { ...input, clientMessageId: first.voiceMessageId }))
+    .rejects.toMatchObject({ code: "turn_in_progress" });
+  await repo.failTurn(user.subject, chat.id, input.clientMessageId, "internal_error", turn.attempt!.id);
+  expect((await repo.beginTurn(user.subject, chat.id, input)).state).toBe("retrying");
+  const totals = { clips: 2, seconds: 1, estimatedUsd: 0.00000755, messages: 1, characters: 4 };
+  expect(await usage()).toEqual({ month: totals, history: totals });
+  await env.DB.prepare("DELETE FROM ai_chats WHERE id = ?").bind(chat.id).run();
+  expect((await usage()).history).toEqual(totals);
+  await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.subject).run();
+  expect((await usage()).history.clips).toBe(0);
+});
+
+it("preserves the transcript without issuing a receipt when usage storage fails", async () => {
+  await env.DB.prepare("DELETE FROM users").run();
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    expect(await (await submit()).json()).toEqual({ text: "Привет, world!" });
+    expect(warn).toHaveBeenCalledWith("Could not record dictation usage.");
+    expect(run).toHaveBeenCalledTimes(1);
+  } finally {
+    warn.mockRestore();
+  }
 });
 
 it("accepts exactly 30 seconds and rejects one additional PCM sample", async () => {
@@ -97,4 +158,5 @@ it("accepts exactly 30 seconds and rejects one additional PCM sample", async () 
   expect(run.mock.calls[0][1].audio).toHaveLength(960044);
   expect((await submit({ audio: longest + "AQg=" })).status).toBe(400);
   expect(run).toHaveBeenCalledTimes(1);
+  expect((await usage()).history).toMatchObject({ clips: 1, seconds: 30, estimatedUsd: 0.0002265 });
 });

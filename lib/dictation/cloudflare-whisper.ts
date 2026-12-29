@@ -27,6 +27,9 @@ function wav(pcm: Uint8Array) {
 export function cloudflareWhisper(ai: Ai): DictationProvider {
   return {
     name: "Cloudflare",
+    // Model unit price before the account-wide free allowance.
+    // https://developers.cloudflare.com/workers-ai/models/whisper/
+    microUsdPerMinute: 453,
     async transcribe(pcm, signal) {
       const result = await ai.run(WHISPER, { audio: Array.from(wav(pcm)) }, { signal });
       return result.text;

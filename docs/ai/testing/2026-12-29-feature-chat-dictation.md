@@ -26,6 +26,14 @@ Run `npm run test:e2e -- tests/e2e/ai-chat-dictation.spec.ts`. Chromium records 
 
 No personal recordings. Test the live adapter with synthetic speech. Use natural bilingual samples only with the speaker's agreement.
 
+## Voice usage
+
+[Draft tests](../../../tests/dictation-draft.test.mjs) cover corrections, removal and trimming. [Browser tests](../../../tests/e2e/ai-chat-dictation.spec.ts) send a multi-clip draft, recover it after denial and remove the dictated portions. Worker tests cover sample-based duration, per-clip pricing, unusable output, failed writes, foreign receipts, retries, UTC rollover, admin-only totals and account deletion.
+
+For a local owner check, open two accounts in succession. Three clips totalling 60.5 seconds at $0.000453 per minute display $0.00045678, even if only two messages were sent. The empty account shows zeros. Verify both periods on desktop and at 320 px.
+
+Local verification on 29 December 2026 passed with 824 Node tests, 167 Worker tests, 113 chat and subscription browser tests, the built privacy-page check and 15 mobile tests. One desktop touch case and two signed release checks were skipped. The built owner page matched the above fixture from 320 to 1180 px.
+
 ## Test Reporting & Coverage
 
 Run `npm test`, `npm run typecheck`, `npm run lint`, `cd mobile && npm test` and the browser suite. The automated tests use no paid inference.

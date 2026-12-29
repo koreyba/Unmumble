@@ -27,7 +27,7 @@ The device converts its native recording format to signed 16-bit little-endian m
 ## API Design
 
 - `GET /api/ai/chats` includes the server-selected `dictationProvider` display name or null. Older servers omit it.
-- `POST /api/ai/dictation` takes exactly `{"audio":"<base64 PCM>"}`. It returns `{"text":"…"}` with `Cache-Control: no-store`. No chat ID, language, prompt or model is accepted.
+- `POST /api/ai/dictation` takes exactly `{"audio":"<base64 PCM>"}`. It returns editable text and an optional `voiceMessageId` with `Cache-Control: no-store`. No chat ID, language, prompt or model is accepted.
 - The Worker checks the session and existing hosted AI entitlement. The route checks origin, media type, rate, byte count and PCM sample alignment. Neither D1 chat writes nor chat turn reservations occur.
 
 ## Component Breakdown
@@ -35,6 +35,10 @@ The device converts its native recording format to signed 16-bit little-endian m
 [Recorder](../../../lib/dictation/recorder.ts) owns the microphone and the recording deadline. [useDictation](../../../app/components/use-dictation.ts) controls one operation per composer, including late permissions and cancellation. The [route](../../../app/api/ai/dictation/route.ts) hands validated PCM to [DictationProvider](../../../lib/dictation/provider.ts). The [Whisper adapter](../../../lib/dictation/cloudflare-whisper.ts) wraps it in WAV and sends a byte array through the [Workers AI binding](https://developers.cloudflare.com/workers-ai/models/whisper/).
 
 ## Design Decisions
+
+[Usage accounting](../../../lib/dictation/usage.ts) stores a random receipt, account ID, UTC month, 16 kHz sample count and rate per completed inference, including unusable output. Rejected requests and upstream failures have no confirmed usage. A failed metrics write leaves the transcript usable without a receipt.
+
+The editor tracks dictated ranges in memory. The last retained clip supplies the existing `clientMessageId` when the user sends the draft. The first accepted chat turn marks that account’s receipt once, in the same D1 batch, with the send month and final Unicode code point count. Several clips can contribute to one message. No recording or transcript is copied into usage records. Removing a chat preserves the cost totals. Deleting the account removes the records.
 
 The server permits only registered provider and model pairs. To add another batch model, implement `transcribe(pcm, signal)`, return the provider's display name, register its exact ID in the resolver, and add an adapter contract test. Keep credentials and format conversion server-side. Update the privacy disclosure and Wrangler configuration before enabling it. An unknown pair disables dictation. Streaming would require an additional transport.
 

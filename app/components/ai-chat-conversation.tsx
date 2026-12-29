@@ -33,6 +33,7 @@ import {
 } from "@/lib/ai-chat/client";
 import { aiChatApiError } from "@/lib/ai-chat/client-http";
 import { isSameChatSelection, type ChatTextSelection } from "@/lib/ai-chat/selection";
+import type { ChatDraft, UpdateDraft } from "@/lib/dictation/draft";
 
 function generationStatusLabel(cancelling: boolean, status: string, waiting: boolean) {
   if (cancelling) return "Stopping…";
@@ -75,9 +76,9 @@ export function ChatConversation({
   subscriptionsVisible?: boolean;
   chat: AiChatClientDetail;
   dictationProvider: string | null;
-  draft: string;
+  draft: ChatDraft;
   generationConfigured: boolean;
-  onDraftChange: (value: string) => void;
+  onDraftChange: UpdateDraft;
   onOpenSidebar: () => void;
   refresh: (signal?: AbortSignal, options?: AiChatRefreshOptions) => Promise<AiChatClientDetail | null>;
   sidebarOpen: boolean;

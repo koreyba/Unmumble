@@ -13,6 +13,7 @@ import { ExpandIcon, MicrophoneIcon, SendIcon, StopIcon, CloseIcon } from "@/app
 import { Button, IconButton, Notice } from "@/app/components/ui";
 import { useDictation } from "./use-dictation";
 import { MAX_SECONDS } from "@/lib/dictation/audio";
+import type { ChatDraft, UpdateDraft } from "@/lib/dictation/draft";
 import { ExercisePicker } from "./chat-exercises/picker";
 import { AI_CHAT_MESSAGE_MAX_CHARACTERS } from "@/lib/ai-chat/contracts";
 import {
@@ -25,9 +26,9 @@ type AiChatComposerProps = Readonly<{
   cancelling: boolean;
   chatId: string;
   dictationProvider: string | null;
-  draft: string;
+  draft: ChatDraft;
   generationConfigured: boolean;
-  onDraftChange: (value: string) => void;
+  onDraftChange: UpdateDraft;
   onExpand: () => void;
   onRetryRecoverable: () => void;
   onSend: () => void | Promise<void>;
@@ -53,7 +54,7 @@ export function AiChatComposer({
   cancelling,
   chatId,
   dictationProvider,
-  draft,
+  draft: currentDraft,
   generationConfigured,
   onDraftChange,
   onExpand,
@@ -67,7 +68,8 @@ export function AiChatComposer({
 }: AiChatComposerProps) {
   const t = useTranslate();
   const [expanded, setExpanded] = useState(false);
-  const voice = useDictation(Boolean(dictationProvider) && generationConfigured && !turnBusy, draft, onDraftChange);
+  const draft = currentDraft.text;
+  const voice = useDictation(Boolean(dictationProvider) && generationConfigured && !turnBusy, currentDraft, onDraftChange);
   // The expand control only earns its space once the draft wraps onto a second line.
   const [multiline, setMultiline] = useState(false);
   const compactComposer = useRef<HTMLTextAreaElement | null>(null);

@@ -2,6 +2,7 @@ import { cloudflareWhisper, WHISPER } from "./cloudflare-whisper";
 
 export interface DictationProvider {
   readonly name: string;
+  readonly microUsdPerMinute: number;
   transcribe(pcm: Uint8Array, signal: AbortSignal): Promise<string>;
 }
 

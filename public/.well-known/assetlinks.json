@@ -5,7 +5,8 @@
       "namespace": "android_app",
       "package_name": "online.unmumble.app",
       "sha256_cert_fingerprints": [
-        "DE:6E:06:99:D6:21:83:B4:92:B2:51:88:30:D8:53:1E:5E:1E:73:DA:EB:F8:2E:3A:AB:34:46:B6:2A:97:37:20"
+        "DE:6E:06:99:D6:21:83:B4:92:B2:51:88:30:D8:53:1E:5E:1E:73:DA:EB:F8:2E:3A:AB:34:46:B6:2A:97:37:20",
+        "F0:87:3A:CE:F9:E4:80:13:DA:E2:85:AD:9B:9B:4E:19:9D:97:0B:9C:31:EF:D1:FB:E7:54:7C:95:96:3D:A5:C2"
       ]
     }
   }

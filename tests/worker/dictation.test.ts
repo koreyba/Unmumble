@@ -41,7 +41,7 @@ it("sends a bounded mono PCM WAV to ordinary Whisper, returning only the editabl
   expect(Object.keys(payload)).toEqual(["audio"]);
   expect(options.signal).toBeInstanceOf(AbortSignal);
   const bytes = Uint8Array.from(payload.audio);
-  expect(bytes.length).toBe(16044);
+  expect(bytes).toHaveLength(16044);
   expect(new TextDecoder().decode(bytes.slice(0, 4))).toBe("RIFF");
   const header = new DataView(bytes.buffer);
   expect(header.getUint16(22, true)).toBe(1);
@@ -94,7 +94,7 @@ it("does not expose provider failures, blank transcripts or oversized text", asy
 it("accepts exactly 30 seconds and rejects one additional PCM sample", async () => {
   const longest = btoa("\x01\x08".repeat(480000));
   expect((await submit({ audio: longest })).status).toBe(200);
-  expect(run.mock.calls[0][1].audio.length).toBe(960044);
+  expect(run.mock.calls[0][1].audio).toHaveLength(960044);
   expect((await submit({ audio: longest + "AQg=" })).status).toBe(400);
   expect(run).toHaveBeenCalledTimes(1);
 });

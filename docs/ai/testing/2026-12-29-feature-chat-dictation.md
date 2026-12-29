@@ -12,7 +12,7 @@ Verify the capture lifecycle, editable draft, security boundary, independent thr
 
 ## Unit Tests
 
-[Deployment configuration](../../../tests/deployment-config.test.mjs) pins the provider, binding and model in each environment. [Mobile bridge tests](../../../mobile/tests/bridge.test.mjs) pass a full-length payload through native fetch and discard a cancelled response.
+[Deployment configuration](../../../tests/deployment-config.test.mjs) pins the provider, binding and model in each environment. [Mobile bridge tests](../../../mobile/tests/bridge.test.mjs) check cancellation before native dispatch, pass a full-length payload through native fetch and discard a cancelled response. The mobile configuration test checks that native logging is disabled.
 
 ## Integration Tests
 
@@ -20,7 +20,7 @@ Verify the capture lifecycle, editable draft, security boundary, independent thr
 
 ## End-to-End Tests
 
-Run `npm run test:e2e -- tests/e2e/ai-chat-dictation.spec.ts`. Chromium records a generated tone using the real MediaRecorder and decoder. The API response is stubbed. Assertions include draft preservation, cancellation, late permission and reply, denied permission, 429s, the expanded editor and unsupported installations.
+Run `npm run test:e2e -- tests/e2e/ai-chat-dictation.spec.ts`. Chromium records a generated tone using the real MediaRecorder and decoder. The API response is stubbed. Assertions include draft preservation, cancellation, late permission and reply, denied permission, 429s, unsupported installations, keyboard focus, and Russian and Ukrainian layouts at 320 and 360 pixels. Both the chat drawer and the feedback dialog must stop capture without submitting audio.
 
 ## Test Data
 
@@ -30,7 +30,7 @@ No personal recordings. Test the live adapter with synthetic speech. Use natural
 
 Run `npm test`, `npm run typecheck`, `npm run lint`, `cd mobile && npm test` and the browser suite. The automated tests use no paid inference.
 
-Local verification on 29 December 2026
+Initial local verification on 29 December 2026
 
 | Scope | Result |
 | --- | --- |
@@ -39,6 +39,8 @@ Local verification on 29 December 2026
 | Desktop and mobile Chromium, cold Vite start | 83 passed, including all 14 dictation cases. One touch-only exercise skipped on desktop |
 | Mobile unit, browser and page parity suites | 14, 18 and 32 passed. Two signed release checks skipped on debug builds |
 | Built privacy page and Android debug build | Passed |
+
+After review, all 24 dictation cases passed on desktop and mobile Chromium. The mobile unit suite passed 15 tests, with the same two signed release checks skipped. The rebuilt Android debug app had bridge logging disabled.
 
 ## Manual Testing
 

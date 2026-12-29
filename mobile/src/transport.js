@@ -7,14 +7,18 @@ export function nativeFetch(api, base, original) {
     }
     const request = new Request(input instanceof Request ? input : url, init);
     const { method, signal } = request;
-    signal.throwIfAborted?.();
-    const response = await api.request({
-      path: url.pathname + url.search, method,
-      body: request.body ? await request.text() : null,
-    });
-    signal.throwIfAborted?.();
+    checkAbort(signal);
+    const body = request.body ? await request.text() : null;
+    // The user may have cancelled while a large clip was being read.
+    checkAbort(signal);
+    const response = await api.request({ path: url.pathname + url.search, method, body });
+    checkAbort(signal);
     return new Response([204, 205, 304].includes(response.status) ? null : response.body, {
       status: response.status, headers: { "Content-Type": response.contentType || "application/json" },
     });
   };
+}
+
+function checkAbort(signal) {
+  if (signal.aborted) throw signal.reason ?? new DOMException("Aborted", "AbortError");
 }

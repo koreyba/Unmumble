@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from "react";
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode, Ref } from "react";
 import { cx } from "./cx";
 import { Spinner } from "./spinner";
 
@@ -80,6 +80,7 @@ export function Button({
 }
 
 export type IconButtonProps = Omit<ButtonProps, "icon" | "children" | "block" | "collapse" | "aria-label"> & {
+  ref?: Ref<HTMLButtonElement>;
   /** Accessible name. Icon-only controls must always have one. */
   label: string;
   children: ReactNode;

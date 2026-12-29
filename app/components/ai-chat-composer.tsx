@@ -75,6 +75,32 @@ export function AiChatComposer({
   const composerSelection = useRef<ComposerSelection | null>(null);
   const composerHasExpanded = useRef(false);
   const composerDialog = useRef<HTMLDivElement | null>(null);
+  const voiceAction = useRef<HTMLButtonElement>(null);
+  const previousPhase = useRef(voice.phase);
+
+  // Other modals (including the page-level feedback form) cover the recorder.
+  const { active: dictating, cancel: cancelDictation } = voice;
+  useEffect(() => {
+    if (!dictating) return;
+    function handleFocus(event: FocusEvent) {
+      if (!(event.target instanceof Element)) return;
+      const modal = event.target.closest('[aria-modal="true"]');
+      if (modal && modal !== composerDialog.current) cancelDictation();
+    }
+    document.addEventListener("focusin", handleFocus);
+    return () => document.removeEventListener("focusin", handleFocus);
+  }, [dictating, cancelDictation]);
+
+  // The microphone and stop buttons unmount during a session. Keep keyboard
+  // focus in the editor unless the user has already moved to another control.
+  useLayoutEffect(() => {
+    const previous = previousPhase.current;
+    previousPhase.current = voice.phase;
+    if (previous === voice.phase || document.hidden) return;
+    if (previous === "idle" || document.activeElement === document.body) {
+      voiceAction.current?.focus({ preventScroll: true });
+    }
+  }, [voice.phase]);
 
   useLayoutEffect(() => {
     const input = compactComposer.current;
@@ -84,7 +110,7 @@ export function AiChatComposer({
     // Overflowing drafts scroll inside the field; the scrollbar itself stays hidden in CSS.
     input.style.overflowY = input.scrollHeight > COMPACT_MAX_HEIGHT ? "auto" : "hidden";
     setMultiline(input.scrollHeight > MULTILINE_THRESHOLD);
-  }, [draft, voice.active]);
+  }, [draft, dictating]);
 
   useEffect(() => {
     if (!expanded) {
@@ -137,7 +163,7 @@ export function AiChatComposer({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (voice.active) return;
+    if (dictating) return;
     void onSend();
     // A mouse click on Send moves focus onto a button that is replaced while the reply
     // streams; hand it back to the field. Touch keeps the keyboard state the user chose.
@@ -148,7 +174,7 @@ export function AiChatComposer({
 
   function submitExpanded(event: FormEvent) {
     event.preventDefault();
-    if (voice.active || !draft.trim() || turnBusy || !generationConfigured) return;
+    if (dictating || !draft.trim() || turnBusy || !generationConfigured) return;
     composerSelection.current = readComposerSelection(expandedComposer.current);
     setExpanded(false);
     void onSend();
@@ -179,29 +205,31 @@ export function AiChatComposer({
   // Only read while the dialog is open, so it never renders during server rendering.
   const sendShortcut = expanded ? sendShortcutLabel() : "Ctrl+Enter";
 
-  const microphone = voice.available && !voice.active && (
+  const microphone = voice.available && !dictating && (
     <IconButton
       label={t("chat.dictate", { provider: dictationProvider ?? "", seconds: MAX_SECONDS })}
       onClick={voice.start}
+      ref={voiceAction}
       pill
       variant="ghost"
     ><MicrophoneIcon /></IconButton>
   );
   const recording = voice.phase === "recording";
-  const controls = voice.active && (
+  const pendingLabel = voice.phase === "permission" ? "chat.microphone" : "chat.transcribing";
+  const controls = dictating && (
     <div className="ai-chat-dictation">
-      <IconButton label={t("chat.cancelDictation")} onClick={voice.cancel} pill variant="ghost">
+      <IconButton label={t("chat.cancelDictation")} onClick={cancelDictation} pill ref={voiceAction} variant="ghost">
         <CloseIcon />
       </IconButton>
-      <div role="status">
+      <output>
         {recording ? (
           <>
             <strong>{t("chat.recording")}</strong>{" "}
             <time aria-live="off">0:{String(voice.seconds).padStart(2, "0")} / 0:{MAX_SECONDS}</time>
             <small>{t("chat.audioDestination", { provider: dictationProvider ?? "" })}</small>
           </>
-        ) : t(voice.phase === "permission" ? "chat.microphone" : "chat.transcribing")}
-      </div>
+        ) : t(pendingLabel)}
+      </output>
       {recording && (
         <IconButton label={t("chat.finishDictation")} onClick={voice.finish} pill variant="danger">
           <StopIcon />
@@ -237,7 +265,7 @@ export function AiChatComposer({
             <Notice
               action={(
                 <Button
-                  disabled={voice.active || turnBusy || !generationConfigured}
+                  disabled={dictating || turnBusy || !generationConfigured}
                   onClick={onRetryRecoverable}
                 >{t("chat.retryMessage")}</Button>
               )}
@@ -251,7 +279,7 @@ export function AiChatComposer({
         <form className="ai-chat-composer" onSubmit={submit}>
           {!expanded && controls}
           <ExercisePicker
-            disabled={voice.active || turnBusy || !generationConfigured}
+            disabled={dictating || turnBusy || !generationConfigured}
             draft={draft}
             insert={value => {
               onDraftChange(value);
@@ -266,7 +294,7 @@ export function AiChatComposer({
           </label>
           <div className={`ai-chat-composer-field ${draft ? "has-draft" : ""} ${showExpand ? "is-multiline" : ""}`}>
             <textarea
-              disabled={!generationConfigured || voice.active}
+              disabled={!generationConfigured || dictating}
               id={`ai-chat-message-${chatId}`}
               maxLength={AI_CHAT_MESSAGE_MAX_CHARACTERS}
               onChange={(event) => onDraftChange(event.target.value)}
@@ -310,7 +338,7 @@ export function AiChatComposer({
               {!expanded && microphone}
               <IconButton
                 className="ai-chat-send"
-                disabled={voice.active || !draft.trim() || !generationConfigured}
+                disabled={dictating || !draft.trim() || !generationConfigured}
                 label={t("chat.send")}
                 pill
                 type="submit"
@@ -340,7 +368,7 @@ export function AiChatComposer({
             <IconButton
               label={t("chat.closeExpanded")}
               onClick={() => {
-                voice.cancel();
+                cancelDictation();
                 composerSelection.current = readComposerSelection(expandedComposer.current);
                 setExpanded(false);
               }}
@@ -358,7 +386,7 @@ export function AiChatComposer({
               onChange={(event) => onDraftChange(event.target.value)}
               onKeyDown={handleExpandedComposerKeyDown}
               placeholder={t("chat.expandedHint")}
-              readOnly={voice.active}
+              readOnly={dictating}
               ref={expandedComposer}
               value={draft}
             />
@@ -371,14 +399,15 @@ export function AiChatComposer({
                 {microphone}
                 <Button
                   aria-keyshortcuts="Control+Enter Meta+Enter"
-                  disabled={voice.active || !draft.trim() || turnBusy || !generationConfigured}
+                  collapse
+                  icon={<SendIcon />}
+                  disabled={dictating || !draft.trim() || turnBusy || !generationConfigured}
                   size="lg"
                   title={t("chat.sendShortcut", { shortcut: sendShortcut })}
                   type="submit"
                   variant="primary"
                 >
                   {t("chat.send")}
-                  <SendIcon />
                 </Button>
               </div>
             </footer>

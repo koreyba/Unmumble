@@ -16,7 +16,7 @@ Install dependencies with `npm ci` in the repository root and in `mobile`. Vite 
 
 ## Implementation Notes
 
-The UI moves from idle to permission, recording, transcription and back to idle. The timer starts after microphone permission. Finish and the 30-second limit share the same stop path. Unexpected stream loss discards the clip. Cancel aborts the active operation and releases the microphone even if permission arrives late.
+The UI moves from idle to permission, recording, transcription and back to idle. The timer starts after microphone permission. Finish and the 30-second limit share the same stop path. Unexpected stream loss discards the clip. Cancel aborts the active operation and releases the microphone even if permission arrives late. Opening chat history, starting navigation or moving focus into a separate modal also cancels dictation. The native bridge rechecks cancellation after reading the body and before dispatch. It cannot recall data already sent.
 
 ## Integration Points
 
@@ -32,4 +32,4 @@ Capture uses the device's default codec. OfflineAudioContext resamples the clip 
 
 ## Security Notes
 
-The client cannot select a destination or supply a model. No browser secrets or third-party SDKs. Rate keys use hashed account identifiers, with separate dictation and chat counters. During subscription enforcement the hosted AI rules also apply to dictation.
+The client cannot select a destination or supply a model. No browser secrets or third-party SDKs. Capacitor bridge logging is disabled in both debug and release builds to keep clips and transcripts out of device logs. Rate keys use hashed account identifiers, with separate dictation and chat counters. During subscription enforcement the hosted AI rules also apply to dictation.

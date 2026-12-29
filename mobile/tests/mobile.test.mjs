@@ -15,6 +15,9 @@ test("native shell loads bundled files, expects signed updates and rolls back a 
   assert.ok(existsSync("capacitor.config.json"), "mobile config is missing");
   const config = JSON.parse(readFileSync("capacitor.config.json"));
   assert.equal(config.webDir, "www");
+  // Native bridge debug logs would include audio and transcripts.
+  assert.equal(config.ios?.loggingBehavior ?? config.loggingBehavior, "none");
+  assert.equal(config.android?.loggingBehavior ?? config.loggingBehavior, "none");
   assert.equal(config.server?.url, undefined);
   assert.match(config.plugins.LiveUpdate.publicKey, /^-----BEGIN PUBLIC KEY-----/);
   assert.ok(config.plugins.LiveUpdate.readyTimeout > 0);

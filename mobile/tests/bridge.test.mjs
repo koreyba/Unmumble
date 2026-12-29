@@ -119,3 +119,18 @@ test("dictation carries a full clip across the text bridge and drops a cancelled
     method: "POST", signal: controller.signal, body, headers: { "Content-Type": "application/json" },
   }), /abort/i);
 });
+
+test("cancelling while reading the clip prevents native dispatch", async () => {
+  const controller = new AbortController();
+  let requests = 0;
+  const fetch = nativeFetch({ request: async () => {
+    requests++;
+    return { status: 200, body: "{}" };
+  } }, new URL("https://localhost/"), async () => "browser");
+  const pending = fetch("/api/ai/dictation", {
+    method: "POST", signal: controller.signal, body: JSON.stringify({ audio: "AA==" }),
+  });
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.equal(requests, 0);
+});

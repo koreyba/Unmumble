@@ -140,3 +140,67 @@ test("shows rate limiting and keeps typing available", async ({ page }) => {
   await expect(field).toHaveValue("Keep me");
   await expectReleased(page);
 });
+
+test("opening the chat list releases the microphone without uploading", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  let clips = 0;
+  await page.route("**/api/ai/dictation", route => { clips++; return route.abort(); });
+  const { field, mic, stop } = await open(page);
+  await field.fill("Kept");
+  await mic.click();
+  await expect(stop).toBeVisible();
+  await page.locator(".ai-chat-mobile-chats").click();
+  await expectReleased(page);
+  await page.locator(".ai-chat-sidebar-close").click();
+  await expect(mic).toBeVisible();
+  await expect(field).toHaveValue("Kept");
+  expect(clips).toBe(0);
+});
+
+test("keyboard focus stays inside the expanded editor during dictation", async ({ page }) => {
+  const { field, mic, stop, cancel } = await open(page);
+  await field.fill("One\nTwo\nThree");
+  await page.getByRole("button", { name: "Expand composer" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.locator("textarea")).toBeFocused();
+  await mic.press("Enter");
+  await expect(stop).toBeVisible();
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(stop).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await expect(mic).toBeFocused();
+  await expectReleased(page);
+});
+
+for (const [locale, send] of [["ru", "Отправить сообщение"], ["uk", "Надіслати повідомлення"]]) {
+  test("expanded actions fit on narrow screens in " + locale, async ({ page }) => {
+    await page.addInitScript(lang => localStorage.setItem("unmumble:interface-language", lang), locale);
+    await page.setViewportSize({ width: 320, height: 640 });
+    const { field } = await open(page);
+    await field.fill("One\nTwo\nThree");
+    await page.locator(".ai-chat-composer-expand").click();
+    const dialog = page.getByRole("dialog");
+    const submit = dialog.getByRole("button", { name: send, exact: true });
+    await expect(submit).toBeVisible();
+    await expect(dialog.locator("footer .ai-chat-composer-actions button")).toHaveCount(2);
+    for (const width of [320, 360]) {
+      await page.setViewportSize({ width, height: 640 });
+      await expect.poll(() => submit.evaluate(button => button.getBoundingClientRect().right)).toBeLessThanOrEqual(width);
+    }
+  });
+}
+
+test("opening a separate modal discards the recording before upload", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  let clips = 0;
+  await page.route("**/api/ai/dictation", route => { clips++; return route.abort(); });
+  const { mic, stop } = await open(page);
+  await mic.click();
+  await expect(stop).toBeVisible();
+  await page.locator("[data-feedback-open]").click();
+  await expect(page.locator(".feedback-dialog")).toBeVisible();
+  await expectReleased(page);
+  expect(clips).toBe(0);
+});

@@ -6,6 +6,21 @@ import { encodeRecording, recordClip, supportsDictation } from "@/lib/dictation/
 
 type Phase = "idle" | "permission" | "recording" | "transcribing";
 
+async function transcribe(clip: Blob, signal: AbortSignal) {
+  const audio = await encodeRecording(clip);
+  if (signal.aborted) return;
+  const response = await fetch("/api/ai/dictation", {
+    method: "POST", cache: "no-store", credentials: "same-origin", signal,
+    headers: { "Content-Type": "application/json" }, body: JSON.stringify({ audio }),
+  });
+  if (signal.aborted) return;
+  if (response.status === 429) return { error: "chat.limitReached" };
+  if (!response.ok) throw new Error("Transcription failed");
+  const { text } = await response.json() as { text?: unknown };
+  if (typeof text !== "string" || !text.trim()) throw new Error("Empty transcript");
+  return { text: text.trim() };
+}
+
 export function useDictation(enabled: boolean, draft: string, update: (value: string) => void) {
   const [supported, setSupported] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
@@ -83,19 +98,10 @@ export function useDictation(enabled: boolean, draft: string, update: (value: st
         cancel();
         setError("chat.dictationFailed");
       }, 30_000);
-      const audio = await encodeRecording(clip);
-      if (signal.aborted) return;
-      const response = await fetch("/api/ai/dictation", {
-        method: "POST", cache: "no-store", credentials: "same-origin", signal,
-        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ audio }),
-      });
-      if (signal.aborted) return;
-      if (response.status === 429) return setError("chat.limitReached");
-      if (!response.ok) throw new Error("Transcription failed");
-      const { text } = await response.json() as { text?: unknown };
-      if (signal.aborted) return;
-      if (typeof text !== "string" || !text.trim()) throw new Error("Empty transcript");
-      const next = draft + (draft && !/\s$/.test(draft) ? " " : "") + text.trim();
+      const result = await transcribe(clip, signal);
+      if (signal.aborted || !result) return;
+      if (result.error) return setError(result.error);
+      const next = draft + (draft && !/\s$/.test(draft) ? " " : "") + result.text;
       if (next.length > AI_CHAT_MESSAGE_MAX_CHARACTERS) return setError("chat.dictationFull");
       update(next);
     } catch (reason) {

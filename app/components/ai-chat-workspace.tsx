@@ -191,6 +191,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
     if (createInFlight.current) return;
     createInFlight.current = true;
     setCreating(true);
+    setOpeningChatId("");
     setError("");
     openController.current?.abort();
     ++openRequestId.current;
@@ -310,6 +311,8 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
     }
   }, []);
 
+  // Stop capture before navigation or an overlay hides its controls.
+  const composerCovered = sidebarOpen || creating || Boolean(openingChatId) || Boolean(manage);
   const managedChat = manage ? chats.find((item) => item.id === manage.id) : undefined;
 
   return (
@@ -430,7 +433,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
             draft={drafts[chat.id] || ""}
             readOnly={readOnly}
             subscriptionsVisible={subscriptionsVisible}
-            dictationProvider={dictationProvider}
+            dictationProvider={composerCovered ? null : dictationProvider}
             generationConfigured={generationConfigured && !readOnly}
             key={chat.id}
             onDraftChange={(value) => setDrafts((current) => ({ ...current, [chat.id]: value }))}

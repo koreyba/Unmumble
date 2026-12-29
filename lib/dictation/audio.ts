@@ -17,6 +17,6 @@ export function decodeAudio(encoded: unknown): Uint8Array | null {
   }
   if (raw.length < MIN_SAMPLES * 2 || raw.length % 2 !== 0) return null;
   const pcm = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) pcm[i] = raw.charCodeAt(i);
+  for (let i = 0; i < raw.length; i++) pcm[i] = raw.codePointAt(i)!;
   return pcm.some(byte => byte !== 0) ? pcm : null;
 }

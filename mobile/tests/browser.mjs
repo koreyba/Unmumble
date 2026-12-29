@@ -39,6 +39,40 @@ async function packagedPhone(t, locale) {
 
 testMedia(packagedPhone);
 
+test("tapping Google sign-in in the packaged app opens native login and preserves a pending save", async t => {
+  const page = await packagedPhone(t);
+  // Run the real mobile runtime. Only the native end of the Capacitor bridge is simulated.
+  await page.addInitScript(() => {
+    window.androidBridge = {};
+    window.loginCalls = [];
+    window.Capacitor = {
+      PluginHeaders: [
+        { name: "App", methods: [{ name: "addListener", rtype: "callback" }, { name: "getLaunchUrl", rtype: "promise" }] },
+        { name: "Unmumble", methods: ["request", "openLogin"].map(name => ({ name, rtype: "promise" })) },
+      ],
+      nativeCallback: () => "1",
+      nativePromise: async (plugin, method, args) => {
+        if (method === "request") return { status: 200, body: JSON.stringify({ user: null }) };
+        if (plugin === "Unmumble" && method === "openLogin") window.loginCalls.push(args);
+      },
+    };
+  });
+  await page.goto("https://localhost/");
+  const link = page.getByRole("link", { name: "Sign in with Google" }).first();
+  const draft = "/practice?save=12345678-1234-1234-1234-123456789abc";
+  for (const [index, savePath] of [null, draft].entries()) {
+    if (savePath) await link.evaluate((a, path) => { a.href = "/login?returnTo=" + encodeURIComponent(path); }, savePath);
+    await link.tap();
+    await page.waitForFunction(count => window.loginCalls.length === count, index + 1);
+    const pending = await page.evaluate(() => JSON.parse(localStorage.getItem("unmumble.pendingLogin")));
+    const call = await page.evaluate(() => window.loginCalls.at(-1));
+    assert.match(call.challenge, /^[a-zA-Z0-9_-]{43}$/);
+    assert.equal(call.state, pending.state);
+    assert.equal(pending.savePath, savePath);
+    assert.equal(page.url(), "https://localhost/");
+  }
+});
+
 async function touchGesture(page) {
   const session = await page.context().newCDPSession(page);
   return (type, x, y) => session.send("Input.dispatchTouchEvent", {

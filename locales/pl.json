@@ -682,6 +682,7 @@
   "trainer.repeatOn": "Włączono powtarzanie bieżącego wiersza napisów.",
   "trainer.repeatOff": "Wyłączono powtarzanie wiersza napisów.",
   "trainer.tatoebaWait": "Tatoeba wciąż szuka nagrań. Możesz w każdej chwili zmienić źródło.",
+  "trainer.videoLoading": "Film nadal się ładuje…",
   "trainer.youglishWait": "YouGlish nadal się ładuje. Odtwarzanie frazy rozpocznie się automatycznie.",
   "trainer.audioError": "Serwis Tatoeba jest chwilowo niedostępny.",
   "trainer.widgetError": "Nie udało się wczytać odtwarzacza YouGlish. Sprawdź połączenie z internetem i ustawienia blokowania treści.",

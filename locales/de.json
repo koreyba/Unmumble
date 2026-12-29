@@ -682,6 +682,7 @@
   "trainer.repeatOn": "Der aktuelle Untertitel wird wiederholt.",
   "trainer.repeatOff": "Untertitelwiederholung deaktiviert.",
   "trainer.tatoebaWait": "Tatoeba sucht noch. Du kannst jederzeit die Quelle wechseln.",
+  "trainer.videoLoading": "Das Video wird noch geladen…",
   "trainer.youglishWait": "YouGlish lädt noch. Die Wiedergabe startet automatisch, sobald der Ausdruck bereit ist.",
   "trainer.audioError": "Tatoeba ist vorübergehend nicht verfügbar.",
   "trainer.widgetError": "Die YouGlish-Widget-API konnte nicht geladen werden. Prüfe deine Verbindung oder deinen Inhaltsblocker.",

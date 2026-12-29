@@ -682,6 +682,7 @@
   "trainer.repeatOn": "Répétition du sous-titre actuel activée.",
   "trainer.repeatOff": "Répétition des sous-titres désactivée.",
   "trainer.tatoebaWait": "Tatoeba poursuit la recherche. Vous pouvez changer de source à tout moment.",
+  "trainer.videoLoading": "La vidéo est toujours en cours de chargement…",
   "trainer.youglishWait": "YouGlish est en cours de chargement. La lecture commencera dès que l’expression sera prête.",
   "trainer.audioError": "Tatoeba est temporairement indisponible.",
   "trainer.widgetError": "Impossible de charger l’API du lecteur YouGlish. Vérifiez votre connexion ou votre bloqueur de contenu.",

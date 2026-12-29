@@ -85,6 +85,69 @@ export function testMedia(packagedPhone) {
     assert.deepEqual(requests, [provider, provider]);
   });
 
+  test("a slow widget gets one manual retry 15 seconds after consent, including script load time", async t => {
+    const page = await packagedPhone(t, "ru-RU");
+    await page.clock.install({ time: new Date("2026-01-01T12:00:00Z") });
+    let requests = 0;
+    await page.route(provider, route => route.fulfill({
+      contentType: "application/javascript",
+      body: ++requests === 1 ? `
+        window.YG = { Widget: class {
+          constructor(id, { events }) { this.events = events; }
+          fetch() {
+            document.body.dataset.requested = "yes";
+            setTimeout(() => this.events.onError({ code: 3 }), 5000);
+          }
+        } };
+        setTimeout(() => window.onYouglishAPIReady(), 2000);
+        document.body.dataset.waiting = "yes";
+      ` : widget,
+    }));
+    await page.goto(trainer);
+    await page.locator("#allowMedia").waitFor();
+    await page.clock.pauseAt(new Date("2026-01-01T12:00:10Z"));
+    await page.locator("#allowMedia").evaluate(button => button.click());
+    await page.frameLocator(player).locator("body[data-waiting]").waitFor({ state: "attached" });
+    await page.clock.runFor(2000);
+    await page.frameLocator(player).locator("body[data-requested]").waitFor({ state: "attached" });
+    await page.clock.runFor(5000);
+    const retry = page.getByRole("button", { name: "Повторить", exact: true });
+    assert.equal(await page.locator("#status.error").count(), 0);
+    assert.ok(await page.getByText("Видео ещё загружается…").isVisible());
+    await page.clock.runFor(7999);
+    assert.equal(await retry.isVisible(), false);
+    await page.clock.runFor(1);
+    assert.ok(await retry.isVisible());
+    assert.equal(requests, 1);
+    await retry.click();
+    await page.locator("mark").waitFor();
+    assert.equal(requests, 2);
+    assert.equal(await page.locator(player).count(), 1);
+    assert.equal(await page.frameLocator(player).locator("body").getAttribute("data-query"), JSON.stringify(['"tell me"', "english"]));
+    await page.clock.runFor(16000);
+    assert.equal(await retry.isVisible(), false);
+    assert.equal(await page.getByText("Видео ещё загружается…").isVisible(), false);
+  });
+
+  test("the first-use tour permits retry when the provider script has not responded", async t => {
+    const page = await packagedPhone(t);
+    await page.clock.install();
+    await page.route("**/api/session", route => route.fulfill({ json: { user: { id: "learner" } } }));
+    let requests = 0;
+    await page.route(provider, route => route.fulfill({
+      contentType: "application/javascript",
+      body: ++requests === 1 ? "document.body.dataset.stalled = 'yes';" : widget,
+    }));
+    await page.goto(trainer + "&tour=1");
+    await page.locator("#allowMedia").click();
+    await page.frameLocator(player).locator("body[data-stalled]").waitFor({ state: "attached" });
+    await page.clock.fastForward(15_000);
+    await page.getByRole("button", { name: "Retry", exact: true }).click();
+    await page.locator("mark").waitFor();
+    assert.equal(requests, 2);
+    assert.equal(await page.locator(".trainer-tour").isVisible(), true);
+  });
+
   test("the player rejects unrelated frames, spoofed origins and malformed ports before its one handshake", async t => {
     const page = await packagedPhone(t);
     await monitor(page);

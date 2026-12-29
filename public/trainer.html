@@ -346,6 +346,21 @@
       color: var(--color-text-secondary);
     }
 
+    .youglish-loading:not([hidden]) {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      margin-block: 12px;
+      color: var(--color-text-secondary);
+      font-size: 15px;
+      text-align: center;
+    }
+    #retryYouglish[hidden],
+    .trainer-stage:has(.youglish-loading:not([hidden])) .video-restore-banner { display: none; }
+    .learning-workspace:has(.youglish-loading:not([hidden])) .caption-box:not(:has(.caption-word)) { display: none; }
+
     .status.error {
       padding: 10px 14px;
       border: 1px solid var(--color-danger-border);
@@ -654,7 +669,7 @@
       .example-tools { order: 2; }
       .example-message { order: 3; }
       .caption-box { order: 4; padding: 12px 14px; }
-      .status { order: 5; }
+      .status, .youglish-loading { order: 5; }
       .no-results { order: 6; }
       .caption-navigation-status { order: 7; }
       .player-controls { order: 8; }
@@ -861,6 +876,10 @@
         </div>
 
         <output data-i18n id="status" class="status" aria-live="polite">Preparing audio examples…</output>
+        <div id="youglishLoading" class="youglish-loading" hidden>
+          <output data-i18n aria-live="polite">Video is still loading…</output>
+          <button data-i18n id="retryYouglish" class="ui-button ui-button--sm" type="button" hidden>Retry</button>
+        </div>
         <div id="noResults" class="no-results ui-notice ui-notice--warning">
           <div id="noResultsText" class="ui-notice__body"></div>
           <button id="shorterBtn" class="ui-button ui-button--sm" type="button"></button>
@@ -1171,6 +1190,8 @@
     let examplesRequest = 0;
     let youglishHasFetched = false;
     let youglishScriptLoading = false;
+    let disposeYouglishPlayer = null;
+    let youglishLoad = null;
     let exactSearchRejectedVideoId = "";
     let exactSearchValidatedVideoId = "";
     let exactSearchTotalResults = null;
@@ -1244,6 +1265,8 @@
       openSearchBtn: document.getElementById("openSearchBtn"),
       addViewerPhraseBtn: document.getElementById("addViewerPhraseBtn"),
       status: document.getElementById("status"),
+      youglishLoading: document.getElementById("youglishLoading"),
+      retryYouglish: document.getElementById("retryYouglish"),
       fullVideoRestoreStatus: document.getElementById("fullVideoRestoreStatus"),
       captionText: document.getElementById("captionText"),
       selectionActions: document.getElementById("selectionActions"),
@@ -1917,6 +1940,7 @@
 
     function renderSource() {
       const tatoeba = state.source === "tatoeba";
+      if (tatoeba) finishYouglishLoad();
       el.youglishPlayer.hidden = tatoeba;
       el.tatoebaPlayer.hidden = !tatoeba;
       el.accentControl.hidden = tatoeba || fullVideoMode;
@@ -2905,8 +2929,31 @@
       }
     }
 
+    function finishYouglishLoad() {
+      if (!youglishLoad) return;
+      clearTimeout(youglishLoad.slow);
+      clearTimeout(youglishLoad.retry);
+      youglishLoad = null;
+      el.youglishLoading.hidden = true;
+      el.retryYouglish.hidden = true;
+    }
+
+    // One deadline covers both the API script and its embedded player.
+    // Neither timer interrupts a slow response or starts a duplicate search.
+    function startYouglishLoad() {
+      finishYouglishLoad();
+      youglishLoad = {
+        slow: setTimeout(() => { el.youglishLoading.hidden = false; }, 5_000),
+        retry: setTimeout(() => { el.retryYouglish.hidden = false; }, 15_000)
+      };
+    }
+
     function ensureYouglishApi() {
-      if (window.unmumbleMediaBlocked || widgetReady || youglishScriptLoading) return;
+      if (window.unmumbleMediaBlocked || widgetReady) return;
+      if (youglishScriptLoading) {
+        if (!youglishLoad) startYouglishLoad();
+        return;
+      }
       const failed = reason => {
         youglishScriptLoading = false;
         widgetReady = false;
@@ -2921,8 +2968,9 @@
         if (!window.YG?.Widget) failed();
         return;
       }
+      startYouglishLoad();
       youglishScriptLoading = true;
-      window.loadYouglishPlayer(api => {
+      disposeYouglishPlayer = window.loadYouglishPlayer(api => {
         youglishScriptLoading = false;
         window.YG = api;
         window.onYouglishAPIReady();
@@ -2960,12 +3008,11 @@
 
       try {
         const requestedAccent = fullVideoMode ? fullVideoOrigin.accent : state.accent;
-        const fetchAccent = requestedAccent === "us" || requestedAccent === "uk" || requestedAccent === "aus"
-          ? requestedAccent
-          : "";
+        // The first search shares the deadline that started with the API script.
+        if (youglishHasFetched || !youglishLoad) startYouglishLoad();
         // A ready callback may run inside fetch. Do not start the same clip twice.
         youglishHasFetched = true;
-        if (fetchAccent) widget.fetch(query, "english", fetchAccent);
+        if (["us", "uk", "aus"].includes(requestedAccent)) widget.fetch(query, "english", requestedAccent);
         else widget.fetch(query, "english");
         return true;
       } catch (err) {
@@ -3065,6 +3112,7 @@
     }
 
     function showNoResults(query) {
+      finishYouglishLoad();
       cancelPhrasePlay();
       trainerTour?.unavailable("No examples found.");
       const shorter = shorterSuggestion(query);
@@ -3730,7 +3778,7 @@
       const seconds = entry ? estimatedCaptionTime(entry) : Number(fullVideoOrigin.resumeTime || 0);
       const progress = writeFullVideoProgress(
         fullVideoOrigin.videoId,
-        Number.isFinite(seconds) ? seconds : 0,
+        seconds,
         entry ? entry.id : fullVideoOrigin.resumeCaptionId,
         entry ? entry.text : (currentCaptionText || fullVideoOrigin.resumeCaption)
       );
@@ -3934,6 +3982,18 @@
       clearFullVideoResume();
       el.status.classList.remove("error");
       setTrainerLabel(el.status, "Full video ready at {time}.", { time: formatAudioTime(fullVideoOrigin.resumeTime) });
+    }
+
+    function resetFullVideoResume() {
+      fullVideoResumePending = Number.isFinite(fullVideoOrigin.resumeTime)
+        && fullVideoOrigin.resumeTime > 0;
+      fullVideoResumeVideoVerified = false;
+      fullVideoResumePositionObserved = false;
+      fullVideoResumeObservedTime = null;
+      fullVideoResumePlayRequested = false;
+      fullVideoResumeMoveAwaitingConfirmation = false;
+      fullVideoResumeMoveAttempts = 0;
+      fullVideoResumeProgressBlocked = false;
     }
 
     function clearFullVideoResume() {
@@ -4255,6 +4315,7 @@
     }
 
     function showWidgetError(message) {
+      finishYouglishLoad();
       cancelPhrasePlay();
       trainerTour?.unavailable("YouGlish player error.");
       clearFullVideoResume();
@@ -4264,6 +4325,7 @@
 
     function onFetchDone(event) {
       if (state.source !== "youglish") return;
+      if (youglishPlayerReady) finishYouglishLoad();
       const query = currentQueryOverride || VIEWER_PHRASE;
       exactSearchTotalResults = Number.isFinite(Number(event.totalResult))
         ? Number(event.totalResult)
@@ -4423,6 +4485,7 @@
     }
 
     function onPlayerReady() {
+      finishYouglishLoad();
       widgetReady = true;
       youglishPlayerReady = true;
       trainerTour?.ready();
@@ -4461,6 +4524,9 @@
 
     function onError(event) {
       if (state.source !== "youglish") return;
+      // YG.Error.TIMEOUT only means the frame has not answered in five
+      // seconds. It keeps loading and can still supply the saved position.
+      if (Number(event?.code) === 3) return;
       const code = event && event.code != null ? ` Code: ${event.code}.` : "";
       showWidgetError(uiText("YouGlish player error.") + code);
     }
@@ -4723,6 +4789,20 @@
       else if (usingSavedExamples()) playSavedExample(savedExampleIndex - 1);
       else callWidget("previous");
     });
+    el.retryYouglish.addEventListener("click", () => {
+      if (el.retryYouglish.hidden || window.unmumbleMediaBlocked || state.source !== "youglish") return;
+      disposeYouglishPlayer?.();
+      widget = null;
+      widgetReady = false;
+      youglishScriptLoading = false;
+      youglishPlayerReady = false;
+      youglishHasFetched = false;
+      playerState = null;
+      exampleRequest += 1;
+      if (fullVideoResumePending) resetFullVideoResume();
+      ensureYouglishApi();
+    });
+
     el.playPauseBtn.addEventListener("click", () => {
       if (waitForExampleApproval()) return;
       if (phrasePlayPending && state.source === "youglish" && !youglishPlayerReady) return;
@@ -4860,15 +4940,7 @@
             || !fullVideoOrigin.originalQuery
             || !fullVideoOrigin.restoreQuery) return;
         fullVideoMode = true;
-        fullVideoResumePending = Number.isFinite(fullVideoOrigin.resumeTime)
-          && fullVideoOrigin.resumeTime > 0;
-        fullVideoResumeVideoVerified = false;
-        fullVideoResumePositionObserved = false;
-        fullVideoResumeObservedTime = null;
-        fullVideoResumePlayRequested = false;
-        fullVideoResumeMoveAwaitingConfirmation = false;
-        fullVideoResumeMoveAttempts = 0;
-        fullVideoResumeProgressBlocked = false;
+        resetFullVideoResume();
         state.source = "youglish";
         applyFullVideoMode();
         fetchPhrase(fullVideoOrigin.originalQuery, true);

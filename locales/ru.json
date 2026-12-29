@@ -682,6 +682,7 @@
   "trainer.repeatOn": "Повтор текущей реплики включён.",
   "trainer.repeatOff": "Повтор реплики выключен.",
   "trainer.tatoebaWait": "Tatoeba продолжает поиск. Можно выбрать другой источник.",
+  "trainer.videoLoading": "Видео ещё загружается…",
   "trainer.youglishWait": "YouGlish ещё загружается. Фраза прозвучит автоматически.",
   "trainer.audioError": "Tatoeba временно недоступен.",
   "trainer.widgetError": "Не удалось загрузить плеер YouGlish. Проверьте подключение и блокировщик контента.",

@@ -65,19 +65,21 @@
         this[method] = (...args) => port.postMessage({ type: "command", method, args });
       }
     }
-    const timer = setTimeout(fail, 15000);
-    function fail(reason) {
-      clearTimeout(timer);
+    function dispose() {
       window.removeEventListener("message", connect);
+      frame.onerror = null;
       port?.close();
       frame.remove();
+    }
+    function fail(reason) {
+      dispose();
       failed(reason);
     }
     frame.onerror = fail;
     function handleEvent({ data }) {
+      if (!frame.isConnected) return;
       if (data?.type === "error") return fail(data.reason);
       if (data?.type === "ready" && !callbacks) {
-        clearTimeout(timer);
         return ready({ Widget });
       }
       if (data?.type !== "event" || !callbacks || typeof data.name !== "string" || !Object.hasOwn(callbacks, data.name)) return;
@@ -100,5 +102,6 @@
     }
     window.addEventListener("message", connect);
     document.getElementById("yg-widget-0").append(frame);
+    return dispose;
   };
 })();

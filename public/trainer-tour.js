@@ -9,6 +9,7 @@ export function startTrainerTour({
   const nextVideo = control("next-video");
   const previousVideo = control("previous-video");
   const playPause = control("play-pause");
+  const retry = document.getElementById("retryYouglish");
   const previousCaption = control("previous-caption");
   const nextCaption = control("next-caption");
   const captionText = control("caption-text");
@@ -194,7 +195,7 @@ export function startTrainerTour({
   skipCaptions.onclick = event => { event.preventDefault(); chooseWord(); };
   const allowed = () => step === "captions" ? [...targets, playPause] : targets;
   function guard(event) {
-    if (tip.contains(event.target)) return;
+    if (tip.contains(event.target) || event.target === retry) return;
     if (!leaving && !switching && allowed().some(node => node.contains(event.target))) {
       if (event.type === "click" && (step === "next" || step === "previous")) {
         // The provider may ignore an early command. Wait for a new clip and
@@ -216,7 +217,7 @@ export function startTrainerTour({
       event.stopPropagation();
       void leave(step === "done" ? "completed" : "later");
     } else if (event.key === "Tab") {
-      const items = [...allowed(), ...tip.querySelectorAll("a")].filter(node => !node.disabled && node.getClientRects().length);
+      const items = [...allowed(), retry, ...tip.querySelectorAll("a")].filter(node => node && !node.disabled && node.getClientRects().length);
       const i = items.indexOf(document.activeElement);
       event.preventDefault();
       items[(i + (event.shiftKey ? -1 : 1) + items.length) % items.length]?.focus();

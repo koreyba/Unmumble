@@ -87,6 +87,9 @@ export default function PrivacyPage() {
           Finishing a recording or reaching 30 seconds sends the clip to Cloudflare Workers AI
           for transcription. Cancel while recording to discard it on your device. Unmumble does
           not save the audio. The text goes into your draft and you choose whether to send it.
+          To monitor costs, we keep the month, duration and rate for each processed clip on your
+          account. We also count messages sent with dictation and their final character totals.
+          These usage records remain after you delete a chat and are removed with your account.
         </p>
         <p>
           We save chats, replies, practice context and records of assistant actions so you can resume

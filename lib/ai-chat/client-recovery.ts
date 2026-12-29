@@ -1,9 +1,9 @@
 import type { AiChatClientDetail, AiChatClientMessage } from "./client.ts";
 import { isExerciseAnswer } from "./exercise/protocol.ts";
+import type { ChatDraft } from "../dictation/draft.ts";
 
-export type AiChatOutboundTurn = {
+export type AiChatOutboundTurn = ChatDraft & {
   clientMessageId: string;
-  text: string;
 };
 
 export const AI_CHAT_CANCEL_RECOVERY_TIMEOUT_MS = 8_000;

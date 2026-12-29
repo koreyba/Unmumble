@@ -6,6 +6,7 @@ import { enforceDictationRateLimit } from "@/lib/ai-chat/rate-limit";
 import { getAiChatRateLimitBindings } from "@/lib/ai-chat/server-config";
 import { decodeAudio, MAX_BODY_BYTES } from "@/lib/dictation/audio";
 import { getDictationProvider } from "@/lib/dictation/provider";
+import { recordDictation } from "@/lib/dictation/usage";
 
 export const dynamic = "force-dynamic";
 
@@ -34,8 +35,10 @@ export async function POST(request: Request) {
   try {
     const signal = AbortSignal.any([request.signal, timeout]);
     const text = (await provider.transcribe(pcm, signal)).trim();
+    // Even an empty or unusable result consumed provider time.
+    const voiceMessageId = await recordDictation(env.DB, user.subject, pcm.byteLength / 2, provider.microUsdPerMinute);
     if (!text || text.length > AI_CHAT_MESSAGE_MAX_CHARACTERS) return reject(422);
-    return noStoreJson({ text });
+    return noStoreJson({ text, voiceMessageId });
   } catch {
     // Never echo or log upstream errors, which may contain the input.
     return reject(timeout.aborted ? 504 : 502);

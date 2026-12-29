@@ -14,6 +14,7 @@ import {
   type AiChatClientSummary,
 } from "@/lib/ai-chat/client";
 import { loadChatList, requestAiChatJson, requestChatDetail } from "@/lib/ai-chat/client-http";
+import type { ChatDraft } from "@/lib/dictation/draft";
 
 type HistoryMode = "none" | "push" | "replace";
 
@@ -59,7 +60,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
   const t = useTranslate();
   const [chats, setChats] = useState<AiChatClientSummary[]>([]);
   const [chat, setChat] = useState<AiChatClientDetail | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, ChatDraft>>({});
   const [dictationProvider, setDictationProvider] = useState<string | null>(null);
   const [generationConfigured, setGenerationConfigured] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -430,13 +431,15 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
         {!initialLoading && chat && (
           <ChatConversation
             chat={chat}
-            draft={drafts[chat.id] || ""}
+            draft={drafts[chat.id] ?? { text: "" }}
             readOnly={readOnly}
             subscriptionsVisible={subscriptionsVisible}
             dictationProvider={composerCovered ? null : dictationProvider}
             generationConfigured={generationConfigured && !readOnly}
             key={chat.id}
-            onDraftChange={(value) => setDrafts((current) => ({ ...current, [chat.id]: value }))}
+            onDraftChange={(text, voice) => setDrafts(current => ({
+              ...current, [chat.id]: { text, voice },
+            }))}
             onOpenSidebar={() => setSidebarOpen(true)}
             refresh={(signal, options) => refreshWorkspace(chat.id, signal, options)}
             sidebarOpen={sidebarOpen}

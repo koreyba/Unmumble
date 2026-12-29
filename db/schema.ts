@@ -618,6 +618,22 @@ export const usageCounters = sqliteTable("usage_counters", {
   check("usage_count", sql`${table.used} >= 0`),
 ]);
 
+export const dictationUsage = sqliteTable("dictation_usage", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  audioMonth: text("audio_month").notNull(),
+  samples: integer("samples").notNull(),
+  microUsdPerMinute: integer("micro_usd_per_minute").notNull(),
+  sentMonth: text("sent_month"),
+  sentCharacters: integer("sent_characters"),
+}, table => [
+  index("idx_dictation_usage_user").on(table.userId),
+  check("dictation_samples", sql`${table.samples} > 0`),
+  check("dictation_price", sql`${table.microUsdPerMinute} >= 0`),
+  check("dictation_characters", sql`${table.sentCharacters} > 0`),
+  check("dictation_sent", sql`(${table.sentMonth} IS NULL) = (${table.sentCharacters} IS NULL)`),
+]);
+
 export const dailyExamples = sqliteTable("daily_examples", {
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   period: integer("period").notNull(),

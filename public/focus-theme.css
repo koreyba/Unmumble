@@ -155,6 +155,77 @@
   .feedback-dialog .ui-button { box-shadow: none; border: 0; font-weight: 600; }
 }
 
+/* The selected text is the preview in both chat and video captions. */
+.ui-selection-text::selection, .ui-selection-text ::selection {
+  color: var(--paper, var(--color-text-inverse));
+  background: var(--ink, var(--color-text-primary));
+}
+.ui-selection-text [aria-expanded="true"] {
+  --selection: color-mix(in srgb, var(--play, var(--color-interactive)) 14%, transparent);
+  background: var(--selection);
+  box-shadow: 0 0 0 2px var(--selection);
+  color: var(--accent-ink, var(--color-interactive-link));
+}
+.ui-selection-actions:not([hidden]) {
+  display: flex;
+  min-width: 0;
+  width: min(100%, 410px);
+  align-items: center;
+  padding: 3px;
+  border-radius: 15px;
+  background: var(--wash, var(--color-control-background));
+  user-select: none;
+}
+.ui-selection-actions .ui-button {
+  --ui-bg: transparent;
+  --ui-bg-hover: var(--paper, var(--color-surface));
+  --ui-fg: var(--ink, var(--color-text-primary));
+  --ui-shadow: none;
+  --ui-shadow-hover: none;
+  --ui-font-size: 13px;
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  padding: 0 6px;
+  gap: 5px;
+  font-weight: 600;
+}
+.ui-selection-actions .ui-button:disabled { opacity: .55; }
+.ui-selection-actions .button-label { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.ui-selection-actions .button-icon { display: flex; flex: none; width: 17px; height: 17px; }
+.ui-selection-actions .button-icon svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ui-selection-actions .ui-button--icon {
+  flex: 0 0 44px;
+  border-radius: 50%;
+  color: var(--quiet, var(--color-text-secondary));
+}
+.ui-selection-actions .ui-button--icon::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  height: 20px;
+  width: 1px;
+  background: var(--hairline, var(--color-border));
+}
+.ui-selection-actions .ui-button--icon .button-icon { width: 18px; height: 18px; }
+.ui-selection-actions .ui-button--icon .button-label { display: none; }
+@media (max-width: 380px) {
+  .ui-selection-actions .ui-button {
+    --ui-font-size: 12px;
+    flex-direction: column;
+    padding: 4px 2px;
+    gap: 3px;
+  }
+}
+
 /* Shared sign-in card for site previews and the standalone listening player. */
 .guest-preview__login {
   position: relative;

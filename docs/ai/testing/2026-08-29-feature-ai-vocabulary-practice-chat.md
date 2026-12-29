@@ -6,6 +6,11 @@ description: Verified agent-tool contracts and remaining end-to-end gates
 
 # AI Vocabulary Practice Chat Testing
 
+## Shared selection toolbar
+
+- [Chat browser tests](../../../tests/e2e/ai-chat-selection.spec.ts) passed on desktop and mobile Chromium. They cover dragging within a word, reversing across Markdown, click and tap, dismissal, and a 320px layout. The tests check translation and save payloads with mocked APIs, then open the trainer and compare both toolbars.
+- [Trainer browser tests](../../../tests/e2e/practice-focus.spec.ts) cover the same actions during caption playback, including selection reversal and a subsequent click.
+
 ## Interactive exercise coverage
 
 - The template tests validate the six authoring examples, varying item counts, alternatives, ambiguous options, invalid data and bounded answer previews.

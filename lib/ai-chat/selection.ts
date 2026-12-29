@@ -13,6 +13,7 @@ export type ChatSelectionAnchor = {
 
 export type ChatTextSelection = {
   messageId: string;
+  wordStart?: number;
   text: string;
   context: string;
   anchor: ChatSelectionAnchor;

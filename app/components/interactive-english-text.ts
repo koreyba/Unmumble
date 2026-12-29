@@ -1,11 +1,15 @@
 "use client";
 
 import {
+  createContext,
   createElement,
   Fragment,
+  useContext,
+  useRef,
   type ReactNode,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -27,6 +31,7 @@ function isOwnSiteLink(href: string | undefined) {
 export type InteractiveEnglishTextProps = {
   text: string;
   markdown?: boolean;
+  activeWordStart?: number;
   maxSelectionCharacters?: number;
   onPhraseSelect?: (
     phrase: string,
@@ -109,9 +114,138 @@ function annotateInteractiveMarkdown(state: InteractiveMarkdownState) {
   };
 }
 
+// Stable component types keep the browser range alive when the toolbar opens.
+const MarkdownText = createContext<(value: string, start: number) => ReactNode>(value => value);
+
+function useMarkdownLeaf(
+  tag: "span" | "code",
+  props: Record<string, unknown>,
+  children: ReactNode,
+) {
+  const interactiveText = useContext(MarkdownText);
+  const rawStart = props["data-interactive-markdown-start"];
+  const start = typeof rawStart === "number" ? rawStart : Number(rawStart);
+  const safeProps = { ...props };
+  delete safeProps["data-interactive-markdown-start"];
+  const value = typeof children === "string" ? children : null;
+  return createElement(
+    tag,
+    safeProps,
+    value !== null && Number.isSafeInteger(start)
+      ? interactiveText(value, start)
+      : children,
+  );
+}
+
+const markdownComponents: Components = {
+  span: function MarkdownSpan({ node, children, ...props }) {
+    void node;
+    return useMarkdownLeaf("span", props, children);
+  },
+  code: function MarkdownCode({ node, children, ...props }) {
+    void node;
+    return useMarkdownLeaf("code", props, children);
+  },
+  // Stored text from other sites could make the model print a harmful link.
+  a: ({ href, children }) => (
+    isOwnSiteLink(href) ? createElement("a", { href }, children) : createElement("span", null, children)
+  ),
+};
+
+type WordDrag = {
+  pointerId: number;
+  anchor: Text;
+  x: number;
+  y: number;
+  moved: boolean;
+};
+
+// Pointer capture keeps the original word as the event target. Hit-test the
+// other end independently so moving back over the anchor reverses the range.
+function dragEndpoint(x: number, y: number) {
+  const word = document.elementFromPoint(x, y)?.closest("[data-interactive-english-word]")?.firstChild;
+  if (word instanceof Text) return { node: word, start: 0, end: word.length };
+
+  // Keep normal character precision in punctuation and non-interactive text.
+  const caret = document.caretPositionFromPoint?.(x, y);
+  const range = caret ? null : document.caretRangeFromPoint?.(x, y);
+  const node = caret?.offsetNode ?? range?.startContainer;
+  const offset = caret?.offset ?? range?.startOffset;
+  if (!node || offset === undefined) return null;
+  // A pointer in the line spacing can still resolve to a caret inside a word.
+  if (node instanceof Text && node.parentElement?.hasAttribute("data-interactive-english-word")) {
+    return { node, start: 0, end: node.length };
+  }
+  return { node, start: offset, end: offset };
+}
+
+function suppressWordClick(container: HTMLElement, eventTime: number) {
+  container.dataset.interactiveSuppressClickUntil = String(
+    eventTime + SYNTHETIC_CLICK_SUPPRESSION_MILLISECONDS,
+  );
+}
+
+function useWordDrag(reportSelection: (container: HTMLElement) => void) {
+  const drag = useRef<WordDrag | null>(null);
+
+  function startWordDrag(event: ReactPointerEvent<HTMLElement>) {
+    if (event.pointerType !== "mouse" || event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
+    const word = (event.target as Element).closest("[data-interactive-english-word]");
+    if (!(word?.firstChild instanceof Text)) return;
+    event.preventDefault();
+    window.getSelection()?.removeAllRanges();
+    delete event.currentTarget.dataset.interactiveSuppressClickUntil;
+    word.setPointerCapture(event.pointerId);
+    drag.current = {
+      pointerId: event.pointerId, anchor: word.firstChild,
+      x: event.clientX, y: event.clientY, moved: false,
+    };
+  }
+
+  function moveWordDrag(event: ReactPointerEvent<HTMLElement>) {
+    const current = drag.current;
+    if (!current || current.pointerId !== event.pointerId || !(event.buttons & 1)) return;
+    if (!current.moved && Math.hypot(event.clientX - current.x, event.clientY - current.y) < 3) return;
+    current.moved = true;
+    const { anchor } = current;
+    const focus = dragEndpoint(event.clientX, event.clientY);
+    const selection = window.getSelection();
+    if (!focus || !event.currentTarget.contains(anchor) || !event.currentTarget.contains(focus.node)) {
+      selection?.removeAllRanges();
+      return;
+    }
+    const backwards = anchor.compareDocumentPosition(focus.node) & Node.DOCUMENT_POSITION_PRECEDING;
+    selection?.setBaseAndExtent(
+      anchor, backwards ? anchor.length : 0, focus.node, backwards ? focus.start : focus.end,
+    );
+  }
+
+  function finishWordDrag(event: ReactPointerEvent<HTMLElement>) {
+    const current = drag.current;
+    if (current?.pointerId !== event.pointerId) return;
+    drag.current = null;
+    if (!current.moved) return;
+    suppressWordClick(event.currentTarget, event.timeStamp);
+    reportSelection(event.currentTarget);
+  }
+
+  function cancelWordDrag(event: ReactPointerEvent<HTMLElement>) {
+    if (drag.current?.pointerId === event.pointerId) drag.current = null;
+  }
+
+  return {
+    onPointerDown: startWordDrag,
+    onPointerMove: moveWordDrag,
+    onPointerUp: finishWordDrag,
+    onLostPointerCapture: cancelWordDrag,
+    onPointerCancel: cancelWordDrag,
+  };
+}
+
 export function InteractiveEnglishText({
   text,
   markdown = false,
+  activeWordStart,
   maxSelectionCharacters = 500,
   onPhraseSelect,
   onWordActivate,
@@ -203,12 +337,6 @@ export function InteractiveEnglishText({
     return true;
   }
 
-  function suppressWordClick(container: HTMLElement, eventTime: number) {
-    container.dataset.interactiveSuppressClickUntil = String(
-      eventTime + SYNTHETIC_CLICK_SUPPRESSION_MILLISECONDS,
-    );
-  }
-
   function finishTouch(container: HTMLElement, eventTime: number) {
     const startedAtValue = container.dataset.interactiveTouchStartedAt;
     const startedAt = Number(startedAtValue || 0);
@@ -251,12 +379,16 @@ export function InteractiveEnglishText({
       const end = baseOffset + segment.end;
       return createElement("span", {
         "aria-label": `Actions for word ${segment.text}`,
+        "aria-expanded": activeWordStart === start,
         "data-interactive-english-word": "",
         key: `${start}:${end}`,
         onClick: (event: ReactMouseEvent<HTMLSpanElement>) => {
           const container = event.currentTarget.closest<HTMLElement>(".interactive-english-text");
           const suppressUntil = Number(container?.dataset.interactiveSuppressClickUntil || 0);
-          if (event.timeStamp < suppressUntil) return;
+          if (event.timeStamp < suppressUntil) {
+            event.preventDefault();
+            return;
+          }
           window.getSelection()?.removeAllRanges();
           reportWord(segment.text, start, end, event.currentTarget);
         },
@@ -273,54 +405,22 @@ export function InteractiveEnglishText({
     });
   }
 
-  function markdownLeaf(
-    tag: "span" | "code",
-    props: Record<string, unknown>,
-    children: ReactNode,
-  ) {
-    const rawStart = props["data-interactive-markdown-start"];
-    const start = typeof rawStart === "number" ? rawStart : Number(rawStart);
-    const safeProps = { ...props };
-    delete safeProps["data-interactive-markdown-start"];
-    const value = typeof children === "string" ? children : null;
-    return createElement(
-      tag,
-      safeProps,
-      value !== null && Number.isSafeInteger(start)
-        ? interactiveText(value, start)
-        : children,
-    );
-  }
-
-  const markdownComponents: Components = {
-    span: ({ node, children, ...props }) => {
-      void node;
-      return markdownLeaf("span", props, children);
-    },
-    code: ({ node, children, ...props }) => {
-      void node;
-      return markdownLeaf("code", props, children);
-    },
-    // Stored text from other sites could make the model print a harmful link.
-    a: ({ href, children }) => (
-      isOwnSiteLink(href) ? createElement("a", { href }, children) : createElement("span", null, children)
-    ),
-  };
-
+  const wordDrag = useWordDrag(reportSelection);
   const surfaceChildren = markdown
-    ? createElement(Markdown, {
+    ? createElement(MarkdownText.Provider, { value: interactiveText }, createElement(Markdown, {
         components: markdownComponents,
         // An image URL from a model could send learner data to another site.
         disallowedElements: ["img"],
         remarkPlugins: [remarkGfm, [annotateInteractiveMarkdown, markdownState]],
         skipHtml: true,
-      }, text)
+      }, text))
     : interactiveText(text);
 
   return createElement(
     markdown ? "div" : "span",
     {
-      className: "interactive-english-text",
+      className: "interactive-english-text ui-selection-text",
+      ...wordDrag,
       onKeyUp: (event: ReactKeyboardEvent<HTMLElement>) => reportSelection(event.currentTarget),
       onMouseDown: (event: ReactMouseEvent<HTMLElement>) => {
         event.currentTarget.dataset.interactiveMouseSelection = selectionFingerprint(event.currentTarget);

@@ -103,8 +103,12 @@ remains immediate. Gesture-start fingerprints distinguish a newly created range
 from a lingering old one, so the next short tap/click clears the old range and
 activates its own word.
 
-Desktop anchors one compact toolbar near the range; mobile renders it as a bottom
-sheet above the site navigation and safe area. The action identity is
+Mouse drags starting on an interactive word expand to whole word boundaries as
+the pointer moves. The browser range remains available for copying.
+Chat and the standalone trainer share `public/selection-toolbar.js` and its styles
+in `public/focus-theme.css`. The chat anchors the toolbar near the range on desktop
+and at the opposite edge of the message log on phones. Listen opens the selected
+phrase in the trainer with playback requested. The action identity is
 `messageId + text + context`. DeepL requests are aborted when that identity changes,
 and stale results are ignored. Translation posts the exact selection/context to
 `/api/translate`. Saving posts the exact selection/context to `/api/phrases`, adding

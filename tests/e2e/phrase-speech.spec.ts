@@ -106,6 +106,16 @@ test("browsers without speech keep their trainer controls", async ({ page }) => 
   await expect(page.locator(".phrase-row__speak")).toHaveCount(0);
 });
 
+test("Library still opens when the browser blocks access to the speech constructor", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, "SpeechSynthesisUtterance", {
+    get() { throw new DOMException("Speech is unavailable", "NotAllowedError"); },
+  }));
+  await stubCatalog(page);
+  await page.goto("/library");
+  await expect(page.getByRole("button", { name: "Open in trainer" }).first()).toBeVisible();
+  await expect(page.locator(".phrase-row__speak")).toHaveCount(0);
+});
+
 const reviewBoard = makeReviewBoard({ problematic: [] });
 
 async function stubReviewAccount(page: Page) {

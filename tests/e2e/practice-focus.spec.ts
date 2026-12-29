@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { stubAccount } from "./helpers/account";
 import { stubCatalog } from "./helpers/catalog";
 
@@ -379,6 +379,55 @@ test("the translation row saves the edited word meaning separately from the line
   await expect(card).toBeHidden();
   await expect(word).not.toHaveAttribute("aria-expanded", "true");
 });
+
+async function captionSpeaker(page: Page, voices: Partial<SpeechSynthesisVoice>[]) {
+  await page.addInitScript(available => {
+    Object.defineProperty(window, "SpeechSynthesisUtterance", {
+      value: class { constructor(public text: string) {} },
+    });
+    let requested = false;
+    Object.defineProperty(window, "speechSynthesis", { value: {
+      getVoices() {
+        // Chrome may only populate the list after the first request.
+        if (requested) return available;
+        requested = true;
+        return [];
+      },
+      speak(utterance: SpeechSynthesisUtterance) {
+        document.body.dataset.spoken = [utterance.text, utterance.lang, utterance.voice?.name].join("|");
+        utterance.onend?.(new Event("end") as SpeechSynthesisEvent);
+      },
+      cancel() {},
+    } });
+  }, voices);
+  await page.route("**/api/translate", route => route.fulfill({ json: { translation: "их" } }));
+  await page.goto("/trainer?phrase=their");
+  await page.locator("#captionText .caption-word").filter({ hasText: /^their$/ }).click();
+  return page.getByRole("button", { name: "Listen to “their”" });
+}
+
+test("caption pronunciation prefers a natural English voice from the first tap", async ({ page }) => {
+  const speak = await captionSpeaker(page, [
+    { name: "Daniel", lang: "en-GB", default: true, localService: true },
+    { name: "Albert", lang: "en-US", localService: true },
+    { name: "Samantha", lang: "en-US", localService: true },
+  ]);
+  await speak.click();
+  await expect(page.locator("body")).toHaveAttribute("data-spoken", "their|en-US|Samantha");
+});
+
+for (const local of ["Samantha", ""]) {
+  test(`offline caption pronunciation falls back to ${local || "language only"}`, async ({ page }) => {
+    const voices = [{ name: "Google US English", lang: "en-US", default: true, localService: false }];
+    if (local) voices.push({ name: local, lang: "en-US", default: false, localService: true });
+    const speak = await captionSpeaker(page, voices);
+    await speak.click();
+    await expect(page.locator("body")).toHaveAttribute("data-spoken", "their|en-US|Google US English");
+    await page.evaluate(() => { Object.defineProperty(navigator, "onLine", { value: false }); });
+    await speak.click();
+    await expect(page.locator("body")).toHaveAttribute("data-spoken", "their|en-US|" + local);
+  });
+}
 
 test("switching words stops pronunciation and clears the previous line translation", async ({ page }) => {
   await page.addInitScript(() => {

@@ -141,9 +141,22 @@ export function ChatConversation({
     text: string,
     context: string,
     anchor: ChatTextSelection["anchor"],
+    wordStart?: number,
   ) {
-    const next = { messageId, text, context, anchor };
-    setSelection((current) => isSameChatSelection(current, next) ? current : next);
+    const next = { messageId, text, context, anchor, wordStart };
+    setSelection((current) => {
+      if (!current || !isSameChatSelection(current, next)) return next;
+      const samePosition = current.wordStart === wordStart
+        && current.anchor.left === anchor.left && current.anchor.top === anchor.top;
+      return samePosition ? current : next;
+    });
+  }
+
+  function dismissSelection() {
+    const range = window.getSelection();
+    const message = range?.anchorNode?.parentElement?.closest<HTMLElement>("[data-chat-message-id]");
+    if (message && message.dataset.chatMessageId === selection?.messageId) range?.removeAllRanges();
+    setSelection(null);
   }
 
   return (
@@ -198,6 +211,7 @@ export function ChatConversation({
               body = (
                 <div className="ai-chat-message-text" data-chat-message-id={message.id}>
                   <InteractiveEnglishText
+                    activeWordStart={selection?.messageId === message.id ? selection.wordStart : undefined}
                     markdown={message.role === "assistant"}
                     maxSelectionCharacters={500}
                     onPhraseSelect={(phrase, context, details) => chooseText(
@@ -211,6 +225,7 @@ export function ChatConversation({
                       word,
                       context,
                       details.anchor,
+                      details.start,
                     )}
                     text={text}
                   />
@@ -288,7 +303,7 @@ export function ChatConversation({
       {selection && (
         <ChatSelectionActions
           key={`${selection.messageId}:${selection.text}:${selection.context}`}
-          onDismiss={() => setSelection(null)}
+          onDismiss={dismissSelection}
           selection={selection}
         />
       )}

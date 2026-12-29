@@ -177,9 +177,11 @@ reverse translation, or answer checks.
   most 240 characters. The client never truncates silently: for selections of
   241-500 characters, Translate remains available while Add is disabled with an
   explanation.
-- Desktop presents a selection-anchored action surface. Mobile presents the same
-  actions as a safe-area-aware bottom sheet so native selection handles remain
-  usable. Escape closes the action surface and touch targets are at least 44px.
+- Dragging from inside an interactive word selects whole words in either direction.
+  Chat shares the trainer's Translate, Listen, To Learn and clear controls. Listen
+  opens video practice for the selected text. Desktop anchors the toolbar to the
+  selection. Phones keep the toolbar clear of the composer and selection handles.
+  Escape clears the selection and touch targets are at least 44px.
 
 ### Composer interaction
 

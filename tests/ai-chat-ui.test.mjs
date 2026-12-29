@@ -160,8 +160,8 @@ test("chat UI exposes separate list/dialog panes and contextual selection action
 test("chat selection actions reuse DeepL and vocabulary APIs without a new provider path", async () => {
   const source = await readFile(selectionActionsUrl, "utf8");
   assert.match(source, /role="toolbar"/);
-  assert.match(source, /"chat\.translate"/);
-  assert.match(source, /t\("chat\.addLearning"\)/);
+  assert.match(source, /renderSelectionToolbar\(toolbar\.current/);
+  assert.match(source, /listenHref\(text\)/);
   assert.match(source, /Selected phrase/);
   assert.match(source, /"Word"/);
   assert.match(source, /"\/api\/translate"/);
@@ -169,17 +169,17 @@ test("chat selection actions reuse DeepL and vocabulary APIs without a new provi
   assert.doesNotMatch(source, /\/api\/ai\/translate/);
 });
 
-test("new chat and add-to-learning actions share the primary button treatment", async () => {
+test("new chat and send stay primary while selected text uses the trainer toolbar", async () => {
   const [chatSource, selectionSource, composerSource] = await Promise.all([
     readChatSource(),
     readFile(selectionActionsUrl, "utf8"),
     readFile(new URL("../app/components/ai-chat-composer.tsx", import.meta.url), "utf8"),
   ]);
 
-  // Every chat action is the shared kit Button: primary for the main call to action.
   assert.match(chatSource, /<Button[^>]*className="ai-chat-new"[\s\S]*?variant="primary"[\s\S]*?>\{t\("chat\.new"\)\}<\/Button>/);
   assert.match(chatSource, /<Button[\s\S]*?size="lg"[\s\S]*?variant="primary"[\s\S]*?>\{t\("chat\.new"\)\}<\/Button>/);
-  assert.match(selectionSource, /<Button[\s\S]*?variant="primary"[\s\S]*?>\{saving \? t\("chat\.adding"\) : t\("chat\.addLearning"\)\}<\/Button>/);
+  assert.match(selectionSource, /from "@\/public\/selection-toolbar\.js"/);
+  assert.doesNotMatch(selectionSource, /<Button\b|<IconButton\b/);
   assert.match(composerSource, /<IconButton[\s\S]*?className="ai-chat-send"[\s\S]*?variant="primary"/);
   assert.match(composerSource, /<IconButton[\s\S]*?className="ai-chat-stop"[\s\S]*?variant="danger"/);
   assert.doesNotMatch(chatSource + selectionSource, /ai-chat-primary-action/);

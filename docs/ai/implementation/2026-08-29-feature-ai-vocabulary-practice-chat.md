@@ -35,7 +35,8 @@ The [exercise module](../../../lib/ai-chat/exercise/README.md) defines the saved
   exact-text rendering with subtly clickable English words, one roving word tab stop
   per message, long-press click suppression and stale-range gesture replacement,
   rendered-plain-text Markdown selection offsets owned solely by the interactive
-  message surface, desktop anchored toolbar/mobile bottom sheet, identity-keyed DeepL state, exact
+  message surface, whole-word mouse drags, the shared `public/selection-toolbar.js`
+  controls for chat and video captions, identity-keyed DeepL state, exact
   phrase saving, mixed-script preservation,
   and distinct 500-character translation/240-character vocabulary limits.
 - The chat composer auto-grows without resize/scrollbar chrome, uses only the rounded

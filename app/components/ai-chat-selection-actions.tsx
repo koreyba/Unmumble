@@ -1,9 +1,9 @@
 "use client";
 
 import { useTranslate } from "@/app/components/interface-language";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
-import { BookmarkPlusIcon, CloseIcon, TranslateIcon } from "@/app/components/ai-chat-icons";
-import { Button, IconButton } from "@/app/components/ui";
+import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { listenHref } from "@/app/components/focus-view";
+import { renderSelectionToolbar } from "@/public/selection-toolbar.js";
 import {
   classifyInteractiveSelection,
   isSingleInteractiveEnglishWord,
@@ -76,6 +76,7 @@ function ChatSelectionActionPanel({
   const [saveError, setSaveError] = useState("");
   const translationController = useRef<AbortController | null>(null);
   const mounted = useRef(true);
+  const toolbar = useRef<HTMLDivElement>(null);
 
   const composition = useMemo(
     () => classifyInteractiveSelection(selection.text),
@@ -90,7 +91,7 @@ function ChatSelectionActionPanel({
         : "Selected text";
   const canTranslate = canTranslateChatSelection(selection);
   const canAdd = canAddChatSelection(selection);
-  const placeAbove = selection.anchor.top > 220;
+  const placeAbove = typeof window !== "undefined" && selection.anchor.top > window.innerHeight - selection.anchor.bottom;
   const style = {
     "--ai-chat-selection-x": `${(selection.anchor.left + selection.anchor.right) / 2}px`,
     "--ai-chat-selection-y": `${placeAbove ? selection.anchor.top : selection.anchor.bottom}px`,
@@ -108,8 +109,15 @@ function ChatSelectionActionPanel({
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key === "Escape" && !saving) onDismiss();
     }
+    function dismissOutside(event: PointerEvent) {
+      if (!saving && !toolbar.current?.parentElement?.contains(event.target as Node)) onDismiss();
+    }
     document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
+    document.addEventListener("pointerdown", dismissOutside);
+    return () => {
+      document.removeEventListener("keydown", closeOnEscape);
+      document.removeEventListener("pointerdown", dismissOutside);
+    };
   }, [onDismiss, saving]);
 
   async function translate() {
@@ -168,26 +176,34 @@ function ChatSelectionActionPanel({
     ? "Select 240 characters or fewer to add this text. You can still translate up to 500."
     : "";
 
+  // The static trainer owns the same controls. Refresh their handlers and
+  // disabled states after each commit without replacing the focused button.
+  useLayoutEffect(() => {
+    if (!toolbar.current) return;
+    renderSelectionToolbar(toolbar.current, {
+      t, canTranslate, canAdd, translating, saving,
+      getText: () => selection.text,
+      translate,
+      listen: text => window.location.assign(listenHref(text)),
+      add: addToLearning,
+      addDescriptionId: addLimitMessage ? "ai-chat-add-limit" : "",
+      close: onDismiss,
+    });
+  });
+
   return (
     <aside
       aria-label={t("chat.selection")}
+      aria-describedby="ai-chat-selection-preview"
       className={`ai-chat-selection-actions ${placeAbove ? "above" : "below"}`}
       role="toolbar"
       style={style}
     >
-      <div className="ai-chat-selection-heading">
+      <div className="ui-visually-hidden" id="ai-chat-selection-preview">
         <span>{t(selectionLabel)}</span>
-        <IconButton
-          className="ai-chat-selection-close"
-          disabled={saving}
-          label={t("chat.closeSelection")}
-          onClick={onDismiss}
-          variant="ghost"
-        >
-          <CloseIcon />
-        </IconButton>
+        <blockquote>{selection.text}</blockquote>
       </div>
-      <blockquote>{selection.text}</blockquote>
+      <div ref={toolbar} />
       {composition === "mixed" && (
         <p className="ai-chat-selection-note">{t("chat.mixed")}</p>
       )}
@@ -201,24 +217,6 @@ function ChatSelectionActionPanel({
       {addLimitMessage && <p className="ai-chat-selection-note" id="ai-chat-add-limit">{t(addLimitMessage)}</p>}
       {saveError && <p className="ai-chat-selection-error" role="alert">{t(saveError)}</p>}
       {saveMessage && <p className="ai-chat-selection-status" role="status">{saveMessage}</p>}
-      <div className="ai-chat-selection-buttons">
-        <Button
-          disabled={!canTranslate}
-          icon={<TranslateIcon />}
-          loading={translating}
-          onClick={() => void translate()}
-        >
-          {translating ? t("chat.translating") : t("chat.translate")}
-        </Button>
-        <Button
-          aria-describedby={addLimitMessage ? "ai-chat-add-limit" : undefined}
-          disabled={!canAdd}
-          icon={<BookmarkPlusIcon />}
-          loading={saving}
-          onClick={() => void addToLearning()}
-          variant="primary"
-        >{saving ? t("chat.adding") : t("chat.addLearning")}</Button>
-      </div>
     </aside>
   );
 }

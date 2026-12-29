@@ -217,12 +217,6 @@
     if (drag?.pointerId === event.pointerId) drag = null;
   });
 
-  const actions = find("#selectionActions");
-  actions.setAttribute("role", "group");
-  actions.setAttribute("aria-label", "Selected text");
-  actions.setAttribute("aria-describedby", "selectionPreview");
-  find("#selectionPreview").classList.add("ui-visually-hidden");
-  actions.append(button("Clear selection", "m6 6 12 12M6 18 18 6", "clearSelectionBtn"));
   caption.querySelector(".caption-label").remove();
   caption.prepend(find("#captionNavigation"));
   const controls = find("#playerControls");

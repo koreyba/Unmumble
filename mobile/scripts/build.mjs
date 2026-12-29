@@ -50,7 +50,7 @@ await build({
   },
 });
 for (const name of ["favicon.svg", "app-theme.css", "ui.css", "site-navigation.css", "focus-theme.css",
-  "interface-language.js", "theme-controller.js", "caption-navigation.js", "practice-focus.css", "practice-focus.js",
+  "interface-language.js", "theme-controller.js", "caption-navigation.js", "english-speech.js", "selection-toolbar.js", "practice-focus.css", "practice-focus.js",
   "practice-tour.css", "trainer-tour.js", "tour-status.js", "youglish-player.js", "youglish-video-restore.js", "video-progress-sync.js"]) {
   copyFileSync("../public/" + name, "www/" + name);
 }

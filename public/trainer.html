@@ -332,20 +332,6 @@
       font-weight: 700;
     }
 
-    .caption-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 10px;
-    }
-
-    .selection-preview {
-      flex: 1 0 100%;
-      color: var(--color-text-secondary);
-      font-size: 13px;
-      overflow-wrap: anywhere;
-    }
-
     .selection-message {
       margin-top: 8px;
       color: var(--color-text-secondary);
@@ -626,7 +612,7 @@
       .caption-text.is-entering,
       .tatoeba-sentence.is-entering { animation: trainer-enter var(--duration-slow) var(--ease-out) both; }
       .caption-word.query-word { animation: trainer-mark var(--duration-slow) var(--ease-out) 120ms both; }
-      .caption-actions:not([hidden]),
+      #selectionActions:not([hidden]),
       .translation-box.visible { animation: ui-rise var(--duration-base) var(--ease-out) both; }
       .translation-result.loading,
       .ui-button[aria-busy="true"] .button-icon { animation: trainer-pulse 1.2s ease-in-out infinite; }
@@ -709,7 +695,6 @@
       .example-actions { display: contents; }
       .example-actions .ui-button { min-width: 0; padding: 0 10px; gap: 6px; }
       .example-actions:has(#watchFullVideoBtn[hidden]) #saveExampleBtn { grid-column: 1 / -1; }
-      .caption-actions .ui-button { flex: 1 1 0; padding: 0 10px; }
     }
 
     /* The longer Save to Videos label gets a little more room than Save clip on the narrowest phones. */
@@ -846,13 +831,9 @@
             <span data-i18n>Captions</span>
             <span data-i18n>Tap or click a word, or select a phrase</span>
           </div>
-          <div data-i18n lang="en" id="captionText" class="caption-text" data-tour="caption-text">Captions will appear during playback.</div>
-          <div id="selectionActions" class="caption-actions" hidden>
-            <div id="selectionPreview" class="selection-preview"></div>
-            <button id="translateSelectionBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 4h14M12 4v2M8 20l4-10 4 10M9.5 17h5M5 8h5M5 8c.7 4 3.1 6 7 7M19 8h-5" /></svg></span><span data-i18n class="button-label">Translate</span></button>
-            <button id="listenSelectionBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 9v6h4l5 4V5L9 9H5zM17 9.5a4 4 0 0 1 0 5M19.5 7a7 7 0 0 1 0 10" /></svg></span><span data-i18n class="button-label">Listen</span></button>
-            <button id="addSelectionBtn" class="ui-button" type="button"><span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 5v14M5 12h14" /></svg></span><span data-i18n class="button-label">To Learn</span></button>
-          </div>
+          <div data-i18n lang="en" id="captionText" class="caption-text ui-selection-text" data-tour="caption-text">Captions will appear during playback.</div>
+          <div id="selectionPreview" class="ui-visually-hidden"></div>
+          <div id="selectionActions" role="group" aria-label="Selected text" aria-describedby="selectionPreview" hidden></div>
           <div id="selectionMessage" class="selection-message" role="status"></div>
           <section id="translationBox" class="translation-box" aria-labelledby="translationSource">
             <span id="translationSource" lang="en"></span>
@@ -987,6 +968,10 @@
   <script src="/youglish-video-restore.js"></script>
   <script src="/video-progress-sync.js"></script>
   <script src="/practice-focus.js"></script>
+  <script type="module">
+    import { renderSelectionToolbar } from "/selection-toolbar.js";
+    mountSelectionToolbar(renderSelectionToolbar);
+  </script>
   <script>
     "use strict";
 
@@ -1260,9 +1245,6 @@
       selectionActions: document.getElementById("selectionActions"),
       selectionPreview: document.getElementById("selectionPreview"),
       selectionMessage: document.getElementById("selectionMessage"),
-      translateSelectionBtn: document.getElementById("translateSelectionBtn"),
-      listenSelectionBtn: document.getElementById("listenSelectionBtn"),
-      addSelectionBtn: document.getElementById("addSelectionBtn"),
       clearTranslationBtn: document.getElementById("clearTranslationBtn"),
       translationBox: document.getElementById("translationBox"),
       translationSource: document.getElementById("translationSource"),
@@ -3358,6 +3340,8 @@
       }
     }
 
+    let selectionSaving = false;
+    let updateSelectionToolbar = () => {};
     let selectionMessageTimer;
     function showSelectionMessage(message, kind = "") {
       clearTimeout(selectionMessageTimer);
@@ -3517,7 +3501,8 @@
       if (!isAuthenticated) {
         return requestAccountSave("/practice", { text: phrase, context: sourceContext, translation: availableTranslation });
       }
-      el.addSelectionBtn.disabled = true;
+      selectionSaving = true;
+      updateSelectionToolbar();
       notify("Adding to To Learn…");
       try {
         const response = await fetch("/api/phrases", {
@@ -3541,7 +3526,8 @@
         console.error(err);
         notify(uiText("Could not add phrase: {error}", { error: err.message || err }), "error");
       } finally {
-        el.addSelectionBtn.disabled = false;
+        selectionSaving = false;
+        updateSelectionToolbar();
       }
     }
 
@@ -4556,9 +4542,6 @@
     }
 
     if (practiceView) {
-      const clearButton = document.getElementById("clearSelectionBtn");
-      clearButton.addEventListener("click", clearCaptionSelection);
-
       // A press on an action can collapse the native range before its click.
       // Let the click consume the saved text before changing the layout.
       let pressing = false;
@@ -4623,20 +4606,24 @@
       return text;
     }
 
-    el.translateSelectionBtn.addEventListener("click", () => {
-      const text = takeCaptionSelection();
-      if (text) translateText(text);
-    });
-    el.listenSelectionBtn.addEventListener("click", () => {
-      const text = takeCaptionSelection();
-      if (text) listenToText(text);
-    });
-    el.addSelectionBtn.addEventListener("click", () => {
-      const text = takeCaptionSelection();
-      if (!text) return;
-      const key = translationCacheKey(text, cleanCaptionText(currentCaptionText));
-      addTextToLearn(text, currentCaptionText, translationCache.get(key) || "");
-    });
+    function mountSelectionToolbar(render) {
+      const update = () => render(el.selectionActions, {
+        t: uiText,
+        getText: takeCaptionSelection,
+        translate: translateText,
+        listen: listenToText,
+        add(text) {
+          const key = translationCacheKey(text, cleanCaptionText(currentCaptionText));
+          addTextToLearn(text, currentCaptionText, translationCache.get(key) || "");
+        },
+        close: clearCaptionSelection,
+        saving: selectionSaving,
+      });
+      updateSelectionToolbar = update;
+      update();
+      window.addEventListener("unmumble-language", update);
+    }
+
     el.clearTranslationBtn.addEventListener("click", hideTranslation);
     el.speakTranslationBtn.addEventListener("click", togglePronunciation);
     window.addEventListener("pagehide", stopPronunciation);

@@ -207,12 +207,6 @@ mark {
 #captionNavigation .button-icon { width: 24px; height: 24px; }
 /* Highlight only the lookup target while its translation is open. */
 .caption-text:has(.caption-word[aria-expanded="true"]) mark { background: none; }
-.caption-word[aria-expanded="true"] {
-  --selection: color-mix(in srgb, var(--play) 14%, transparent);
-  background: var(--selection);
-  box-shadow: 0 0 0 2px var(--selection);
-  color: var(--accent-ink);
-}
 .translation-box {
   display: none;
   width: fit-content;
@@ -340,50 +334,7 @@ mark {
   #translationAddBtn img { width: 20px; height: 20px; }
 }
 
-/* Let the selected text itself be the preview. Keep the four touch targets
-   together and leave a distinct exit even when the OS selection menu closes. */
-.caption-text::selection, .caption-text ::selection {
-  color: var(--paper);
-  background: var(--ink);
-}
-.caption-actions {
-  min-width: 0;
-  width: 100%;
-  margin: 14px auto 0;
-  font-size: 14px;
-  max-width: 410px;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 0;
-  padding: 3px;
-  border-radius: 15px;
-  background: var(--wash);
-  user-select: none;
-}
-.caption-actions .ui-button {
-  --ui-bg: transparent;
-  --ui-bg-hover: var(--paper);
-  --ui-fg: var(--ink);
-  --ui-shadow: none;
-  --ui-shadow-hover: none;
-  --ui-font-size: 13px;
-  flex: 1 1 auto;
-  border: 0;
-  padding: 0 6px;
-  gap: 5px;
-  font-weight: 600;
-}
-.caption-actions .ui-button .button-icon { width: 17px; height: 17px; }
-#clearSelectionBtn { position: relative; color: var(--quiet); }
-#clearSelectionBtn::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  height: 20px;
-  width: 1px;
-  background: var(--hairline);
-}
-#clearSelectionBtn .button-icon { width: 18px; height: 18px; }
+#selectionActions { margin: 14px auto 0; }
 .selection-message { margin: 8px 0 0; font-size: 13px; font-weight: 500; letter-spacing: normal; }
 .learning-workspace:has(.no-results.visible, .status.error) .caption-box:not(:has(.caption-word)) { display: none; }
 .no-results.visible {
@@ -396,7 +347,7 @@ mark {
 }
 .no-results button { max-width: 100%; }
 body:not(.full-video-mode) .trainer-stage:has(.no-results.visible) :is(#playerControls, .media-panel) { display: none; }
-.no-results, .no-results button, .status.error, .selection-preview { overflow-wrap: anywhere; min-width: 0; }
+.no-results, .no-results button, .status.error { overflow-wrap: anywhere; min-width: 0; }
 .status.error, .no-results.visible, .example-message:not(:empty) {
   margin-block: 12px;
   text-align: center;
@@ -610,7 +561,6 @@ body:has(.focus-panel[open]) { overflow: hidden; }
   .focus-panel .segmented .ui-button { font-size: 13px; }
   .focus-panel .site-account { flex-wrap: wrap; }
   #playerControls #playPauseBtn { --size: 48px; }
-  .caption-actions .ui-button { padding-inline: 3px; gap: 3px; }
 }
 
 /* Guest actions leave the player and its current caption in place. */

@@ -159,9 +159,9 @@ test("trainer exposes word and selected-phrase actions", async () => {
     "utf8",
   );
 
-  assert.match(trainer, /id="translateSelectionBtn"/);
-  assert.match(trainer, /id="listenSelectionBtn"/);
-  assert.match(trainer, /id="addSelectionBtn"/);
+  assert.match(trainer, /import \{ renderSelectionToolbar \} from "\/selection-toolbar.js"/);
+  assert.match(trainer, /mountSelectionToolbar\(renderSelectionToolbar\)/);
+  assert.match(trainer, /getText: takeCaptionSelection/);
   assert.match(trainer, /fetch\("\/api\/translate"/);
   assert.match(trainer, /const translationCache = new Map\(\)/);
   assert.match(trainer, /translationAbortController/);
@@ -362,9 +362,8 @@ test("Full Video Mode keeps learning controls and removes result-only controls",
   );
   assert.match(trainer, /window\.addEventListener\("popstate"/);
   assert.match(trainer, /id="repeatCaptionBtn"/);
-  assert.match(trainer, /id="translateSelectionBtn"/);
-  assert.match(trainer, /id="listenSelectionBtn"/);
-  assert.match(trainer, /id="addSelectionBtn"/);
+  assert.match(trainer, /id="selectionActions"/);
+  assert.match(trainer, /listen: listenToText/);
   assert.match(trainer, /body\.full-video-mode[^}]*#replayBtn/s);
   assert.match(trainer, /body\.full-video-mode[^}]*\.video-navigation/s);
   assert.match(trainer, /body\.full-video-mode[^}]*#exampleTools/s);

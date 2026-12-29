@@ -91,7 +91,7 @@ test("translation and vocabulary actions always use the latest selected text", a
     assert.equal(document.querySelector(".ai-chat-selection-translation"), null);
 
     await click("Translate");
-    await click("Add to learning");
+    await click("To Learn");
     assert.equal(document.querySelector(".ai-chat-selection-translation strong")?.textContent, "ru:second");
     assert.deepEqual(calls, [
       {

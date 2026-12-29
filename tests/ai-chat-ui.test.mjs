@@ -115,7 +115,8 @@ test("jumping to the latest message respects reduced-motion preferences", async 
   );
 
   assert.match(source, /prefers-reduced-motion: reduce/);
-  assert.match(source, /behavior:\s*reduceMotion \? "auto" : "smooth"/);
+  assert.match(source, /scrollToLatest\(reduceMotion \? "auto" : "smooth"\)/);
+  assert.match(source, /log\.scrollTo\(\{ top: log\.scrollHeight, behavior \}\)/);
 });
 
 test("stopping blocks a second send and rejected outbound text remains recoverable", async () => {
@@ -273,7 +274,7 @@ test("a terminal stream stays visible until canonical history actually changes",
   assert.doesNotMatch(source, /if \(!busy\) setMessages\(canonicalMessages\)/);
 });
 
-test("compact composer has no internal scrollbar and expands into a full-screen editor", async () => {
+test("compact composer hides its scrollbar and expands into a full-screen editor", async () => {
   const [source, styles] = await Promise.all([
     readChatSource(),
     readGlobalStyles(),
@@ -290,7 +291,7 @@ test("compact composer has no internal scrollbar and expands into a full-screen 
   assert.match(source, /restoreComposerSelection\(expandedComposer\.current/);
   assert.match(source, /readComposerSelection\(expandedComposer\.current\)/);
   assert.match(source, /restoreComposerSelection\(compactComposer\.current/);
-  assert.match(styles, /\.ai-chat-composer textarea \{[^}]*resize:\s*none;[^}]*overflow-y:\s*hidden;/s);
+  assert.match(styles, /\.ai-chat-composer textarea \{[^}]*resize:\s*none;[^}]*overflow-y:\s*auto;[^}]*scrollbar-width:\s*none;/s);
   assert.match(styles, /\.ai-chat-composer:focus-within \{[^}]*border-color:[^}]*box-shadow:/s);
   assert.doesNotMatch(styles, /\.ai-chat-workspace textarea:focus-visible/);
   assert.match(styles, /\.ai-chat-composer-dialog \{/);

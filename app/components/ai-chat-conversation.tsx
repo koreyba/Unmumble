@@ -105,7 +105,6 @@ export function ChatConversation({
   const [selection, setSelection] = useState<ChatTextSelection | null>(null);
   const [following, setFollowing] = useState(true);
   const messageList = useRef<HTMLDivElement>(null);
-  const messageEnd = useRef<HTMLDivElement | null>(null);
   const followLatest = useCallback(() => setFollowing(true), []);
   const {
     cancelling,
@@ -137,11 +136,28 @@ export function ChatConversation({
   const [chosen, setChosen] = useState<{ latest: string; id: string } | null>(null);
   const active = chosen?.latest === latestExercise ? chosen.id : latestExercise;
 
+  // Scrolling the page as well as the log can push the composer behind the keyboard.
+  function scrollToLatest(behavior: ScrollBehavior) {
+    const log = messageList.current;
+    if (log) log.scrollTo({ top: log.scrollHeight, behavior });
+  }
+
   // Scrolling into the follow zone must not move an exercise out from under a pointer.
   const followIncoming = useEffectEvent(() => {
-    if (following) messageEnd.current?.scrollIntoView({ behavior: "auto", block: "end" });
+    // A docked toolbar needs to keep the selection in view, even near the bottom.
+    if (selection && dockedSelection()) return;
+    if (following) scrollToLatest("auto");
   });
   useEffect(() => { followIncoming(); }, [messages, status]);
+
+  // A growing draft or the on-screen keyboard can shrink the log without a new message.
+  useEffect(() => {
+    const log = messageList.current;
+    if (!log) return;
+    const observer = new ResizeObserver(() => followIncoming());
+    observer.observe(log);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const dismiss = () => { if (!dockedSelection()) setSelection(null); };
@@ -311,7 +327,6 @@ export function ChatConversation({
               <ThinkingIndicator />
             </article>
           )}
-          <div aria-hidden="true" className="ai-chat-message-end" ref={messageEnd} />
         </div>
 
         {!following && (
@@ -321,10 +336,7 @@ export function ChatConversation({
             onClick={() => {
               setFollowing(true);
               const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-              messageEnd.current?.scrollIntoView({
-                behavior: reduceMotion ? "auto" : "smooth",
-                block: "end",
-              });
+              scrollToLatest(reduceMotion ? "auto" : "smooth");
             }}
             pill
             size="sm"

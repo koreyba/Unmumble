@@ -101,6 +101,20 @@ test("the compact toolbar stays clear of the composer on a narrow phone", async 
   await expect(toolbar.getByRole("button", { name: "Clear selection" })).toBeInViewport({ ratio: 1 });
 });
 
+test("resizing a chat at the bottom keeps a selected word above the docked toolbar", async ({ page, isMobile }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openMessage(page, "user", "Before\n".repeat(30) + "Target" + "\nAfter".repeat(14));
+  const word = page.getByRole("button", { name: "Actions for word Target" });
+  await expect(word).toBeInViewport({ ratio: 1 });
+  if (isMobile) await word.tap();
+  else await word.click();
+  const toolbar = page.getByRole("toolbar");
+  await expect(toolbar.locator("blockquote")).toHaveText("Target");
+  await page.setViewportSize({ width: 375, height: 560 });
+  await expect(toolbar).toBeInViewport({ ratio: 1 });
+  await expect(word).toBeInViewport({ ratio: 1 });
+});
+
 test("the docked toolbar follows native handles and keeps the last line visible", async ({ page, isMobile }) => {
   test.skip(!isMobile, "Native touch selection");
   await page.route("**/api/translate", route => route.fulfill({ json: { translation: "попробуй снова" } }));

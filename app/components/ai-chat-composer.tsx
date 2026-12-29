@@ -4,6 +4,7 @@ import { useTranslate } from "@/app/components/interface-language";
 import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -47,8 +48,12 @@ function sendShortcutLabel() {
   return /mac|iphone|ipad|ipod/iu.test(platform) ? "⌘+Enter" : "Ctrl+Enter";
 }
 
-const COMPACT_MAX_HEIGHT = 116;
-const MULTILINE_THRESHOLD = 56;
+// Shrinking a focused textarea can leave the last lines below its scroll position.
+function revealTrailingCaret(input: HTMLTextAreaElement | null) {
+  if (input && input === document.activeElement && input.selectionStart === input.value.length) {
+    input.scrollTop = input.scrollHeight;
+  }
+}
 
 export function AiChatComposer({
   cancelling,
@@ -126,21 +131,62 @@ export function AiChatComposer({
     }
   }, [voice.phase]);
 
-  useLayoutEffect(() => {
+  const resizeComposer = useCallback(() => {
     const input = compactComposer.current;
-    if (!input) return;
+    if (!input || !input.clientWidth) return;
+    // Measure against the single row. CSS caps the result for the available screen.
     input.style.height = "auto";
-    input.style.height = `${Math.max(44, Math.min(input.scrollHeight, COMPACT_MAX_HEIGHT))}px`;
-    // Overflowing drafts scroll inside the field; the scrollbar itself stays hidden in CSS.
-    input.style.overflowY = input.scrollHeight > COMPACT_MAX_HEIGHT ? "auto" : "hidden";
-    setMultiline(input.scrollHeight > MULTILINE_THRESHOLD);
-  }, [draft, dictating]);
+    const height = input.scrollHeight;
+    setMultiline(height > input.clientHeight);
+    input.style.height = `${height}px`;
+    revealTrailingCaret(input);
+  }, []);
+
+  useLayoutEffect(resizeComposer, [resizeComposer, draft, dictating]);
+
+  useEffect(() => {
+    window.addEventListener("resize", resizeComposer);
+    return () => window.removeEventListener("resize", resizeComposer);
+  }, [resizeComposer]);
+
+  // Some mobile browsers pan and shrink only the visual viewport when the keyboard opens.
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const { style } = document.body;
+    function reset() {
+      style.removeProperty("--chat-viewport-top");
+      style.removeProperty("--chat-viewport-height");
+      style.removeProperty("--chat-short-screen-lines");
+    }
+    const fitViewport = (event?: Event) => {
+      // Let the browser handle pinch zoom without reflowing the chat.
+      if (viewport.scale !== 1) return reset();
+      style.setProperty("--chat-viewport-top", `${viewport.offsetTop}px`);
+      style.setProperty("--chat-viewport-height", `${viewport.height}px`);
+      if (viewport.height <= 560) {
+        style.setProperty("--chat-short-screen-lines", viewport.height <= 400 ? "2" : "4");
+      } else {
+        style.removeProperty("--chat-short-screen-lines");
+      }
+      if (event?.type === "resize") revealTrailingCaret(expandedComposer.current ?? compactComposer.current);
+    };
+    fitViewport();
+    viewport.addEventListener("resize", fitViewport);
+    viewport.addEventListener("scroll", fitViewport);
+    return () => {
+      viewport.removeEventListener("resize", fitViewport);
+      viewport.removeEventListener("scroll", fitViewport);
+      reset();
+    };
+  }, []);
 
   useEffect(() => {
     if (!expanded) {
       if (!composerHasExpanded.current) return;
       const frame = window.requestAnimationFrame(() => {
         restoreComposerSelection(compactComposer.current, composerSelection.current);
+        revealTrailingCaret(compactComposer.current);
       });
       return () => window.cancelAnimationFrame(frame);
     }
@@ -313,10 +359,8 @@ export function AiChatComposer({
               });
             }}
           />
-          <label className="ai-chat-visually-hidden" htmlFor={`ai-chat-message-${chatId}`}>
-            {t("chat.request")}
-          </label>
-          <div className={`ai-chat-composer-field ${draft ? "has-draft" : ""} ${showExpand ? "is-multiline" : ""}`}>
+          <label className={`ai-chat-composer-field ${draft ? "has-draft" : ""}`}>
+            <span className="ai-chat-visually-hidden">{t("chat.request")}</span>
             <textarea
               disabled={!generationConfigured || dictating}
               id={`ai-chat-message-${chatId}`}
@@ -328,23 +372,23 @@ export function AiChatComposer({
               rows={1}
               value={draft}
             />
-            {showExpand && (
-              <IconButton
-                aria-expanded={expanded}
-                aria-haspopup="dialog"
-                className="ai-chat-composer-expand"
-                label={t("chat.expand")}
-                onClick={() => {
-                  composerSelection.current = readComposerSelection(compactComposer.current);
-                  onExpand();
-                  setExpanded(true);
-                }}
-                variant="ghost"
-              >
-                <ExpandIcon />
-              </IconButton>
-            )}
-          </div>
+          </label>
+          {showExpand && (
+            <IconButton
+              aria-expanded={expanded}
+              aria-haspopup="dialog"
+              className="ai-chat-composer-expand"
+              label={t("chat.expand")}
+              onClick={() => {
+                composerSelection.current = readComposerSelection(compactComposer.current);
+                onExpand();
+                setExpanded(true);
+              }}
+              variant="ghost"
+            >
+              <ExpandIcon />
+            </IconButton>
+          )}
           {turnBusy ? (
             <IconButton
               className="ai-chat-stop"

@@ -365,7 +365,6 @@
 .ai-chat-typing i:nth-child(3) { animation-delay: .32s; }
 
 .ai-chat-message-failure { margin-top: 4px; }
-.ai-chat-message-end { flex: 0 0 1px; width: 1px; height: 1px; }
 
 .ai-chat-log > .ai-chat-jump-latest {
   position: absolute;
@@ -396,7 +395,7 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: end;
-  gap: 8px;
+  column-gap: 2px;
   padding: 6px;
   border: 1px solid var(--color-control-border);
   border-radius: var(--radius-lg);
@@ -427,30 +426,42 @@
 .ai-chat-composer > .ai-chat-dictation ~ *,
 .ai-chat-composer-dialog-editor footer > .ai-chat-dictation ~ * { display: none; }
 
-.ai-chat-composer-field { position: relative; min-width: 0; }
+/* Keep the text row independent of the microphone, expand and send controls. */
+.ai-chat-composer-field { grid-row: 1; grid-column: 1 / -1; min-width: 0; padding-block: 10px; cursor: text; }
+.ai-chat-composer-expand { justify-self: start; }
+.ai-chat-composer > :is(.ai-chat-composer-actions, .ai-chat-stop) { grid-column: -2; }
+
+.ai-chat-composer textarea,
+.ai-chat-composer-dialog-editor textarea {
+  font: var(--ai-chat-composer-weight, 500) 16px / 1.5 var(--app-ui-font);
+}
 
 .ai-chat-composer textarea {
   display: block;
   width: 100%;
   min-width: 0;
-  min-height: 44px;
-  max-height: 116px;
-  padding: 10px 12px;
+  /* Keep vertical padding outside the scrolling area so the limits fit whole lines. */
+  --composer-lines: 8;
+  min-height: 1.5em;
+  max-height: calc(var(--chat-short-screen-lines, var(--composer-lines)) * 1.5em);
+  padding: 0 12px;
   resize: none;
-  overflow-y: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 0;
   outline: 0;
   background: transparent;
   color: var(--color-text-primary);
-  font: 500 16px / 1.5 var(--app-ui-font);
   scrollbar-width: none;
+}
+
+@media (max-width: 760px) {
+  .ai-chat-composer textarea { --composer-lines: 6; }
 }
 
 .ai-chat-composer textarea::placeholder { color: var(--color-text-tertiary); }
 .ai-chat-composer textarea::-webkit-scrollbar { display: none; }
 .ai-chat-composer textarea:disabled { cursor: not-allowed; opacity: .7; }
-.ai-chat-composer-field.is-multiline textarea { padding-right: 46px; }
-.ai-chat-composer .ai-chat-composer-expand { position: absolute; top: 0; right: -2px; }
 .ai-chat-composer-hint { margin: 8px 0 0; color: var(--color-text-tertiary); font-size: 12px; text-align: center; }
 
 .ai-chat-composer-dialog {
@@ -489,14 +500,13 @@
   width: 100%;
   min-width: 0;
   min-height: 0;
-  padding: clamp(22px, 5vw, 48px) 2px;
+  padding: 24px 2px;
   resize: none;
   overflow-y: auto;
   border: 0;
   outline: 0;
   background: transparent;
   color: var(--color-text-primary);
-  font: 500 clamp(19px, 2.6vw, 26px) / 1.55 var(--app-ui-font);
   caret-color: var(--color-interactive);
 }
 
@@ -769,7 +779,7 @@ body:has(.ai-chat-workspace) .feedback-trigger {
 
   .ai-chat-composer-dialog { padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
   .ai-chat-composer-dialog > header { min-height: 62px; padding-bottom: 10px; }
-  .ai-chat-composer-dialog-editor textarea { padding: 22px 2px; font-size: 19px; }
+  .ai-chat-composer-dialog-editor textarea { padding: 18px 2px; }
   .ai-chat-composer-dialog-editor footer { grid-template-columns: 1fr auto; gap: 10px; }
   .ai-chat-composer-dialog-editor footer > span:nth-of-type(2) { display: none; }
 

@@ -25,6 +25,7 @@ import { requestAiChatJson } from "@/lib/ai-chat/client-http";
 import { useTranslate } from "@/app/components/interface-language";
 import { localTime } from "@/app/components/subscription-panel";
 import { getBrowserTimeZone } from "@/app/components/workspace/practice-memory-client";
+import { trimDraft, type ChatDraft, type UpdateDraft } from "@/lib/dictation/draft";
 
 // The transport surfaces a rejected POST as an Error containing its response body.
 // Only an explicit pre-generation denial rules out an uncertain delivery.
@@ -44,9 +45,9 @@ export type AiChatRefreshOptions = { quiet?: boolean; detailOnly?: boolean };
 
 type TurnControllerOptions = {
   chat: AiChatClientDetail;
-  draft: string;
+  draft: ChatDraft;
   generationConfigured: boolean;
-  onDraftChange: (value: string) => void;
+  onDraftChange: UpdateDraft;
   onFollowLatest: () => void;
   refresh: (
     signal?: AbortSignal,
@@ -68,11 +69,11 @@ export function useAiChatTurnController({
   const [recoverableOutbound, setRecoverableOutbound] = useState<AiChatOutboundTurn | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [locallyTerminalClientMessageId, setLocallyTerminalClientMessageId] = useState<string | null>(null);
-  const draftRef = useRef(draft);
+  const draftRef = useRef(draft.text);
 
   useEffect(() => {
-    draftRef.current = draft;
-  }, [draft]);
+    draftRef.current = draft.text;
+  }, [draft.text]);
 
   const canonicalMessages = useMemo(() => toAiChatUiMessages(chat.messages), [chat.messages]);
   const canonicalPendingClientMessageId = useMemo(() => (
@@ -108,9 +109,9 @@ export function useAiChatTurnController({
     prepareSendMessagesRequest: (options) => prepareAiChatMessageRequest(options, getBrowserTimeZone()),
   }), [chat.id]);
 
-  const updateDraft = useCallback((value: string) => {
+  const updateDraft = useCallback((value: string, voice?: ChatDraft["voice"]) => {
     draftRef.current = value;
-    onDraftChange(value);
+    onDraftChange(value, voice);
   }, [onDraftChange]);
 
   const updateActiveClientMessageId = useCallback((value: string | null) => {
@@ -128,7 +129,7 @@ export function useAiChatTurnController({
       });
       outboundTurn.current = null;
       if (reconciliation.draft !== draftRef.current) {
-        updateDraft(reconciliation.draft);
+        updateDraft(reconciliation.draft, outbound.voice);
       }
       if (!reconciliation.accepted) {
         if (reconciliation.recoverable) {
@@ -261,7 +262,9 @@ export function useAiChatTurnController({
         const restored = reconcileAiChatOutboundTurn({
           outbound: outboundTurn.current, currentDraft: draftRef.current, canonicalMessages: chat.messages,
         });
-        updateDraft(restored.draft);
+        if (restored.draft !== draftRef.current) {
+          updateDraft(restored.draft, outboundTurn.current.voice);
+        }
         setRecoverableOutbound(restored.recoverable);
       }
       outboundTurn.current = null;
@@ -385,10 +388,10 @@ export function useAiChatTurnController({
   }, [busy, chat.messages, clearError, stop, updateActiveClientMessageId]);
 
   async function sendDraft(exercise?: { messageId: string; answer: string }) {
-    const text = (exercise?.answer ?? draft).trim();
+    const { text, voice } = trimDraft(exercise ? { text: exercise.answer } : draft);
     if (!text || turnBusy || activeClientMessageId.current || !generationConfigured) return;
-    const clientMessageId = exercise ? exerciseAnswerId(exercise.messageId) : crypto.randomUUID();
-    outboundTurn.current = { clientMessageId, text };
+    const clientMessageId = exercise ? exerciseAnswerId(exercise.messageId) : voice?.at(-1)?.id ?? crypto.randomUUID();
+    outboundTurn.current = { clientMessageId, text, voice };
     retryTerminalBaseline.current = null;
     setLocallyTerminalClientMessageId(null);
     updateActiveClientMessageId(clientMessageId);

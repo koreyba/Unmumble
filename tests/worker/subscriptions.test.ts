@@ -565,6 +565,31 @@ it("shows only the owner's per-account reported AI costs and separates this UTC 
   expect(await reset.json()).toMatchObject({ aiCosts: expected });
 });
 
+it("isolates voice totals, prices clips at their original rate and counts sends in their own UTC month", async () => {
+  const now = new Date();
+  const month = now.toISOString().slice(0, 7);
+  const previous = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 1).toISOString().slice(0, 7);
+  const empty = { clips: 0, seconds: 0, estimatedUsd: 0, messages: 0, characters: 0 };
+  expect(await inspect()).toMatchObject({ voiceUsage: { month: empty, history: empty } });
+  await env.DB.prepare(`INSERT INTO dictation_usage
+    (id, user_id, audio_month, samples, micro_usd_per_minute, sent_month, sent_characters) VALUES
+    ('a', 'student', ?1, 480000, 500, ?1, 100),
+    ('b', 'student', ?1, 480000, 500, ?2, 20),
+    ('c', 'student', ?2, 480000, 453, ?2, 10),
+    ('d', 'student', ?2, 480000, 453, NULL, NULL),
+    ('e', 'owner', ?2, 480000, 453, ?2, 4000)`).bind(previous, month).run();
+  const expected = {
+    month: { clips: 2, seconds: 60, estimatedUsd: 0.000453, messages: 2, characters: 30 },
+    history: { clips: 4, seconds: 120, estimatedUsd: 0.000953, messages: 3, characters: 130 },
+  };
+  const detail = await send(admin, { action: "detail", id: "student" }, "owner");
+  expect(detail.headers.get("cache-control")).toContain("no-store");
+  expect(await detail.json()).toMatchObject({ voiceUsage: expected, aiCosts: { history: { usd: null } } });
+  expect(await (await change(resetRequest("turns"))).json()).toMatchObject({ voiceUsage: expected });
+  expect(await state()).not.toHaveProperty("voiceUsage");
+  expect((await send(admin, { action: "detail", id: "student" }, "student")).status).toBe(403);
+});
+
 it("keeps cost data out of normal chat, settings, export and session responses, even for the owner", async () => {
   for (const who of ["student", "owner"]) {
     await addAiAttempt(who, who, new Date().toISOString(), 0.12345678);
@@ -574,7 +599,7 @@ it("keeps cost data out of normal chat, settings, export and session responses, 
     const words = await vocabulary(new Request(origin + "/api/phrases?export=words", { headers }));
     for (const response of [detail, words, await send(api, undefined, who), await send("/api/session", undefined, who)]) {
       expect(response.status).toBe(200);
-      expect(await response.text()).not.toMatch(/0\.12345678|"(?:aiCosts|aiMonth|cost|upstreamInferenceCost|usd)"/);
+      expect(await response.text()).not.toMatch(/0\.12345678|"(?:voiceUsage|estimatedUsd|aiCosts|aiMonth|cost|upstreamInferenceCost|usd)"/);
     }
     const result = await send(admin, { action: "detail", id: who }, "owner");
     expect(await result.json()).toMatchObject({ aiCosts: { history: { usd: 0.12345678 } } });

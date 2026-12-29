@@ -104,6 +104,13 @@ body:has(.site-navigation[data-focus]) .page-shell.plans-page {
 .member-spending dd { display: grid; text-align: right; gap: 3px; margin: 0 0 0 auto; }
 .member-spending strong { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .member-spending small { font-size: 12px; }
+.member-voice { width: 100%; border-collapse: collapse; font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+.member-voice th { font-weight: 450; }
+.member-voice thead th { width: 28%; color: var(--quiet); font-size: 13px; padding: 0 0 8px 8px; }
+.member-voice tbody th { text-align: left; padding-block: 7px; }
+.member-voice tbody td { padding-left: 8px; font-weight: 550; overflow-wrap: normal; }
+.member-voice tbody tr:last-child { border-top: 1px solid var(--hairline); }
+.member-voice tbody tr:last-child > * { padding-block: 10px 0; font-weight: 600; }
 .member-header .member-avatar { width: 60px; font-size: 20px; }
 .member-header .member-identity :is(h1, small) { overflow-wrap: anywhere; white-space: normal; }
 .member-section, .member-simulation { border-top: 1px solid var(--hairline); padding-block: 24px; }
@@ -138,6 +145,7 @@ body:has(.site-navigation[data-focus]) .page-shell.plans-page {
   .member-plan small { font-size: 11px; }
   .member-spending dl > div { display: grid; }
   .member-spending dd { text-align: left; margin: 0; }
+  .member-voice, .member-voice thead th { font-size: 13px; }
   .member-header .member-avatar { width: 48px; font-size: 16px; }
   .directory-line { grid-template-columns: minmax(0, 1fr) 82px 16px; }
 }

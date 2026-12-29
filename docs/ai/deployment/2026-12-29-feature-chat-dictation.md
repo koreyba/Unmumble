@@ -26,7 +26,7 @@ Keep `wrangler.jsonc` (including `env.preview`), `wrangler.preview.jsonc` and `w
 
 ## Database Migrations
 
-None. The app persists no recordings and writes no chat rows during dictation.
+Apply [0037_dictation_usage.sql](../../../drizzle/0037_dictation_usage.sql) before rolling out the Worker. Preview applies pending migrations automatically. Apply production migrations explicitly before merging. Existing accounts start at zero. Older clients contribute clip usage but cannot attribute sent messages until updated. Preserve the table on rollback.
 
 ## Secrets Management
 

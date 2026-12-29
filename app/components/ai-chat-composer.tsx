@@ -13,6 +13,7 @@ import { ExpandIcon, MicrophoneIcon, SendIcon, StopIcon, CloseIcon } from "@/app
 import { Button, IconButton, Notice } from "@/app/components/ui";
 import { useDictation } from "./use-dictation";
 import { MAX_SECONDS } from "@/lib/dictation/audio";
+import { editDraft, type ChatDraft, type UpdateDraft } from "@/lib/dictation/draft";
 import { ExercisePicker } from "./chat-exercises/picker";
 import { AI_CHAT_MESSAGE_MAX_CHARACTERS } from "@/lib/ai-chat/contracts";
 import {
@@ -25,9 +26,9 @@ type AiChatComposerProps = Readonly<{
   cancelling: boolean;
   chatId: string;
   dictationProvider: string | null;
-  draft: string;
+  draft: ChatDraft;
   generationConfigured: boolean;
-  onDraftChange: (value: string) => void;
+  onDraftChange: UpdateDraft;
   onExpand: () => void;
   onRetryRecoverable: () => void;
   onSend: () => void | Promise<void>;
@@ -53,7 +54,7 @@ export function AiChatComposer({
   cancelling,
   chatId,
   dictationProvider,
-  draft,
+  draft: currentDraft,
   generationConfigured,
   onDraftChange,
   onExpand,
@@ -67,7 +68,8 @@ export function AiChatComposer({
 }: AiChatComposerProps) {
   const t = useTranslate();
   const [expanded, setExpanded] = useState(false);
-  const voice = useDictation(Boolean(dictationProvider) && generationConfigured && !turnBusy, draft, onDraftChange);
+  const draft = currentDraft.text;
+  const voice = useDictation(Boolean(dictationProvider) && generationConfigured && !turnBusy, currentDraft, onDraftChange);
   // The expand control only earns its space once the draft wraps onto a second line.
   const [multiline, setMultiline] = useState(false);
   const compactComposer = useRef<HTMLTextAreaElement | null>(null);
@@ -77,6 +79,28 @@ export function AiChatComposer({
   const composerDialog = useRef<HTMLDivElement | null>(null);
   const voiceAction = useRef<HTMLButtonElement>(null);
   const previousPhase = useRef(voice.phase);
+  const beforeEdit = useRef<ComposerSelection | null>(null);
+
+  // Capture paste, cut and deletion as well as typing in either editor.
+  useLayoutEffect(() => {
+    const input = expanded ? expandedComposer.current : compactComposer.current;
+    if (!input || !currentDraft.voice) return;
+    const capture = () => { beforeEdit.current = readComposerSelection(input); };
+    input.addEventListener("beforeinput", capture);
+    return () => {
+      input.removeEventListener("beforeinput", capture);
+      beforeEdit.current = null;
+    };
+  }, [expanded, currentDraft.voice]);
+
+  function changeText(input: HTMLTextAreaElement) {
+    const selection = beforeEdit.current;
+    beforeEdit.current = null;
+    const changed = editDraft(currentDraft, input.value, selection ? {
+      start: Math.min(selection.start, input.selectionStart), end: selection.end,
+    } : undefined);
+    onDraftChange(changed.text, changed.voice);
+  }
 
   // Other modals (including the page-level feedback form) cover the recorder.
   const { active: dictating, cancel: cancelDictation } = voice;
@@ -282,7 +306,7 @@ export function AiChatComposer({
             disabled={dictating || turnBusy || !generationConfigured}
             draft={draft}
             insert={value => {
-              onDraftChange(value);
+              onDraftChange(value, editDraft(currentDraft, value, { start: 0, end: 0 }).voice);
               window.requestAnimationFrame(() => {
                 compactComposer.current?.focus({ preventScroll: true });
                 compactComposer.current?.setSelectionRange(value.length, value.length);
@@ -297,7 +321,7 @@ export function AiChatComposer({
               disabled={!generationConfigured || dictating}
               id={`ai-chat-message-${chatId}`}
               maxLength={AI_CHAT_MESSAGE_MAX_CHARACTERS}
-              onChange={(event) => onDraftChange(event.target.value)}
+              onChange={(event) => changeText(event.currentTarget)}
               onKeyDown={handleComposerKeyDown}
               placeholder={t("chat.placeholder")}
               ref={compactComposer}
@@ -383,7 +407,7 @@ export function AiChatComposer({
             <textarea
               id={`ai-chat-expanded-message-${chatId}`}
               maxLength={AI_CHAT_MESSAGE_MAX_CHARACTERS}
-              onChange={(event) => onDraftChange(event.target.value)}
+              onChange={(event) => changeText(event.currentTarget)}
               onKeyDown={handleExpandedComposerKeyDown}
               placeholder={t("chat.expandedHint")}
               readOnly={dictating}

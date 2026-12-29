@@ -25,6 +25,8 @@ import {
   serializeAiChatTerminalTelemetry,
   type AiChatTerminalTelemetry,
 } from "./terminal-telemetry.ts";
+import { voiceId } from "../dictation/draft.ts";
+import { markDictationSent } from "../dictation/usage.ts";
 
 export const AI_CHAT_LEGACY_MEANING_ID = VOCABULARY_LEGACY_MEANING_ID;
 // Crash recovery is independent from provider inactivity timeouts. Keep this
@@ -1180,6 +1182,9 @@ export function createAiChatRepository(
           timestamp,
           timestamp,
         ),
+        ...(voiceId(input.clientMessageId)
+          ? [markDictationSent(db, userId, input.clientMessageId, timestamp, input.content)]
+          : []),
         db.prepare("UPDATE ai_chats SET updated_at = ? WHERE id = ? AND user_id = ?")
           .bind(timestamp, chatId, userId),
       ]);

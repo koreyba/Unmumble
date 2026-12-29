@@ -217,6 +217,12 @@ Tap the microphone to record up to 30 seconds. Finish or wait for the timer to
 transcribe. Cancel while recording to discard the clip locally. The result
 appends to the editable draft. Only Send posts a message.
 
+Open a user in `/admin` to see voice input for the current UTC month and since
+tracking began. The owner sees sent messages and final characters separately
+from processed clips, audio duration and estimated transcription cost. Clips
+used in unsent drafts still count. Apply D1 migration `0037_dictation_usage`
+before rollout. Earlier dictation cannot be reconstructed from chat text.
+
 The [speech provider](docs/ai/design/2026-12-29-feature-chat-dictation.md)
 runs on the Worker. Cloudflare Whisper uses the `AI` binding. See
 [setup and rollback](docs/ai/deployment/2026-12-29-feature-chat-dictation.md)

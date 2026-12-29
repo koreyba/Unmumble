@@ -767,20 +767,6 @@ body:has(.ai-chat-workspace) .feedback-trigger {
   .ai-chat-composer-hint { display: none; }
   .ai-chat-log > .ai-chat-jump-latest { --ui-height: 44px; bottom: 12px; }
 
-  /* Use the edge of the message log away from the selection. Keep the
-     composer and the phone's native selection handles accessible. */
-  .ai-chat-selection-actions.above,
-  .ai-chat-selection-actions.below {
-    position: absolute;
-    grid-row: 2 / 3;
-    top: 0;
-    left: 50%;
-    width: min(410px, 100%);
-    max-height: 48%;
-    transform: translateX(-50%);
-  }
-  .ai-chat-selection-actions.below { top: auto; bottom: 0; }
-
   .ai-chat-composer-dialog { padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
   .ai-chat-composer-dialog > header { min-height: 62px; padding-bottom: 10px; }
   .ai-chat-composer-dialog-editor textarea { padding: 22px 2px; font-size: 19px; }
@@ -795,6 +781,22 @@ body:has(.ai-chat-workspace) .feedback-trigger {
   }
 
   body:has(.ai-chat-composer-region:focus-within) .feedback-trigger { opacity: 0; pointer-events: none; }
+}
+
+/* Give the shared toolbar a row above the composer. Native selection handles
+   and the system menu stay with the text, even when the keyboard resizes. */
+@media (max-width: 760px), (pointer: coarse) {
+  .ai-chat-selection-actions.above,
+  .ai-chat-selection-actions.below {
+    position: static;
+    grid-row: 3;
+    justify-self: center;
+    width: min(410px, 100%);
+    max-height: min(320px, 32dvh);
+    /* Avoid stale tiles in Android WebView when a translation expands the panel. */
+    transform: translateZ(0);
+    animation: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

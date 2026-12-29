@@ -180,7 +180,8 @@ reverse translation, or answer checks.
 - Dragging from inside an interactive word selects whole words in either direction.
   Chat shares the trainer's Translate, Listen, To Learn and clear controls. Listen
   opens video practice for the selected text. Desktop anchors the toolbar to the
-  selection. Phones keep the toolbar clear of the composer and selection handles.
+  selection. Phones dock the toolbar above the composer and keep the system menu
+  and selection handles available. Moving either handle updates the phrase.
   Escape clears the selection and touch targets are at least 44px.
 
 ### Composer interaction

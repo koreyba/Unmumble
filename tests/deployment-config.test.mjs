@@ -221,6 +221,14 @@ test("AI generation uses the code-owned concrete OpenRouter model in every envir
   assert.equal(AI_CHAT_MODEL.startsWith("@preset/"), false);
 });
 
+test("all environments bind Workers AI to ordinary Cloudflare Whisper for dictation", () => {
+  for (const config of [sourceConfig, sourceConfig.env.preview, previewConfig, productionConfig]) {
+    assert.equal(config.ai.binding, "AI");
+    assert.equal(config.vars.DICTATION_PROVIDER, "cloudflare");
+    assert.equal(config.vars.DICTATION_MODEL, "@cf/openai/whisper");
+  }
+});
+
 test("preview and production persist sampled Worker logs and traces", () => {
   const productionObservability = {
     enabled: true,

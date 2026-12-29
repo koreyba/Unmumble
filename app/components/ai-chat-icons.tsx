@@ -29,6 +29,15 @@ export function ExerciseIcon() {
   return <ChatIcon><rect x="4" y="3" width="16" height="18" rx="3" /><path d="m8 9 1.3 1.3L12 7.5M14.5 9H16M8 15h8" /></ChatIcon>;
 }
 
+export function MicrophoneIcon() {
+  return (
+    <ChatIcon>
+      <rect x="9" y="2" width="6" height="13" rx="3" />
+      <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" />
+    </ChatIcon>
+  );
+}
+
 export function SendIcon() {
   return <ChatIcon><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" /></ChatIcon>;
 }

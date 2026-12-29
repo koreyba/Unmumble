@@ -17,7 +17,10 @@
       "custom_domain": true
     }
   ],
+  "ai": { "binding": "AI" },
   "vars": {
+    "DICTATION_PROVIDER": "cloudflare",
+    "DICTATION_MODEL": "@cf/openai/whisper",
     "ACCESS_TEAM_DOMAIN": "listen-to-learn-koreyba.cloudflareaccess.com",
     "ACCESS_AUD": "9b29b79b8bca8308e4933c030f464d5a1da798497182652fe75a1fd304975a29",
     "BILLING_UI": "off",
@@ -70,7 +73,10 @@
         "logs": { "enabled": true, "head_sampling_rate": 1 },
         "traces": { "enabled": true, "head_sampling_rate": 1 }
       },
+      "ai": { "binding": "AI" },
       "vars": {
+        "DICTATION_PROVIDER": "cloudflare",
+        "DICTATION_MODEL": "@cf/openai/whisper",
         "ACCESS_TEAM_DOMAIN": "listen-to-learn-koreyba.cloudflareaccess.com",
         "ACCESS_AUD": "85d7b3fcc999788239cf6f922a2bcf6b63be99dd2e05df2af5e66e7645bea1a4",
         "BILLING_UI": "on",

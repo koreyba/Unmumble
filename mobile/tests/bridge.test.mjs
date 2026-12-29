@@ -102,3 +102,20 @@ test("a native trainer login resumes only local Practice or Videos saves", async
     assert.deepEqual(await finishLogin(api, storage, callback, scheme), { savePath: allowed ? returnTo : null });
   }
 });
+
+test("dictation carries a full clip across the text bridge and drops a cancelled reply", async () => {
+  const body = JSON.stringify({ audio: Buffer.alloc(960000, 0x7f).toString("base64") });
+  const controller = new AbortController();
+  const api = { request: async data => {
+    assert.equal(data.path, "/api/ai/dictation");
+    assert.equal(data.method, "POST");
+    assert.equal(data.body.length, body.length);
+    assert.ok(data.body === body);
+    controller.abort();
+    return { status: 200, body: JSON.stringify({ text: "late" }) };
+  } };
+  const fetch = nativeFetch(api, new URL("https://localhost/"), async () => "browser");
+  await assert.rejects(fetch("/api/ai/dictation", {
+    method: "POST", signal: controller.signal, body, headers: { "Content-Type": "application/json" },
+  }), /abort/i);
+});

@@ -2,6 +2,14 @@
 
 The Capacitor client packages the shared React screens, trainer and language catalogs. The PWA still builds and installs independently. Mobile navigation, API transport and OTA live in `src/`. The Android project is generated from `native/android/`. The iOS project includes an Action extension and is checked in.
 
+## AI Chat dictation
+
+The native shell must declare microphone access and expose `supportsDictation`.
+An OTA on an older shell leaves the microphone hidden. The web view asks for
+permission only when recording starts. The existing JSON bridge carries the
+clip to the same [dictation route](../app/api/ai/dictation/route.ts) as the web app.
+Check grant, deny, manual stop, 30-second stop and cancellation before release.
+
 ## Build and test
 
 Use Node 24, JDK 21, Android SDK 36 with build-tools 36.0.0, or a recent Xcode with Swift 6.1+. Install dependencies in both directories.

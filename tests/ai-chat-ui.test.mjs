@@ -245,7 +245,7 @@ test("chat feedback and transient surfaces expose truthful, interruptible states
 
   assert.match(selectionSource, /const \[saveError, setSaveError\] = useState\(""\)/);
   assert.match(selectionSource, /saveError && <p className="ai-chat-selection-error" role="alert">/);
-  assert.match(chatSource, /disabled=\{!draft\.trim\(\) \|\| turnBusy \|\| !generationConfigured\}/);
+  assert.match(chatSource, /disabled=\{voice\.active \|\| !draft\.trim\(\) \|\| turnBusy \|\| !generationConfigured\}/);
   assert.match(chatSource, /function closeSidebarOnEscape\(event: KeyboardEvent\)/);
   assert.match(chatSource, /event\.key !== "Escape"/);
   assert.match(chatSource, /setSidebarOpen\(false\)/);

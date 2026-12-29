@@ -1,0 +1,53 @@
+---
+phase: testing
+title: AI Chat dictation — testing
+description: Optional microphone input with editable transcripts and server-selected speech recognition
+---
+
+# AI Chat dictation
+
+## Test Coverage Goals
+
+Verify the capture lifecycle, editable draft, security boundary, independent throttling and the actual Cloudflare input format.
+
+## Unit Tests
+
+[Deployment configuration](../../../tests/deployment-config.test.mjs) pins the provider, binding and model in each environment. [Mobile bridge tests](../../../mobile/tests/bridge.test.mjs) pass a full-length payload through native fetch and discard a cancelled response.
+
+## Integration Tests
+
+[Worker route tests](../../../tests/worker/dictation.test.ts) exercise authentication, origin, JSON bounds, PCM alignment, silence, WAV encoding, model selection, independent limiter keys and safe upstream failures. [Subscription tests](../../../tests/worker/subscriptions.test.ts) verify Core and Pro behavior in enforcement mode.
+
+## End-to-End Tests
+
+Run `npm run test:e2e -- tests/e2e/ai-chat-dictation.spec.ts`. Chromium records a generated tone using the real MediaRecorder and decoder. The API response is stubbed. Assertions include draft preservation, cancellation, late permission and reply, denied permission, 429s, the expanded editor and unsupported installations.
+
+## Test Data
+
+No personal recordings. Test the live adapter with synthetic speech. Use natural bilingual samples only with the speaker's agreement.
+
+## Test Reporting & Coverage
+
+Run `npm test`, `npm run typecheck`, `npm run lint`, `cd mobile && npm test` and the browser suite. The automated tests use no paid inference.
+
+Local verification on 29 December 2026
+
+| Scope | Result |
+| --- | --- |
+| Production build, type check and lint | Passed |
+| Node and Worker suites | 822 and 164 passed |
+| Desktop and mobile Chromium, cold Vite start | 83 passed, including all 14 dictation cases. One touch-only exercise skipped on desktop |
+| Mobile unit, browser and page parity suites | 14, 18 and 32 passed. Two signed release checks skipped on debug builds |
+| Built privacy page and Android debug build | Passed |
+
+## Manual Testing
+
+On 29 December 2026 the Android 16 emulator prompted for access on first use. Manual finish delivered PCM over the native HTTP bridge. Cancel produced no request. The automatic stop delivered 956,160 bytes to the local fixture. Returned text stayed editable. iOS plist validation and Swift parsing passed. A native iOS build and microphone checks remain unverified.
+
+## Performance Testing
+
+One separate live request through the Cloudflare adapter returned “Я хочу выучить английскую фразу, I would like to order a cup of coffee.” for a 4.52-second synthetic clip. Local Wrangler reported 1.70 seconds for the request. This sample establishes connectivity only.
+
+## Bug Tracking
+
+Report the platform, OS, recording duration, language pair, response status and whether typing recovered. Use synthetic reproductions and omit recording contents.

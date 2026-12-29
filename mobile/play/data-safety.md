@@ -1,6 +1,6 @@
 # Unmumble · Google Play Data safety
 
-Пакет `online.unmumble.app`. Срез кода от 27 декабря 2026 года. Это проект ответов для владельца Play Console. Звёздочка означает, что ответ зависит от проверки поставщика, настроек или финальной сборки. Не отправлять анкету со звёздочками без проверки.
+Пакет `online.unmumble.app`. Срез кода от 29 декабря 2026 года. Это проект ответов для владельца Play Console. Звёздочка означает, что ответ зависит от проверки поставщика, настроек или финальной сборки. Не отправлять анкету со звёздочками без проверки.
 
 ## Ввод в Play Console
 
@@ -31,6 +31,7 @@
 | Personal info → User IDs | Да | Нет¹ | Нет | Optional | Account management, App functionality, Fraud prevention, security, and compliance | — |
 | Personal info → Other info | Да* | Да²* | Нет | Optional | App functionality, Personalization | App functionality |
 | Location → Approximate location | Да³* | Да³* | Нет* | Required* | Fraud prevention, security, and compliance | Advertising or marketing*, Analytics* |
+| Audio files → Voice or sound recordings | Да | Проверить¹* | Проверить* | Optional | App functionality | App functionality* |
 | Messages → Other in-app messages | Да | Да²* | Нет | Optional | App functionality, Fraud prevention, security, and compliance | App functionality |
 | App activity → App interactions | Да | Да³* | Нет | Required | App functionality, Analytics | App functionality, Analytics*, Advertising or marketing* |
 | App activity → In-app search history | Да | Да³* | Нет* | Optional* | App functionality | App functionality |
@@ -53,6 +54,7 @@
 | Добавить или удалить свой DeepL API key | Ключ хранится на сервере в зашифрованном виде и служит для авторизации DeepL. Локальный ключ расширения Chrome имеет другой путь. | [Интеграции](../../app/api/integrations/route.ts), [шифрование](../../lib/integration-secrets.ts), [клиент DeepL](../../lib/deepl.ts) |
 | Выбрать текст в Android или поделиться текстом | `PROCESS_TEXT` и `SEND` принимают `text/plain`. Выделение уходит в Unmumble и DeepL. В тренажёре возможен контекст субтитров. Для авторизованного пользователя проверка дубликата отправляет текст и вариант перевода до сохранения. Сохранение создаёт карточку. | [Окно](../src/selection.js), [API](../../app/api/translate/route.ts), [проверка дубликата](../../app/api/phrases/lookup/route.ts), [сохранение](../../app/api/phrases/route.ts) |
 | Найти фразу, проиграть пример, сохранить видео | Фраза и акцент для YouGlish, фраза и ID записи для Tatoeba, запросы видео и обложек YouTube. В аккаунте хранятся примеры, подписи, ID видео, позиция, события практики и прогресс. Параметры запроса могут попасть в URL и логи. | [Тренажёр](../../public/trainer.html), [Tatoeba](../../app/api/tatoeba/route.ts), [YouTube](../../lib/youtube-player.ts), [видео](../../app/api/videos/route.ts), [D1](../../db/schema.ts) |
+| Надиктовать черновик | По разрешению пользователя микрофон записывает до 30 секунд. При остановке или по таймеру приложение передаёт запись через Worker в Cloudflare Workers AI. Отмена во время записи удаляет её до отправки. Приложение не сохраняет аудио. Проверить обработку Cloudflare и журналы перед заполнением Shared и Ephemeral. | [Запись](../../lib/dictation/recorder.ts), [распознавание](../../app/api/ai/dictation/route.ts), [разрешение](../native/android/AndroidManifest.xml). |
 | Отправить сообщение AI, применить действие | OpenRouter и провайдер модели DeepSeek получают запрос, историю, язык, учебный контекст и результаты инструментов. `data_collection: "deny"` и `zdr: true` ограничивают маршрутизацию. В D1 остаются диалог, действия, модель, расход и ошибки. | [Сервис](../../lib/ai-chat/service.ts), [маршрутизация](../../lib/ai-chat/runtime.ts), [хранилище](../../lib/ai-chat/repository.ts), [определение ZDR](https://openrouter.ai/docs/guides/features/zdr) |
 | Пожаловаться на ответ и удалить чат | В D1 сохраняются ссылка по ID, служебная категория и время. Копии текста и отправки в Telegram для такой жалобы нет. Отметка удаляется вместе с чатом или профилем. | [Форма](../../app/components/report-reply.tsx), [обработчик](../../lib/ai-chat/reports.ts), [удаление чата](../../lib/ai-chat/repository.ts) |
 | Подключить внешнего помощника | Доступ отдельного клиента к словарю и практике по OAuth. Сохранённые примеры требуют дополнительного разрешения. Проверить только доступные из Android сценарии и передачу данных приложения через сервер. | [Разрешения](../../lib/mcp/oauth.ts), [инструменты](../../lib/mcp/server.ts) |
@@ -65,7 +67,7 @@
 | Precise location, Address, Phone number, Race and ethnicity, Political or religious beliefs, Sexual orientation | Нет запроса этих данных для функций приложения. Отдельно проверяется приблизительная геолокация. |
 | Financial info, Health and fitness, Calendar, Contacts, Installed apps | Нет платежей, чтения медицинских данных, календаря, контактов и списка программ. |
 | Emails, SMS or MMS | Email для входа относится к личным данным. Нет чтения почтового ящика или SMS. |
-| Photos and videos, Audio files, Files and docs | Получение медиа по ID, сохранение ссылок и проигрывание не загружают пользовательские видео, аудио или файлы с устройства. |
+| Photos and videos, Files and docs | Сохранение ссылок и проигрывание не загружают видео или документы с устройства. |
 | Web browsing | Нет сбора произвольной истории браузера. Поиск внутри приложения учитывается отдельно. |
 | Crash logs, Other app performance data | Специального SDK отправки падений нет. Проверить телеметрию WebView и медиавиджетов. Ошибки и задержки учтены в Diagnostics, если это диагностика приложения. |
 

@@ -60,6 +60,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
   const [chats, setChats] = useState<AiChatClientSummary[]>([]);
   const [chat, setChat] = useState<AiChatClientDetail | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [dictationProvider, setDictationProvider] = useState<string | null>(null);
   const [generationConfigured, setGenerationConfigured] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -144,6 +145,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
         if (requestId !== openRequestId.current) return;
         setChats(list.chats);
         setGenerationConfigured(list.generationConfigured);
+        setDictationProvider(list.dictationProvider ?? null);
         const requestedId = selectedChatIdFromUrl();
         const targetId = list.chats.some((item) => item.id === requestedId)
           ? requestedId
@@ -291,6 +293,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
       if (list) {
         setChats(list.chats);
         setGenerationConfigured(list.generationConfigured);
+        setDictationProvider(list.dictationProvider ?? null);
       } else {
         setChats((current) => [
           asSummary(detail.chat),
@@ -427,6 +430,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
             draft={drafts[chat.id] || ""}
             readOnly={readOnly}
             subscriptionsVisible={subscriptionsVisible}
+            dictationProvider={dictationProvider}
             generationConfigured={generationConfigured && !readOnly}
             key={chat.id}
             onDraftChange={(value) => setDrafts((current) => ({ ...current, [chat.id]: value }))}

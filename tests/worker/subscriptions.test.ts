@@ -202,8 +202,10 @@ it("keeps vocabulary and history usable while gating study, video writes and hos
   await change({ action: "grant", plan: "core", until: Date.now() + 60000 });
   expect((await send("/api/practice-memory", {})).status).toBe(200);
   expect((await send("/api/ai/chats/c/messages", {})).status).toBe(403);
+  expect((await send("/api/ai/dictation", {})).status).toBe(403);
   await change({ action: "grant", plan: "pro", until: null });
   expect((await send("/api/ai/chats/c/messages", {})).status).toBe(200);
+  expect((await send("/api/ai/dictation", {})).status).toBe(200);
 });
 
 it("charges distinct YouGlish examples once across tabs and serializes the last unit", async () => {

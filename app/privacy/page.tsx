@@ -83,6 +83,12 @@ export default function PrivacyPage() {
           can differ from handling of message content.
         </p>
         <p>
+          Voice input is optional. When you tap the microphone, we ask for microphone access.
+          Finishing a recording or reaching 30 seconds sends the clip to Cloudflare Workers AI
+          for transcription. Cancel while recording to discard it on your device. Unmumble does
+          not save the audio. The text goes into your draft and you choose whether to send it.
+        </p>
+        <p>
           We save chats, replies, practice context and records of assistant actions so you can resume
           a conversation and review changes. We also retain model, usage and error information to
           operate and troubleshoot the service. When you report an answer, we record the flagged reply’s

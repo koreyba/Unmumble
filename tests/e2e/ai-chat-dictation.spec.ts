@@ -1,0 +1,142 @@
+import { expect, test, type Page } from "@playwright/test";
+import { chatDetail, mockAuthenticatedChat } from "./helpers/chat";
+
+test.use({ serviceWorkers: "block" });
+
+async function open(page: Page, mode: "tone" | "pending" | "denied" | "old" | "disabled" = "tone") {
+  await mockAuthenticatedChat(page, () => chatDetail([]), mode !== "disabled");
+  await page.addInitScript(mode => {
+    if (mode === "old") Object.assign(window, { Capacitor: { isNativePlatform: () => true } });
+    // Real MediaRecorder, container decoder and resampler, without a real microphone.
+    navigator.mediaDevices.getUserMedia = async () => {
+      if (mode === "denied") throw new DOMException("Denied", "NotAllowedError");
+      const context = new AudioContext();
+      const tone = context.createOscillator();
+      const output = context.createMediaStreamDestination();
+      tone.connect(output);
+      tone.start();
+      await context.resume();
+      const stream = output.stream;
+      Object.assign(window, { testStream: stream });
+      if (mode === "pending") {
+        await new Promise<void>(resolve => window.addEventListener("grant", () => resolve(), { once: true }));
+      }
+      return stream;
+    };
+  }, mode);
+  await page.goto("/chat?chat=chat-1&view=focus");
+  const field = page.locator(".ai-chat-composer textarea");
+  await expect(field).toBeVisible();
+  return {
+    field,
+    mic: page.getByRole("button", { name: /Dictate/ }),
+    stop: page.getByRole("button", { name: "Finish dictation" }),
+    cancel: page.getByRole("button", { name: "Cancel dictation" }),
+  };
+}
+
+async function expectReleased(page: Page) {
+  await expect.poll(() => page.evaluate(() =>
+    (window as Window & { testStream?: MediaStream }).testStream?.active)).toBe(false);
+}
+
+test("appends speech to an editable draft without sending, then discards a cancelled clip", async ({ page }) => {
+  let messages = 0;
+  let clips = 0;
+  await page.route("**/api/ai/chats/chat-1/messages", route => { messages++; return route.abort(); });
+  await page.route("**/api/ai/dictation", route => {
+    const body = route.request().postDataJSON();
+    expect(Object.keys(body)).toEqual(["audio"]);
+    const pcm = Buffer.from(body.audio, "base64");
+    expect(pcm.length).toBeGreaterThan(6400);
+    expect(pcm.length).toBeLessThanOrEqual(960000);
+    expect(pcm.some(byte => byte !== 0)).toBe(true);
+    clips++;
+    return route.fulfill({ json: { text: "Привет, world!" } });
+  });
+  const { field, mic, stop, cancel } = await open(page);
+  await field.fill("Draft");
+  await mic.click();
+  await expect(page.getByText(/0:0[1-9]/)).toBeVisible();
+  await stop.click();
+  await expect(field).toHaveValue("Draft Привет, world!");
+  await expectReleased(page);
+  await field.fill("Revised");
+  await mic.click();
+  await expect(stop).toBeVisible();
+  await cancel.click();
+  await expectReleased(page);
+  await expect(field).toHaveValue("Revised");
+  expect(clips).toBe(1);
+  expect(messages).toBe(0);
+});
+
+test("keeps the existing draft when microphone permission is denied", async ({ page }) => {
+  const { field, mic } = await open(page, "denied");
+  await field.fill("Keep me");
+  await mic.click();
+  await expect(page.getByText(/Allow microphone access/)).toBeVisible();
+  await expect(field).toHaveValue("Keep me");
+  await expect(mic).toBeEnabled();
+});
+
+for (const mode of ["old", "disabled"] as const) {
+  test("hides dictation for " + mode + " installations", async ({ page }) => {
+    const { mic, field } = await open(page, mode);
+    await expect(mic).toHaveCount(0);
+    await expect(field).toBeEditable();
+  });
+}
+
+test("releases a late microphone grant after cancellation without uploading", async ({ page }) => {
+  let uploaded = false;
+  await page.route("**/api/ai/dictation", route => { uploaded = true; return route.abort(); });
+  const { field, mic, cancel } = await open(page, "pending");
+  await mic.click();
+  await expect(page.getByText("Waiting for microphone…")).toBeVisible();
+  await page.waitForFunction(() => "testStream" in window);
+  await cancel.click();
+  await page.evaluate(() => window.dispatchEvent(new Event("grant")));
+  await expectReleased(page);
+  await expect(field).toBeEditable();
+  expect(uploaded).toBe(false);
+});
+
+test("cancelling during transcription discards a late response in the expanded editor", async ({ page }) => {
+  const { field, mic, stop } = await open(page);
+  const draft = "My first line\nSecond line\nThird line";
+  await field.fill(draft);
+  await page.getByRole("button", { name: "Expand composer" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  // Simulate native transport which cannot abort an already dispatched request.
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = (input, init) => input === "/api/ai/dictation" ? new Promise<Response>(resolve => {
+      window.addEventListener("reply", () => resolve(Response.json({ text: "late" })), { once: true });
+      Object.assign(window, { dispatched: true });
+    }) : original(input, init);
+  });
+  await mic.click();
+  await expect(dialog.getByText(/0:0[1-9]/)).toBeVisible();
+  await stop.click();
+  await page.waitForFunction(() => "dispatched" in window);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await dialog.locator("textarea").fill("Revised");
+  await page.evaluate(() => window.dispatchEvent(new Event("reply")));
+  await expect(dialog.locator("textarea")).toHaveValue("Revised");
+  await expectReleased(page);
+});
+
+test("shows rate limiting and keeps typing available", async ({ page }) => {
+  await page.route("**/api/ai/dictation", route => route.fulfill({ status: 429 }));
+  const { field, mic, stop } = await open(page);
+  await field.fill("Keep me");
+  await mic.click();
+  await expect(page.getByText(/0:0[1-9]/)).toBeVisible();
+  await stop.click();
+  await expect(page.getByText(/AI usage limit/)).toBeVisible();
+  await expect(field).toHaveValue("Keep me");
+  await expectReleased(page);
+});

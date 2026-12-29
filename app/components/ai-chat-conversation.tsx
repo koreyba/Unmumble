@@ -34,6 +34,24 @@ import {
 import { aiChatApiError } from "@/lib/ai-chat/client-http";
 import { isSameChatSelection, type ChatTextSelection } from "@/lib/ai-chat/selection";
 
+function dockedSelection() {
+  return window.matchMedia("(max-width: 760px), (pointer: coarse)").matches;
+}
+
+// The toolbar takes space from the transcript when it opens or shows a translation.
+// Only move the log enough to keep the selected line and its native handles visible.
+function revealSelection(log: HTMLElement) {
+  const selection = window.getSelection();
+  const range = selection?.rangeCount && !selection.isCollapsed && log.contains(selection.anchorNode)
+    ? selection.getRangeAt(0)
+    : log.querySelector('[data-interactive-english-word][aria-expanded="true"]');
+  if (!range) return;
+  const rect = range.getBoundingClientRect();
+  const bounds = log.getBoundingClientRect();
+  const overflow = rect.bottom + 28 - bounds.bottom;
+  if (overflow > 0 && rect.top >= bounds.top) log.scrollTop += overflow;
+}
+
 function generationStatusLabel(cancelling: boolean, status: string, waiting: boolean) {
   if (cancelling) return "Stopping…";
   if (status === "submitted") return "Thinking…";
@@ -85,7 +103,7 @@ export function ChatConversation({
   const t = useTranslate();
   const [selection, setSelection] = useState<ChatTextSelection | null>(null);
   const [following, setFollowing] = useState(true);
-  const messageLog = useRef<HTMLDivElement | null>(null);
+  const messageList = useRef<HTMLDivElement>(null);
   const followLatest = useCallback(() => setFollowing(true), []);
   const {
     cancelling,
@@ -119,19 +137,21 @@ export function ChatConversation({
 
   // Scrolling the page as well as the log can push the composer behind the keyboard.
   function scrollToLatest(behavior: ScrollBehavior) {
-    const log = messageLog.current;
+    const log = messageList.current;
     if (log) log.scrollTo({ top: log.scrollHeight, behavior });
   }
 
   // Scrolling into the follow zone must not move an exercise out from under a pointer.
   const followIncoming = useEffectEvent(() => {
+    // A docked toolbar needs to keep the selection in view, even near the bottom.
+    if (selection && dockedSelection()) return;
     if (following) scrollToLatest("auto");
   });
   useEffect(() => { followIncoming(); }, [messages, status]);
 
   // A growing draft or the on-screen keyboard can shrink the log without a new message.
   useEffect(() => {
-    const log = messageLog.current;
+    const log = messageList.current;
     if (!log) return;
     const observer = new ResizeObserver(() => followIncoming());
     observer.observe(log);
@@ -139,16 +159,24 @@ export function ChatConversation({
   }, []);
 
   useEffect(() => {
-    const dismiss = () => setSelection(null);
+    const dismiss = () => { if (!dockedSelection()) setSelection(null); };
     window.addEventListener("resize", dismiss);
     return () => window.removeEventListener("resize", dismiss);
   }, []);
+
+  useEffect(() => {
+    const log = messageList.current;
+    if (!log || !selection || !dockedSelection()) return;
+    const observer = new ResizeObserver(() => revealSelection(log));
+    observer.observe(log);
+    return () => observer.disconnect();
+  }, [selection]);
 
   function handleMessageScroll(event: ReactUIEvent<HTMLDivElement>) {
     const element = event.currentTarget;
     const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
     setFollowing(nearBottom);
-    if (selection) setSelection(null);
+    if (selection && !dockedSelection()) setSelection(null);
   }
 
   function chooseText(
@@ -205,8 +233,8 @@ export function ChatConversation({
           aria-live="polite"
           aria-relevant="additions text"
           className="ai-chat-messages"
+          ref={messageList}
           onScroll={handleMessageScroll}
-          ref={messageLog}
           role="log"
         >
           {messages.length === 0 ? (
@@ -230,6 +258,9 @@ export function ChatConversation({
                     activeWordStart={selection?.messageId === message.id ? selection.wordStart : undefined}
                     markdown={message.role === "assistant"}
                     maxSelectionCharacters={500}
+                    onPhraseClear={() => setSelection(current =>
+                      current?.messageId === message.id && current.wordStart === undefined ? null : current
+                    )}
                     onPhraseSelect={(phrase, context, details) => chooseText(
                       message.id,
                       phrase,

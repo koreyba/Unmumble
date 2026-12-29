@@ -1,3 +1,73 @@
+// One document listener serves all messages. Native selection handles can move
+// the range after touchend, or take over the gesture and send touchcancel.
+/** @typedef {{ capture: () => boolean, clear: () => void, touchOnly?: boolean }} SelectionHandlers */
+/** @type {Map<HTMLElement, SelectionHandlers>} */
+const surfaces = new Map();
+/** @type {SelectionHandlers | null} */
+let active = null;
+let touch = false;
+
+function prepareSelection(event) {
+  // A toolbar press can collapse the range before the button consumes its text.
+  if (event.target.closest(".ui-selection-actions")) active = null;
+  touch = event.pointerType === "touch" || event.pointerType === "pen";
+  if (!touch) return;
+  // Let Chromium select across focusable words. Chat uses roving tab stops.
+  const word = event.target.closest('.ui-selection-text [role="button"][tabindex]');
+  if (!word) return;
+  const index = word.tabIndex;
+  word.removeAttribute("tabindex");
+  requestAnimationFrame(() => { word.tabIndex = index; });
+}
+
+function syncSelection() {
+  const selection = document.getSelection();
+  const anchor = selection?.anchorNode;
+  const element = anchor?.nodeType === Node.ELEMENT_NODE ? anchor : anchor?.parentElement;
+  const surface = element?.closest(".ui-selection-text");
+  const next = surface && !selection.isCollapsed && surface.contains(selection.focusNode)
+    ? surfaces.get(surface) : null;
+  if (!next && document.activeElement?.closest(".ui-selection-actions")) return;
+  if (active && active !== next) active.clear();
+  active = null;
+  // Chat finishes mouse drags on pointerup. Captions pause as soon as selection starts.
+  if (!next || (next.touchOnly && !touch)) return;
+  if (next.capture()) active = next;
+  else next.clear();
+}
+
+// Some WebViews expose a range at release without notifying the document.
+function finishTouch(event) {
+  const surface = event.target.closest(".ui-selection-text");
+  if (!surface) return;
+  touch = true;
+  window.requestAnimationFrame(() => {
+    if (!active && surface.contains(document.getSelection()?.anchorNode)) syncSelection();
+  });
+}
+
+/**
+ * @param {HTMLElement} surface
+ * @param {SelectionHandlers} handlers
+ */
+export function observeTextSelection(surface, handlers) {
+  if (!surfaces.size) {
+    touch = window.matchMedia?.("(pointer: coarse)").matches ?? false;
+    document.addEventListener("pointerdown", prepareSelection, true);
+    document.addEventListener("selectionchange", syncSelection);
+    document.addEventListener("touchend", finishTouch);
+  }
+  surfaces.set(surface, handlers);
+  return () => {
+    if (active === handlers) active = null;
+    surfaces.delete(surface);
+    if (surfaces.size) return;
+    document.removeEventListener("pointerdown", prepareSelection, true);
+    document.removeEventListener("selectionchange", syncSelection);
+    document.removeEventListener("touchend", finishTouch);
+  };
+}
+
 /**
  * The trainer and chat share the button list, icons and labels here. Read the
  * text only when an action runs, since a caption can change during playback.

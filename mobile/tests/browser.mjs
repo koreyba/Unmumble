@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { catalogFixture } from "../../tests/e2e/helpers/catalog.ts";
+import { chatDetail, chatMessage, mockAuthenticatedChat } from "../../tests/e2e/helpers/chat.ts";
 import { monitor, testMedia } from "./media.mjs";
 
 const www = fileURLToPath(new URL("../www/", import.meta.url));
@@ -311,6 +312,41 @@ for (const platform of ["android", "ios"]) {
     assert.equal(preference, system);
   });
 }
+
+test("chat follows native selection handles after touch cancellation and keeps the selected phrase for Translate", async t => {
+  const page = await packagedPhone(t);
+  const detail = chatDetail([chatMessage({
+    id: "m1", role: "assistant", sequence: 1, clientMessageId: "t1",
+    status: "complete", content: "Try to **keep moving** forward.",
+  })]);
+  await mockAuthenticatedChat(page, () => detail);
+  let request;
+  await page.route("**/api/translate", route => {
+    request = route.request().postDataJSON();
+    return route.fulfill({ json: { translation: "продолжать двигаться" } });
+  });
+  await page.goto("https://localhost/chat?chat=chat-1");
+  const word = page.getByRole("button", { name: "Actions for word keep" });
+  const toolbar = page.getByRole("toolbar");
+  // The WebView can take over a long press before touchend. Subsequent handle
+  // movements change the document range without sending another touch event.
+  await word.evaluate(element => {
+    element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    element.dispatchEvent(new TouchEvent("touchstart", { bubbles: true }));
+    element.dispatchEvent(new TouchEvent("touchcancel", { bubbles: true }));
+    getSelection().selectAllChildren(element);
+  });
+  await toolbar.waitFor();
+  assert.equal(await toolbar.locator("blockquote").textContent(), "keep");
+  await page.getByRole("button", { name: "Actions for word moving" }).evaluate(element => {
+    getSelection().extend(element.firstChild, element.textContent.length);
+  });
+  await toolbar.locator("blockquote").filter({ hasText: "keep moving" }).waitFor({ state: "attached" });
+  assert.equal(await page.evaluate(() => getSelection().toString()), "keep moving");
+  await toolbar.getByRole("button", { name: "Translate" }).tap();
+  await toolbar.getByText("продолжать двигаться").waitFor();
+  assert.deepEqual(request, { text: "keep moving", context: "Try to keep moving forward." });
+});
 
 test("native AI waits for permission, remembers it only for the current account and supports declining", async t => {
   const page = await packagedPhone(t, "en-US");

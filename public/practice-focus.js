@@ -172,15 +172,7 @@
 
   let drag = null;
   captionText.addEventListener("pointerdown", event => {
-    if (event.button !== 0) return;
-    if (event.pointerType !== "mouse") {
-      // Let native touch selection cross focusable words in Chromium.
-      const word = event.target.closest(".caption-word");
-      if (!word) return;
-      word.removeAttribute("tabindex");
-      requestAnimationFrame(() => { word.tabIndex = 0; });
-      return;
-    }
+    if (event.button !== 0 || event.pointerType !== "mouse") return;
     if (!captionText.querySelector(".caption-word")) return;
     event.preventDefault();
     window.getSelection().removeAllRanges();

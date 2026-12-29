@@ -5,6 +5,8 @@ import {
   createElement,
   Fragment,
   useContext,
+  useEffect,
+  useEffectEvent,
   useRef,
   type ReactNode,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -13,6 +15,7 @@ import {
 } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { observeTextSelection } from "../../public/selection-toolbar.js";
 import {
   interactiveEnglishContext,
   readInteractiveSelection,
@@ -33,6 +36,7 @@ export type InteractiveEnglishTextProps = {
   markdown?: boolean;
   activeWordStart?: number;
   maxSelectionCharacters?: number;
+  onPhraseClear?: () => void;
   onPhraseSelect?: (
     phrase: string,
     context: string,
@@ -242,11 +246,30 @@ function useWordDrag(reportSelection: (container: HTMLElement) => void) {
   };
 }
 
+function useSelectionSurface(
+  markdown: boolean, capture: (surface: HTMLElement) => boolean, clear?: () => void,
+) {
+  const surface = useRef<HTMLElement>(null);
+  const captureNative = useEffectEvent(capture);
+  const clearNative = useEffectEvent(() => clear?.());
+  useEffect(() => {
+    const element = surface.current;
+    if (!element) return;
+    return observeTextSelection(element, {
+      touchOnly: true,
+      capture: () => captureNative(element),
+      clear: () => clearNative(),
+    });
+  }, [markdown]);
+  return surface;
+}
+
 export function InteractiveEnglishText({
   text,
   markdown = false,
   activeWordStart,
   maxSelectionCharacters = 500,
+  onPhraseClear,
   onPhraseSelect,
   onWordActivate,
 }: InteractiveEnglishTextProps) {
@@ -345,16 +368,8 @@ export function InteractiveEnglishText({
       && eventTime - startedAt >= LONG_PRESS_MILLISECONDS;
     delete container.dataset.interactiveTouchStartedAt;
     delete container.dataset.interactiveTouchSelection;
-    if (held) suppressWordClick(container, eventTime);
-    if (reportChangedSelection(container, previousFingerprint)) {
-      suppressWordClick(container, eventTime);
-      return;
-    }
-    window.requestAnimationFrame(() => {
-      if (reportChangedSelection(container, previousFingerprint)) {
-        suppressWordClick(container, eventTime);
-      }
-    });
+    const current = selectionFingerprint(container);
+    if (held || (current && current !== previousFingerprint)) suppressWordClick(container, eventTime);
   }
 
   function finishMouse(container: HTMLElement, eventTime: number) {
@@ -406,6 +421,7 @@ export function InteractiveEnglishText({
   }
 
   const wordDrag = useWordDrag(reportSelection);
+  const surface = useSelectionSurface(markdown, reportSelection, onPhraseClear);
   const surfaceChildren = markdown
     ? createElement(MarkdownText.Provider, { value: interactiveText }, createElement(Markdown, {
         components: markdownComponents,
@@ -420,6 +436,7 @@ export function InteractiveEnglishText({
     markdown ? "div" : "span",
     {
       className: "interactive-english-text ui-selection-text",
+      ref: surface,
       ...wordDrag,
       onKeyUp: (event: ReactKeyboardEvent<HTMLElement>) => reportSelection(event.currentTarget),
       onMouseDown: (event: ReactMouseEvent<HTMLElement>) => {

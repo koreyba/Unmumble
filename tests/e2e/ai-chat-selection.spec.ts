@@ -96,5 +96,70 @@ test("the compact toolbar stays clear of the composer on a narrow phone", async 
   const panel = (await toolbar.boundingBox())!;
   const composer = (await page.locator(".ai-chat-composer").boundingBox())!;
   expect(panel.y + panel.height).toBeLessThanOrEqual(composer.y);
+  const region = (await page.locator(".ai-chat-composer-region").boundingBox())!;
+  expect(Math.abs(region.y - (panel.y + panel.height))).toBeLessThan(4);
   await expect(toolbar.getByRole("button", { name: "Clear selection" })).toBeInViewport({ ratio: 1 });
+});
+
+test("resizing a chat at the bottom keeps a selected word above the docked toolbar", async ({ page, isMobile }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openMessage(page, "user", "Before\n".repeat(30) + "Target" + "\nAfter".repeat(14));
+  const word = page.getByRole("button", { name: "Actions for word Target" });
+  await expect(word).toBeInViewport({ ratio: 1 });
+  if (isMobile) await word.tap();
+  else await word.click();
+  const toolbar = page.getByRole("toolbar");
+  await expect(toolbar.locator("blockquote")).toHaveText("Target");
+  await page.setViewportSize({ width: 375, height: 560 });
+  await expect(toolbar).toBeInViewport({ ratio: 1 });
+  await expect(word).toBeInViewport({ ratio: 1 });
+});
+
+test("the docked toolbar follows native handles and keeps the last line visible", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Native touch selection");
+  await page.route("**/api/translate", route => route.fulfill({ json: { translation: "попробуй снова" } }));
+  await openMessage(page, "user", "Longer message. ".repeat(120) + "Try again");
+  const word = page.getByRole("button", { name: "Actions for word again" });
+  const toolbar = page.getByRole("toolbar");
+  await expect(word).toBeInViewport();
+  await word.evaluate(node => getSelection()!.selectAllChildren(node));
+  await expect(toolbar.locator("blockquote")).toHaveText("again");
+  await page.getByRole("button", { name: "Actions for word Try" }).evaluate(node => {
+    const selection = getSelection()!;
+    selection.setBaseAndExtent(selection.focusNode!, selection.focusOffset, node.firstChild!, 0);
+  });
+  await expect(toolbar.locator("blockquote")).toHaveText("Try again");
+  await page.setViewportSize({ width: 375, height: 600 });
+  await toolbar.getByRole("button", { name: "Translate" }).tap();
+  await expect(toolbar).toContainText("попробуй снова");
+  await expect(word).toBeInViewport({ ratio: 1 });
+  await expect(toolbar).toBeInViewport({ ratio: 1 });
+  await toolbar.getByRole("button", { name: "Clear selection" }).tap();
+  await expect(toolbar).toHaveCount(0);
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe("");
+});
+
+test("a native selection cannot cross messages or leak to the composer", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Native touch selection");
+  const detail = chatDetail([
+    chatMessage({ id: "m1", role: "user", sequence: 1, content: "Try again", status: "complete", clientMessageId: "one" }),
+    chatMessage({ id: "m2", role: "assistant", sequence: 2, content: "Good idea", status: "complete", clientMessageId: "two" }),
+  ]);
+  await mockAuthenticatedChat(page, () => detail);
+  await page.goto("/chat?chat=chat-1");
+  const first = page.getByRole("button", { name: "Actions for word again" });
+  const second = page.getByRole("button", { name: "Actions for word Good" });
+  const toolbar = page.getByRole("toolbar");
+  await first.evaluate(node => getSelection()!.selectAllChildren(node));
+  await expect(toolbar).toBeVisible();
+  await second.evaluate(node => getSelection()!.extend(node.firstChild!, 4));
+  await expect(toolbar).toHaveCount(0);
+  await second.evaluate(node => getSelection()!.selectAllChildren(node));
+  await expect(toolbar.locator("blockquote")).toHaveText("Good");
+  await page.evaluate(() => getSelection()!.removeAllRanges());
+  await expect(toolbar).toHaveCount(0);
+  const input = page.locator(".ai-chat-composer textarea");
+  await input.fill("a draft");
+  await input.selectText();
+  await expect(toolbar).toHaveCount(0);
 });

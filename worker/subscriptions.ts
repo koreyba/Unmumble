@@ -204,7 +204,8 @@ async function subscriptionPost(request: Request, url: URL, env: BillingEnv, use
 function checkFeature(env: BillingEnv, user: string, path: string, method: string) {
   if (mode(env) !== "enforce") return null;
   const canonical = decodeURIComponent(path).replace(/\/{2,}/g, "/").replace(/\/$/, "").toLowerCase();
-  if (["POST", "PATCH"].includes(method) && /^\/api\/ai\/chats(?:\/[^/]+\/(?:messages|targets))?$/.test(canonical)) {
+  if ((canonical === "/api/ai/dictation" && method === "POST") ||
+    (["POST", "PATCH"].includes(method) && /^\/api\/ai\/chats(?:\/[^/]+\/(?:messages|targets))?$/.test(canonical))) {
     return requirePlan(env, user, "pro");
   }
   if (canonical === "/api/practice-memory" ||

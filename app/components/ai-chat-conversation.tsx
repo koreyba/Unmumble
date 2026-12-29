@@ -63,6 +63,7 @@ export function ChatConversation({
   readOnly,
   subscriptionsVisible,
   chat,
+  dictationProvider,
   draft,
   generationConfigured,
   onDraftChange,
@@ -73,6 +74,7 @@ export function ChatConversation({
   readOnly?: boolean;
   subscriptionsVisible?: boolean;
   chat: AiChatClientDetail;
+  dictationProvider: string | null;
   draft: string;
   generationConfigured: boolean;
   onDraftChange: (value: string) => void;
@@ -316,6 +318,7 @@ export function ChatConversation({
       </Notice> : <AiChatComposer
         cancelling={cancelling}
         chatId={chat.id}
+        dictationProvider={dictationProvider}
         draft={draft}
         generationConfigured={generationConfigured}
         onDraftChange={updateDraft}

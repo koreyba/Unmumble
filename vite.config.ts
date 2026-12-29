@@ -4,7 +4,7 @@ import { defineConfig } from "vite";
 // macOS Seatbelt blocks FSEvents, so Codex previews need polling for HMR.
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
 
-export default defineConfig(async () => {
+export default defineConfig(async ({ command }) => {
   // Keep Wrangler and Miniflare state project-local. These are non-secret tool
   // settings; application environment belongs in ignored `.env*` files.
   process.env.WRANGLER_WRITE_LOGS ??= "false";
@@ -15,6 +15,11 @@ export default defineConfig(async () => {
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
   return {
+    // Loading the exercise worker for the first time must not reload another
+    // chat tab mid-recording while Vite discovers its dependencies.
+    optimizeDeps: {
+      include: ["quickjs-emscripten-core", "@jitl/quickjs-singlefile-browser-release-sync", "parse5"],
+    },
     server: {
       host: "0.0.0.0",
       allowedHosts: ["terminal.local"],
@@ -27,6 +32,10 @@ export default defineConfig(async () => {
       cloudflare({
         viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
         inspectorPort: false,
+        // AI always runs remotely, including in Vite. Keep local tests offline by default.
+        config(config) {
+          if (command === "serve" && process.env.UNMUMBLE_REMOTE_AI !== "1") delete config.ai;
+        },
       }),
     ],
   };

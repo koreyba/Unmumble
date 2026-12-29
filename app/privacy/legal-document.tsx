@@ -26,7 +26,9 @@ export function LegalDocument({ title, path, children }: Readonly<{
       </header>
 
       <h1>{title}</h1>
-      <p className="privacy-updated">Last updated <time dateTime="2026-12-27">27 December 2026</time></p>
+      <p className="privacy-updated">Last updated {path === "/privacy"
+        ? <time dateTime="2026-12-29">29 December 2026</time>
+        : <time dateTime="2026-12-27">27 December 2026</time>}</p>
       <nav className="legal-links" aria-label="Policies and account">
         {sections.map(([url, label]) => url !== path && <a key={url} href={url}>{label}</a>)}
       </nav>

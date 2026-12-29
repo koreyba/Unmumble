@@ -37,7 +37,6 @@ if (platform === "android") {
   const configPath = main + "assets/capacitor.config.json";
   const config = JSON.parse(readFileSync(configPath));
   config.plugins.LiveUpdate.publicKey = pinnedKey();
-  config.loggingBehavior = "none";
   writeFileSync(configPath, JSON.stringify(config));
   for (const name of readdirSync("native/android").filter(name => name.endsWith(".java"))) {
     copyFileSync("native/android/" + name, main + "java/online/unmumble/app/" + name);

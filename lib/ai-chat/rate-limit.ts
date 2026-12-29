@@ -19,7 +19,7 @@ type AiChatRateLimitResult =
   | { ok: true }
   | { ok: false; error: { code: AiChatErrorCode; status: number } };
 
-async function hashedUserKey(userId: string) {
+async function hashedUserKey(userId: string, prefix: string) {
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(userId),
@@ -28,11 +28,20 @@ async function hashedUserKey(userId: string) {
     new Uint8Array(digest),
     (byte) => byte.toString(16).padStart(2, "0"),
   ).join("");
-  return `ai-chat:user:${hex}`;
+  return `${prefix}:user:${hex}`;
 }
 
-export async function enforceAiChatGenerationRateLimit(
+export function enforceAiChatGenerationRateLimit(input: AiChatRateLimitBindings) {
+  return enforceRateLimit(input, "ai-chat");
+}
+
+export function enforceDictationRateLimit(input: AiChatRateLimitBindings) {
+  return enforceRateLimit(input, "ai-chat:dictation");
+}
+
+async function enforceRateLimit(
   input: AiChatRateLimitBindings,
+  prefix: string,
 ): Promise<AiChatRateLimitResult> {
   if (!input.userId || !input.userLimiter || !input.edgeAggregateLimiter) {
     return {
@@ -43,7 +52,7 @@ export async function enforceAiChatGenerationRateLimit(
 
   try {
     const userOutcome = await input.userLimiter.limit({
-      key: await hashedUserKey(input.userId),
+      key: await hashedUserKey(input.userId, prefix),
     });
     if (!userOutcome.success) {
       return {
@@ -56,7 +65,7 @@ export async function enforceAiChatGenerationRateLimit(
     // eventually consistent. This is an approximate edge abuse guard, not a
     // globally atomic quota or billing ledger.
     const edgeAggregateOutcome = await input.edgeAggregateLimiter.limit({
-      key: "ai-chat:edge-aggregate",
+      key: `${prefix}:edge-aggregate`,
     });
     return edgeAggregateOutcome.success
       ? { ok: true }

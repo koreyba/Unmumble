@@ -12,12 +12,15 @@ public final class UnmumblePlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "UnmumblePlugin"
     public let jsName = "Unmumble"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "supportsDictation", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "request", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncSelection", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openLogin", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "exchange", returnType: CAPPluginReturnPromise)
     ]
     private let api = DeviceApi()
+
+    @objc func supportsDictation(_ call: CAPPluginCall) { call.resolve() }
 
     @objc func syncSelection(_ call: CAPPluginCall) {
         do {

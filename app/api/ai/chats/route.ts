@@ -1,3 +1,5 @@
+import { env } from "cloudflare:workers";
+import { getDictationProvider } from "@/lib/dictation/provider";
 import { getD1 } from "@/db";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
 import {
@@ -23,7 +25,11 @@ export async function GET(request: Request) {
   try {
     const repository = createAiChatRepository(getD1());
     const chats = await repository.listChats(user.subject);
-    return noStoreJson({ chats, generationConfigured: isAiChatServerConfigured() });
+    return noStoreJson({
+      chats,
+      generationConfigured: isAiChatServerConfigured(),
+      dictationProvider: getDictationProvider(env)?.name ?? null,
+    });
   } catch (error) {
     return aiChatRouteErrorResponse(error);
   }

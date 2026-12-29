@@ -410,6 +410,23 @@
   box-shadow: 0 0 0 4px var(--color-interactive-soft-hover), var(--shadow-soft);
 }
 
+.ai-chat-composer-actions { display: flex; align-items: center; gap: 2px; }
+.ai-chat-dictation,
+.ai-chat-composer-dialog-editor footer > .ui-notice { grid-column: 1 / -1; }
+.ai-chat-dictation {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 6px;
+  font-size: 13px;
+  text-align: center;
+}
+.ai-chat-dictation > output { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.ai-chat-dictation time { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ai-chat-dictation small { display: block; color: var(--color-text-secondary); }
+.ai-chat-composer > .ai-chat-dictation ~ *,
+.ai-chat-composer-dialog-editor footer > .ai-chat-dictation ~ * { display: none; }
+
 .ai-chat-composer-field { position: relative; min-width: 0; }
 
 .ai-chat-composer textarea {
@@ -443,6 +460,7 @@
   display: grid;
   min-width: 0;
   min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   overflow: hidden;
@@ -465,7 +483,7 @@
 
 .ai-chat-composer-dialog > header span { color: var(--color-label); font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
 .ai-chat-composer-dialog > header h2 { margin: 4px 0 0; font-size: clamp(22px, 3vw, 30px); letter-spacing: -.03em; }
-.ai-chat-composer-dialog-editor { display: grid; width: min(880px, 100%); min-width: 0; min-height: 0; margin: 0 auto; grid-template-rows: minmax(0, 1fr) auto; }
+.ai-chat-composer-dialog-editor { display: grid; width: min(880px, 100%); min-width: 0; min-height: 0; margin: 0 auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
 
 .ai-chat-composer-dialog-editor textarea {
   width: 100%;
@@ -495,7 +513,7 @@
   font-size: 13px;
 }
 
-.ai-chat-composer-dialog-editor footer span:nth-child(2) { justify-self: center; }
+.ai-chat-composer-dialog-editor footer > span:nth-of-type(2) { justify-self: center; }
 
 /* ───────────── Inline notices, loading and empty states ───────────── */
 
@@ -767,7 +785,7 @@ body:has(.ai-chat-workspace) .feedback-trigger {
   .ai-chat-composer-dialog > header { min-height: 62px; padding-bottom: 10px; }
   .ai-chat-composer-dialog-editor textarea { padding: 22px 2px; font-size: 19px; }
   .ai-chat-composer-dialog-editor footer { grid-template-columns: 1fr auto; gap: 10px; }
-  .ai-chat-composer-dialog-editor footer span:nth-child(2) { display: none; }
+  .ai-chat-composer-dialog-editor footer > span:nth-of-type(2) { display: none; }
 
   body:has(.ai-chat-workspace) .feedback-trigger {
     right: max(20px, env(safe-area-inset-right));

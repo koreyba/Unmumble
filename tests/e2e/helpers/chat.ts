@@ -39,6 +39,7 @@ export function chatMessage(input: {
 export async function mockAuthenticatedChat(
   page: Page,
   getCurrentDetail: () => ReturnType<typeof chatDetail>,
+  dictationConfigured = false,
 ) {
   await page.route("**/api/session", (route) => route.fulfill({
     contentType: "application/json",
@@ -52,6 +53,7 @@ export async function mockAuthenticatedChat(
       contentType: "application/json",
       body: JSON.stringify({
         generationConfigured: true,
+        dictationProvider: dictationConfigured ? "Cloudflare" : null,
         chats: [{
           id: detail.id,
           title: detail.title,

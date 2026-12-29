@@ -46,6 +46,8 @@ public class UnmumblePlugin extends Plugin {
         return true;
     }
 
+    @PluginMethod public void supportsDictation(PluginCall call) { call.resolve(); }
+
     @PluginMethod public void syncSelection(PluginCall call) {
         SelectionBundle.activate(getContext(), getBridge().getServerBasePath(), call.getString("digest"));
         call.resolve();

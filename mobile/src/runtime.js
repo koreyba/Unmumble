@@ -20,6 +20,8 @@ async function checkUpdates(api) {
 
 if (Capacitor.isNativePlatform()) {
   const api = registerPlugin("Unmumble");
+  // An OTA can update the composer before the app declares microphone access.
+  window.unmumbleSupportsDictation = () => api.supportsDictation().then(() => true, () => false);
   if (location.pathname.replace(/\/$/, "") === "/settings" || location.pathname === "/integrations") {
     window.unmumbleDemoLogin = access => demoLogin(api, access, localStorage);
   }

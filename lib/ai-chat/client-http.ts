@@ -85,6 +85,7 @@ export async function loadChatList(signal?: AbortSignal) {
   const list = await requestAiChatJson<{
     chats: AiChatClientSummary[];
     generationConfigured: boolean;
+    dictationProvider?: string | null;
   }>("/api/ai/chats", { signal });
   if (!Array.isArray(list.chats) || !list.chats.every(hasChatHeader)) {
     throw new Error("Could not load practice chats.");

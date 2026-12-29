@@ -211,6 +211,19 @@ databases.
 Guest mode works locally without Cloudflare Access. Google sign-in and
 server-side integrations require additional Cloudflare configuration.
 
+## AI Chat dictation
+
+Tap the microphone to record up to 30 seconds. Finish or wait for the timer to
+transcribe. Cancel while recording to discard the clip locally. The result
+appends to the editable draft. Only Send posts a message.
+
+The [speech provider](docs/ai/design/2026-12-29-feature-chat-dictation.md)
+runs on the Worker. Cloudflare Whisper uses the `AI` binding. See
+[setup and rollback](docs/ai/deployment/2026-12-29-feature-chat-dictation.md)
+for configuration and native permissions. Local development keeps remote
+inference disabled by default. Run `npm run test:e2e -- tests/e2e/ai-chat-dictation.spec.ts`
+to exercise microphone input with a synthetic tone and a stubbed API.
+
 ## Beta feedback
 
 Every application page and the standalone trainer load the small Feedback

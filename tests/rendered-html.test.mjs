@@ -159,7 +159,8 @@ test("trainer exposes word and selected-phrase actions", async () => {
     "utf8",
   );
 
-  assert.match(trainer, /import \{ renderSelectionToolbar \} from "\/selection-toolbar.js"/);
+  assert.match(trainer, /import \{ observeTextSelection, renderSelectionToolbar \} from "\/selection-toolbar.js"/);
+  assert.match(trainer, /observeTextSelection\(el\.captionText,/);
   assert.match(trainer, /mountSelectionToolbar\(renderSelectionToolbar\)/);
   assert.match(trainer, /getText: takeCaptionSelection/);
   assert.match(trainer, /fetch\("\/api\/translate"/);

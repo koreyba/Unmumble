@@ -427,7 +427,7 @@
 .ai-chat-composer-dialog-editor footer > .ai-chat-dictation ~ * { display: none; }
 
 /* Keep the text row independent of the microphone, expand and send controls. */
-.ai-chat-composer-field { grid-column: 1 / -1; min-width: 0; padding-block: 10px; cursor: text; }
+.ai-chat-composer-field { grid-row: 1; grid-column: 1 / -1; min-width: 0; padding-block: 10px; cursor: text; }
 .ai-chat-composer-expand { justify-self: start; }
 .ai-chat-composer > :is(.ai-chat-composer-actions, .ai-chat-stop) { grid-column: -2; }
 

@@ -324,6 +324,17 @@ export function AiChatComposer({
         </div>
         <form className="ai-chat-composer" onSubmit={submit}>
           {!expanded && controls}
+          <ExercisePicker
+            disabled={dictating || turnBusy || !generationConfigured}
+            draft={draft}
+            insert={value => {
+              onDraftChange(value);
+              window.requestAnimationFrame(() => {
+                compactComposer.current?.focus({ preventScroll: true });
+                compactComposer.current?.setSelectionRange(value.length, value.length);
+              });
+            }}
+          />
           <label className={`ai-chat-composer-field ${draft ? "has-draft" : ""}`}>
             <span className="ai-chat-visually-hidden">{t("chat.request")}</span>
             <textarea
@@ -338,17 +349,6 @@ export function AiChatComposer({
               value={draft}
             />
           </label>
-          <ExercisePicker
-            disabled={dictating || turnBusy || !generationConfigured}
-            draft={draft}
-            insert={value => {
-              onDraftChange(value);
-              window.requestAnimationFrame(() => {
-                compactComposer.current?.focus({ preventScroll: true });
-                compactComposer.current?.setSelectionRange(value.length, value.length);
-              });
-            }}
-          />
           {showExpand && (
             <IconButton
               aria-expanded={expanded}

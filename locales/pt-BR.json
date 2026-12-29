@@ -682,6 +682,7 @@
   "trainer.repeatOn": "Repetição da legenda atual ativada.",
   "trainer.repeatOff": "Repetição de legendas desativada.",
   "trainer.tatoebaWait": "O Tatoeba ainda está buscando. Você pode trocar de fonte quando quiser.",
+  "trainer.videoLoading": "O vídeo ainda está carregando…",
   "trainer.youglishWait": "O YouGlish ainda está carregando. A frase vai tocar assim que estiver pronta.",
   "trainer.audioError": "O Tatoeba está temporariamente indisponível.",
   "trainer.widgetError": "Não foi possível carregar a API do player do YouGlish. Verifique a conexão ou o bloqueador de conteúdo.",

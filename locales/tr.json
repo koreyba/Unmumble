@@ -682,6 +682,7 @@
   "trainer.repeatOn": "Geçerli altyazının tekrarı açık.",
   "trainer.repeatOff": "Altyazı tekrarı kapalı.",
   "trainer.tatoebaWait": "Tatoeba aramaya devam ediyor. İstediğin zaman kaynağı değiştirebilirsin.",
+  "trainer.videoLoading": "Video hâlâ yükleniyor…",
   "trainer.youglishWait": "YouGlish hâlâ yükleniyor. İfade hazır olduğunda otomatik olarak oynatılacak.",
   "trainer.audioError": "Tatoeba geçici olarak kullanılamıyor.",
   "trainer.widgetError": "YouGlish oynatıcı API’si yüklenemedi. Bağlantını veya içerik engelleyicini kontrol et.",

@@ -682,6 +682,7 @@
   "trainer.repeatOn": "Repeat current caption enabled.",
   "trainer.repeatOff": "Caption repeat disabled.",
   "trainer.tatoebaWait": "Tatoeba is still searching. You can switch sources at any time.",
+  "trainer.videoLoading": "Video is still loading…",
   "trainer.youglishWait": "YouGlish is still loading. The phrase will start when it is ready.",
   "trainer.audioError": "Tatoeba is temporarily unavailable.",
   "trainer.widgetError": "Could not load the YouGlish player. Check your connection or content blocker.",

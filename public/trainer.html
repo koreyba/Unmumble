@@ -3008,14 +3008,11 @@
 
       try {
         const requestedAccent = fullVideoMode ? fullVideoOrigin.accent : state.accent;
-        const fetchAccent = requestedAccent === "us" || requestedAccent === "uk" || requestedAccent === "aus"
-          ? requestedAccent
-          : "";
         // The first search shares the deadline that started with the API script.
         if (youglishHasFetched || !youglishLoad) startYouglishLoad();
         // A ready callback may run inside fetch. Do not start the same clip twice.
         youglishHasFetched = true;
-        if (fetchAccent) widget.fetch(query, "english", fetchAccent);
+        if (["us", "uk", "aus"].includes(requestedAccent)) widget.fetch(query, "english", requestedAccent);
         else widget.fetch(query, "english");
         return true;
       } catch (err) {

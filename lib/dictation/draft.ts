@@ -21,17 +21,18 @@ export function trimDraft(draft: ChatDraft): ChatDraft {
   return { text, voice };
 }
 
-// A textarea edit replaces one range. Keep dictated portions of the unchanged
-// prefix and suffix, shifting the latter by the edit length.
-export function editDraft(previous: ChatDraft | undefined, text: string): ChatDraft {
-  if (!previous?.voice || !text.trim()) return { text };
+// The old selection bounds the unchanged prefix and suffix. Without those
+// bounds a replacement ending in the same punctuation can retain a receipt.
+export function editDraft(previous: ChatDraft, text: string, selection?: { start: number; end: number }): ChatDraft {
+  if (!previous.voice || !text.trim()) return { text };
   const before = previous.text;
-  const limit = Math.min(before.length, text.length);
+  const limit = Math.min(selection?.start ?? before.length, text.length);
   let left = 0;
   while (left < limit && before[left] === text[left]) left++;
+  const suffixLimit = selection?.end ?? left;
   let right = before.length;
   const shift = text.length - before.length;
-  while (right > left && right + shift > left && before[right - 1] === text[right + shift - 1]) right--;
+  while (right > suffixLimit && right + shift > left && before[right - 1] === text[right + shift - 1]) right--;
 
   const voice: VoiceSpan[] = [];
   for (const { id, start, end } of previous.voice) {

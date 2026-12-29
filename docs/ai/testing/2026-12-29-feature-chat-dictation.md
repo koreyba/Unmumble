@@ -32,7 +32,7 @@ No personal recordings. Test the live adapter with synthetic speech. Use natural
 
 For a local owner check, open two accounts in succession. Three clips totalling 60.5 seconds at $0.000453 per minute display $0.00045678, even if only two messages were sent. The empty account shows zeros. Verify both periods on desktop and at 320 px.
 
-Local verification on 29 December 2026 passed with 824 Node tests, 167 Worker tests, 113 chat and subscription browser tests, the built privacy-page check and 15 mobile tests. One desktop touch case and two signed release checks were skipped. The built owner page matched the above fixture from 320 to 1180 px.
+Local verification on 29 December 2026 passed with 825 Node tests, 167 Worker tests, 117 chat and subscription browser tests, the built privacy-page check and 15 mobile tests. One desktop touch case and two signed release checks were skipped. The built owner page matched the above fixture from 320 to 1180 px. Both editors dropped voice attribution when replacing a full draft with typed text ending in the same punctuation.
 
 ## Test Reporting & Coverage
 

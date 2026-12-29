@@ -2,6 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { editDraft, trimDraft } from "../lib/dictation/draft.ts";
 
+test("the selected range distinguishes repeated words and full replacements with matching edges", () => {
+  const draft = { text: "yes yes", voice: [{ id: "dictation:a", start: 4, end: 7 }] };
+  assert.deepEqual(editDraft(draft, "yes", { start: 0, end: 4 }), {
+    text: "yes", voice: [{ id: "dictation:a", start: 0, end: 3 }],
+  });
+  assert.deepEqual(editDraft(draft, "yes", { start: 3, end: 7 }), { text: "yes" });
+  assert.deepEqual(editDraft(draft, "yes thanks", { start: 0, end: 7 }), { text: "yes thanks" });
+});
+
 test("removing the dictated portion leaves an ordinary typed draft, including after a correction", () => {
   const draft = { text: "I said hello!", voice: [{ id: "dictation:a", start: 7, end: 12 }] };
   const edited = editDraft(draft, "I said heLLo!");

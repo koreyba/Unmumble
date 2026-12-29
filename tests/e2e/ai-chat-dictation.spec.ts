@@ -91,7 +91,9 @@ test("sends one receipt, restores it after denial and drops it when the dictated
     await expect(field).toHaveValue(draft);
   }
   const edited = "Start clip1 clip2!";
-  await field.fill(edited);
+  await field.press("End");
+  await field.press("!");
+  await expect(field).toHaveValue(edited);
   const send = page.getByRole("button", { name: "Send message" });
   for (let i = 0; i < 2; i++) {
     await send.click();
@@ -99,17 +101,45 @@ test("sends one receipt, restores it after denial and drops it when the dictated
     await expect(field).toHaveValue(edited);
     expect(sent[i]).toMatchObject({ content: edited, clientMessageId: "dictation:2" });
   }
-  await field.fill("Start clip1");
+  await field.evaluate(input => (input as HTMLTextAreaElement).setSelectionRange("Start clip1".length, (input as HTMLTextAreaElement).value.length));
+  await field.press("Backspace");
   await send.click();
   await expect.poll(() => sent.length).toBe(3);
   await expect(field).toHaveValue("Start clip1");
   expect(sent[2].clientMessageId).toBe("dictation:1");
-  await field.fill("Start");
+  await field.evaluate(input => (input as HTMLTextAreaElement).setSelectionRange("Start".length, (input as HTMLTextAreaElement).value.length));
+  await field.press("Backspace");
   await send.click();
   await expect.poll(() => sent.length).toBe(4);
   expect(sent[3].clientMessageId).not.toContain("dictation:");
   expect(clips).toBe(2);
 });
+
+for (const mode of ["compact", "expanded"]) {
+  test("replacing a whole dictation clears attribution despite matching punctuation in " + mode, async ({ page }) => {
+    const text = "One\nTwo\nHello.";
+    await page.route("**/api/ai/dictation", route => route.fulfill({
+      json: { text, voiceMessageId: "dictation:original" },
+    }));
+    await page.route("**/api/ai/chats/chat-1/messages", route => route.fulfill({
+      status: 403, json: { code: "plan_required" },
+    }));
+    const { field, mic, stop } = await open(page);
+    await mic.click();
+    await expect(page.getByText(/0:0[1-9]/)).toBeVisible();
+    await stop.click();
+    await expect(field).toHaveValue(text);
+    if (mode === "expanded") await page.getByRole("button", { name: "Expand composer" }).click();
+    const editor = mode === "expanded" ? page.getByRole("dialog") : page.locator(".ai-chat-composer");
+    const textarea = editor.locator("textarea");
+    await textarea.selectText();
+    await page.keyboard.insertText("Something else.");
+    await expect(textarea).toHaveValue("Something else.");
+    const sent = page.waitForRequest("**/api/ai/chats/chat-1/messages");
+    await editor.getByRole("button", { name: "Send message" }).click();
+    expect((await sent).postDataJSON().clientMessageId).not.toContain("dictation:");
+  });
+}
 
 test("keeps the existing draft when microphone permission is denied", async ({ page }) => {
   const { field, mic } = await open(page, "denied");

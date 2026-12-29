@@ -14,7 +14,7 @@ import {
   type AiChatClientSummary,
 } from "@/lib/ai-chat/client";
 import { loadChatList, requestAiChatJson, requestChatDetail } from "@/lib/ai-chat/client-http";
-import { editDraft, type ChatDraft } from "@/lib/dictation/draft";
+import type { ChatDraft } from "@/lib/dictation/draft";
 
 type HistoryMode = "none" | "push" | "replace";
 
@@ -438,7 +438,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
             generationConfigured={generationConfigured && !readOnly}
             key={chat.id}
             onDraftChange={(text, voice) => setDrafts(current => ({
-              ...current, [chat.id]: voice ? { text, voice } : editDraft(current[chat.id], text),
+              ...current, [chat.id]: { text, voice },
             }))}
             onOpenSidebar={() => setSidebarOpen(true)}
             refresh={(signal, options) => refreshWorkspace(chat.id, signal, options)}

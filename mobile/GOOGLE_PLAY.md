@@ -1,8 +1,10 @@
-# Unmumble · первый закрытый тест в Google Play
+# Unmumble · закрытый тест в Google Play
 
-В [Play Console](https://play.google.com/console/) создайте приложение **Unmumble** после верификации разработчика и подтверждения [устройства Android](https://support.google.com/googleplay/android-developer/answer/14316361?hl=ru), если консоль попросит. Идентификатор приложения `online.unmumble.app`. Проверьте доступность пакета и [регистрацию разработчика Android](https://developer.android.com/developer-verification/guides/google-play-console). Если потребуется подтверждение владения, используйте имеющийся сертификат Android.
+Для выпуска `online.unmumble.app` слейте [PR с версией](README.md#native-versions) от Release Please. После проверок GitHub Actions прикрепит подписанный AAB к черновику GitHub Release и отправит тот же файл в закрытый трек `alpha`. Обычные PR, обновления OTA и ручной запуск Tests ничего в Play не отправляют. Production выпускается отдельно вручную.
 
-В GitHub Actions после проверок main появляется артефакт **Unmumble-Play-номер**. Внутри подписанный `unmumble.aab`, материалы карточки, инструкции и контрольные суммы. В Play Console загружается только AAB, остальные файлы используются при заполнении полей. Код модератора хранится отдельно. Автоматический выпуск на сайт и OTA не загружает ничего в Google Play.
+Перед мержем проверьте [Publishing overview](https://play.google.com/console/) и [примечания EN](play/listing/en-US/release-notes.txt) и [RU](play/listing/ru-RU/release-notes.txt). Обновляйте тексты в PR с изменениями приложения. CI передаёт только AAB и примечания, но [Google может включить в проверку другие сохранённые изменения](https://developers.google.com/android-publisher/concurrency-considerations). Не оставляйте в очереди неподготовленные изменения. [Managed publishing](https://support.google.com/googleplay/android-developer/answer/9859654?hl=ru) выключен для всего приложения. Одобренные изменения публикуются автоматически.
+
+Если уже идёт проверка или найден черновик выпуска, разберите статус в Play Console и повторите упавшее задание **Google Play closed alpha** в исходном запуске **Tests**. CI не отменяет текущую проверку и пропускает уже отправленную сборку. Для ручного восстановления доступен артефакт **Unmumble-Play-номер** с подписанным `unmumble.aab`, материалами карточки, инструкциями и контрольными суммами. Код модератора хранится отдельно.
 
 ## 1. Карточка
 
@@ -35,7 +37,7 @@
 
 1. Google Play и сайт распространяют APK с разными подписями. Для [Android App Links](README.md) сохраните оба отпечатка в [assetlinks.json](../public/.well-known/assetlinks.json). Это позволяет открывать ссылки в обеих сборках. Установка обновления поверх существующего APK по-прежнему требует совместимой подписи.
 2. Для Play сверяйте SHA-256 сертификата **App signing key** в [Play App Signing](https://support.google.com/googleplay/android-developer/answer/9842756?hl=ru). Для APK с сайта используйте `apksigner verify --print-certs unmumble.apk`. При смене сертификатов обновите и [тест App Links](../tests/preview/pwa-links.spec.ts). Перед загрузкой проверьте, что автоматический versionCode больше предыдущего. Повторный запуск для того же коммита сохраняет номер. [Выпуск новой версии](README.md#native-versions).
-3. В Testing → Closed testing создайте трек, выберите страны, добавьте тестировщиков и укажите контакт для отзывов. Загрузите `unmumble.aab` и [примечания EN](play/listing/en-US/release-notes.txt) и [RU](play/listing/ru-RU/release-notes.txt). Устраните ошибки формы, проверьте отчёт до запуска и отправьте изменения на проверку через Publishing overview.
+3. В Testing → Closed testing → Alpha проверьте страны, список тестировщиков, контакт для отзывов и отчёт до запуска. При ручном восстановлении сначала проверьте статус сборки в Publishing overview. Если загрузка ещё не прошла, используйте AAB и примечания из артефакта того же релизного коммита.
 4. После публикации трека скопируйте ссылку вступления. Используйте [приглашение, задания и журнал отзывов](play/closed-test.md). На новом личном аккаунте к заявке Production нужны **12 участников закрытого теста с непрерывным стажем 14 дней**. Проверяющие Google получают отдельный код через App access. Его нельзя распространять среди тестировщиков.
 
 ## Служебные проверки

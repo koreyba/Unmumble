@@ -20,6 +20,7 @@
     "test:worker": "vitest run --config vitest.worker.config.ts",
     "test:preview": "playwright test --config playwright.preview.config.ts",
     "test:e2e": "playwright test",
+    "preview:dictation": "node scripts/preview-dictation.mjs",
     "preview:chat": "node scripts/preview-chat.mjs",
     "lint": "bash scripts/sites-env.sh -- eslint . --ignore-pattern dist --ignore-pattern .next --ignore-pattern .wrangler --ignore-pattern playwright-report --ignore-pattern test-results",
     "typecheck": "tsc --noEmit",

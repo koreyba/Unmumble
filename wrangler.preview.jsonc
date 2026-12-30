@@ -11,10 +11,9 @@
     "logs": { "enabled": true, "head_sampling_rate": 1 },
     "traces": { "enabled": true, "head_sampling_rate": 1 }
   },
-  "ai": { "binding": "AI" },
   "vars": {
-    "DICTATION_PROVIDER": "cloudflare",
-    "DICTATION_MODEL": "@cf/openai/whisper",
+    "DICTATION_PROVIDER": "tinyasr",
+    "DICTATION_MODEL": "tinyasr-v10",
     "ACCESS_TEAM_DOMAIN": "listen-to-learn-koreyba.cloudflareaccess.com",
     "ACCESS_AUD": "85d7b3fcc999788239cf6f922a2bcf6b63be99dd2e05df2af5e66e7645bea1a4",
     "BILLING_UI": "on",

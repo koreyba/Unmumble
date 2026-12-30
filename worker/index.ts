@@ -23,6 +23,8 @@ import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context
 import { mobileLogin } from "./mobile-login";
 import { demoAccess } from "./demo-access";
 import { deleteAccount } from "./delete-account";
+import { assetPath, browserNative } from "../lib/dictation/catalog";
+import { speechModel } from "./speech-model";
 import { previewVideoResponse } from "./preview-video";
 
 const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
@@ -189,6 +191,7 @@ const worker = {
     const requestUrl = new URL(request.url);
     env = billingForRequest(env, requestUrl);
     const pathname = requestUrl.pathname;
+    if (pathname.startsWith(assetPath)) return speechModel(request);
     if (pathname === "/api/demo-access") {
       try {
         return await demoAccess(request, env.DB, (env as Env & { DEMO_CODE_SHA256?: string }).DEMO_CODE_SHA256);
@@ -228,7 +231,7 @@ const worker = {
       const identity = await verifyAccessIdentity(request, env);
       if (!identity) return unauthorizedResponse();
       try {
-        await ensureUser(identity);
+        await ensureUser(identity, browserNative(request.headers.get("Accept-Language") ?? ""));
         await migrateLegacyOwnerData(identity);
         const issued = await issueAppSession(request, identity, sessionStore);
         const responseHeaders = new Headers({

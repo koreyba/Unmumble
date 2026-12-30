@@ -1,0 +1,216 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import vm from "node:vm";
+import { browserNative, files, nativeCodes, nativeOptions, speechLanguage, speechPlan } from "../lib/dictation/catalog.ts";
+import { speechModel } from "../worker/speech-model.ts";
+
+const models = (tag, mode = "auto") => speechPlan(tag, mode).models.map(pack => pack.name);
+
+// Exercise the real streaming worker with deterministic language scores and
+// time-stamped words in place of the large, device-dependent WASM model.
+async function speechWorker(native, mode, identify) {
+  const maxSamples = 16000 * 12;
+  const memory = { buffer: new ArrayBuffer(maxSamples * 4 + 128) };
+  const sessions = [];
+  const messages = [];
+  let audio, code, offset = 0;
+  const context = { self: { postMessage: message => messages.push(message) } };
+  vm.runInNewContext(await readFile(new URL("../lib/dictation/recognize.js", import.meta.url), "utf8"), context);
+  context.load = async () => ({
+    alloc(size) {
+      if (size === maxSamples * 4) audio = offset;
+      offset += size;
+      return offset - size;
+    },
+    string: value => value,
+    read: ptr => typeof ptr === "string" ? ptr : code,
+    model: language => language,
+    api: {
+      memory,
+      tinyasr_clock: () => 0,
+      tinyasr_session_free() {},
+      tinyasr_session_new(_, language) {
+        const session = { language };
+        sessions.push(session);
+        return session;
+      },
+      tinylid_detect(_, ptr, count, pair, out, size, probability) {
+        const start = (ptr - audio) / 4;
+        const [language, score] = identify(start, start + count);
+        code = language;
+        new DataView(memory.buffer).setFloat32(probability, score, true);
+        return 1;
+      },
+      tinyasr_session_push(session, ptr, count) {
+        const start = (ptr - audio) / 4;
+        session.start ??= start;
+        const first = session.start === 0;
+        const words = first ? [{ text: "Hello.", start: 0, end: 6 }]
+          : [{ text: session.language === "en" ? "Thanks!" : native === "ru" ? "Привет!" : "Привіт!", start: 0, end: 1 }];
+        if (first && start + count > 96000) words.push({ text: "Privet...", start: 6.2, end: 6.6 });
+        session.words = words;
+        return JSON.stringify([{ type: "partial", open: words, tail: [] }]);
+      },
+      tinyasr_session_finish: session => JSON.stringify([{ type: "commit", words: session.words }]),
+    },
+  });
+  const push = await context.recognize({ native, mode, maxSamples });
+  return {
+    sessions,
+    async frames(count) {
+      for (let i = 0; i < count; i++) await push(new Float32Array(1600));
+      return messages.at(-1);
+    },
+    async stop() { await push(null); return messages.at(-1); },
+  };
+}
+
+for (const native of ["ru", "uk"]) {
+  test(`Auto corrects English → ${native} before Stop and preserves the prefix on a return to English`, async () => {
+    const worker = await speechWorker(native, "auto", (start, end) => {
+      // The whole recording is predominantly English, even at Stop.
+      if (!start || end < 7 * 16000) return ["en", 0.96];
+      assert.equal(end - start, 1.6 * 16000);
+      return end < 9 * 16000 ? [native, 0.92] : ["en", 0.55];
+    });
+    const expected = native === "ru" ? "Hello. Привет!" : "Hello. Привіт!";
+    assert.equal((await worker.frames(68)).text, "Hello. Privet...");
+    const live = await worker.frames(5);
+    assert.equal(live.type, "partial");
+    assert.equal(live.text, expected);
+    assert.equal(worker.sessions.at(-1).start, 6 * 16000);
+    assert.equal((await worker.frames(20)).text, expected);
+    assert.equal((await worker.frames(7)).text, expected + " Thanks!");
+    assert.equal(worker.sessions.at(-1).start, 7 * 16000);
+    assert.equal((await worker.stop()).text, expected + " Thanks!");
+    assert.deepEqual(worker.sessions.map(s => s.language), [native, "en", native, "en"]);
+  });
+}
+
+test("Stop keeps a confirmed Russian ending even when English dominates the full clip", async () => {
+  const worker = await speechWorker("ru", "auto", (start, end) =>
+    start && end >= 7 * 16000 ? ["ru", 0.9] : ["en", 0.97]);
+  const live = await worker.frames(80);
+  assert.equal(live.text, "Hello. Привет!");
+  assert.equal((await worker.stop()).text, live.text);
+});
+
+test("a single weak window cannot force a change, even if Stop repeats it", async () => {
+  const worker = await speechWorker("ru", "auto", (start, end) =>
+    start && end >= 7 * 16000 ? ["ru", 0.53] : ["en", 0.97]);
+  await worker.frames(70);
+  assert.equal((await worker.stop()).language, "en");
+  assert.equal(worker.sessions.length, 2);
+});
+
+test("replay includes phonetic guesses on either side of a language switch", async () => {
+  const context = { self: {} };
+  vm.runInNewContext(await readFile(new URL("../lib/dictation/recognize.js", import.meta.url), "utf8"), context);
+  const { switchBoundary } = context;
+  const short = [{ text: "Here.", end: 1 }, { text: "Atipira.", end: 1.8 }];
+  assert.equal(switchBoundary(short, 3, "ru"), 0);
+  const long = [{ text: "Here.", end: 12 }, { text: "Atipira...", end: 12.6 }];
+  assert.equal(switchBoundary(long, 14, "uk"), 1);
+  const back = [{ text: "вираз.", end: 6.48 }, { text: "Хочу", end: 6.96 }, { text: "give", end: 7.64 }];
+  assert.equal(switchBoundary(back, 8.72, "en"), 1);
+  assert.equal(switchBoundary([{ text: "выражение", end: 6.5 }], 7, "en"), null);
+});
+
+test("fixed modes never probe a second language", async () => {
+  for (const mode of ["en", "native"]) {
+    const worker = await speechWorker("uk", mode, () => assert.fail("unexpected language detection"));
+    await worker.frames(80);
+    assert.equal((await worker.stop()).language, mode === "en" ? "en" : "uk");
+    assert.equal(worker.sessions.length, 1);
+  }
+});
+
+test("a dropped bilingual ending needs a distinct time span and a matching second transcript", async () => {
+  const context = { self: {} };
+  vm.runInNewContext(await readFile(new URL("../lib/dictation/recognize.js", import.meta.url), "utf8"), context);
+  const { completeEnding } = context;
+  const words = [{ text: "Як", start: 0.1, end: 0.2 }, { text: "перекласти?", start: 0.4, end: 1 }];
+  const live = [...words, { text: "hello", start: 1.4, end: 1.7 }, { text: "world...", start: 1.8, end: 2.2 }];
+  const ending = [{ text: "Hello," }, { text: "world!" }];
+  let calls = 0;
+  const decode = async start => {
+    calls++;
+    assert.ok(start >= 1 && start < 1.4);
+    return ending;
+  };
+  assert.deepEqual(await completeEnding(words, live, decode), [...words, ...ending]);
+  assert.equal(await completeEnding(words, words, decode), words);
+  assert.equal(await completeEnding(words, live.slice(0, -1), decode), words);
+  assert.deepEqual(await completeEnding([], live, decode), []);
+  assert.equal(calls, 1);
+  assert.equal(await completeEnding(words, live, async () => []), words);
+  assert.equal(await completeEnding(words, live, async () => [{ text: "unrelated" }, { text: "world" }]), words);
+  assert.equal(await completeEnding(words, live, async () => { throw new Error("unavailable"); }), words);
+});
+
+test("Auto needs at most two models and all UI languages select an actual decoder", () => {
+  const codes = new Set(nativeCodes);
+  assert.equal(codes.size, nativeCodes.length);
+  assert.equal(files.length, 41);
+  for (const code of codes) {
+    const plan = speechPlan(code, "auto");
+    assert.notEqual(plan.native, "en", code);
+    assert.ok(plan.models.some(pack => pack.languages.includes(plan.native)), code);
+    assert.ok(plan.models.some(pack => pack.languages.includes("en")), code);
+    assert.ok(plan.models.length <= 2);
+    assert.equal(new Set(plan.files.map(file => file.name)).size, plan.files.length);
+    assert.ok(plan.files.some(file => file.name === "lid.bin"));
+    for (const mode of ["native", "en"]) {
+      const forced = speechPlan(code, mode);
+      assert.equal(forced.models.length, 1);
+      assert.ok(!forced.files.some(file => file.name === "lid.bin"));
+    }
+  }
+  for (const file of files) assert.match(file.sha, /^[a-f0-9]{64}$/);
+});
+
+test("shared packs, separate packs, fixed modes, variants and unsupported profiles", () => {
+  for (const tag of ["RU", "ru-RU", "uk-UA"]) assert.deepEqual(models(tag), ["en-ru-uk"]);
+  for (const tag of ["es", "it", "PT-BR"]) assert.deepEqual(models(tag), ["en-es-it-pt"]);
+  for (const tag of ["de-AT", "FR"]) assert.deepEqual(models(tag), ["fr-de", "en-ru-uk"]);
+  assert.deepEqual(models("de", "en"), ["en-ru-uk"]);
+  assert.deepEqual(models("de", "native"), ["fr-de"]);
+  assert.deepEqual(models("fa"), ["en-fa"]);
+  assert.deepEqual(models("uz-Cyrl"), ["uz"]);
+  assert.equal(speechLanguage("zh-TW"), "zh-Hant");
+  assert.equal(speechLanguage("nb-NO"), "no-Bokmål");
+  assert.equal(speechLanguage("ckb"), "ku-Sorani");
+  assert.equal(speechLanguage("sr-Latn"), "sr_latn");
+  assert.equal(speechPlan("zz", "native").mode, "en");
+  assert.equal(speechPlan("en", "auto").models.length, 1);
+});
+
+test("native suggestions respect language priority, preserve regional translation targets and ignore the UI locale", () => {
+  assert.equal(browserNative("en-US,fr;q=0.4,uk-UA;q=0.9"), "uk");
+  assert.equal(browserNative("de-DE;q=0,es-MX"), "es");
+  assert.equal(browserNative("zh-TW"), "zh-Hant");
+  assert.equal(browserNative("en-GB"), "ru");
+  const languages = nativeOptions([{ code: "RU", name: "Russian" }, { code: "pt-BR", name: "Portuguese (Brazil)" }]);
+  assert.equal(languages.filter(item => item.code.toLowerCase() === "ru").length, 1);
+  assert.equal(languages.filter(item => item.code.startsWith("pt")).length, 1);
+  assert.ok(languages.some(item => item.code === "de"));
+});
+
+test("the public model route streams only known release files and forwards no client data", async t => {
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    calls++;
+    assert.match(url, /^https:\/\/raw\.githubusercontent\.com\/dkaraush\/tinyasr\/[a-f0-9]{40}\/models\/fr-de\.tzf\.gz$/);
+    assert.equal(init.redirect, "manual");
+    assert.equal(init.headers, undefined);
+    return new Response("bytes");
+  });
+  const request = (name, method) => new Request("https://local.test/tinyasr/v10/assets/" + name, { method });
+  assert.equal((await speechModel(request("other"))).status, 404);
+  assert.equal((await speechModel(request("fr-de", "POST"))).status, 404);
+  const bytes = await speechModel(request("fr-de?ignored=1"));
+  assert.equal(await bytes.text(), "bytes");
+  assert.equal(bytes.headers.get("access-control-allow-origin"), "*");
+  assert.equal(calls, 1);
+});

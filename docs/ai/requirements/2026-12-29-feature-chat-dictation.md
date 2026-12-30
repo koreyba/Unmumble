@@ -6,6 +6,8 @@ description: Optional microphone input with editable transcripts and server-sele
 
 # AI Chat dictation
 
+> Historical design for the hosted Whisper provider. See the [current TinyASR flow](../../../README.md#ai-chat-dictation) and [deployment guide](../deployment/2026-12-29-feature-chat-dictation.md) for on-device dictation.
+
 ## Problem Statement
 
 Learners switch languages while asking a question. They need a way to dictate a short message, correct it and decide when to send it.

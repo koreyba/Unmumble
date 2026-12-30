@@ -5,9 +5,10 @@ The Capacitor client packages the shared React screens, trainer and language cat
 ## AI Chat dictation
 
 The native shell must declare microphone access and expose `supportsDictation`.
-An OTA on an older shell leaves the microphone hidden. The web view asks for
-permission only when recording starts. The existing JSON bridge carries the
-clip to the same [dictation route](../app/api/ai/dictation/route.ts) as the web app.
+An OTA on an older shell leaves the microphone hidden. The web view downloads the selected TinyASR files
+on demand and caches them locally when storage is available. The [recognizer](../lib/dictation/recognize.js)
+processes audio on the device. Microphone permission is requested when recording starts.
+Only the text the user chooses to send enters the chat API.
 Check grant, deny, manual stop, 30-second stop and cancellation before release.
 
 ## Build and test

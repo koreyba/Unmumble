@@ -83,12 +83,15 @@ export default function PrivacyPage() {
           can differ from handling of message content.
         </p>
         <p>
-          Voice input is optional. When you tap the microphone, we ask for microphone access.
-          Finishing a recording or reaching 30 seconds sends the clip to Cloudflare Workers AI
-          for transcription. Cancel while recording to discard it on your device. Unmumble does
-          not save the audio. The text goes into your draft and you choose whether to send it.
-          To monitor costs, we keep the month, duration and rate for each processed clip on your
-          account. We also count messages sent with dictation and their final character totals.
+          Voice input is optional. We ask for microphone access when you start dictating.
+          TinyASR downloads the language files needed for dictation and caches them in your browser
+          or app. It remembers your language choice and transcribes speech on your device.
+          Audio stays on the device. Cancel to discard the recording or review the text in your
+          draft and choose whether to send it.
+        </p>
+        <p>
+          For earlier recordings processed by Cloudflare, we retain the month, duration, rate
+          and the counts and final character totals of messages sent with those clips.
           These usage records remain after you delete a chat and are removed with your account.
         </p>
         <p>

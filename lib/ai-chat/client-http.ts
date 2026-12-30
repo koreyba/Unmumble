@@ -86,11 +86,15 @@ export async function loadChatList(signal?: AbortSignal) {
     chats: AiChatClientSummary[];
     generationConfigured: boolean;
     dictationProvider?: string | null;
+    localDictation?: { model: string; native: string };
   }>("/api/ai/chats", { signal });
   if (!Array.isArray(list.chats) || !list.chats.every(hasChatHeader)) {
     throw new Error("Could not load practice chats.");
   }
-  return list;
+  const local = list.localDictation;
+  const native = local?.model === "tinyasr-v10" && typeof local.native === "string" && local.native;
+  return { ...list, dictationProvider: native ? "TinyASR" : list.dictationProvider,
+    dictationLanguage: native || undefined };
 }
 
 export async function requestChatDetail(input: string, init?: RequestInit) {

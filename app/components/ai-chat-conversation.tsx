@@ -83,6 +83,7 @@ export function ChatConversation({
   subscriptionsVisible,
   chat,
   dictationProvider,
+  dictationLanguage,
   draft,
   generationConfigured,
   onDraftChange,
@@ -94,6 +95,7 @@ export function ChatConversation({
   subscriptionsVisible?: boolean;
   chat: AiChatClientDetail;
   dictationProvider: string | null;
+  dictationLanguage?: string;
   draft: ChatDraft;
   generationConfigured: boolean;
   onDraftChange: UpdateDraft;
@@ -363,6 +365,7 @@ export function ChatConversation({
         cancelling={cancelling}
         chatId={chat.id}
         dictationProvider={dictationProvider}
+        dictationLanguage={dictationLanguage}
         draft={draft}
         generationConfigured={generationConfigured}
         onDraftChange={updateDraft}

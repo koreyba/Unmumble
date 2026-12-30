@@ -31,18 +31,18 @@ export function getCurrentUser(request: Request) {
   return Promise.resolve(getAuthenticatedUser(request));
 }
 
-export async function ensureUser(user: AuthenticatedUser) {
+export async function ensureUser(user: AuthenticatedUser, initialLanguage = "ru") {
   const db = getD1();
   const now = new Date().toISOString();
   await db.prepare(`
-    INSERT INTO users (id, email, display_name, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?)
+    INSERT INTO users (id, email, display_name, created_at, updated_at, native_language)
+    VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       email = excluded.email,
       display_name = excluded.display_name,
       updated_at = excluded.updated_at
     WHERE users.email <> excluded.email OR users.display_name <> excluded.display_name
-  `).bind(user.subject, user.email, user.name, now, now).run();
+  `).bind(user.subject, user.email, user.name, now, now, initialLanguage).run();
 }
 
 export async function migrateLegacyOwnerData(user: AuthenticatedUser) {

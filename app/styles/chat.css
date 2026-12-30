@@ -825,3 +825,141 @@ body:has(.ai-chat-workspace) .feedback-trigger {
 .ai-chat-message .reply-flag { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; background: none; border: 0; color: inherit; padding: 0 6px; }
 .ai-chat-message .reply-flag:hover, .ai-chat-message .reply-flag:focus-visible { text-decoration: underline; }
 .ai-chat-message .reply-report p { margin: 0 0 8px; }
+
+/* Live dictation keeps the existing text surface in both editors. */
+.ai-chat-composer > .ai-chat-dictation[data-live] { grid-row: 2; }
+.ai-chat-composer > .ai-chat-dictation[data-live] ~ .ai-chat-composer-field { display: block; cursor: default; }
+.ai-chat-composer > .ai-chat-dictation[data-live] ~ .ai-chat-composer-field textarea { opacity: 1; cursor: default; }
+.ai-chat-dictation[data-live] strong::before {
+  content: "";
+  display: inline-block;
+  width: 8px; height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--color-danger, #d74753);
+}
+.ai-chat-composer-actions:has(.dictation-language) { position: relative; }
+.dictation-language { display: flex; }
+.dictation-language button {
+  appearance: none;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  display: flex;
+  align-items: center;
+  text-align: start;
+}
+.dictation-language .dictation-language-trigger {
+  min-height: 40px;
+  padding: 0 7px;
+  gap: 3px;
+  border-radius: var(--radius-pill);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+.dictation-language-trigger[aria-expanded=true] svg { transform: rotate(180deg); }
+.dictation-language-panel {
+  position: absolute;
+  z-index: 15;
+  bottom: calc(100% + 10px);
+  right: 0;
+  display: grid;
+  gap: 2px;
+  width: min(278px, 100vw - 56px);
+  max-height: min(310px, var(--chat-viewport-height, 100dvh) - 90px);
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-raised);
+  font-size: 14px;
+  line-height: 1.4;
+}
+.dictation-language-panel strong { padding: 7px 10px 9px; font-size: 15px; }
+.dictation-language-panel button {
+  width: 100%; padding: 9px 10px; min-height: 44px;
+  border-radius: var(--radius-md);
+  justify-content: space-between;
+  font-weight: 550;
+}
+.dictation-language button:hover { background: var(--color-interactive-soft-hover); }
+.dictation-language button:is([aria-pressed=true], [aria-expanded=true]) {
+  color: var(--color-interactive-link);
+  background: var(--color-interactive-soft);
+}
+.dictation-language-panel small, .dictation-language-panel p {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+.dictation-language-panel p { margin: 4px 8px 2px; padding: 10px 2px 3px; border-top: 1px solid var(--color-border); }
+@media (max-width: 380px) {
+  .ai-chat-composer:has(.dictation-language) { column-gap: 0; }
+  .ai-chat-composer:has(.dictation-language) .ui-button { --ui-height: 36px; }
+  .dictation-language .dictation-language-trigger { padding: 0 4px; }
+}
+.dictation-download {
+  grid-column: 1 / -1;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-interactive-soft);
+  color: var(--color-text-primary);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+.dictation-download progress {
+  display: block;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  margin-top: 6px;
+  border: none;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+  background: var(--color-border);
+  color: var(--color-interactive);
+}
+.dictation-download progress::-webkit-progress-bar { background: transparent; }
+.dictation-download progress::-webkit-progress-value { background: currentColor; }
+.dictation-download progress::-moz-progress-bar { background: currentColor; }
+.dictation-download[data-ready] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  background: var(--color-success-background);
+  color: var(--color-success);
+}
+.dictation-download svg { flex: none; }
+.dictation-language-trigger:disabled { opacity: .6; cursor: default; }
+.ai-chat-composer-actions .dictation-mic-ready {
+  background: var(--color-success-background);
+  color: var(--color-success);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dictation-mic-ready::after {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    border: 2px solid currentColor;
+    border-radius: 50%;
+    opacity: 0;
+    pointer-events: none;
+    animation: dictation-pulse 1.5s ease-out 3;
+  }
+  .dictation-ring-busy { animation: dictation-spin 1s linear infinite; }
+}
+@keyframes dictation-pulse {
+  from { opacity: .45; transform: scale(.85); }
+  to { opacity: 0; transform: scale(1.25); }
+}
+@keyframes dictation-spin {
+  to { stroke-dashoffset: -28; }
+}

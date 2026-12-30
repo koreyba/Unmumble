@@ -1,8 +1,8 @@
 import { MAX_SAMPLES, MAX_SECONDS, MIN_SAMPLES, SAMPLE_RATE } from "./audio";
 
-export async function supportsDictation() {
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder !== "function"
-    || typeof OfflineAudioContext !== "function") return false;
+export async function supportsDictation(local = false) {
+  if (!navigator.mediaDevices?.getUserMedia) return false;
+  if (!local && (typeof MediaRecorder !== "function" || typeof OfflineAudioContext !== "function")) return false;
   const host = globalThis as {
     Capacitor?: { isNativePlatform(): boolean };
     unmumbleSupportsDictation?: () => Promise<boolean>;

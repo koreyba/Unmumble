@@ -6,6 +6,8 @@ description: Optional microphone input with editable transcripts and server-sele
 
 # AI Chat dictation
 
+> Historical design for the hosted Whisper provider. See the [current TinyASR flow](../../../README.md#ai-chat-dictation) and [deployment guide](../deployment/2026-12-29-feature-chat-dictation.md) for on-device dictation.
+
 ## Development Setup
 
 Install dependencies with `npm ci` in the repository root and in `mobile`. Vite removes the remote AI binding by default. To exercise a real account locally with Wrangler authenticated, run `UNMUMBLE_REMOTE_AI=1 npm run dev`. This uses remote inference and can consume quota. Use the existing signed-in chat setup.

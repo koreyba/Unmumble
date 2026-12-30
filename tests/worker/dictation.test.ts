@@ -2,7 +2,9 @@
 import { env } from "cloudflare:workers";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { GET as chatList } from "../../app/api/ai/chats/route";
 import { POST } from "../../app/api/ai/dictation/route";
+import { GET as languages, PUT as saveLanguage } from "../../app/api/settings/native-language/route";
 import { ensureUser } from "../../lib/auth";
 import { createAiChatRepository } from "../../lib/ai-chat/repository";
 import { accountDictationUsage } from "../../lib/dictation/usage";
@@ -159,4 +161,53 @@ it("accepts exactly 30 seconds and rejects one additional PCM sample", async () 
   expect((await submit({ audio: longest + "AQg=" })).status).toBe(400);
   expect(run).toHaveBeenCalledTimes(1);
   expect((await usage()).history).toMatchObject({ clips: 1, seconds: 30, estimatedUsd: 0.0002265 });
+});
+
+async function advertised() {
+  const headers = new Headers({ [AUTHENTICATED_USER_HEADER]: encodeUserContext(user) });
+  const response = await chatList(new Request(origin + "/api/ai/chats", { headers }));
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  return response.json();
+}
+
+it.each(["ru", "uk", "de", "pt-BR", "zh-Hant"])("offers TinyASR for %s without enabling uploads in old clients", async native => {
+  await env.DB.prepare("UPDATE users SET native_language = ? WHERE id = ?").bind(native, user.subject).run();
+  Object.assign(env, { DICTATION_PROVIDER: "tinyasr", DICTATION_MODEL: "tinyasr-v10" });
+  expect(await advertised()).toMatchObject({
+    dictationProvider: null, localDictation: { model: "tinyasr-v10", native },
+  });
+  expect((await submit()).status).toBe(503);
+  expect(run).not.toHaveBeenCalled();
+  expect((await usage()).history.clips).toBe(0);
+});
+
+it("uses the saved speech language in chat without a translation key", async () => {
+  Object.assign(env, { DICTATION_PROVIDER: "tinyasr", DICTATION_MODEL: "tinyasr-v10" });
+  const url = origin + "/api/settings/native-language";
+  const headers = { origin, [AUTHENTICATED_USER_HEADER]: encodeUserContext(user) };
+  const response = await languages(new Request(url, { headers }));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({
+    languages: expect.arrayContaining([{ code: "de", name: "German" }, { code: "uk", name: "Ukrainian" }]),
+  });
+  const saved = await saveLanguage(new Request(url, {
+    method: "PUT", headers, body: JSON.stringify({ nativeLanguage: "de" }),
+  }));
+  expect(saved.status).toBe(200);
+  expect(await advertised()).toMatchObject({ localDictation: { native: "de" } });
+});
+
+it("leaves typing available for unknown model versions", async () => {
+  Object.assign(env, { DICTATION_PROVIDER: "tinyasr", DICTATION_MODEL: "unknown" });
+  expect(await advertised()).not.toHaveProperty("localDictation");
+  expect((await submit()).status).toBe(503);
+});
+
+it("uses the language from first sign-in only and respects later account preferences", async () => {
+  const newUser = { ...user, subject: "new-user", email: "other@example.test" };
+  await ensureUser(newUser, "de");
+  await ensureUser(newUser, "uk");
+  expect(await env.DB.prepare("SELECT native_language FROM users WHERE id = ?")
+    .bind(newUser.subject).first("native_language")).toBe("de");
 });

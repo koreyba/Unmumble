@@ -38,6 +38,21 @@ export function MicrophoneIcon() {
   );
 }
 
+export function CancelDownloadIcon({ fraction }: { fraction?: number }) {
+  return (
+    <ChatIcon size={28}>
+      <circle cx="12" cy="12" r="10" opacity=".22" />
+      <circle
+        className={fraction === undefined ? "dictation-ring-busy" : undefined}
+        cx="12" cy="12" r="10" pathLength="100" strokeDasharray="100"
+        strokeDashoffset={fraction === undefined ? 72 : 100 * (1 - fraction)}
+        transform="rotate(-90 12 12)"
+      />
+      <path d="m9 9 6 6m0-6-6 6" />
+    </ChatIcon>
+  );
+}
+
 export function SendIcon() {
   return <ChatIcon><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5" /></ChatIcon>;
 }

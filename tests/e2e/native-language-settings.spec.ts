@@ -56,10 +56,10 @@ test("Settings searches DeepL languages and saves the native language", async ({
   await expect(search).toHaveValue("Russian");
   await search.click();
   await search.fill("uk");
-  await expect(page.getByRole("listbox", { name: "DeepL target languages" }).getByRole("option")).toHaveCount(1);
+  await expect(page.getByRole("listbox", { name: "Native languages" }).getByRole("option")).toHaveCount(1);
   await page.getByRole("option", { name: "Ukrainian UK" }).click();
   await expect(search).toHaveValue("Ukrainian");
-  await expect(page.getByText("Native language saved. New translations will use it.")).toBeVisible();
+  await expect(page.getByText("Native language saved.")).toBeVisible();
   expect(nativeLanguage).toBe("uk");
   await search.click();
   await search.fill("de");
@@ -70,7 +70,7 @@ test("Settings searches DeepL languages and saves the native language", async ({
   await expect(page.getByRole("listbox")).toBeVisible();
   await search.fill("de");
   await search.press("Shift+Tab");
-  await expect(page.getByRole("listbox", { name: "DeepL target languages" })).toHaveCount(0);
+  await expect(page.getByRole("listbox", { name: "Native languages" })).toHaveCount(0);
   await expect(search).toHaveValue("Ukrainian");
   languagesAvailable = false;
   await page.reload();
@@ -79,7 +79,7 @@ test("Settings searches DeepL languages and saves the native language", async ({
   await expect(page.getByText("DeepL languages are temporarily unavailable.")).toBeVisible();
 });
 
-test("Removing the only DeepL key clears the available languages", async ({ page }) => {
+test("Removing the only DeepL key keeps speech languages available", async ({ page }) => {
   let keyConfigured = true;
   await page.route("**/api/session", (route) => route.fulfill({
     contentType: "application/json",
@@ -94,7 +94,7 @@ test("Removing the only DeepL key clears the available languages", async ({ page
   });
   await page.route("**/api/settings/native-language", (route) => route.fulfill({
     contentType: "application/json",
-    body: JSON.stringify({ nativeLanguage: "ru", languages: keyConfigured ? [{ code: "ru", name: "Russian" }] : [] }),
+    body: JSON.stringify({ nativeLanguage: "ru", languages: [{ code: "ru", name: "Russian" }, { code: "de", name: "German" }] }),
   }));
 
   await page.goto("/settings");
@@ -102,8 +102,9 @@ test("Removing the only DeepL key clears the available languages", async ({ page
   await expect(search).toBeEnabled();
   await page.getByText("Manage personal key").click();
   await page.getByRole("button", { name: "Delete" }).click();
-  await expect(search).toBeDisabled();
-  await expect(page.getByText("Connect DeepL to choose a language.")).toBeVisible();
+  await expect(search).toBeEnabled();
+  await search.click();
+  await expect(page.getByRole("option", { name: "German DE" })).toBeVisible();
 });
 
 test("focus settings keeps an optional key out of the way when changing language", async ({ page }) => {

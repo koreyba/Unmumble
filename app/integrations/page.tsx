@@ -116,7 +116,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
       const data = await response.json() as LanguageResponse;
       if (!response.ok) throw new Error(data.error || "Could not save native language.");
       setNativeLanguage(data.nativeLanguage || code);
-      setNotice("Native language saved. New translations will use it.");
+      setNotice("settings.savedLanguage");
     } catch (reason) {
       setLanguageError(reason instanceof Error ? reason.message : "Could not save native language.");
     } finally {
@@ -340,7 +340,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           <ExtensionLink />
           <AssistantLink />
           <section className="settings-line" aria-labelledby="language-heading">
-            <div><h2 id="language-heading">{t("settings.nativeLanguage")}</h2><p>{t("settings.newTranslations")}</p></div>
+            <div><h2 id="language-heading">{t("settings.nativeLanguage")}</h2><p>{t("settings.nativePurpose")}</p></div>
             {languageField}
           </section>
           <section className="settings-line" aria-labelledby="translation-heading">
@@ -389,7 +389,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           <Card as="section" aria-labelledby="native-language-title" className="settings-card native-language-card" padded>
             <p className="settings-card__label">{t("settings.language")}</p>
             <h2 id="native-language-title">{t("settings.nativeLabel")}</h2>
-            <p className="settings-card__text">{t("settings.languageHint")}</p>
+            <p className="settings-card__text">{t("settings.nativePurpose")}</p>
             {languageField}
           </Card>
 

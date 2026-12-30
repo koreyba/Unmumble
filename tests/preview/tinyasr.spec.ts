@@ -34,7 +34,7 @@ test("built chat starts the on-device model on demand and discards silence witho
   });
   await page.goto("/chat?view=focus&chat=chat-1");
   const field = page.locator(".ai-chat-composer textarea");
-  const mic = page.getByRole("button", { name: /Dictate with TinyASR/ });
+  const mic = page.getByRole("button", { name: "Dictate (up to 30 s)", exact: true });
   await field.fill("Keep me");
   await expect(mic).toBeVisible();
   expect(requests).toEqual([]);
@@ -51,6 +51,7 @@ test("built chat starts the on-device model on demand and discards silence witho
   await expect(stop).toBeVisible();
   await expect(ready).toBeHidden();
   await expect(page.locator(".ai-chat-dictation time")).toContainText(/0:0[1-9]/);
+  await expect(page.locator(".ai-chat-dictation small")).toHaveText("Auto · UK + EN");
   await stop.click();
   await expect(page.getByText(/Could not transcribe/)).toBeVisible();
   await expect(field).toBeEditable();

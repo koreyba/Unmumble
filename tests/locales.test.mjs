@@ -49,6 +49,10 @@ test("each released catalog matches the English source", async t => {
     const locale = await read(file);
     await t.test(file, () => {
       checkCatalog(english, locale);
+      assert.deepEqual(variables(locale["chat.dictate"]), ["{seconds}"]);
+      for (const [id, text] of Object.entries(locale)) {
+        if (id.startsWith("chat.")) assert.doesNotMatch(text, /tiny[ -]?asr|deepseek|\bwhisper\b/i, id);
+      }
       if (file === "en.json") return;
       const allowed = identical[file.slice(0, -5)] ?? [];
       for (const [id, text] of Object.entries(locale)) {

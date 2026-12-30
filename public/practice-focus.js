@@ -118,7 +118,7 @@
       else options.open.before(theme);
       options.dialog.append(account);
     } else {
-      find("#loginLink").before(theme);
+      account.prepend(theme);
       topBar.append(nav, account);
     }
     const feedback = find("[data-feedback-open]");

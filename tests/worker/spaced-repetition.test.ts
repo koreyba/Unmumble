@@ -7,6 +7,7 @@ import { beforeAll, expect, it } from "vitest";
 import { practiceMemoryTools } from "../../lib/agent-tools/practice-memory";
 import { vocabularyTools } from "../../lib/agent-tools/vocabulary";
 import { registerTools } from "../../lib/mcp/server";
+import { getProgress } from "../../lib/progress/store";
 import { editPracticePhrase, readPracticePhrase } from "../../lib/vocabulary/edit-practice-phrase";
 import { advancePracticeState, hasReachedLearned, isFirstLearningState } from "../../lib/vocabulary/fsrs-engine";
 import { INVALID_TIME_ZONE_ERROR, startOfNextLocalDayIso } from "../../lib/vocabulary/page-filters";
@@ -204,6 +205,36 @@ it("schedules a 1-day first learning step and continuous-day FSRS-6 intervals st
   });
   expect(summary).not.toHaveProperty("fsrs_stability");
   expect(summary).not.toHaveProperty("fsrs_difficulty");
+});
+
+it("keeps every first grade due tomorrow when the learner joins the leaderboard", async () => {
+  const learner = "first-review-learner";
+  const now = new Date("2026-12-10T12:00:00.000Z");
+  const tomorrow = new Date("2026-12-11T12:00:00.000Z");
+  const reviews = [
+    { phraseId: "a01", rating: "again" },
+    { phraseId: "a02", rating: "hard" },
+    { phraseId: "a03", rating: "good" },
+    { phraseId: "a04", rating: "easy" },
+  ] as const;
+  await db.batch([
+    db.prepare("INSERT INTO users (id, created_at, updated_at) VALUES (?1, ?2, ?2)").bind(learner, now.toISOString()),
+    ...reviews.map(({ phraseId }) => db.prepare(`
+      INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
+      VALUES (?1, ?2, 'learning_now', ?3, ?3)
+    `).bind(learner, phraseId, now.toISOString())),
+  ]);
+  expect((await recordPracticeReviews(db, learner, reviews, now)).recorded).toBe(4);
+  const { personal } = await getProgress(db, learner, "UTC", now, { joined: true });
+  expect(personal).toMatchObject({ practice: 4, recall: null });
+  expect((await getReviewBoard(db, learner, now)).dueToday).toEqual([]);
+  const { dueToday } = await getReviewBoard(db, learner, tomorrow);
+  expect(dueToday).toHaveLength(4);
+  for (const { phraseId, rating } of reviews) {
+    expect(dueToday.find(item => item.phraseId === phraseId)?.practice).toMatchObject({
+      practiceCount: 1, lastRating: rating, nextReviewAt: tomorrow.toISOString(),
+    });
+  }
 });
 
 it("validates errorContext and strict UTC millisecond timestamps", () => {

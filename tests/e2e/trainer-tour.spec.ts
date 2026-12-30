@@ -71,7 +71,7 @@ async function navigate(page: Page) {
 test("the standalone guide uses real controls, keeps demo changes isolated and stays in the trainer", async ({ page }) => {
   const writes: string[] = [];
   page.on("request", r => {
-    if (r.method() !== "GET" && /\/api\/(videos|phrases|practice-memory)/.test(r.url())) writes.push(r.url());
+    if (r.method() !== "GET" && /\/api\/(videos|phrases|practice-memory|progress\/playback)/.test(r.url())) writes.push(r.url());
   });
   await page.route("**/api/translate", route => route.fulfill({ json: { translation: "головоломка" } }));
   const results = await tourResults(page, "trainer");

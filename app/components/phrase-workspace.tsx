@@ -387,7 +387,10 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     const timer = window.setTimeout(async () => {
       if (surface === "practice") {
         try {
-          const stored = window.sessionStorage.getItem(PRACTICE_TAB_STORAGE_KEY);
+          // Progress links open a specific tab without overwriting the learner's preference.
+          const tab = new URLSearchParams(location.search).get("tab");
+          const stored = tab === "review" || practiceTabs.some(({ id }) => id === tab)
+            ? tab : window.sessionStorage.getItem(PRACTICE_TAB_STORAGE_KEY);
           if (stored === "review") {
             setReviewOpen(true);
           } else {
@@ -1426,6 +1429,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
                     key={tour ? reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0 : undefined}
                     onReveal={tour ? () => setTourRevealed(true) : undefined}
                     request={tour ? requestTourReview : requestReview}
+                    showProgress={!tour && Boolean(viewer)}
                     board={reviewBoard}
                     error={reviewError ? t(reviewError) : ""}
                     loading={reviewLoading || loading}

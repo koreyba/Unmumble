@@ -154,6 +154,7 @@ export const savedVideos = sqliteTable("saved_videos", {
   resumeCaptionId: text("resume_caption_id").notNull().default(""),
   resumeCaptionText: text("resume_caption_text").notNull().default(""),
   progressUpdatedAt: text("progress_updated_at"),
+  firstPlayedAt: text("first_played_at"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (table) => [
@@ -246,6 +247,9 @@ export const aiChatMessages = sqliteTable("ai_chat_messages", {
   uniqueIndex("idx_ai_chat_messages_chat_sequence_unique").on(table.chatId, table.sequence),
   uniqueIndex("idx_ai_chat_messages_chat_client_role")
     .on(table.chatId, table.clientMessageId, table.role),
+  index("idx_chat_progress")
+    .on(table.chatId, sql`${table.createdAt} DESC`, sql`${table.sequence} DESC`, table.clientMessageId)
+    .where(sql`${table.role} = 'user' AND ${table.status} = 'complete'`),
   check("ai_chat_messages_role_check", sql`${table.role} IN ('user', 'assistant')`),
   check(
     "ai_chat_messages_status_check",
@@ -565,6 +569,8 @@ export const phrasePracticeEvents = sqliteTable("phrase_practice_events", {
   index("idx_phrase_practice_events_phrase_user").on(table.phraseId, table.userId),
   index("idx_phrase_practice_events_user_phrase_time")
     .on(table.userId, table.phraseId, sql`${table.practicedAt} DESC`, sql`${table.id} DESC`),
+  index("idx_practice_events_progress")
+    .on(table.userId, table.practicedAt, table.id, table.phraseId, table.rating),
   check(
     "phrase_practice_events_rating_check",
     sql`${table.rating} IN ('again', 'hard', 'good', 'easy')`,
@@ -573,6 +579,44 @@ export const phrasePracticeEvents = sqliteTable("phrase_practice_events", {
     "phrase_practice_events_error_context_check",
     sql`length(${table.errorContext}) <= 200 AND (${table.rating} IN ('again', 'hard') OR ${table.errorContext} = '')`,
   ),
+]);
+
+export const progressSettings = sqliteTable("progress_settings", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  goal: integer("goal").notNull().default(5),
+  leagueAlias: text("league_alias"),
+}, table => [
+  uniqueIndex("idx_progress_settings_alias").on(table.leagueAlias).where(sql`${table.leagueAlias} IS NOT NULL`),
+  check("progress_goal", sql`${table.goal} IN (5, 10, 20)`),
+  check("progress_personal", sql`${table.userId} NOT GLOB 'demo:*'`),
+]);
+
+export const progressAwards = sqliteTable("progress_awards", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  track: text("track").notNull(),
+  stars: integer("stars").notNull(),
+}, table => [
+  primaryKey({ columns: [table.userId, table.track] }),
+  check("award_track", sql`${table.track} IN ('saved', 'reviews', 'learned', 'listened', 'videos', 'words')`),
+  check("award_stars", sql`${table.stars} IN (1, 2, 3)`),
+  check("award_personal", sql`${table.userId} NOT GLOB 'demo:*'`),
+]);
+
+export const progressVisits = sqliteTable("progress_visits", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  day: text("day").notNull(),
+}, table => [
+  primaryKey({ columns: [table.userId, table.day] }),
+  check("visit_personal", sql`${table.userId} NOT GLOB 'demo:*'`),
+]);
+
+export const progressListens = sqliteTable("progress_listens", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  phraseId: text("phrase_id").notNull().references(() => phrases.id, { onDelete: "cascade" }),
+}, table => [
+  primaryKey({ columns: [table.userId, table.phraseId] }),
+  index("idx_progress_listens_phrase").on(table.phraseId),
+  check("listen_personal", sql`${table.userId} NOT GLOB 'demo:*'`),
 ]);
 
 export const billingSources = sqliteTable("billing_sources", {

@@ -6,6 +6,7 @@ import { PhraseWorkspace } from "@/app/components/phrase-workspace";
 import { AiPracticeChat } from "@/app/components/ai-practice-chat";
 import { InterfaceLanguageProvider } from "@/app/components/interface-language";
 import Videos from "@/app/videos/page";
+import Progress from "@/app/progress/page";
 import Settings from "@/app/integrations/page";
 import Logout from "@/app/logout/page";
 import Privacy from "@/app/privacy/page";
@@ -22,6 +23,7 @@ const routes = {
   "/": HomeLanding,
   "/practice": () => <PhraseWorkspace surface="practice" focus tour={new URLSearchParams(location.search).get("tour") === "1"} />,
   "/library": () => <PhraseWorkspace surface="library" focus />,
+  "/progress": Progress,
   "/videos": Videos, "/chat": () => <AiPracticeChat focus askBeforeChat={window.Capacitor?.isNativePlatform()} />,
   "/settings": Settings, "/integrations": Settings, "/logout": Logout,
   "/privacy": Privacy, "/ai": Assistant, "/extension": Extension,

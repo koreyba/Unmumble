@@ -773,6 +773,10 @@
           <svg aria-hidden="true" class="theme-toggle-sun" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.9" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"></path></svg>
           <svg aria-hidden="true" class="theme-toggle-moon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg>
         </button>
+        <a id="trainerProgress" class="site-progress ui-button ui-button--ghost" href="/progress" aria-label="Progress" title="Progress" hidden>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M5 20v-5m7 5V10m7 10V4" /></svg>
+          <span data-i18n>Progress</span>
+        </a>
         <a id="loginLink" class="site-account-link ui-button ui-button--sm" href="/login" aria-label="Sign in with Google"><span data-i18n class="site-signin-full">Sign in with Google</span><span data-i18n class="site-signin-short" aria-hidden="true">Sign in</span></a>
       </div>
     </div>
@@ -1203,6 +1207,9 @@
     let exactSearchTrackNumber = null;
     let exactSearchValidResultCount = 0;
     let accountPhraseData = null;
+    let playbackAccountId = "";
+    let playbackClip = null;
+    const reportedPlayback = new Set();
     let accountVideoProgressSync = null;
     const accountSavedVideoIds = new Set();
     const savingVideoIds = new Set();
@@ -2983,6 +2990,7 @@
     }
 
     function fetchYouglish(query, displayQuery, savedLabel = "") {
+      playbackClip = null;
       if (window.unmumbleMediaBlocked) return false;
       if (billingMode === "unavailable") {
         showWidgetError("Could not check your YouGlish allowance. Try again.");
@@ -4089,6 +4097,35 @@
         : requestFullVideoResumePlayback();
     }
 
+    // The widget may signal PLAYING before or after a matching caption.
+    // Neither the player-ready UI state nor a saved seek position proves playback.
+    async function reportPlayback(source) {
+      if (!playbackAccountId || source !== state.source || window.unmumbleMediaBlocked) return;
+      if (source === "youglish" && (!playbackClip?.playing || playbackClip.attempted || playbackClip.video !== currentYouglishVideoId
+          || checkingExample || captionNavigationPendingTargetId || replayPendingTargetId)) return;
+      const field = fullVideoMode ? "videoId" : "phraseId";
+      const id = fullVideoMode ? fullVideoOrigin.videoId : VIEWER_PHRASE_ID;
+      const key = field + ":" + id;
+      if (!id || reportedPlayback.has(key)) return;
+      if (fullVideoMode) {
+        if (source !== "youglish" || id !== currentYouglishVideoId
+            || fullVideoResumePending || fullVideoResumeProgressBlocked) return;
+      } else if (!VIEWER_PHRASE_STATUS || !captionContainsExactPhrase(currentCaptionRaw, VIEWER_PHRASE)) return;
+
+      // Retry a failed write only on a fresh play, never on each caption.
+      if (source === "youglish") playbackClip.attempted = true;
+      reportedPlayback.add(key);
+      try {
+        const response = await fetch("/api/progress/playback", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ accountId: playbackAccountId, [field]: id }),
+        });
+        if (response.ok) return;
+      } catch { /* Listening must keep working when progress is unavailable. */ }
+      reportedPlayback.delete(key);
+    }
+
     function onCaptionChange(event) {
       if (state.source !== "youglish") return;
       const eventVideoId = String(event && event.video || "").trim();
@@ -4230,6 +4267,7 @@
         persistFullVideoProgress();
       }
       recordCaptionTrace("widget.caption-applied", { caption: tracedCaption });
+      void reportPlayback("youglish");
       trainerTour?.caption();
     }
 
@@ -4313,6 +4351,12 @@
       trainerTour?.playback();
       if (phrasePlayPending) requestPhrasePlay();
       if (fullVideoMode && nextState === 1) advanceFullVideoResume();
+      if (playbackClip) {
+        playbackClip.playing = nextState === 1 && requestedYouglishPlayback !== false
+          && !controlledCaptionRestorePaused && !replayRestorePaused;
+        if (playbackClip.playing) void reportPlayback("youglish");
+        else playbackClip.attempted = false;
+      }
       if (fullVideoMode && nextState !== 1) {
         persistFullVideoProgress({ flush: true });
       }
@@ -4320,6 +4364,7 @@
     }
 
     function showWidgetError(message) {
+      playbackClip = null;
       finishYouglishLoad();
       cancelPhrasePlay();
       trainerTour?.unavailable("YouGlish player error.");
@@ -4454,6 +4499,7 @@
       }
       if (billingMode !== "off" && isAuthenticated) void checkExample(nextVideoId);
       if (fullVideoMode) fullVideoResumeVideoVerified = true;
+      playbackClip = { video: nextVideoId, playing: false, attempted: false };
       recordCaptionTrace("widget.video", {
         from: captionTraceToken(captionTraceVideoTokens, previousVideoId, "video"),
         to: captionTraceToken(captionTraceVideoTokens, nextVideoId, "video"),
@@ -4871,6 +4917,9 @@
     el.tatoebaAudio.addEventListener("loadedmetadata", updateTatoebaProgress);
     el.tatoebaAudio.addEventListener("timeupdate", updateTatoebaProgress);
     el.tatoebaAudio.addEventListener("play", renderPlaybackControl);
+    el.tatoebaAudio.addEventListener("playing", () => {
+      if (currentTatoebaTrack() && !el.tatoebaAudio.seeking) void reportPlayback("tatoeba");
+    });
     el.tatoebaAudio.addEventListener("pause", () => {
       if (state.source === "tatoeba") renderPlaybackControl();
     });
@@ -4978,6 +5027,7 @@
     function updateAuthLink() {
       const link = el.loginLink;
       if (!link) return;
+      document.getElementById("trainerProgress").hidden = !isAuthenticated || tourMode;
       if (isAuthenticated) {
         link.href = "/logout";
         link.className = "site-signout ui-button ui-button--icon ui-button--ghost ui-button--quiet-danger";
@@ -5098,6 +5148,11 @@
         }
       } catch (_) {}
 
+      if (sessionUser?.id) {
+        void import("/progress-visits.js")
+          .then(({ trackProgressVisits }) => trackProgressVisits(sessionUser.id))
+          .catch(() => { /* Progress must not interrupt playback. */ });
+      }
       const startTrainerTour = await loadTrainerTour(sessionUser?.id);
       // The guide uses the signed-in translation service but keeps examples,
       // video history and playback preferences out of account sync.
@@ -5141,6 +5196,7 @@
 
       if (sessionUser) {
         isAuthenticated = true;
+        if (!sessionUser.id.startsWith("demo:")) playbackAccountId = sessionUser.id;
         STORAGE_KEY = "unmumble-trainer-v1:" + encodeURIComponent(sessionUser.id);
         LEGACY_STORAGE_KEYS = ["connected-speech-trainer-v1:" + encodeURIComponent(sessionUser.id)];
         YOUTUBE_PROGRESS_STORAGE_KEY = "unmumble-youtube-progress-v1:" + encodeURIComponent(sessionUser.id);

@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { DefaultAccountWidget } from "./default-account-widget";
 
-export type SiteSection = "home" | "ai" | "beta" | "extension" | "library" | "practice" | "chat" | "videos" | "settings";
+export type SiteSection = "home" | "ai" | "beta" | "extension" | "library" | "practice" | "chat" | "videos" | "settings" | "progress";
 
 function NavIcon({ children }: Readonly<{ children: ReactNode }>) {
   return (

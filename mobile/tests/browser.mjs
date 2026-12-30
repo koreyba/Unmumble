@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { catalogFixture } from "../../tests/e2e/helpers/catalog.ts";
+import { buildProgress, DEFAULT_GOAL } from "../../lib/progress/model.ts";
 import { chatDetail, chatMessage, mockAuthenticatedChat } from "../../tests/e2e/helpers/chat.ts";
 import { monitor, testMedia } from "./media.mjs";
 
@@ -210,6 +211,33 @@ test("the packaged app renders its routes without a remote website", async t => 
   // The trainer may normalize %20 to + when it resolves a saved card.
   await page.waitForURL(url => url.pathname === "/trainer.html" && url.searchParams.get("phrase") === "hold off");
   await page.locator("#loginLink").waitFor({ state: "attached" });
+});
+
+test("the packaged trainer and Progress share a single visit on a narrow phone", async t => {
+  const page = await packagedPhone(t, "ru-RU");
+  await page.setViewportSize({ width: 320, height: 740 });
+  const now = new Date("2026-12-29T12:00:00Z");
+  await page.clock.setFixedTime(now);
+  const user = { id: "reader" };
+  const visits = [];
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/progress/visit", route => {
+    const { accountId, timeZone } = route.request().postDataJSON();
+    visits.push(accountId);
+    return route.fulfill({ json: { date: now.toLocaleDateString("sv-SE", { timeZone }) } });
+  });
+  await page.route(/\/api\/progress(?:\?.*)?$/, route => route.fulfill({
+    json: { personal: buildProgress([], now, "UTC", DEFAULT_GOAL), league: null },
+  }));
+  await page.goto("https://localhost/trainer.html?phrase=tell+me");
+  await page.waitForFunction(() => localStorage.getItem("unmumble.visit.v1:reader"));
+  await page.goto("https://localhost/library");
+  await page.getByRole("link", { name: "Прогресс" }).tap();
+  await page.getByRole("progressbar").waitFor();
+  assert.equal(page.url(), "https://localhost/progress");
+  assert.equal(await page.locator(".site-progress").getAttribute("aria-current"), "page");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.deepEqual(visits, ["reader"]);
 });
 
 test("the packaged home continues past Try a phrase to the final action and footer", async t => {

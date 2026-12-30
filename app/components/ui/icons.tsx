@@ -42,6 +42,10 @@ export function FilterIcon(props: IconProps) {
   return <Icon {...props}><path d="M4 6h16M7 12h10M10 18h4" /></Icon>;
 }
 
+export function ProgressIcon(props: IconProps) {
+  return <Icon {...props}><path d="M5 20v-5m7 5V10m7 10V4" strokeWidth={3.5} /></Icon>;
+}
+
 export function SettingsIcon(props: IconProps) {
   return (
     <Icon strokeWidth={1.8} {...props}>

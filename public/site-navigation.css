@@ -144,10 +144,27 @@
   gap: 10px;
 }
 
+.site-progress.ui-button,
 .site-signout.ui-button {
   --ui-height: 44px;
-  --ui-radius: 50%;
+  --ui-radius: 22px;
   --ui-fg: var(--quiet, var(--color-text-secondary));
+}
+
+.site-progress.ui-button {
+  --ui-pad-x: 12px;
+  --ui-font-size: 13px;
+  flex: none;
+}
+
+.site-progress[hidden] { display: none; }
+.site-progress svg,
+.site-progress[aria-current] { color: var(--accent-ink, var(--color-interactive)); }
+.site-progress[aria-current] { background: var(--wash, var(--color-interactive-soft)); }
+
+@media (max-width: 1140px) {
+  .site-progress.ui-button { width: var(--ui-height); padding: 0; }
+  .site-progress span { display: none; }
 }
 
 .site-account-link:hover {

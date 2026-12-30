@@ -104,6 +104,8 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await reviewTab.click();
 
   const dueToggle = page.locator(".repeat-due").getByRole("button", { name: /^Review today/ });
+  const progress = page.locator(".repeat-board").getByRole("link", { name: "Progress" });
+  await expect(progress).toHaveCount(0);
   await expect(dueToggle).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("heading", { name: "Struggling" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Open filters" })).toBeHidden();
@@ -181,9 +183,11 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await assertPopoverInBounds("Explain Review — run into");
   await dueCard.getByRole("button", { name: /Good/ }).click();
   await expect(page.getByText("All caught up for today.")).toBeVisible();
+  await expect(progress).toHaveAttribute("href", "/progress");
   // Undo stays available even on a debounced session overwrite and restores the previous card.
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(page.locator(".repeat-row[data-phrase-id='p-due']")).toBeVisible();
+  await expect(progress).toHaveCount(0);
 
   // Upcoming (already expanded earlier) item without context displays "No context".
   const upNoContext = page.locator(".repeat-row[data-phrase-id='p-up']");

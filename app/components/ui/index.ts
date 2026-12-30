@@ -27,6 +27,7 @@ export {
   MoreIcon,
   PlayIcon,
   PlusIcon,
+  ProgressIcon,
   SearchIcon,
   SettingsIcon,
   SpeakerIcon,

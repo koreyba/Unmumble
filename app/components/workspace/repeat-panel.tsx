@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import {
   Button,
+  ButtonLink,
   ChipButton,
   EmptyState,
   InfoPopover,
   ListSkeleton,
   Notice,
+  ProgressIcon,
   SettingsIcon,
   Switch,
 } from "@/app/components/ui";
@@ -92,6 +94,7 @@ export function RepeatPanel({
   request = requestPracticeJson,
   onSpeak,
   preview = false,
+  showProgress = false,
   speakingId = null,
 }: Readonly<{
   board: ReviewBoard | null;
@@ -109,6 +112,7 @@ export function RepeatPanel({
   request?: typeof requestPracticeJson;
   onSpeak?: (phrase: SpeakablePhrase) => void;
   preview?: boolean;
+  showProgress?: boolean;
   speakingId?: string | null;
 }>) {
   const t = useTranslate();
@@ -571,12 +575,17 @@ export function RepeatPanel({
     </Notice>
   );
 
+  const progressLink = showProgress && board && !controlsDisabled && !normalizedQuery && rawDueToday.length === 0 && (
+    <ButtonLink href="/progress" native size="sm"><ProgressIcon size={16} /> {t("progress.title")}</ButtonLink>
+  );
+
   if (!hasAny) {
     return (
       <div className="practice-time-groups repeat-board" ref={listRef}>
         {localError && <Notice tone="danger">{localError}</Notice>}
         {outcomeNotice}
         <EmptyState
+          action={progressLink}
           description={t("repeat.emptyDescription")}
           title={t("repeat.emptyTitle")}
         />
@@ -672,7 +681,7 @@ export function RepeatPanel({
           onToggle={preview ? undefined : () => setDueOpen((open) => !open)}
         >
           {dueToday.length === 0 ? (
-            <p className="repeat-group__empty">{t("repeat.allCaughtUp")}</p>
+            <p className="repeat-group__empty">{t("repeat.allCaughtUp")}{progressLink}</p>
           ) : (
             dueToday.map((item) => renderRow(item, false))
           )}

@@ -81,6 +81,10 @@
 }
 
 .repeat-group__empty {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
   margin: 0;
   padding: 14px 0;
   color: var(--quiet, var(--color-text-secondary));

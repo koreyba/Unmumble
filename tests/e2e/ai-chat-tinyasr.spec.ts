@@ -14,7 +14,7 @@ async function openLocal(page: Page, native: string) {
   await page.goto("/chat?view=focus&chat=chat-1");
   return {
     field: page.locator(".ai-chat-composer textarea"),
-    mic: page.getByRole("button", { name: /Dictate with TinyASR/ }),
+    mic: page.getByRole("button", { name: "Dictate (up to 30 s)", exact: true }),
     stop: page.getByRole("button", { name: "Finish dictation" }),
     cancel: page.getByRole("button", { name: "Cancel dictation" }),
   };
@@ -29,6 +29,7 @@ test("offers only Auto and the native language, remembers the mode and closes on
   const panel = page.getByRole("group", { name: "Dictation language" });
   await expect(panel.getByRole("button")).toHaveCount(2);
   await expect(panel).toBeInViewport({ ratio: 0.99 });
+  await expect(panel.locator("p")).toHaveText("Speech is transcribed on this device. Your audio stays here.");
   await expect(panel.getByRole("button", { name: /^Auto/ })).toContainText("Українська + English");
   await panel.getByRole("button", { name: "Українська", exact: true }).click();
   await page.reload();
@@ -58,7 +59,7 @@ test("English profiles dictate without a language switcher", async ({ page }) =>
   await expect(page.getByRole("button", { name: /Dictation language/ })).toHaveCount(0);
   await mic.click();
   await expect(field).toHaveValue("what does");
-  await expect(page.locator(".ai-chat-dictation small")).toHaveText("EN · TinyASR");
+  await expect(page.locator(".ai-chat-dictation small")).toHaveText("EN");
   await stop.click();
   await expect(field).toHaveValue("what does it mean?");
 });
@@ -107,13 +108,13 @@ test("cold download waits for a tap, allows edits and recovers from cancellation
   expect(attempts).toEqual([]);
   try {
     await mic.click();
-    await expect(page.getByRole("progressbar")).toBeVisible();
+    await expect(page.getByRole("progressbar", { name: "Preparing dictation…", exact: true })).toBeVisible();
     await expect(cancel).toBeVisible();
     // The shared desktop button style lifts hovered controls by one pixel.
     await page.mouse.move(0, 0);
     await expect.poll(() => cancel.boundingBox()).toEqual(position);
     await expect(mic).toBeHidden();
-    await expect(page.locator(".dictation-download")).toContainText("Downloading speech model · 0 of 72 MB");
+    await expect(page.locator(".dictation-download")).toContainText("Downloading language files · 0 of 72 MB");
     await expect.poll(() => attempts.length).toBe(1);
     await page.evaluate(() => {
       Object.defineProperty(document, "hidden", { configurable: true, value: true });
@@ -490,7 +491,13 @@ test("packaged apps use the same local recognizer when the native microphone is 
       unmumbleSupportsDictation: async () => true,
     });
   });
-  await openLocal(page, "ru");
-  await expect(page.getByRole("button", { name: /Dictate with TinyASR/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Dictate with Cloudflare/ })).toHaveCount(0);
+  const posts = await recognizer(page);
+  await testMic(page);
+  const { field, mic, cancel } = await openLocal(page, "ru");
+  await mic.click();
+  await expect(field).toHaveValue("what does");
+  await expect(page.locator(".ai-chat-dictation small")).toHaveText("Auto · EN");
+  await cancel.click();
+  await expectReleased(page);
+  expect(posts).toEqual([]);
 });

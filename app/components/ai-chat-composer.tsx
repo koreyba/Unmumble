@@ -319,7 +319,7 @@ export function AiChatComposer({
         key={waitingForModel ? "cancel" : "mic"}
         className={modelReady ? "dictation-mic-ready" : undefined}
         label={waitingForModel ? t(downloading ? "chat.cancelVoiceDownload" : "chat.cancelDictation")
-          : t("chat.dictate", { provider: dictationProvider ?? "", seconds: MAX_SECONDS })}
+          : t("chat.dictate", { seconds: MAX_SECONDS })}
         onClick={waitingForModel ? cancelDictation : modelReady ? voice.speak : voice.start}
         ref={voiceAction}
         pill
@@ -344,7 +344,7 @@ export function AiChatComposer({
             <strong>{t("chat.recording")}</strong>{" "}
             <time aria-live="off">0:{String(voice.seconds).padStart(2, "0")} / 0:{MAX_SECONDS}</time>
             {tiny ? (
-              <small>{mode === "auto" && t("chat.voiceAuto") + " · "}{voice.language.toUpperCase() || (dictationLanguage?.toUpperCase() + " + EN")} · {dictationProvider}</small>
+              <small>{mode === "auto" && t("chat.voiceAuto") + " · "}{voice.language.toUpperCase() || (dictationLanguage?.toUpperCase() + " + EN")}</small>
             ) : <small>{t("chat.audioDestination", { provider: dictationProvider ?? "" })}</small>}
           </>
         ) : t(pendingLabel)}

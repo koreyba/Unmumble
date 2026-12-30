@@ -79,14 +79,14 @@ export default function PrivacyPage() {
           When you ask the assistant a question, we send your messages, relevant conversation history, language
           preferences and learning context to <a href="https://openrouter.ai/privacy">OpenRouter</a>
           {" "}and the model provider it routes the request to. Context can include vocabulary, examples,
-          practice history and results of actions the assistant takes. The current model is from DeepSeek.
+          practice history and results of actions the assistant takes.
           We request zero-retention routing for model requests. Provider handling of operational metadata
           can differ from handling of message content.
         </p>
         <p>
           Voice input is optional. We ask for microphone access when you start dictating.
-          TinyASR downloads the language files needed for dictation and caches them in your browser
-          or app. It remembers your language choice and transcribes speech on your device.
+          Unmumble downloads and caches the language files in your browser or app, remembers
+          your language choice and transcribes speech on your device.
           Audio stays on the device. Cancel to discard the recording or review the text in your
           draft and choose whether to send it.
         </p>

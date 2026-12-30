@@ -104,10 +104,10 @@ export async function dictateLocally(settings: LocalSpeech, signal: AbortSignal,
             } else void record().catch(reject);
             break;
           case "partial":
-            // Stop releases the microphone immediately. Slower devices may
-            // still be decoding frames already queued ahead of the flush.
+            // Frames queued before the flush still count as progress, but
+            // only the final result should update the draft after Stop.
             if (finishing) timeout(decoderIdleMs);
-            events.onPartial(data.text, data.language);
+            else events.onPartial(data.text, data.language);
             break;
           case "result": if (data.text) resolve(data.text); else fail(); break;
           default: fail();

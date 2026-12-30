@@ -4,7 +4,7 @@ import { useTranslate } from "@/app/components/interface-language";
 import { useEffect, useId, useRef, useState } from "react";
 import { GlobeIcon } from "@/app/components/ui";
 
-export type NativeLanguageOption = { code: string; name: string };
+export type NativeLanguageOption = { code: string; name: string; speechOnly?: boolean };
 
 type Props = Readonly<{
   languages: NativeLanguageOption[];
@@ -117,7 +117,7 @@ export function NativeLanguageCombobox({ languages, value, onSelect, disabled = 
               tabIndex={-1}
               type="button"
             >
-              <span>{language.name}</span>
+              <span>{language.name}{language.speechOnly && " · " + t("settings.speechOnly")}</span>
               <small>{language.code.toUpperCase()}</small>
             </button>
           )) : <p className="native-language-empty">{t("settings.noLanguages")}</p>}

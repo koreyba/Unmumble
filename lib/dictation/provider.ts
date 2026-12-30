@@ -19,3 +19,7 @@ export function getDictationProvider(config: Configuration): DictationProvider |
   }
   return null;
 }
+
+export function usesTinyAsr(config: Configuration) {
+  return config.DICTATION_PROVIDER === "tinyasr" && config.DICTATION_MODEL === "tinyasr-v10";
+}

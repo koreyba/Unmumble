@@ -92,7 +92,7 @@ function detail(chat) {
   };
 }
 
-function seed() {
+export function seed() {
   const state = { counter: 0, chats: [], jobs: new Map() };
 
   const reliability = {
@@ -170,7 +170,7 @@ function completeAttempt(state, job) {
   job.chat.updatedAt = job.assistant.updatedAt;
 }
 
-async function runStreamJob(state, job, request, response) {
+export async function runStreamJob(state, job, request, response) {
   const send = (event) => response.write(`data: ${JSON.stringify(event)}\n\n`);
   let closed = false;
   request.on("close", () => { closed = true; });
@@ -324,7 +324,7 @@ const ROUTES = [
 ];
 
 /** Picks the first endpoint that matches the path; anything else goes to the real dev server. */
-function handleApi(route, context) {
+export function handleApi(route, context) {
   const request = route.request();
   const { pathname } = new URL(request.url());
   for (const { pattern, method, handle } of ROUTES) {

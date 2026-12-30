@@ -6,6 +6,8 @@ description: Optional microphone input with editable transcripts and server-sele
 
 # AI Chat dictation
 
+> Historical design for the hosted Whisper provider. See the [current TinyASR flow](../../../README.md#ai-chat-dictation) and [deployment guide](../deployment/2026-12-29-feature-chat-dictation.md) for on-device dictation.
+
 ## Key Metrics
 
 Track request counts, 429s, 5xx responses and duration for `POST /api/ai/dictation`. Review Workers AI usage for `@cf/openai/whisper` independently from chat generation costs.

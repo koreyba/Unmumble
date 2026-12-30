@@ -213,22 +213,25 @@ server-side integrations require additional Cloudflare configuration.
 
 ## AI Chat dictation
 
-Tap the microphone to record up to 30 seconds. Finish or wait for the timer to
-transcribe. Cancel while recording to discard the clip locally. The result
-appends to the editable draft. Only Send posts a message.
+TinyASR v10 transcribes up to 30 seconds locally. Auto detects English or the
+account's Native language. With Russian or Ukrainian selected, Auto also
+checks for switches to and from English during dictation. The last few
+words may change as you speak. A fixed language skips the language detector.
+The interface language is independent.
 
-Open a user in `/admin` to see voice input for the current UTC month and since
-tracking began. The owner sees sent messages and final characters separately
-from processed clips, audio duration and estimated transcription cost. Clips
-used in unsent drafts still count. Apply D1 migration `0037_dictation_usage`
-before rollout. Earlier dictation cannot be reconstructed from chat text.
+The first microphone tap downloads the missing files for one or two language
+packs. Edit the draft or tap the progress ring to cancel the download.
+When ready, tap the microphone to start. Later taps use the browser cache
+until it is cleared or evicted. Only
+Send submits the edited message. Audio stays on the device. Admin voice usage
+covers historical hosted transcriptions only.
 
-The [speech provider](docs/ai/design/2026-12-29-feature-chat-dictation.md)
-runs on the Worker. Cloudflare Whisper uses the `AI` binding. See
-[setup and rollback](docs/ai/deployment/2026-12-29-feature-chat-dictation.md)
-for configuration and native permissions. Local development keeps remote
-inference disabled by default. Run `npm run test:e2e -- tests/e2e/ai-chat-dictation.spec.ts`
-to exercise microphone input with a synthetic tone and a stubbed API.
+Run `npm run preview:dictation` for a loopback demo with a simulated account,
+real speech recognition and a real microphone. Try the [settings](http://127.0.0.1:5186/settings)
+and [chat](http://127.0.0.1:5186/chat). To stage common model files locally
+beforehand, run `node scripts/prepare-tinyasr.mjs`. The [catalog](lib/dictation/catalog.ts)
+pins the assets and [credits](public/tinyasr/v10/credits.txt) list their licenses.
+See the [deployment guide](docs/ai/deployment/2026-12-29-feature-chat-dictation.md).
 
 ## Beta feedback
 

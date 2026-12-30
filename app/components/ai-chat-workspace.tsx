@@ -61,7 +61,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
   const [chats, setChats] = useState<AiChatClientSummary[]>([]);
   const [chat, setChat] = useState<AiChatClientDetail | null>(null);
   const [drafts, setDrafts] = useState<Record<string, ChatDraft>>({});
-  const [dictationProvider, setDictationProvider] = useState<string | null>(null);
+  const [dictation, setDictation] = useState<{ provider: string | null; language?: string }>({ provider: null });
   const [generationConfigured, setGenerationConfigured] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
   const [creating, setCreating] = useState(false);
@@ -146,7 +146,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
         if (requestId !== openRequestId.current) return;
         setChats(list.chats);
         setGenerationConfigured(list.generationConfigured);
-        setDictationProvider(list.dictationProvider ?? null);
+        setDictation({ provider: list.dictationProvider ?? null, language: list.dictationLanguage });
         const requestedId = selectedChatIdFromUrl();
         const targetId = list.chats.some((item) => item.id === requestedId)
           ? requestedId
@@ -295,7 +295,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
       if (list) {
         setChats(list.chats);
         setGenerationConfigured(list.generationConfigured);
-        setDictationProvider(list.dictationProvider ?? null);
+        setDictation({ provider: list.dictationProvider ?? null, language: list.dictationLanguage });
       } else {
         setChats((current) => [
           asSummary(detail.chat),
@@ -434,7 +434,8 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
             draft={drafts[chat.id] ?? { text: "" }}
             readOnly={readOnly}
             subscriptionsVisible={subscriptionsVisible}
-            dictationProvider={composerCovered ? null : dictationProvider}
+            dictationProvider={composerCovered ? null : dictation.provider}
+            dictationLanguage={dictation.language}
             generationConfigured={generationConfigured && !readOnly}
             key={chat.id}
             onDraftChange={(text, voice) => setDrafts(current => ({

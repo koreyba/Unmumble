@@ -10,9 +10,11 @@ import {
   useRef,
   useState,
 } from "react";
-import { ExpandIcon, MicrophoneIcon, SendIcon, StopIcon, CloseIcon } from "@/app/components/ai-chat-icons";
-import { Button, IconButton, Notice } from "@/app/components/ui";
+import { CancelDownloadIcon, ExpandIcon, MicrophoneIcon, SendIcon, StopIcon, CloseIcon } from "@/app/components/ai-chat-icons";
+import { Button, CheckIcon, IconButton, Notice } from "@/app/components/ui";
+import { DictationLanguage, useSpeechMode } from "./dictation-language";
 import { useDictation } from "./use-dictation";
+import { speechLanguage } from "@/lib/dictation/catalog";
 import { MAX_SECONDS } from "@/lib/dictation/audio";
 import { editDraft, type ChatDraft, type UpdateDraft } from "@/lib/dictation/draft";
 import { ExercisePicker } from "./chat-exercises/picker";
@@ -27,6 +29,7 @@ type AiChatComposerProps = Readonly<{
   cancelling: boolean;
   chatId: string;
   dictationProvider: string | null;
+  dictationLanguage?: string;
   draft: ChatDraft;
   generationConfigured: boolean;
   onDraftChange: UpdateDraft;
@@ -59,6 +62,7 @@ export function AiChatComposer({
   cancelling,
   chatId,
   dictationProvider,
+  dictationLanguage,
   draft: currentDraft,
   generationConfigured,
   onDraftChange,
@@ -74,7 +78,13 @@ export function AiChatComposer({
   const t = useTranslate();
   const [expanded, setExpanded] = useState(false);
   const draft = currentDraft.text;
-  const voice = useDictation(Boolean(dictationProvider) && generationConfigured && !turnBusy, currentDraft, onDraftChange);
+  const { mode, choose } = useSpeechMode();
+  const native = dictationLanguage && (speechLanguage(dictationLanguage) ? dictationLanguage : "en");
+  const tiny = dictationProvider === "TinyASR";
+  const voice = useDictation(
+    (tiny ? Boolean(native) : Boolean(dictationProvider)) && generationConfigured && !turnBusy,
+    currentDraft, onDraftChange, tiny && native ? { native, mode: native === "en" ? "en" : mode } : undefined,
+  );
   // The expand control only earns its space once the draft wraps onto a second line.
   const [multiline, setMultiline] = useState(false);
   const compactComposer = useRef<HTMLTextAreaElement | null>(null);
@@ -107,10 +117,12 @@ export function AiChatComposer({
     onDraftChange(changed.text, changed.voice);
   }
 
-  // Other modals (including the page-level feedback form) cover the recorder.
+  // A cached model can go straight from loading to microphone access.
+  // Cancel that pending start too if another modal covers the recorder.
   const { active: dictating, cancel: cancelDictation } = voice;
+  const canCapture = dictating || voice.phase === "loading";
   useEffect(() => {
-    if (!dictating) return;
+    if (!canCapture) return;
     function handleFocus(event: FocusEvent) {
       if (!(event.target instanceof Element)) return;
       const modal = event.target.closest('[aria-modal="true"]');
@@ -118,7 +130,7 @@ export function AiChatComposer({
     }
     document.addEventListener("focusin", handleFocus);
     return () => document.removeEventListener("focusin", handleFocus);
-  }, [dictating, cancelDictation]);
+  }, [canCapture, cancelDictation]);
 
   // The microphone and stop buttons unmount during a session. Keep keyboard
   // focus in the editor unless the user has already moved to another control.
@@ -142,7 +154,13 @@ export function AiChatComposer({
     revealTrailingCaret(input);
   }, []);
 
-  useLayoutEffect(resizeComposer, [resizeComposer, draft, dictating]);
+  useLayoutEffect(() => {
+    resizeComposer();
+    if (tiny && dictating) {
+      const input = expandedComposer.current ?? compactComposer.current;
+      if (input) input.scrollTop = input.scrollHeight;
+    }
+  }, [resizeComposer, voice.preview, dictating, tiny]);
 
   useEffect(() => {
     window.addEventListener("resize", resizeComposer);
@@ -275,19 +293,47 @@ export function AiChatComposer({
   // Only read while the dialog is open, so it never renders during server rendering.
   const sendShortcut = expanded ? sendShortcutLabel() : "Ctrl+Enter";
 
+  const modelReady = voice.phase === "ready";
+  const downloading = voice.phase === "downloading";
+  const waitingForModel = voice.preparing && !modelReady;
+  const modelStatus = voice.preparing && voice.phase !== "loading" && (
+    <div className="dictation-download" role="status" data-ready={modelReady || undefined}>
+      {modelReady ? <><CheckIcon size={17} />{t("chat.voiceReady")}</> : downloading ? (
+        <>
+          {t("chat.voiceDownload", {
+            loaded: Math.round(voice.progress.loaded / 1_000_000),
+            total: Math.round(voice.progress.total / 1_000_000),
+          })}
+          <progress aria-label={t("chat.voiceLoading")} value={voice.progress.loaded} max={voice.progress.total} />
+        </>
+      ) : t("chat.voiceLoading")}
+    </div>
+  );
   const microphone = voice.available && !dictating && (
-    <IconButton
-      label={t("chat.dictate", { provider: dictationProvider ?? "", seconds: MAX_SECONDS })}
-      onClick={voice.start}
-      ref={voiceAction}
-      pill
-      variant="ghost"
-    ><MicrophoneIcon /></IconButton>
+    <>
+      {tiny && native && native !== "en" && (
+        <DictationLanguage native={native} mode={mode} choose={choose} disabled={waitingForModel} />
+      )}
+      <IconButton
+        key={waitingForModel ? "cancel" : "mic"}
+        className={modelReady ? "dictation-mic-ready" : undefined}
+        label={waitingForModel ? t(downloading ? "chat.cancelVoiceDownload" : "chat.cancelDictation")
+          : t("chat.dictate", { provider: dictationProvider ?? "", seconds: MAX_SECONDS })}
+        onClick={waitingForModel ? cancelDictation : modelReady ? voice.speak : voice.start}
+        ref={voiceAction}
+        pill
+        variant="ghost"
+      >
+        {waitingForModel ? (
+          <CancelDownloadIcon fraction={downloading ? voice.progress.loaded / voice.progress.total : undefined} />
+        ) : <MicrophoneIcon />}
+      </IconButton>
+    </>
   );
   const recording = voice.phase === "recording";
   const pendingLabel = voice.phase === "permission" ? "chat.microphone" : "chat.transcribing";
   const controls = dictating && (
-    <div className="ai-chat-dictation">
+    <div className="ai-chat-dictation" data-live={tiny || undefined}>
       <IconButton label={t("chat.cancelDictation")} onClick={cancelDictation} pill ref={voiceAction} variant="ghost">
         <CloseIcon />
       </IconButton>
@@ -296,7 +342,9 @@ export function AiChatComposer({
           <>
             <strong>{t("chat.recording")}</strong>{" "}
             <time aria-live="off">0:{String(voice.seconds).padStart(2, "0")} / 0:{MAX_SECONDS}</time>
-            <small>{t("chat.audioDestination", { provider: dictationProvider ?? "" })}</small>
+            {tiny ? (
+              <small>{native !== "en" && mode === "auto" && t("chat.voiceAuto") + " · "}{voice.language.toUpperCase() || (native?.toUpperCase() + " + EN")} · {dictationProvider}</small>
+            ) : <small>{t("chat.audioDestination", { provider: dictationProvider ?? "" })}</small>}
           </>
         ) : t(pendingLabel)}
       </output>
@@ -319,6 +367,7 @@ export function AiChatComposer({
     <>
       <div className="ai-chat-composer-region">
         <div className="ai-chat-composer-notices">
+          {!expanded && modelStatus}
           {!expanded && voiceError}
           {!generationConfigured && (
             <Notice className="ai-chat-inline-error" role="status" tone="warning">
@@ -367,10 +416,10 @@ export function AiChatComposer({
               maxLength={AI_CHAT_MESSAGE_MAX_CHARACTERS}
               onChange={(event) => changeText(event.currentTarget)}
               onKeyDown={handleComposerKeyDown}
-              placeholder={t("chat.placeholder")}
+              placeholder={t(tiny && recording ? "chat.voiceListening" : "chat.placeholder")}
               ref={compactComposer}
               rows={1}
-              value={draft}
+              value={voice.preview}
             />
           </label>
           {showExpand && (
@@ -453,13 +502,14 @@ export function AiChatComposer({
               maxLength={AI_CHAT_MESSAGE_MAX_CHARACTERS}
               onChange={(event) => changeText(event.currentTarget)}
               onKeyDown={handleExpandedComposerKeyDown}
-              placeholder={t("chat.expandedHint")}
+              placeholder={t(tiny && recording ? "chat.voiceListening" : "chat.expandedHint")}
               readOnly={dictating}
               ref={expandedComposer}
-              value={draft}
+              value={voice.preview}
             />
             <footer>
               {voiceError}
+              {modelStatus}
               {controls}
               <span>{draft.length.toLocaleString()} / 4,000</span>
               <span>{sendShortcut} {t("chat.sendHint")}</span>

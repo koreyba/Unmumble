@@ -6,31 +6,31 @@ description: Optional microphone input with editable transcripts and server-sele
 
 # AI Chat dictation
 
-## Infrastructure
+## Deployment configuration
 
-Each deployed Worker needs its own Workers AI binding called `AI` and the existing chat rate limiters. Vite development deliberately omits the remote binding unless `UNMUMBLE_REMOTE_AI=1` is set.
+Set `DICTATION_PROVIDER=tinyasr` and `DICTATION_MODEL=tinyasr-v10` in the
+local, preview and production configurations. No Workers AI binding or
+inference key is needed. The microphone stays hidden on older clients that
+only understand hosted dictation. Keep the existing usage table for history.
 
-## Deployment Pipeline
+The [Worker](../../../worker/speech-model.ts) streams the allowlisted model
+files from a pinned revision. Keep the public model route accessible to the
+mobile WebView. For model updates, verify sizes, SHA-256 values, supported
+decoder codes and license files together. No model weights go into the
+application bundle.
 
-Run the standard web build and preview tests. Build the Capacitor assets and native apps using the [mobile guide](../../../mobile/README.md). Local checks do not publish artifacts.
+## Verification
 
-## Environment Configuration
-
-Keep `wrangler.jsonc` (including `env.preview`), `wrangler.preview.jsonc` and `wrangler.production.jsonc` aligned. Set `DICTATION_PROVIDER=cloudflare` and `DICTATION_MODEL=@cf/openai/whisper`. Regenerate Worker types after changing bindings.
-
-## Deployment Steps
-
-1. Deploy the Worker to preview. Verify chat access, a mixed-language clip, cancel before upload, and normal text input with the binding disabled.
-2. Check Android and iOS permission prompts on the native builds. Confirm microphone release on leaving the app. Review the [mobile data inventory](../../../mobile/play/data-safety.md) for the store submission.
-3. Ship the Worker and native apps through their normal release workflows. An OTA alone cannot add native microphone permission.
-
-## Database Migrations
-
-Apply [0037_dictation_usage.sql](../../../drizzle/0037_dictation_usage.sql) before rolling out the Worker. Preview applies pending migrations automatically. Apply production migrations explicitly before merging. Existing accounts start at zero. Older clients contribute clip usage but cannot attribute sent messages until updated. Preserve the table on rollback.
-
-## Secrets Management
-
-The Workers AI binding authenticates inference. No OpenAI key or public API token is needed.
+1. Run `npm run build` and `npm run test:preview`. The TinyASR smoke test needs
+   network access to the pinned model files. It checks both one and two packs,
+   then repeats dictation from the browser cache with the network disabled.
+2. On preview, try English with Russian, then English with Ukrainian. In Auto
+   switch languages after five seconds, switch back and compare the live draft
+   with the text after Stop. Check first-use progress, cancel, retry and an
+   edited draft. Confirm there is no audio POST.
+3. Check microphone permissions, release on backgrounding and the 30-second
+   limit on both [native builds](../../../mobile/README.md). An OTA alone
+   cannot add microphone permission to an older native shell.
 
 ## Rollback Plan
 

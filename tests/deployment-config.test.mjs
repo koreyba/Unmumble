@@ -221,11 +221,11 @@ test("AI generation uses the code-owned concrete OpenRouter model in every envir
   assert.equal(AI_CHAT_MODEL.startsWith("@preset/"), false);
 });
 
-test("all environments bind Workers AI to ordinary Cloudflare Whisper for dictation", () => {
+test("all environments use local TinyASR with the hosted speech binding disabled", () => {
   for (const config of [sourceConfig, sourceConfig.env.preview, previewConfig, productionConfig]) {
-    assert.equal(config.ai.binding, "AI");
-    assert.equal(config.vars.DICTATION_PROVIDER, "cloudflare");
-    assert.equal(config.vars.DICTATION_MODEL, "@cf/openai/whisper");
+    assert.equal(config.ai, undefined);
+    assert.equal(config.vars.DICTATION_PROVIDER, "tinyasr");
+    assert.equal(config.vars.DICTATION_MODEL, "tinyasr-v10");
   }
 });
 

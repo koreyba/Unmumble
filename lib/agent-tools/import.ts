@@ -69,7 +69,7 @@ async function translateMissing(db: D1Database, user: AuthenticatedUser, entries
       const translations = await Promise.race([
         translateEnglishToNativeLanguage(texts, context, { request }).catch(error => {
           if (!(error instanceof DeepLError)) throw error;
-          return error.code === "not_configured" ? null : [];
+          return error.code === "not_configured" || error.code === "unsupported_language" ? null : [];
         }),
         deadline.promise,
       ]);

@@ -369,6 +369,7 @@ test("all six medals keep moving past three stars without replaying rewards", as
   await expect(sheet).toContainText("To the next star · 1");
   await expect(sheet.locator(".medal-value")).toHaveText("Stars earned · 4 · 20 XP");
   await page.keyboard.press("Escape");
+  await expect(first).toBeFocused();
 
   saved++;
   await page.reload();

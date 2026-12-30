@@ -131,7 +131,11 @@ export function Achievements({ personal, newStars }: Personal & Awards) {
           return (
             <li key={id}>
               <button type="button" aria-haspopup="dialog" data-track={id} data-unlocked={stars > 0}
-                data-awarded={!!newStars?.[id]} onClick={() => setSelected(index)}>
+                data-awarded={!!newStars?.[id]} onClick={event => {
+                  // WebKit does not focus buttons on tap. Give the sheet a return target.
+                  event.currentTarget.focus({ preventScroll: true });
+                  setSelected(index);
+                }}>
                 <span className="progress-emblem">
                   <Medal id={id} />
                   <span className="progress-stars" role="img" aria-label={t("progress.stars", { count: stars })}>

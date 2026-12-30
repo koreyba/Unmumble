@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { Button, ButtonLink, Card, CheckIcon, ChevronRightIcon, InfoPopover } from "@/app/components/ui";
 import { GOALS, STAR_BONUS, WEEK_BONUS, type PersonalProgress, type ProgressResponse } from "@/lib/progress/model";
+import { MilestonePath } from "./milestone-path";
 import type { Feedback } from "@/lib/progress/feedback";
 import { GoalRing } from "./goal-ring";
 import { MedalDetails } from "./medal-details";
@@ -125,23 +126,28 @@ export function Achievements({ personal, newStars }: Personal & Awards) {
         </div>
       </div>
       <ul className="progress-badges">
-        {personal.badges.map(({ id, count, stars, next }, index) => (
-          <li key={id}>
-            <button type="button" aria-haspopup="dialog" data-unlocked={stars > 0}
-              data-awarded={!!newStars?.[id]} onClick={() => setSelected(index)}>
-              <Medal id={id} />
-              <span className="progress-stars" role="img" aria-label={t("progress.stars", { count: stars })}>
-                {[1, 2, 3].map(n => (
-                  <span key={n} data-new={n <= stars && n > stars - (newStars?.[id] ?? 0)}>
-                    <Spark filled={n <= stars} />
+        {personal.badges.map((badge, index) => {
+          const { id, count, stars, next } = badge;
+          return (
+            <li key={id}>
+              <button type="button" aria-haspopup="dialog" data-track={id} data-unlocked={stars > 0}
+                data-awarded={!!newStars?.[id]} onClick={() => setSelected(index)}>
+                <span className="progress-emblem">
+                  <Medal id={id} />
+                  <span className="progress-stars" role="img" aria-label={t("progress.stars", { count: stars })}>
+                    <span data-new={!!newStars?.[id]}><Spark filled={stars > 0} /></span>
+                    {stars}
                   </span>
-                ))}
-              </span>
-              <span className="progress-count">{count}{next && <small> / {next}</small>}</span>
-              <span>{t("progress." + id)}</span>
-            </button>
-          </li>
-        ))}
+                </span>
+                <span className="progress-task">
+                  <span>{t("progress." + id)}</span>
+                  <span className="progress-count">{count}<small> / {next}</small></span>
+                </span>
+                <span className="progress-route" aria-hidden="true"><MilestonePath badge={badge} /></span>
+              </button>
+            </li>
+          );
+        })}
       </ul>
       {selected !== undefined && (
         <MedalDetails personal={personal} index={selected} onChange={setSelected} onClose={() => setSelected(undefined)} />

@@ -151,7 +151,7 @@ test("opening feedback during a cached model start cancels before microphone acc
         this.postMessage = () => {
           document.documentElement.dataset.model = "loading";
           window.addEventListener("ready-model", () => {
-            this.dispatchEvent(new MessageEvent("message", { data: { type: "ready" } }));
+            this.dispatchEvent(new MessageEvent("message", { data: { type: "cached" } }));
           }, { once: true });
         };
         this.terminate = () => {
@@ -206,7 +206,7 @@ async function recognizer(page: Page, mode = "auto", native = "ru", cold = false
           if (${cold}) {
             self.postMessage({ type: "download", loaded: 20000000, total: 40000000 });
             self.postMessage({ type: "preparing" });
-          }
+          } else if (ready) self.postMessage({ type: "cached" });
           self.postMessage({ type: ready ? "ready" : "error" });
         } else if (data === null && ${deferFinish}) self.postMessage({ type: "partial", text: ${JSON.stringify(transcript.queued)}, language: "en" });
         else if (data === null || data === "finish") self.postMessage({ type: "result", text: ${JSON.stringify(transcript.final)} });
@@ -230,6 +230,63 @@ async function recognizer(page: Page, mode = "auto", native = "ru", cold = false
   }, { mode, native, cold, deferFinish, transcript });
   return posts;
 }
+
+// Hold the decoder after cache verification. Audio must stay in the worklet
+// port until the worker has installed the handler for PCM and the final flush.
+async function delayedDecoder(page: Page) {
+  await testMic(page);
+  await page.addInitScript(() => {
+    const source = `
+      let ready = false, heard = false;
+      self.onmessage = ({ data }) => {
+        if (data?.maxSamples) self.postMessage({ type: "cached" });
+        else if (data === "ready" || data === "error") {
+          ready = data === "ready";
+          self.postMessage({ type: data });
+        } else if (!ready) self.postMessage({ type: "error" });
+        else if (data === null) self.postMessage({ type: "result", text: heard ? "First words" : "" });
+        else if (data instanceof Float32Array && data.some(sample => sample !== 0)) heard = true;
+      };
+    `;
+    window.Worker = class extends Worker {
+      constructor(url: string | URL, options?: WorkerOptions) {
+        if (options?.name !== "tinyasr") {
+          super(url, options);
+          return;
+        }
+        super(URL.createObjectURL(new Blob([source], { type: "text/javascript" })), options);
+        window.addEventListener("decoder-ready", () => this.postMessage("ready"), { once: true });
+        window.addEventListener("decoder-error", () => this.postMessage("error"), { once: true });
+      }
+    };
+  });
+}
+
+test("records before a cached decoder is ready and preserves speech even if Stop comes first", async ({ page }) => {
+  await delayedDecoder(page);
+  const { field, mic, stop } = await openLocal(page, "ru");
+  await field.fill("Draft");
+  await mic.click();
+  await expect(stop).toBeVisible();
+  await expect(page.locator(".ai-chat-dictation time")).toContainText(/0:0[1-9]/);
+  await stop.click();
+  await expectReleased(page);
+  await page.evaluate(() => window.dispatchEvent(new Event("decoder-ready")));
+  await expect(field).toHaveValue("Draft First words");
+  await expect(mic).toBeVisible();
+});
+
+test("a cached decoder failure releases the early microphone and preserves the draft", async ({ page }) => {
+  await delayedDecoder(page);
+  const { field, mic, stop } = await openLocal(page, "uk");
+  await field.fill("Draft");
+  await mic.click();
+  await expect(stop).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("decoder-error")));
+  await expectReleased(page);
+  await expect(page.getByText(/Could not transcribe/)).toBeVisible();
+  await expect(field).toHaveValue("Draft");
+});
 
 for (const native of ["ru", "uk"]) {
   test(`Stop ignores late partials and accepts the model's final English and ${native} words`, async ({ page }) => {

@@ -28,14 +28,15 @@ function sourceUrl(source: string) {
   return URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
 }
 
-// Warm up the model before opening the microphone. Each session owns its
-// resources and never sends the samples or intermediate hypotheses to the API.
+// Each recording owns its microphone and worker. A verified cache hit lets
+// the browser open the microphone while the worker unpacks the model.
 export async function dictateLocally(settings: LocalSpeech, signal: AbortSignal, events: LiveEvents) {
   const context = new AudioContext({ sampleRate: SAMPLE_RATE });
   const workerUrl = sourceUrl(workerSource);
   const captureUrl = sourceUrl(captureSource);
   let worker: Worker | undefined;
   let downloaded = false;
+  let decoderReady = false;
   let input: AudioWorkletNode | undefined;
   let stream: MediaStream | undefined;
   let timer: number | undefined;
@@ -54,6 +55,14 @@ export async function dictateLocally(settings: LocalSpeech, signal: AbortSignal,
         timer = window.setTimeout(callback, ms);
       }
       const decoderIdleMs = 15_000;
+      function forwardAudio() {
+        if (!input || !decoderReady) return;
+        // The worklet port queues audio and the final flush in order until
+        // onmessage is set, even if the user stops before the decoder is ready.
+        input.port.onmessage = ({ data }) => {
+          if (!closed && !signal.aborted) engine.postMessage(data);
+        };
+      }
       function finish() {
         if (finishing || closed) return;
         finishing = true;
@@ -77,9 +86,7 @@ export async function dictateLocally(settings: LocalSpeech, signal: AbortSignal,
         mic.getAudioTracks()[0].onended = fail;
         input = new AudioWorkletNode(context, "dictation-pcm", { channelCount: 1, channelCountMode: "explicit" });
         input.onprocessorerror = fail;
-        input.port.onmessage = ({ data }) => {
-          if (!closed && !signal.aborted) engine.postMessage(data);
-        };
+        forwardAudio();
         context.createMediaStreamSource(mic).connect(input);
         input.connect(context.destination);
         timeout(MAX_SECONDS * 1000, finish);
@@ -97,11 +104,13 @@ export async function dictateLocally(settings: LocalSpeech, signal: AbortSignal,
             break;
           case "downloadFailed": reject(new Error("download")); break;
           case "preparing": timeout(60_000); events.onPreparing(); break;
+          case "cached": void record().catch(reject); break;
           case "ready":
+            decoderReady = true;
             if (downloaded) {
               window.clearTimeout(timer);
               events.onPrepared(() => { if (!closed && !signal.aborted) void record().catch(reject); });
-            } else void record().catch(reject);
+            } else forwardAudio();
             break;
           case "partial":
             // Frames queued before the flush still count as progress, but

@@ -225,9 +225,11 @@ a menu. The interface language is independent.
 
 The first microphone tap downloads the missing files for one or two language
 packs. Edit the draft or tap the progress ring to cancel the download.
-When ready, tap the microphone to start. Later taps use the browser cache
-until it is cleared or evicted. Only
-Send submits the edited message. Audio stays on the device. Admin voice usage
+When ready, tap the microphone to start. Once all cached files pass
+verification, later taps open the microphone while TinyASR loads into memory.
+The browser queues the first audio frames until the recognizer is ready.
+Stop releases the microphone immediately. Only Send submits the edited
+message. Audio stays on the device. Admin voice usage
 covers historical hosted transcriptions only.
 
 Run `npm run preview:dictation` for a loopback demo with a simulated account,

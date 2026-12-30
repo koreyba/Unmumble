@@ -7,6 +7,34 @@ import { speechModel } from "../worker/speech-model.ts";
 
 const models = (tag, mode = "auto") => speechPlan(tag, mode).models.map(pack => pack.name);
 
+test("early capture requires every cached file to pass verification", async () => {
+  const bytes = new Uint8Array([1, 2, 3]);
+  const sha = Buffer.from(await crypto.subtle.digest("SHA-256", bytes)).toString("hex");
+  const files = ["model", "detector"].map(name => ({ name, size: bytes.length, sha }));
+  for (const second of [bytes, undefined, new Uint8Array([1, 2, 0])]) {
+    const events = [];
+    const cache = {
+      match: async url => {
+        const data = url.startsWith("model?") ? bytes : second;
+        return data && new Response(data);
+      },
+      put: async () => {},
+    };
+    const context = {
+      self: { caches: { open: async () => cache }, postMessage: event => events.push(event.type) },
+      crypto, Response, fetch: async () => new Response(bytes),
+    };
+    vm.runInNewContext(await readFile(new URL("../lib/dictation/recognize.js", import.meta.url), "utf8"), context);
+    await context.assets("", files);
+    if (second === bytes) assert.deepEqual(events, ["cached"]);
+    else {
+      assert.equal(events[0], "download");
+      assert.equal(events.at(-1), "preparing");
+      assert.ok(!events.includes("cached"));
+    }
+  }
+});
+
 // Exercise the real streaming worker with deterministic language scores and
 // time-stamped words in place of the large, device-dependent WASM model.
 async function speechWorker(native, mode, identify, opening = () => "Hello.") {

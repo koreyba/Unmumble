@@ -66,7 +66,7 @@ export function MedalDetails({ personal, index, onChange, onClose }: {
           </div>
           <MilestonePath badge={badges[index]} />
           <strong>{t("progress.toNext", { count: target - count })}</strong>
-          <span className="medal-value">{t("progress.stars", { count: stars })} · {stars * STAR_BONUS} XP</span>
+          <span className="medal-value">{t("progress.starTotal", { count: stars, xp: stars * STAR_BONUS })}</span>
         </div>
         <ButtonLink native variant="primary" pill block href={href}>{t(label)} <ChevronRightIcon size={16} /></ButtonLink>
       </section>

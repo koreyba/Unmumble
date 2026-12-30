@@ -19,6 +19,7 @@
   "progress.achievements": "Достижения",
   "progress.star": "Каждая звезда даёт {count} XP",
   "progress.stars": "Получено звёзд · {count}",
+  "progress.starTotal": "Получено звёзд · {count} · {xp} XP",
   "progress.saved": "Добавлено карточек",
   "progress.reviews": "Повторений",
   "progress.learned": "В «Изучено»",

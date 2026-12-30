@@ -19,6 +19,7 @@
   "progress.achievements": "Traguardi",
   "progress.star": "Ogni stella vale {count} XP",
   "progress.stars": "Stelle ottenute · {count}",
+  "progress.starTotal": "Stelle ottenute · {count} · {xp} XP",
   "progress.saved": "Schede aggiunte",
   "progress.reviews": "Ripassi successivi",
   "progress.learned": "Schede in “Imparate”",

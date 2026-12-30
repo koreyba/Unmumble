@@ -19,6 +19,7 @@
   "progress.achievements": "Achievements",
   "progress.star": "Each star earns {count} XP",
   "progress.stars": "Stars earned · {count}",
+  "progress.starTotal": "Stars earned · {count} · {xp} XP",
   "progress.saved": "Cards added",
   "progress.reviews": "Later reviews",
   "progress.learned": "Cards in Learned",

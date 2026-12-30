@@ -4,6 +4,7 @@ import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createAiChatRepository } from "@/lib/ai-chat/repository";
 import { getProgress } from "@/lib/progress/store";
+import { prepareChatUsage } from "@/lib/progress/chat-usage";
 
 const first = "2026-12-30T23:59:30.000Z";
 const next = "2026-12-31T00:00:01.000Z";
@@ -76,6 +77,31 @@ it("rolls old daily keys into a single count once, even with concurrent turns", 
   expect((await env.DB.prepare("SELECT day FROM progress_chat_words").all()).results).toEqual([{ day: "2027-01-02" }]);
 });
 
+it("cannot attribute a new turn to both the legacy window and the first credit", async () => {
+  const repository = createAiChatRepository(env.DB, { now: () => first });
+  const chat = await repository.createChat(alice);
+  const content = "I don't take off. Learn!";
+  const credit = await prepareChatUsage(env.DB, alice, { id: "first", clientMessageId: "typed", content, createdAt: first });
+  await env.DB.prepare(`
+    INSERT INTO ai_chat_messages (id, chat_id, role, sequence, content, status, client_message_id, created_at, updated_at)
+    VALUES ('first', ?1, 'user', 1, ?2, 'complete', 'typed', ?3, ?3)
+  `).bind(chat.id, content, first).run();
+  const claim = () => getProgress(env.DB, alice, "UTC", new Date(next), { claim: true });
+  const during = await claim();
+  expect(during.personal.chat.words).toBe(3);
+  expect(during.newStars?.words).toBeUndefined();
+  await credit!();
+  expect(await words()).toBe(3);
+  expect((await claim()).newStars?.words).toBe(2);
+  expect((await claim()).newStars).toBeUndefined();
+});
+
+it("keeps the previous third star plus both concurrent first uses", async () => {
+  await env.DB.prepare("INSERT INTO progress_awards (user_id, track, stars) VALUES (?, 'words', 3)").bind(alice).run();
+  await Promise.all([send("Learn."), send("Take off!")]);
+  expect(await words()).toBe(12);
+});
+
 it("imports just the prior 50 free messages once and deduplicates words already used today", async () => {
   const repository = createAiChatRepository(env.DB, { now: () => first });
   const chat = await repository.createChat(alice);
@@ -132,7 +158,7 @@ it("does not roll back a user turn or block the reply if the medal write fails",
     expect(turn.state).toBe("created");
     expect(turn.attempt?.status).toBe("pending");
     expect(warn).toHaveBeenCalledWith("Could not record chat vocabulary progress.");
-    expect(await env.DB.prepare("SELECT 1 FROM progress_chat_start").first()).toBeNull();
+    expect(await words()).toBe(0);
   } finally {
     await env.DB.prepare("DROP TRIGGER IF EXISTS reject_progress").run();
     warn.mockRestore();

@@ -19,6 +19,7 @@
   "progress.achievements": "Logros",
   "progress.star": "Cada estrella vale {count} XP",
   "progress.stars": "Estrellas ganadas · {count}",
+  "progress.starTotal": "Estrellas ganadas · {count} · {xp} XP",
   "progress.saved": "Fichas añadidas",
   "progress.reviews": "Repasos posteriores",
   "progress.learned": "Fichas en «Aprendidas»",

@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getBrowserTimeZone } from "@/app/components/workspace/practice-memory-client";
 import { readAccountSession } from "@/lib/client-session";
 import { markProgressViewed, type Feedback } from "@/lib/progress/feedback";
-import { achievement } from "@/lib/progress/milestones";
-import type { ProgressResponse } from "@/lib/progress/model";
+import { achievement, milestone } from "@/lib/progress/milestones";
+import { STAR_BONUS, type ProgressResponse } from "@/lib/progress/model";
 
 type Change = { goal: number } | { joined: boolean };
 type Snapshot = ProgressResponse & { accountId: string; feedback?: Feedback };
@@ -40,9 +40,14 @@ async function requestProgress(accountId: string, signal: AbortSignal, change?: 
   if (response.status === 401 || response.status === 409) throw new SessionChanged();
   if (!response.ok) throw new Error("Progress request failed");
   const data = await response.json() as ProgressResponse;
-  // A previously deployed server used null for a completed third star.
-  data.personal.badges = data.personal.badges.map(badge =>
-    badge.next === null ? achievement(badge.id, badge.count, 4) : badge);
+  // A rollback can leave a newer OTA talking to the three-slot server.
+  const { personal } = data;
+  if (personal.badges.some(b => b.next === null || (b.stars === 2 && b.next === milestone(b.id, 4)))) {
+    personal.badges = personal.badges.map(b => achievement(b.id, b.count, b.stars === 3 ? 4 : b.stars));
+    const total = personal.badges.reduce((sum, badge) => sum + badge.stars, 0);
+    personal.xp += (total - personal.stars) * STAR_BONUS;
+    personal.stars = total;
+  }
   let feedback: Feedback | undefined;
   if (!signal.aborted && !data.readOnly && change && "claim" in change) {
     try {

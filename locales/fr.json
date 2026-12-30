@@ -19,6 +19,7 @@
   "progress.achievements": "Réussites",
   "progress.star": "Chaque étoile rapporte {count} XP",
   "progress.stars": "Étoiles gagnées · {count}",
+  "progress.starTotal": "Étoiles gagnées · {count} · {xp} XP",
   "progress.saved": "Cartes ajoutées",
   "progress.reviews": "Révisions ultérieures",
   "progress.learned": "Cartes dans « Acquis »",

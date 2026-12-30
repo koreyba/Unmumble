@@ -390,6 +390,24 @@ test("all six medals keep moving past three stars without replaying rewards", as
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test("a previous server's two and three star responses show the next reachable target", async ({ page }) => {
+  await stubAccount(page);
+  const personal = buildProgress([], now, timeZone, 5);
+  const badges = personal.badges.map(b => {
+    if (b.id === "saved") return { ...b, count: 75, stars: 2, next: 100 };
+    if (b.id === "learned") return { ...b, count: 50, stars: 3, next: null };
+    return b;
+  });
+  await page.route(/\/api\/progress\?/, route => route.fulfill({
+    json: { personal: { ...personal, badges, stars: 5, xp: 25 }, league: null },
+  }));
+  await page.goto("/progress");
+  await expect(page.locator(".progress-xp strong")).toHaveText("35");
+  await expect(page.locator(".progress-count").nth(2)).toHaveText("50 / 75");
+  await page.locator(".progress-badges button").first().click();
+  await expect(page.getByRole("dialog").locator("[data-next=true]")).toHaveText("100");
+});
+
 test("reduced motion keeps the final ring, new star and medal details usable", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await stubAccount(page);

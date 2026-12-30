@@ -19,6 +19,7 @@
   "progress.achievements": "Досягнення",
   "progress.star": "Кожна зірка дає {count} XP",
   "progress.stars": "Отримано зірок · {count}",
+  "progress.starTotal": "Отримано зірок · {count} · {xp} XP",
   "progress.saved": "Додано карток",
   "progress.reviews": "Повторення",
   "progress.learned": "Картки у «Вивчено»",

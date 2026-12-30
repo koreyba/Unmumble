@@ -19,6 +19,7 @@
   "progress.achievements": "Erfolge",
   "progress.star": "Jeder Stern bringt {count} XP",
   "progress.stars": "Sterne · {count}",
+  "progress.starTotal": "Sterne · {count} · {xp} XP",
   "progress.saved": "Hinzugefügte Karten",
   "progress.reviews": "Wiederholungen",
   "progress.learned": "Karten unter „Gelernt“",

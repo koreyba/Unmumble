@@ -27,7 +27,7 @@ import {
 } from "./terminal-telemetry.ts";
 import { voiceId } from "../dictation/draft.ts";
 import { markDictationSent } from "../dictation/usage.ts";
-import { recordChatUsage } from "../progress/chat-usage.ts";
+import { prepareChatUsage } from "../progress/chat-usage.ts";
 
 export const AI_CHAT_LEGACY_MEANING_ID = VOCABULARY_LEGACY_MEANING_ID;
 // Crash recovery is independent from provider inactivity timeouts. Keep this
@@ -1126,9 +1126,11 @@ export function createAiChatRepository(
     const configuredProvenance = cleanConfiguredProvenance(input.configuredProvenance);
     const recoveryStatements = stalePendingTurnRecoveryStatements(userId, chatId, timestamp);
     // A stats write must never roll back a message or prevent the tutor from replying.
-    const creditWords = () => recordChatUsage(db, userId, {
+    const reportMiss = () => console.warn("Could not record chat vocabulary progress.");
+    const credit = await prepareChatUsage(db, userId, {
       id: userMessageId, createdAt: timestamp, content: input.content, clientMessageId: input.clientMessageId,
-    }).catch(() => console.warn("Could not record chat vocabulary progress."));
+    }).catch(reportMiss);
+    const creditWords = () => credit?.().catch(reportMiss);
     try {
       await db.batch([
         ...recoveryStatements,

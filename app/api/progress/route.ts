@@ -24,7 +24,7 @@ function legacyView(result: ProgressResponse) {
   const badges = personal.badges.map(({ id, count, stars }) => {
     const slots = legacySlots(stars);
     const next = slots === 3 ? null : milestone(id, slots === 2 ? 4 : slots + 1);
-    return { id, count: id === "words" ? personal.chat.words : count, stars: slots, next };
+    return { id, count, stars: slots, next };
   });
   return { ...result, personal: { ...personal, badges } };
 }

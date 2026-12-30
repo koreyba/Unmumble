@@ -19,6 +19,7 @@
   "progress.achievements": "Başarılar",
   "progress.star": "Her yıldız {count} XP kazandırır",
   "progress.stars": "Kazanılan yıldız · {count}",
+  "progress.starTotal": "Kazanılan yıldız · {count} · {xp} XP",
   "progress.saved": "Eklediğin kartlar",
   "progress.reviews": "Tekrarlar",
   "progress.learned": "“Öğrenildi” bölümündeki kartlar",

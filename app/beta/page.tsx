@@ -9,6 +9,10 @@ const title = "Join the Unmumble Android beta";
 const description = "Help test Unmumble on Android. Join the group, then sign up on Google Play.";
 const preview = socialPreviewMetadata();
 
+// Google Groups’ own sign-in link returns guests to the Groups homepage.
+const group = "https://groups.google.com/g/unmumble-android-beta/about";
+const groupSignIn = "https://accounts.google.com/ServiceLogin?continue=" + encodeURIComponent(group);
+
 export const metadata: Metadata = {
   title,
   description,
@@ -29,7 +33,7 @@ export default function AndroidBetaPage() {
           <li>
             <p><Message id="beta.groupHint" /></p>
             <ButtonLink
-              href="https://groups.google.com/g/unmumble-android-beta/about"
+              href={groupSignIn}
               target="_blank" rel="noopener noreferrer" variant="primary" size="lg" block
             >
               <Message id="beta.group" /> <ArrowUpRightIcon />

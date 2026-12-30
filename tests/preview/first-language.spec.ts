@@ -47,6 +47,7 @@ test("Settings to Library renders the selected language on every frame without c
   await page.goto("/settings");
   await page.locator(picker).selectOption("ru");
   await expect(page.locator(settings)).toHaveText("Настройки");
+  await expect(page).toHaveTitle("Настройки | Unmumble");
   await page.route("**/locales/*.json", route => route.abort());
   await page.locator(".site-primary-link[href='/library']").click();
   await expect(page.locator(".library-toolbar")).toBeVisible();

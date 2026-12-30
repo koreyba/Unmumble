@@ -38,7 +38,7 @@ test("active product surfaces present the Unmumble brand", async () => {
   assert.match(navigation, /className="site-brand-logo"/);
   assert.doesNotMatch(workspace, /Connected speech trainer/i);
   assert.doesNotMatch(integrations, /Connected speech trainer/i);
-  assert.match(trainer, /<title>Unmumble<\/title>/);
+  assert.match(trainer, /<title>English Listening Practice with Video Clips \| Unmumble<\/title>/);
   assert.match(trainer, /aria-label="Unmumble"/);
   assert.match(trainer, /class="site-brand-logo"/);
   assert.doesNotMatch(trainer, /Connected Speech Trainer/i);

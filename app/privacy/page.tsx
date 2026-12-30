@@ -1,13 +1,14 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/social-preview";
 import { ChromePrivacy } from "./chrome-privacy";
 import { LegalDocument, SupportEmail } from "./legal-document";
 
 const title = "Unmumble Privacy Policy";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
+  path: "/privacy",
   title,
   description: "How the Unmumble Android app, website and Chrome extension handle your data and how to delete it.",
-};
+});
 
 export default function PrivacyPage() {
   return (

@@ -33,9 +33,11 @@ test("guests can join the Android beta in order on a small phone without JavaScr
   await expect(page.locator(".site-navigation[data-focus]")).toBeVisible();
   const steps = page.getByRole("main").getByRole("listitem");
   await expect(steps).toHaveCount(2);
-  await expect(steps.first().getByRole("link", { name: "Join the group" })).toHaveAttribute(
-    "href", "https://groups.google.com/g/unmumble-android-beta/about",
-  );
+  const join = steps.first().getByRole("link", { name: "Join the group" });
+  await expect(join).toHaveAttribute("target", "_blank");
+  const signIn = new URL(await join.getAttribute("href") ?? "");
+  expect(signIn.origin + signIn.pathname).toBe("https://accounts.google.com/ServiceLogin");
+  expect(signIn.searchParams.get("continue")).toBe("https://groups.google.com/g/unmumble-android-beta/about");
   await expect(steps.last().getByRole("link", { name: "Open Google Play" })).toHaveAttribute(
     "href", "https://play.google.com/apps/testing/online.unmumble.app",
   );

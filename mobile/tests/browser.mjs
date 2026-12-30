@@ -440,3 +440,58 @@ test("saved-video thumbnails respect media consent for the active account", asyn
   await Promise.all([page.waitForRequest("https://i.ytimg.com/**"), page.reload()]);
   assert.deepEqual(images, ["https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg"]);
 });
+
+test("the packaged chat reads native chunks while the POST is open and keeps the first line visible", async t => {
+  const page = await packagedPhone(t, "en-US");
+  await page.addInitScript(detail => {
+    window.androidBridge = {};
+    let notify;
+    const json = data => ({ status: 200, body: JSON.stringify(data) });
+    window.Capacitor = {
+      PluginHeaders: [
+        { name: "App", methods: [{ name: "addListener", rtype: "callback" }, { name: "getLaunchUrl", rtype: "promise" }] },
+        { name: "Unmumble", methods: [
+          { name: "addListener", rtype: "callback" }, { name: "removeListener", rtype: "promise" },
+          { name: "request", rtype: "promise" },
+        ] },
+      ],
+      nativeCallback(plugin, method, args, callback) {
+        if (plugin === "Unmumble" && args.eventName === "chatChunk") notify = callback;
+        return "123";
+      },
+      async nativePromise(plugin, method, args) {
+        if (method !== "request") return;
+        if (args.path === "/api/session") return json({ user: { id: "reader", name: "Reader", email: "r@example.org" } });
+        if (args.path === "/api/ai/chats") return json({ generationConfigured: true, chats: [detail] });
+        if (args.path === "/api/ai/chats/chat-1") return json({ chat: detail });
+        if (args.path !== "/api/ai/chats/chat-1/messages") return json({});
+        if (!args.streamId) throw new Error("Missing stream ID");
+        const emit = part => notify({ streamId: args.streamId, line: "data: " + JSON.stringify(part) });
+        emit({ type: "start", messageId: "reply" });
+        emit({ type: "text-start", id: "t" });
+        emit({ type: "text-delta", id: "t", delta: "Read this first." });
+        await new Promise(resolve => { window.finishChat = resolve; });
+        const more = "\n\nAnother example.".repeat(35);
+        emit({ type: "text-delta", id: "t", delta: more });
+        emit({ type: "text-end", id: "t" });
+        emit({ type: "finish", finishReason: "stop" });
+        const { clientMessageId, content } = JSON.parse(args.body);
+        detail.messages = [
+          { id: "user", role: "user", sequence: 1, content, status: "complete", clientMessageId },
+          { id: "reply", role: "assistant", sequence: 2, content: "Read this first." + more, status: "complete", clientMessageId },
+        ];
+        return { status: 200, contentType: "text/event-stream" };
+      },
+    };
+  }, chatDetail([]));
+  await page.goto("https://localhost/chat?chat=chat-1");
+  await page.getByRole("button", { name: /Allow and open chat/ }).click();
+  await page.locator(".ai-chat-composer textarea").fill("Examples, please.");
+  await page.locator(".ai-chat-send").tap();
+  const first = page.locator(".ai-chat-message.assistant p").first();
+  await first.waitFor();
+  assert.equal(await first.innerText(), "Read this first.");
+  await page.evaluate(() => window.finishChat());
+  await page.locator(".ai-chat-jump-latest").waitFor();
+  assert.ok(await first.evaluate(el => el.getBoundingClientRect().top >= el.closest('[role="log"]').getBoundingClientRect().top));
+});

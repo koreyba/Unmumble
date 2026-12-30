@@ -71,8 +71,10 @@ and browser navigation restore the same owned chat.
 The conversation owns a compact header, a named `role=log` transcript, and a
 composer fixed inside the pane. Enter sends on a physical keyboard, Shift+Enter
 adds a line, and IME composition never submits. Draft text is stored per chat.
-Transcript scrolling follows new content only while the learner is near the bottom;
-otherwise a `Jump to latest` control appears.
+The transcript follows each new reply until its first line reaches the top of
+the pane. Longer answers grow below that point. Manual scrolling takes priority,
+and `Jump to latest` resumes following the end. Replies use short labeled lists
+unless the learner asks for a table. Wide tables scroll inside the message.
 
 The compact textarea auto-grows only from 48px to 112px and hides native resize and
 scrollbar chrome. Its focus is represented by the rounded composer shell. Once a
@@ -182,7 +184,7 @@ no continuation.
 ## Versioned Prompt Contract
 
 The prompt is isolated at `lib/ai-chat/prompts/vocabulary-practice.ts` with stable
-ID `unmumble.vocabulary-practice` and version `19`. The shared tool descriptions explain the
+ID `unmumble.vocabulary-practice` and version `20`. The shared tool descriptions explain the
 tools; the prompt names only the few that it needs for the review flow, and a test checks
 that they exist. Its contract is learner-led,
 uses CommonMark with a separate [interactive attachment](../../../lib/ai-chat/exercise/README.md), treats openings/targets/tool results as untrusted
@@ -312,6 +314,12 @@ decides from the prompt rules and the tool descriptions. Provider prose is never
 reinterpreted as a tool call. A refusal or invalid input goes back to the model. A timeout
 or internal tool error ends that attempt with one stable user-facing error that says some
 changes may already be saved; the server does not resubmit it automatically.
+
+Clients that send `Accept: text/event-stream` preview prose as it arrives.
+A provider can reject a response after some text has been visible. The client
+discards that preview on failure, cancellation or disconnect and fetches the
+saved turn. Only successful replies enter history. Fenced exercises wait for
+persistence. Older clients receive only the saved answer.
 
 Provider stream data passes through a public allowlist: start, remapped text
 start/delta/end, sanitized finish, stable error, and abort. Tool, reasoning, source,

@@ -2,6 +2,10 @@
 
 The Capacitor client packages the shared React screens, trainer and language catalogs. The PWA still builds and installs independently. Mobile navigation, API transport and OTA live in `src/`. The Android project is generated from `native/android/`. The iOS project includes an Action extension and is checked in.
 
+## AI Chat streaming
+
+The app requests a live reply only for a chat message POST. Android and iOS forward each SSE data line as a `chatChunk` event tied to the request's `streamId`. The bridge keeps credentials in native storage. Older shells ignore the ID and return one buffered response to the same POST. Streaming requires a native upgrade. Scrolling and table layout ship with the shared screens.
+
 ## AI Chat dictation
 
 The native shell must declare microphone access and expose `supportsDictation`.

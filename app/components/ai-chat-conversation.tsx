@@ -9,6 +9,7 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -105,9 +106,9 @@ export function ChatConversation({
 }>) {
   const t = useTranslate();
   const [selection, setSelection] = useState<ChatTextSelection | null>(null);
-  const [following, setFollowing] = useState(true);
+  const [following, setFollowing] = useState<"reply" | "bottom" | null>("reply");
   const messageList = useRef<HTMLDivElement>(null);
-  const followLatest = useCallback(() => setFollowing(true), []);
+  const followLatest = useCallback(() => setFollowing("reply"), []);
   const {
     cancelling,
     messages,
@@ -148,9 +149,19 @@ export function ChatConversation({
   const followIncoming = useEffectEvent(() => {
     // A docked toolbar needs to keep the selection in view, even near the bottom.
     if (selection && dockedSelection()) return;
-    if (following) scrollToLatest("auto");
+    const log = messageList.current;
+    if (!following || !log) return;
+    const latest = log.lastElementChild;
+    if (following === "reply" && latest instanceof HTMLElement && latest.classList.contains("assistant")) {
+      // The browser clamps short answers to the bottom. Stop at the first line
+      // of a long reply, even if it arrives in one update or the keyboard opens.
+      log.scrollTop = latest.offsetTop - parseFloat(getComputedStyle(log).paddingTop);
+      if (log.scrollHeight - log.clientHeight - log.scrollTop > 1) setFollowing(null);
+    } else {
+      scrollToLatest("auto");
+    }
   });
-  useEffect(() => { followIncoming(); }, [messages, status]);
+  useLayoutEffect(() => { followIncoming(); }, [messages, status]);
 
   // A growing draft or the on-screen keyboard can shrink the log without a new message.
   useEffect(() => {
@@ -177,8 +188,8 @@ export function ChatConversation({
 
   function handleMessageScroll(event: ReactUIEvent<HTMLDivElement>) {
     const element = event.currentTarget;
-    const nearBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 96;
-    setFollowing(nearBottom);
+    const atBottom = element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
+    setFollowing(current => atBottom ? current ?? "bottom" : null);
     if (selection && !dockedSelection()) setSelection(null);
   }
 
@@ -336,7 +347,7 @@ export function ChatConversation({
             className="ai-chat-jump-latest"
             icon={<ArrowDownIcon />}
             onClick={() => {
-              setFollowing(true);
+              setFollowing("bottom");
               const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
               scrollToLatest(reduceMotion ? "auto" : "smooth");
             }}

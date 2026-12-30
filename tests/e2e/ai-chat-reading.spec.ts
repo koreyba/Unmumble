@@ -1,0 +1,140 @@
+import { expect, test, type Page } from "@playwright/test";
+import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
+
+test.use({ serviceWorkers: "block" });
+
+const question = "Give me examples.";
+const first = "Start here.";
+const examples = "\n\nAnother example.".repeat(32);
+const last = "\n\nEnd of reply.";
+
+async function sendQuestion(page: Page) {
+  // Hold the response open so each assertion observes a specific stage of the same turn.
+  await page.addInitScript(() => {
+    const original = window.fetch;
+    window.fetch = async (input, init) => {
+      if (input !== "/api/ai/chats/chat-1/messages") return original(input, init);
+      if (new Headers(init?.headers).get("Accept") !== "text/event-stream") throw new Error("Missing stream request");
+      const body = new ReadableStream({
+        start(controller) {
+          const emit = (chunk: object) => controller.enqueue(new TextEncoder().encode("data: " + JSON.stringify(chunk) + "\n\n"));
+          emit({ type: "start", messageId: "reply" });
+          emit({ type: "text-start", id: "text-1" });
+          window.addEventListener("reply-delta", event => {
+            emit({ type: "text-delta", id: "text-1", delta: (event as CustomEvent).detail });
+          });
+          window.addEventListener("reply-finish", event => {
+            emit({ type: "text-end", id: "text-1" });
+            emit({ type: "finish", finishReason: (event as CustomEvent).detail });
+            controller.close();
+          }, { once: true });
+        },
+      });
+      return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
+    };
+  });
+  await page.goto("/chat?chat=chat-1");
+  await page.locator(".ai-chat-composer textarea").fill(question);
+  await page.locator(".ai-chat-send").click();
+  await expect(page.getByText("Responding…", { exact: true })).toBeVisible();
+  return {
+    delta: (text: string) => page.evaluate(detail => {
+      window.dispatchEvent(new CustomEvent("reply-delta", { detail }));
+    }, text),
+    finish: (reason: string) => page.evaluate(detail => {
+      window.dispatchEvent(new CustomEvent("reply-finish", { detail }));
+    }, reason),
+  };
+}
+
+test("a growing reply keeps its beginning visible and respects manual reading and jump to latest", async ({ page }) => {
+  const history = Array.from({ length: 14 }, (_, i) => chatMessage({
+    id: "old-" + i, role: "user", sequence: i + 1, content: "Question " + i,
+    status: "complete", clientMessageId: "c" + i,
+  }));
+  let detail = chatDetail(history);
+  await mockAuthenticatedChat(page, () => detail);
+  const stream = await sendQuestion(page);
+  const log = page.getByRole("log");
+  const reply = log.locator('[data-chat-message-id="reply"]');
+  const start = reply.locator("p").first();
+  const jump = page.locator(".ai-chat-jump-latest");
+  await stream.delta(first);
+  await expect(start).toHaveText(first);
+  await expect(start).toBeInViewport({ ratio: 1 });
+  await stream.delta(examples);
+  await expect(reply.locator("p")).toHaveCount(33);
+  await expect(start).toBeInViewport({ ratio: 1 });
+  await expect(jump).toBeVisible();
+  await expect.poll(async () => (await jump.boundingBox())!.y - (await log.boundingBox())!.y
+    - (await log.boundingBox())!.height).toBeGreaterThanOrEqual(-1);
+  const position = await log.evaluate(el => el.scrollTop += 170);
+  await expect(start).not.toBeInViewport();
+  await stream.delta(last);
+  await expect(reply.locator("p").last()).toHaveText(last.trim());
+  detail = chatDetail([...history,
+    chatMessage({ id: "user", role: "user", sequence: 15, status: "complete", content: question, clientMessageId: "sent" }),
+    chatMessage({ id: "reply", role: "assistant", sequence: 16, status: "complete", content: first + examples + last, clientMessageId: "sent" }),
+  ]);
+  await stream.finish("stop");
+  await expect(page.getByRole("button", { name: "Report reply" })).toHaveCount(1);
+  expect(await log.evaluate(el => el.scrollTop)).toBe(position);
+  await jump.click();
+  await expect(reply.locator("p").last()).toBeInViewport({ ratio: 1 });
+  await expect(jump).toBeHidden();
+});
+
+test("a late content filter removes the preview before the history request returns", async ({ page }) => {
+  await mockAuthenticatedChat(page, () => chatDetail([]));
+  const stream = await sendQuestion(page);
+  const reply = page.locator('[data-chat-message-id="reply"]');
+  await stream.delta(first);
+  await expect(reply).toContainText(first);
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/ai/chats/chat-1", async route => {
+    await wait;
+    await route.fulfill({ json: { chat: chatDetail([chatMessage({
+      id: "reply", role: "assistant", sequence: 2, status: "failed", content: "", clientMessageId: "sent",
+      errorCode: "response_incomplete", terminal: { finishReason: "content-filter" },
+    })]) } });
+  });
+  try {
+    await stream.finish("content-filter");
+    await expect(reply).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Report reply" })).toHaveCount(0);
+  } finally { release(); }
+  await expect(page.getByText(/provider stopped this response/)).toBeVisible();
+});
+
+test("a saved long answer opens at the beginning even with no previous messages", async ({ page }) => {
+  await mockAuthenticatedChat(page, () => chatDetail([chatMessage({
+    id: "reply", role: "assistant", sequence: 1, status: "complete",
+    content: first + examples + last, clientMessageId: "sent",
+  })]));
+  await page.goto("/chat?chat=chat-1");
+  const paragraphs = page.getByRole("log").locator("p");
+  await expect(page.locator(".ai-chat-jump-latest")).toBeVisible();
+  await expect(paragraphs.first()).toBeInViewport({ ratio: 1 });
+  await expect(paragraphs.last()).not.toBeInViewport();
+});
+
+test("wide Markdown tables scroll inside the reply and keep readable columns on a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  const content = [
+    "| Expression | Meaning | Example | Translation |",
+    "| --- | --- | --- | --- |",
+    "| Catch up | Get up to date | Let's catch up tomorrow. | Наверстать упущенное |",
+  ].join("\n");
+  await mockAuthenticatedChat(page, () => chatDetail([chatMessage({
+    id: "reply", role: "assistant", sequence: 1, status: "complete", content, clientMessageId: "sent",
+  })]));
+  await page.goto("/chat?chat=chat-1");
+  const table = page.locator(".ai-chat-message table");
+  await expect(table.locator("th")).toHaveCount(4);
+  expect(await table.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(await table.locator("td").evaluateAll(cells => cells.every(cell => cell.clientWidth >= 100))).toBe(true);
+  expect(await page.getByRole("log").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await table.getByRole("button", { name: "Actions for word Catch", exact: true }).click();
+  await expect(page.getByRole("toolbar").locator("blockquote")).toHaveText("Catch");
+});

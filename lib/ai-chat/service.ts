@@ -56,6 +56,7 @@ export type AiChatGenerationRequest = {
   /** Tools shared with MCP, already bound to this learner. */
   sharedTools: readonly AgentTool[];
   timeZone?: string;
+  previewText?: boolean;
   abortSignal?: AbortSignal;
   releaseAllowance?: () => Promise<void>;
   bindAllowance?: (attemptId: string, lease: string) => Promise<void>;
@@ -262,6 +263,7 @@ export async function prepareAiChatGeneration(
         tools,
         pendingAssistant: { id: turn.assistant.id },
         runtime: runtime.value,
+        previewText: input.previewText,
         abortSignal: input.abortSignal,
         repository: {
           completePendingAssistant: async (completion) => {
@@ -283,7 +285,7 @@ export async function prepareAiChatGeneration(
             );
             if (saved.attempt?.id !== currentAttemptId || saved.attempt.status !== "complete") {
               await input.releaseAllowance?.();
-              return;
+              return false;
             }
             recordOperationalEvent({
               event: "ai_chat_generation_completed",
@@ -294,6 +296,7 @@ export async function prepareAiChatGeneration(
               promptVersion: prompt.version,
               ...completion.terminal,
             });
+            return true;
           },
           failPendingAssistant: async (failure) => {
             if (failure.assistantId !== turn.assistant.id) {

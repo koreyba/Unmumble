@@ -4,7 +4,7 @@ import { AI_CHAT_MAX_TOOL_CALLS_PER_TURN, AI_CHAT_MAX_TOOL_STEPS } from "../tool
 import { EXERCISE_INSTRUCTIONS, EXERCISE_REMINDER, FEEDBACK_INSTRUCTIONS } from "../exercise/instructions.ts";
 
 export const AI_CHAT_PROMPT_ID = "unmumble.vocabulary-practice";
-export const AI_CHAT_PROMPT_VERSION = "19";
+export const AI_CHAT_PROMPT_VERSION = "20";
 
 export type AiChatModelMessage = {
   role: "user" | "assistant";
@@ -65,6 +65,7 @@ const LEARNER_LED_CONTRACT = [
   "Do not start or impose a curriculum, lesson sequence, quiz, or autonomous next step.",
   "When the learner asks, generate examples, vary context, give translation exercises, check answers, and explain errors.",
   "Use concise CommonMark Markdown when formatting improves readability. Never emit raw HTML outside the dedicated unmumble-v1 fence.",
+  "Keep replies easy to read on a phone. Use short labeled lists for comparisons, examples and translations. Avoid tables unless the learner explicitly asks for one.",
 ].join("\n");
 
 const TEACHING_CONTRACT = [

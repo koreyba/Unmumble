@@ -66,6 +66,7 @@ export async function POST(request: Request, context: ChatRouteContext) {
       toolTraceRepository: createAiChatToolTraceRepository(db),
       sharedTools: agentTools({ db, user, origin: new URL(request.url).origin, canUseExamples: true }),
       timeZone: payload.value.timeZone,
+      previewText: request.headers.get("Accept") === "text/event-stream",
       abortSignal: request.signal,
       releaseAllowance,
       bindAllowance: reservation.slot?.bind,
@@ -77,7 +78,7 @@ export async function POST(request: Request, context: ChatRouteContext) {
     releaseAllowance = undefined;
     return createUIMessageStreamResponse({
       stream: generation.stream,
-      headers: { "Cache-Control": "no-store" },
+      headers: { "Cache-Control": "no-store, no-transform" },
     });
   } catch (error) {
     await releaseAllowance?.();

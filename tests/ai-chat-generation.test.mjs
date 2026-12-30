@@ -56,6 +56,7 @@ function createHarness() {
       completePendingAssistant: async (completion) => {
         calls.completions ||= [];
         calls.completions.push(completion);
+        return true;
       },
       failPendingAssistant: async (failure) => {
         calls.failures ||= [];
@@ -355,7 +356,7 @@ test("tool timeout and failure results stop terminally with exact stable codes",
   }
 });
 
-test("the browser receives only the completed, saved answer after provider filtering", async () => {
+test("clients without preview support receive only the saved answer after provider filtering", async () => {
   for (const reason of ["content-filter", "length", "stop"]) {
     const harness = createHarness();
     harness.input.tools = {};
@@ -399,6 +400,77 @@ test("the browser receives only the completed, saved answer after provider filte
   }
 });
 
+test("live clients receive text before provider finish, but only successful turns are saved", { timeout: 3000 }, async () => {
+  for (const reason of ["stop", "content-filter", "length"]) {
+    const harness = createHarness();
+    harness.input.previewText = true;
+    harness.input.tools = {};
+    let source;
+    const stream = new ReadableStream({ start(controller) { source = controller; } });
+    harness.input.runtime.model = new MockLanguageModelV4({ doStream: async () => ({ stream }) });
+    const reader = generationModule.startAiChatGeneration(harness.input).getReader();
+    assert.equal((await reader.read()).value.messageId, "assistant-stable-id");
+    const id = "private-provider-id";
+    source.enqueue({ type: "text-start", id });
+    source.enqueue({ type: "text-delta", id, delta: "  Example\r" });
+    assert.deepEqual((await reader.read()).value, { type: "text-start", id: "text-1" });
+    assert.deepEqual((await reader.read()).value, { type: "text-delta", id: "text-1", delta: "Example" });
+    assert.equal(harness.calls.completions, undefined);
+    source.enqueue({ type: "text-delta", id, delta: "\nanswer.  " });
+    assert.equal((await reader.read()).value.delta, "\nanswer.");
+    source.enqueue({ type: "text-end", id });
+    source.enqueue({
+      type: "finish", finishReason: { unified: reason, raw: "private" },
+      usage: { inputTokens: { total: 1 }, outputTokens: { total: 4 } },
+    });
+    source.close();
+    assert.deepEqual((await reader.read()).value, { type: "text-end", id: "text-1" });
+    assert.equal((await reader.read()).value.finishReason, reason);
+    assert.equal((await reader.read()).done, true);
+    if (reason === "stop") {
+      assert.equal(harness.calls.completions[0].text, "Example\nanswer.");
+    } else {
+      assert.equal(harness.calls.completions, undefined);
+      assert.equal(harness.calls.failures[0].errorCode, "response_incomplete");
+    }
+  }
+});
+
+test("a split exercise fence waits for persistence and never repeats the streamed intro", async () => {
+  for (const committed of [true, false]) {
+    const harness = createHarness();
+    harness.input.previewText = true;
+    harness.input.tools = {};
+    let saved;
+    harness.input.repository.completePendingAssistant = async ({ text }) => {
+      if (committed) saved = text;
+      return committed;
+    };
+    const id = "private-text";
+    const parts = ["Try this.", "\n\n`", "`", "`unmumble-v1\n", "exercise source\n```"];
+    harness.input.runtime.model = new MockLanguageModelV4({
+      doStream: async () => ({
+        stream: convertArrayToReadableStream([
+          { type: "text-start", id },
+          ...parts.map(delta => ({ type: "text-delta", id, delta })),
+          { type: "text-end", id },
+          { type: "finish", finishReason: { unified: "stop" },
+            usage: { inputTokens: { total: 1 }, outputTokens: { total: 4 } } },
+        ]),
+      }),
+    });
+    const deltas = [];
+    for await (const chunk of generationModule.startAiChatGeneration(harness.input)) {
+      if (chunk.type === "text-delta") {
+        if (chunk.delta.includes("`")) assert.equal(saved, parts.join(""));
+        deltas.push(chunk.delta);
+      }
+      if (chunk.type === "finish") assert.equal(chunk.finishReason, committed ? "stop" : "error");
+    }
+    assert.deepEqual(deltas, committed ? [parts[0], parts.slice(1).join("")] : [parts[0]]);
+  }
+});
+
 test("a filtered tool step prevents any text being saved even if the last step reports success", async () => {
   const harness = createHarness();
   generationModule.startAiChatGeneration(harness.input, harness.dependencies);
@@ -415,6 +487,7 @@ test("a filtered tool step prevents any text being saved even if the last step r
 
 test("browser stream exposes only assistant text and stable public failures", async () => {
   const harness = createHarness();
+  harness.input.previewText = true;
   const privateChunks = [
     { type: "start" },
     {

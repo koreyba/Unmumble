@@ -41,7 +41,7 @@ export type AiChatGenerationRepository = {
     model: string;
     usage: AiChatGenerationUsage;
     terminal: AiChatGenerationTerminalTelemetry;
-  }): Promise<void>;
+  }): Promise<boolean>;
   failPendingAssistant(input: {
     assistantId: string;
     errorCode: AiChatErrorCode;
@@ -55,6 +55,7 @@ export type AiChatGenerationInput = {
   runtime: AiChatRuntime;
   tools: ToolSet;
   repository: AiChatGenerationRepository;
+  previewText?: boolean;
   abortSignal?: AbortSignal;
 };
 
@@ -165,8 +166,14 @@ function publicTokenCount(value: unknown): number | undefined {
 function publicAiChatProviderStream(
   stream: ReadableStream<TextStreamPart<ToolSet>>,
   savedAnswer: () => string | undefined,
+  previewText: boolean,
 ) {
   let finish: Extract<TextStreamPart<ToolSet>, { type: "finish" }> | undefined;
+  const id = "text-1";
+  let sent = 0;
+  let stepStarted = false;
+  let pending = "";
+  let preview = previewText;
 
   return stream.pipeThrough(new TransformStream<
     TextStreamPart<ToolSet>,
@@ -177,6 +184,29 @@ function publicAiChatProviderStream(
         case "start":
           controller.enqueue({ type: "start" });
           return;
+        case "start-step":
+          stepStarted = false;
+          pending = "";
+          return;
+        case "text-delta": {
+          if (!preview) return;
+          // Match the saved answer's per-step trim and newlines. Hold trailing
+          // whitespace, split backticks and any exercise source until committed.
+          const raw = pending + part.text;
+          const fence = raw.indexOf("```");
+          if (fence >= 0) preview = false;
+          const prefix = fence >= 0 ? raw.slice(0, fence) : raw.replace(/`{1,2}$/u, "");
+          const trimmed = prefix.trimEnd();
+          pending = raw.slice(trimmed.length);
+          const value = (stepStarted ? trimmed : trimmed.trimStart()).replace(/\r\n?/gu, "\n");
+          if (!value) return;
+          const text = sent && !stepStarted ? "\n\n" + value : value;
+          if (!sent) controller.enqueue({ type: "text-start", id });
+          controller.enqueue({ type: "text-delta", id, text });
+          sent += text.length;
+          stepStarted = true;
+          return;
+        }
         case "finish":
           finish = {
             type: "finish",
@@ -202,28 +232,30 @@ function publicAiChatProviderStream(
           };
           return;
         case "error":
+          preview = false;
           controller.enqueue({ type: "error", error: part.error });
           return;
         case "abort":
+          preview = false;
           controller.enqueue({ type: "abort" });
           return;
         default:
-          // A provider can filter a reply after sending its text. Discard all
-          // provisional text, tool calls, reasoning and private metadata.
+          // Tool calls, reasoning and private metadata stay on the server.
           return;
       }
     },
     flush(controller) {
       // The SDK awaits onEnd after the finish chunk, before closing its stream.
-      // Reuse the canonical text instead of retaining a second buffer of deltas.
       if (!finish) return;
       const text = savedAnswer();
-      if (finish.finishReason === "stop" && text) {
-        const id = "text-1";
-        controller.enqueue({ type: "text-start", id });
-        controller.enqueue({ type: "text-delta", id, text });
-        controller.enqueue({ type: "text-end", id });
+      if (finish.finishReason === "stop" && text && text.length > sent) {
+        if (!sent) controller.enqueue({ type: "text-start", id });
+        controller.enqueue({ type: "text-delta", id, text: text.slice(sent) });
+        sent = text.length;
       }
+      if (sent) controller.enqueue({ type: "text-end", id });
+      // An earlier tool step can fail even when the last step reports success.
+      if (previewText && !text && finish.finishReason === "stop") finish.finishReason = "error";
       controller.enqueue(finish);
     },
   }));
@@ -403,7 +435,7 @@ export function startAiChatGeneration(
       const configuredModel = normalizeModelId(input.runtime.provenance.model, "unknown");
       const telemetry = input.runtime.normalizeTelemetry(steps || []);
       await finalizeOnce(async () => {
-        await input.repository.completePendingAssistant({
+        const committed = await input.repository.completePendingAssistant({
           assistantId: input.pendingAssistant.id,
           text: normalizedText.value,
           provider: input.runtime.provenance.provider,
@@ -419,7 +451,7 @@ export function startAiChatGeneration(
           },
           terminal,
         });
-        savedAnswer = normalizedText.value;
+        if (committed) savedAnswer = normalizedText.value;
       });
     },
     onError: async ({ error }) => {
@@ -446,7 +478,7 @@ export function startAiChatGeneration(
   });
 
   const uiStream = dependencies.toUIMessageStream({
-    stream: publicAiChatProviderStream(result.stream, () => savedAnswer),
+    stream: publicAiChatProviderStream(result.stream, () => savedAnswer, input.previewText === true),
     generateMessageId: () => input.pendingAssistant.id,
     onError: (error) => input.runtime.mapFailure(error).code,
     sendReasoning: false,

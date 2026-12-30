@@ -59,7 +59,8 @@ final class DeviceApi {
         } else if status != errSecSuccess { throw URLError(.cannotWriteToFile) }
     }
 
-    func request(_ path: String, _ method: String, _ body: Data?, account: String) async throws -> [String: Any] {
+    func request(_ path: String, _ method: String, _ body: Data?, account: String,
+                 onLine: ((String) -> Void)? = nil) async throws -> [String: Any] {
         guard path.hasPrefix("/api/"), !path.hasPrefix("/api/mobile/"), !path.contains(".."),
               !path.contains("\\"), let url = URL(string: Self.origin + path), url.host == "unmumble.online",
               ["GET", "POST", "PUT", "PATCH", "DELETE"].contains(method) else { throw URLError(.badURL) }
@@ -73,7 +74,22 @@ final class DeviceApi {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = body
         }
-        let (data, raw) = try await client.data(for: request)
+        let data: Data
+        let raw: URLResponse
+        if let onLine, method == "POST", path.range(of: "^/api/ai/chats/[^/?]+/messages$", options: .regularExpression) != nil {
+            request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+            let (bytes, result) = try await client.bytes(for: request)
+            raw = result
+            if let http = result as? HTTPURLResponse, http.statusCode == 200, http.mimeType == "text/event-stream" {
+                for try await line in bytes.lines where line.hasPrefix("data:") { onLine(line) }
+                return ["status": 200, "contentType": "text/event-stream"]
+            }
+            var buffer = Data()
+            for try await byte in bytes { buffer.append(byte) }
+            data = buffer
+        } else {
+            (data, raw) = try await client.data(for: request)
+        }
         guard let response = raw as? HTTPURLResponse, !(300..<400).contains(response.statusCode)
         else { throw URLError(.badServerResponse) }
         if Self.sessionEndingPaths.contains(path),

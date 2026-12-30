@@ -4,6 +4,7 @@ import android.content.Context;
 import com.getcapacitor.JSObject;
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import okhttp3.ConnectionPool;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -41,11 +42,17 @@ final class AccountApi {
     }
 
     JSObject request(String method, String path, String data, String token) throws Exception {
+        return request(method, path, data, token, null);
+    }
+
+    JSObject request(String method, String path, String data, String token, Consumer<String> onLine) throws Exception {
         if (!path.startsWith("/api/") || path.contains("\\") || path.contains("..")
             || path.contains("#") || path.startsWith("/api/mobile/")) throw new IllegalArgumentException();
         Request.Builder builder = new Request.Builder().url(origin + path);
         if (!token.isEmpty()) builder.header("Cookie", "__Host-unmumble_session=" + token);
         builder.header("Origin", origin);
+        boolean stream = onLine != null && method.equals("POST") && path.matches("/api/ai/chats/[^/?]+/messages");
+        if (stream) builder.header("Accept", "text/event-stream");
         RequestBody body = data == null ? null : RequestBody.create(data, JSON);
         if (body == null && (method.equals("POST") || method.equals("PUT") || method.equals("PATCH"))) {
             body = RequestBody.create("", JSON);
@@ -59,7 +66,15 @@ final class AccountApi {
             JSObject result = new JSObject();
             result.put("status", response.code());
             result.put("contentType", response.header("Content-Type"));
-            result.put("body", response.body().string());
+            if (stream && response.code() == 200 && response.header("Content-Type", "").startsWith("text/event-stream")) {
+                var source = response.body().source();
+                String line;
+                while ((line = source.readUtf8Line()) != null) {
+                    if (line.startsWith("data:")) onLine.accept(line);
+                }
+            } else {
+                result.put("body", response.body().string());
+            }
             return result;
         }
     }

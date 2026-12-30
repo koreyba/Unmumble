@@ -2,6 +2,7 @@ package online.unmumble.app;
 
 import android.content.Intent;
 import android.net.Uri;
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -75,7 +76,10 @@ public class UnmumblePlugin extends Plugin {
     @PluginMethod public void request(PluginCall call) {
         queue.execute(() -> {
             try {
-                call.resolve(api.request(call.getString("method"), call.getString("path"), call.getString("body"), api.account()));
+                String streamId = call.getString("streamId");
+                call.resolve(api.request(call.getString("method"), call.getString("path"), call.getString("body"),
+                    api.account(), streamId == null ? null : line ->
+                        notifyListeners("chatChunk", new JSObject().put("streamId", streamId).put("line", line))));
             } catch (Exception error) { call.reject("Could not reach Unmumble"); }
         });
     }

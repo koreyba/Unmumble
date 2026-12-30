@@ -57,7 +57,10 @@ public final class UnmumblePlugin: CAPPlugin, CAPBridgedPlugin {
         let body = call.getString("body")?.data(using: .utf8)
         Task {
             do {
-                let response = try await api.request(path, method, body, account: api.token)
+                let onLine: ((String) -> Void)? = call.getString("streamId").map { id in
+                    { line in self.notifyListeners("chatChunk", data: ["streamId": id, "line": line]) }
+                }
+                let response = try await api.request(path, method, body, account: api.token, onLine: onLine)
                 call.resolve(response)
             } catch { call.reject("Could not reach Unmumble") }
         }

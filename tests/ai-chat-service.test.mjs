@@ -149,6 +149,7 @@ test("turn preparation uses stored targets and canonical history only", async ()
   const result = await serviceModule.prepareAiChatGeneration(
     {
       ...request,
+      previewText: true,
       chatRepository: harness.repository,
       sharedTools: SHARED_TOOLS,
       toolTraceRepository: harness.toolTraceRepository,
@@ -185,6 +186,7 @@ test("turn preparation uses stored targets and canonical history only", async ()
   });
   assert.deepEqual(harness.calls.runtimeConfig, request.serverConfig);
   assert.equal(harness.calls.generation.pendingAssistant.id, "assistant-row");
+  assert.equal(harness.calls.generation.previewText, true);
   assert.equal(harness.calls.generation.abortSignal, request.abortSignal);
   assert.deepEqual(Object.keys(harness.calls.generation.tools), ["list_phrases", "delete_phrases"]);
   assert.deepEqual(harness.calls.earlierWrites.writeTools, ["delete_phrases"]);
@@ -576,9 +578,10 @@ test("late completion after Stop in another tab releases the slot without report
     ...request, chatRepository: harness.repository, sharedTools: SHARED_TOOLS,
     toolTraceRepository: harness.toolTraceRepository, releaseAllowance: async () => { releases++; },
   }, harness.dependencies);
-  await harness.calls.generation.repository.completePendingAssistant({
+  const committed = await harness.calls.generation.repository.completePendingAssistant({
     assistantId: "assistant-row", text: "late reply", provider: "test", model: "test",
   });
+  assert.equal(committed, false);
   assert.equal(releases, 1);
   assert.equal(harness.calls.operationalEvents.some(row => row.event === "ai_chat_generation_completed"), false);
 });

@@ -106,6 +106,7 @@ export function useAiChatTurnController({
 
   const transport = useMemo(() => new DefaultChatTransport<AiChatUiMessage>({
     api: `/api/ai/chats/${chat.id}/messages`,
+    headers: { Accept: "text/event-stream" },
     prepareSendMessagesRequest: (options) => prepareAiChatMessageRequest(options, getBrowserTimeZone()),
   }), [chat.id]);
 
@@ -238,7 +239,14 @@ export function useAiChatTurnController({
     id: chat.id,
     messages: canonicalMessages,
     transport,
-    onFinish: ({ finishReason, isAbort, isDisconnect, isError }) => {
+    throttle: 50,
+    onFinish: ({ message, finishReason, isAbort, isDisconnect, isError }) => {
+      // Revoke the draft immediately, even if fetching the saved failure is slow.
+      if (finishReason !== "stop" || isAbort || isDisconnect || isError) {
+        setMessages(current => current.filter(item =>
+          item.role !== "assistant" || item.id !== message.id || item.metadata
+        ));
+      }
       if (isError && !activeClientMessageId.current) return;
       if (shouldRecoverAiChatFinishedStream({
         finishReason,

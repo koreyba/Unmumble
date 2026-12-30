@@ -134,3 +134,86 @@ test("cancelling while reading the clip prevents native dispatch", async () => {
   await assert.rejects(pending, { name: "AbortError" });
   assert.equal(requests, 0);
 });
+
+function nativeChat(request) {
+  let callback;
+  let removed = 0;
+  let calls = 0;
+  const api = {
+    async addListener(name, receive) {
+      assert.equal(name, "chatChunk");
+      callback = receive;
+      return { async remove() { removed++; } };
+    },
+    request(options) {
+      calls++;
+      assert.equal(options.path, "/api/ai/chats/chat-1/messages");
+      assert.equal(options.method, "POST");
+      assert.equal(options.body, "{}");
+      assert.ok(options.streamId);
+      return request(options.streamId, callback);
+    },
+  };
+  const fetch = nativeFetch(api, new URL("https://localhost/"));
+  return {
+    send: signal => fetch("/api/ai/chats/chat-1/messages", {
+      method: "POST", headers: { Accept: "text/event-stream" }, body: "{}", signal,
+    }),
+    verify() {
+      assert.equal(calls, 1);
+      assert.equal(removed, 1);
+    },
+  };
+}
+
+test("chat reads each native event before completion and ignores other turns", { timeout: 2000 }, async () => {
+  const end = Promise.withResolvers();
+  const chat = nativeChat(async (streamId, emit) => {
+    emit({ streamId: "another-turn", line: "data: wrong" });
+    emit({ streamId, line: 'data: {"delta":"Привет"}' });
+    await end.promise;
+    emit({ streamId, line: "data: [DONE]" });
+    return { status: 200, contentType: "text/event-stream" };
+  });
+  const reply = await chat.send();
+  assert.equal(reply.headers.get("Content-Type"), "text/event-stream");
+  const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
+  assert.equal((await reader.read()).value, 'data: {"delta":"Привет"}\n\n');
+  end.resolve();
+  assert.equal((await reader.read()).value, "data: [DONE]\n\n");
+  assert.equal((await reader.read()).done, true);
+  chat.verify();
+});
+
+test("old shells and quota errors return the original response without a second POST", async () => {
+  for (const result of [
+    { status: 200, body: "data: [DONE]\n\n", contentType: "text/event-stream" },
+    { status: 429, body: '{"code":"quota_exhausted"}', contentType: "application/json" },
+  ]) {
+    const chat = nativeChat(async () => result);
+    const response = await chat.send();
+    assert.equal(response.status, result.status);
+    assert.equal(response.headers.get("Content-Type"), result.contentType);
+    assert.equal(await response.text(), result.body);
+    chat.verify();
+  }
+});
+
+test("stopping or losing the native stream detaches the listener and rejects the partial reply", async () => {
+  for (const stop of [false, true]) {
+    const end = Promise.withResolvers();
+    const controller = new AbortController();
+    const chat = nativeChat(async (streamId, emit) => {
+      emit({ streamId, line: "data: first" });
+      await end.promise;
+      emit({ streamId, line: "data: late" });
+      throw new Error("Unreachable");
+    });
+    const response = await chat.send(controller.signal);
+    const result = response.text();
+    if (stop) controller.abort();
+    end.resolve();
+    await assert.rejects(result, stop ? { name: "AbortError" } : /Unreachable/);
+    chat.verify();
+  }
+});

@@ -1,16 +1,6 @@
 /* Cards, fields, buttons and chips come from the site UI kit. */
 .exercise-menu .ui-button { justify-content: flex-start; text-align: start; white-space: normal; }
 .ai-chat-message.assistant:has(.chat-exercise) { width: 100%; box-sizing: border-box; }
-/* Keep the jump action out of the way of answers in an earlier exercise. */
-.ai-chat-log:has(.chat-exercise[data-active=true]) {
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-.ai-chat-log:has(.chat-exercise[data-active=true]) > .ai-chat-jump-latest {
-  position: relative;
-  bottom: auto;
-  margin-block: 4px 0;
-  box-shadow: none;
-}
 .chat-exercise.ui-card {
   --exercise-accent: var(--accent-ink, var(--color-interactive));
   --exercise-tint: var(--mark, var(--color-interactive-soft));

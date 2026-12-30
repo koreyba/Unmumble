@@ -3,6 +3,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import englishCatalog from "@/locales/en.json";
 import { finishHomeStartup } from "@/lib/page-recovery";
+import { GlobeIcon } from "./ui/icons";
 import { SelectInput } from "./ui/field";
 
 type Catalog = Record<string, string>;
@@ -62,7 +63,7 @@ function useTranslator(state: InterfaceLanguage | null) {
   return state.lang === "en" ? english : state.t;
 }
 
-function useInterfaceLanguage() {
+export function useInterfaceLanguage() {
   return useSyncExternalStore(subscribe, snapshot, serverSnapshot);
 }
 
@@ -81,7 +82,7 @@ export function Message({ id }: { id: MessageId }) {
   return t(id);
 }
 
-export function InterfaceLanguageSettings() {
+export function InterfaceLanguageSettings({ grouped = false }: Readonly<{ grouped?: boolean }>) {
   const state = useInterfaceLanguage();
   const t = useTranslator(state);
   // Changing the language here does not navigate or request new page metadata.
@@ -91,13 +92,15 @@ export function InterfaceLanguageSettings() {
   return (
     <section className="settings-line" aria-labelledby="interface-language-heading">
       <div>
-        <h2 id="interface-language-heading">{t("settings.interfaceLanguage")}</h2>
-        <p>{t("settings.interfaceHint")}</p>
+        {grouped
+          ? <h3 id="interface-language-heading">{t("settings.interfaceLanguage")}</h3>
+          : <h2 id="interface-language-heading"><GlobeIcon />{t("settings.interfaceLanguage")}</h2>}
+        <p id="interface-language-hint">{t("settings.interfaceHint")}</p>
       </div>
       <div>
         <SelectInput
           aria-labelledby="interface-language-heading"
-          aria-describedby="interface-language-status"
+          aria-describedby="interface-language-hint interface-language-status"
           disabled={!state}
           value={state?.preference ?? "auto"}
           onChange={event => window.unmumbleLanguage?.choose(event.target.value)}

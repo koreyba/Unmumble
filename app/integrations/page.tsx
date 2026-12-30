@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useCallback, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { SubscriptionPanel } from "@/app/components/subscription-panel";
 import { InstallSettings } from "@/app/components/install-app";
 import { InterfaceLanguageSettings, useTranslate } from "@/app/components/interface-language";
@@ -11,33 +11,93 @@ import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { NativeLanguageCombobox, type NativeLanguageOption } from "@/app/components/native-language-combobox";
 import { SiteNavigation } from "@/app/components/site-navigation";
-import { ArrowUpRightIcon, Badge, Button, ButtonLink, Card, Field, Notice, Skeleton, TextInput } from "@/app/components/ui";
+import {
+  AppsIcon, Badge, Button, ButtonLink, Card, CheckIcon, ChevronRightIcon, Field, GlobeIcon,
+  Notice, PlayIcon, ProfileIcon, ProgressIcon, Skeleton, TextInput,
+} from "@/app/components/ui";
 import {
   accountSession,
   signInHref,
   type AccountSessionUser,
 } from "@/lib/client-session";
 
-function ExtensionLink() {
+function SettingsTools({ signedIn }: Readonly<{ signedIn: boolean }>) {
   const t = useTranslate();
   return (
-    <div className="settings-line">
-      <div>
-        <h2>{t("home.chrome")}</h2>
-        <p>{t("extension.settingsHint")}</p>
-      </div>
-      <div><ButtonLink href="/extension" native>{t("extension.settingsAction")} <ArrowUpRightIcon size={16} /></ButtonLink></div>
-    </div>
+    <Card as="section" aria-labelledby="tools-heading" className="settings-tools">
+      <h2 id="tools-heading"><AppsIcon />{t("settings.tools")}</h2>
+      <InstallSettings />
+      <a className="settings-guide" href="/extension" aria-labelledby="extension-label" aria-describedby="extension-description">
+        <span>
+          <strong id="extension-label">{t("home.chrome")}</strong>
+          <span id="extension-description">{t("extension.settingsHint")}</span>
+        </span>
+        <ChevronRightIcon size={16} />
+      </a>
+      <a className="settings-guide" href="/ai" aria-labelledby="assistant-label" aria-describedby="assistant-description">
+        <span>
+          <strong id="assistant-label">{t("connect.link")}</strong>
+          <span id="assistant-description">{t("home.assistantDescription")}</span>
+        </span>
+        <ChevronRightIcon size={16} />
+      </a>
+      {signedIn && (
+        <section className="settings-tours" aria-labelledby="tours-heading">
+          <h3 id="tours-heading">{t("tour.settings")}</h3>
+          <div className="settings-card__actions">
+            <ButtonLink href="/practice?tour=1" native><PlayIcon size={15} />{t("tour.practice")}</ButtonLink>
+            <ButtonLink href={listenHref("figure out") + "&tour=1"} native><PlayIcon size={15} />{t("tour.trainer")}</ButtonLink>
+          </div>
+        </section>
+      )}
+    </Card>
   );
 }
 
-function AssistantLink() {
+function SettingsLayout({ session, children }: Readonly<{ session: AccountSessionUser | null; children?: ReactNode }>) {
   const t = useTranslate();
   return (
-    <div className="settings-line">
-      <h2>{t("connect.link")}</h2>
-      <div><ButtonLink href="/ai" native>{t("connect.guide")} <ArrowUpRightIcon size={16} /></ButtonLink></div>
-    </div>
+    <>
+      <SiteNavigation active="settings" focus account={session ? <SignedInSiteAccount /> : <GuestSignInLink returnTo="/settings" />} />
+      <main className="page-shell preferences">
+        <header className="page-header"><h1>{t("nav.settings")}</h1></header>
+        <div className="settings-grid">
+          <div className="settings-column">
+            <Card as={session ? "section" : "div"} aria-labelledby={session ? "languages-heading" : undefined}>
+              {session && <h2 id="languages-heading"><GlobeIcon />{t("settings.languages")}</h2>}
+              <InterfaceLanguageSettings grouped={Boolean(session)} />
+              {children}
+            </Card>
+            <AppearanceSettings />
+          </div>
+          <div className="settings-column">
+            <Card as="section" className="settings-account" aria-labelledby={session ? "account-heading" : "guest-account"}>
+              {session ? (
+                <>
+                  <h2 id="account-heading"><ProfileIcon />{t("settings.account")}</h2>
+                  <p className="settings-email">{session.email}</p>
+                  {session.id.startsWith("demo:play-") && <Notice>{t("demo.shared")}</Notice>}
+                  <a className="settings-progress" href="/progress">
+                    <ProgressIcon />{t("progress.title")}<ChevronRightIcon size={16} />
+                  </a>
+                  {session.subscriptionsVisible && <SubscriptionPanel nested />}
+                </>
+              ) : (
+                <>
+                  <h2 id="guest-account"><ProfileIcon />{t("settings.guestAccount")}</h2>
+                  <p>{t("settings.signInSync")}</p>
+                  <ButtonLink href={signInHref("/settings")} native variant="primary">{t("auth.google")}</ButtonLink>
+                  <DemoAccess />
+                </>
+              )}
+              <AccountSafety />
+            </Card>
+            {session && <SettingsTools signedIn />}
+          </div>
+          {!session && <SettingsTools signedIn={false} />}
+        </div>
+      </main>
+    </>
   );
 }
 
@@ -59,11 +119,22 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
   const [nativeLanguage, setNativeLanguage] = useState("ru");
   const [languages, setLanguages] = useState<NativeLanguageOption[]>([]);
   const [savingLanguage, setSavingLanguage] = useState(false);
+  const [languageSaved, setLanguageSaved] = useState(false);
   const [languageError, setLanguageError] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [keyError, setKeyError] = useState("");
+  const [keyNotice, setKeyNotice] = useState("");
+
+  const keyResult = useRef<HTMLDivElement>(null);
+  const keySummary = useRef<HTMLElement>(null);
+  const keyAction = useRef(false);
+
+  useEffect(() => {
+    if (!languageSaved) return;
+    const timeout = window.setTimeout(() => setLanguageSaved(false), 4000);
+    return () => window.clearTimeout(timeout);
+  }, [languageSaved]);
 
   const loadStatus = useCallback(async () => {
     const response = await fetch("/api/integrations", { cache: "no-store" });
@@ -95,18 +166,26 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           ]);
         }
       } catch (reason) {
-        setError(reason instanceof Error ? reason.message : "Could not check integrations.");
+        setKeyError(reason instanceof Error ? reason.message : "Could not check integrations.");
       } finally {
         setLoading(false);
       }
     })();
   }, [loadStatus, loadLanguages]);
 
+  // Disabling or removing the submit button can leave keyboard focus on the document.
+  useEffect(() => {
+    if (!keyAction.current || !(keyError || keyNotice)) return;
+    keyAction.current = false;
+    if (document.activeElement === document.body) keySummary.current?.focus({ preventScroll: true });
+    keyResult.current?.scrollIntoView({ block: "nearest" });
+  }, [keyError, keyNotice]);
+
   async function saveLanguage(code: string) {
     if (code === nativeLanguage) return;
     setSavingLanguage(true);
     setLanguageError("");
-    setNotice("");
+    setLanguageSaved(false);
     try {
       const response = await fetch("/api/settings/native-language", {
         method: "PUT",
@@ -116,7 +195,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
       const data = await response.json() as LanguageResponse;
       if (!response.ok) throw new Error(data.error || "Could not save native language.");
       setNativeLanguage(data.nativeLanguage || code);
-      setNotice("settings.savedLanguage");
+      setLanguageSaved(true);
     } catch (reason) {
       setLanguageError(reason instanceof Error ? reason.message : "Could not save native language.");
     } finally {
@@ -126,9 +205,10 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
 
   async function saveKey() {
     if (!key.trim()) return;
+    keyAction.current = true;
     setBusy(true);
-    setError("");
-    setNotice("");
+    setKeyError("");
+    setKeyNotice("");
     try {
       const response = await fetch("/api/integrations", {
         method: "POST",
@@ -141,26 +221,28 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
       setIntegration((current) => current
         ? { ...current, configured: true, source: "integrations" }
         : { provider: "deepl", label: "DeepL", configured: true, source: "integrations" });
-      setNotice("Personal key saved. It will be used instead of the default key.");
+      setKeyNotice("settings.savedKey");
       await loadLanguages().catch((reason) => {
         setLanguages([]);
         setLanguageError(reason instanceof Error ? reason.message : "Could not load available languages.");
       });
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not save the API key.");
+      setKeyError(reason instanceof Error ? reason.message : "Could not save the API key.");
     } finally {
       setBusy(false);
     }
   }
 
   async function removeKey() {
+    keyAction.current = true;
     setBusy(true);
-    setError("");
-    setNotice("");
+    setKeyError("");
+    setKeyNotice("");
     try {
       const response = await fetch("/api/integrations?provider=deepl", { method: "DELETE" });
       const data = await response.json() as IntegrationsResponse & { error?: string };
       if (!response.ok) throw new Error(data.error || "Could not delete the API key.");
+      setKey("");
       const updated = data.integrations?.[0];
       setIntegration((current) => current
         ? {
@@ -169,33 +251,33 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
             source: updated?.source ?? null,
           }
         : null);
-      setNotice(
+      setKeyNotice(
         updated?.source === "default"
-          ? "Personal key removed. The shared beta key is now active."
-          : "The key saved on this page was deleted."
+          ? "settings.removedKey"
+          : "settings.deletedKey"
       );
       await loadLanguages().catch((reason) => {
         setLanguages([]);
         setLanguageError(reason instanceof Error ? reason.message : "Could not load available languages.");
       });
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not delete the API key.");
+      setKeyError(reason instanceof Error ? reason.message : "Could not delete the API key.");
     } finally {
       setBusy(false);
     }
   }
 
   const sourceText = integration?.source === "integrations"
-    ? "The key is encrypted and saved only for this account."
+    ? "settings.accountKey"
     : integration?.source === "default"
-      ? "Using the shared beta translation key. You can also connect your own key below."
-      : "The key is not configured yet.";
+      ? "settings.defaultKey"
+      : "settings.noKey";
 
   if (loading) {
     return (
       <>
         <SiteNavigation active="settings" focus={focus} account={<span aria-live="polite" className="site-account-name">{t("auth.checking")}</span>} />
-        <main className="page-shell page-shell--narrow">
+        <main className={focus ? "page-shell preferences" : "page-shell page-shell--narrow"}>
           <header className="page-header">
             <p className="eyebrow">Unmumble</p>
             <h1>{t("nav.settings")}</h1>
@@ -207,32 +289,8 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
     );
   }
 
-  if (focus && !session) {
-    return (
-      <>
-        <SiteNavigation active="settings" focus account={<GuestSignInLink returnTo="/settings" />} />
-        <main className="page-shell preferences">
-          <header className="page-header"><h1>{t("nav.settings")}</h1></header>
-          <section className="settings-line" aria-labelledby="guest-account">
-            <div><h2 id="guest-account">{t("settings.guestAccount")}</h2><p>{t("settings.guestHint")}</p></div>
-            <div>
-              <p>{t("settings.signInSync")}</p>
-              <ButtonLink href={signInHref("/settings")} native variant="primary">{t("auth.google")}</ButtonLink>
-              <DemoAccess />
-            </div>
-          </section>
-          <AppearanceSettings />
-          <InterfaceLanguageSettings />
-          <InstallSettings />
-          <ExtensionLink />
-          <AssistantLink />
-          <AccountSafety />
-        </main>
-      </>
-    );
-  }
-
   if (!session) {
+    if (focus) return <SettingsLayout session={null} />;
     return (
       <>
         <SiteNavigation
@@ -259,27 +317,36 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
     );
   }
 
+  const speechOnly = languages.some(item => item.code === nativeLanguage && item.speechOnly);
   const languageField = (
     <div className="native-language-field">
       <NativeLanguageCombobox
-        disabled={savingLanguage || languages.length === 0}
+        describedBy={focus ? "native-purpose native-hint" : "native-hint"}
+        disabled={savingLanguage || busy || languages.length === 0}
         languages={languages}
         onSelect={(code) => void saveLanguage(code)}
         value={nativeLanguage}
       />
       {savingLanguage && <output className="native-language-status">{t("settings.saving")}</output>}
+      {languageSaved && !languageError && (
+        <output className="settings-saved"><CheckIcon size={16} />{t("settings.savedLanguage")}</output>
+      )}
       {languageError && <p className="native-language-error" role="alert">{t(languageError)}</p>}
       {!languageError && languages.length === 0 && (
         <p className="native-language-hint">
           {integration?.configured ? t("settings.languagesUnavailable") : t("settings.chooseHint")}
         </p>
       )}
-      <p className="native-language-hint">{t(languages.some(item => item.code === nativeLanguage && item.speechOnly)
-        ? "settings.unsupportedTranslation" : "settings.translationsHint")}</p>
+      <p id="native-hint" className="native-language-hint">
+        {t(speechOnly ? "settings.unsupportedTranslation" : "settings.translationsHint")}
+      </p>
     </div>
   );
   const keyForm = (
-    <div className="settings-card__form">
+    <form className="settings-card__form" onSubmit={event => {
+      event.preventDefault();
+      if (!busy && !savingLanguage) void saveKey();
+    }}>
       {session.id.startsWith("demo:play-") && <Notice>{t("demo.shared")}</Notice>}
       <Field
         htmlFor="deepl-key"
@@ -288,6 +355,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
         <TextInput
           autoComplete="new-password"
           id="deepl-key"
+          disabled={busy}
           onChange={(event) => setKey(event.target.value)}
           placeholder={focus ? t("settings.pasteKey") :
             integration?.source === "integrations"
@@ -301,69 +369,57 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
         />
       </Field>
       <div className="settings-card__actions">
-        <Button disabled={!key.trim()} loading={busy} onClick={() => void saveKey()} variant="primary">
+        <Button disabled={savingLanguage || !key.trim()} loading={busy} type="submit" variant="primary">
           {integration?.source === "integrations" ? t("settings.replace") : t("settings.save")}
         </Button>
         {integration?.source === "integrations" && (
-          <Button disabled={busy} onClick={() => void removeKey()} quietDanger>
+          <Button disabled={busy || savingLanguage} onClick={() => void removeKey()} quietDanger>
             {t("settings.delete")}
           </Button>
         )}
       </div>
+    </form>
+  );
+  const keyFeedback = (keyError || keyNotice) && (
+    <div ref={keyResult} className="settings-key-result">
+      {keyError && <Notice tone="danger">{t(keyError)}</Notice>}
+      {keyNotice && <Notice tone="success">{t(keyNotice)}</Notice>}
     </div>
   );
   if (focus) {
     return (
-      <>
-        <SiteNavigation active="settings" focus account={<SignedInSiteAccount />} />
-        <main className="page-shell preferences">
-          <header className="page-header"><h1>{t("nav.settings")}</h1></header>
-          <div className="page-notices">
-            {error && <Notice tone="danger">{t(error)}</Notice>}
-            {notice && <Notice tone="success">{t(notice)}</Notice>}
+      <SettingsLayout session={session}>
+        <section className="settings-line" aria-labelledby="language-heading">
+          <div>
+            <h3 id="language-heading">{t("settings.nativeLanguage")}</h3>
+            <p id="native-purpose">{t(speechOnly ? "settings.speechOnly" : "settings.nativePurpose")}</p>
           </div>
-          <section className="settings-line settings-account" aria-labelledby="account-heading">
-            <h2 id="account-heading">{t("settings.account")}</h2>
-            <div>
-              <p className="settings-email">{session.email}</p>
-              <ButtonLink href="/progress" native size="sm">{t("progress.title")} <ArrowUpRightIcon size={16} /></ButtonLink>
-              {session.id.startsWith("demo:play-") && <Notice>{t("demo.shared")}</Notice>}
-            </div>
-          </section>
-          {session.subscriptionsVisible && <SubscriptionPanel />}
-          <AppearanceSettings />
-          <InterfaceLanguageSettings />
-          <div className="settings-line">
-            <h2>{t("tour.settings")}</h2>
-            <div className="settings-tours">
-              <ButtonLink href="/practice?tour=1" native>{t("tour.practice")} <ArrowUpRightIcon size={16} /></ButtonLink>
-              <ButtonLink href={listenHref("figure out") + "&tour=1"} native>{t("tour.trainer")} <ArrowUpRightIcon size={16} /></ButtonLink>
-            </div>
+          {languageField}
+        </section>
+        <section className="settings-translation" aria-labelledby="translation-heading">
+          <div className="settings-provider">
+            <h3 id="translation-heading">DeepL</h3>
+            <Badge tone={integration?.configured ? "success" : "neutral"}>
+              {integration?.configured ? t("settings.connected") : t("settings.disconnected")}
+            </Badge>
           </div>
-          <InstallSettings />
-          <ExtensionLink />
-          <AssistantLink />
-          <section className="settings-line" aria-labelledby="language-heading">
-            <div><h2 id="language-heading">{t("settings.nativeLanguage")}</h2><p>{t("settings.nativePurpose")}</p></div>
-            {languageField}
-          </section>
-          <section className="settings-line" aria-labelledby="translation-heading">
-            <div>
-              <h2 id="translation-heading">DeepL</h2>
-              <p>{integration?.configured ? t("settings.connected") : t("settings.disconnected")}</p>
-            </div>
-            <div>
-              <p>{integration?.source === "default" ? t("settings.betaKey") : t(sourceText)}</p>
-              <details className="key-details" open={!integration?.configured}>
-                <summary>{integration?.source === "integrations" ? t("settings.manageKey") : t("settings.connectKey")}</summary>
-                {keyForm}
-                <p>{t("settings.encrypted")}</p>
-              </details>
-            </div>
-          </section>
-          <AccountSafety />
-        </main>
-      </>
+          <p>{integration?.source === "default" ? t("settings.betaKey") : t(sourceText)}</p>
+          <details className="key-details" open={!integration?.configured}
+            onToggle={event => {
+              if (event.currentTarget.open && integration?.configured) {
+                event.currentTarget.scrollIntoView({ block: "nearest" });
+              }
+            }}
+          >
+            <summary ref={keySummary}>
+              {integration?.source === "integrations" ? t("settings.manageKey") : t("settings.connectKey")}
+            </summary>
+            {keyForm}
+            <p>{t("settings.encrypted")}</p>
+          </details>
+          {keyFeedback}
+        </section>
+      </SettingsLayout>
     );
   }
 
@@ -382,10 +438,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           <p>{t("settings.services")}</p>
         </header>
 
-        <div className="page-notices">
-          {error && <Notice tone="danger">{t(error)}</Notice>}
-          {notice && <Notice tone="success">{t(notice)}</Notice>}
-        </div>
+        <div className="page-notices">{keyFeedback}</div>
 
         <div className="settings-card-stack">
           {session.subscriptionsVisible && <SubscriptionPanel />}

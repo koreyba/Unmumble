@@ -17,6 +17,8 @@ export { cx } from "./cx";
 export { EmptyState, ListSkeleton } from "./empty-state";
 export { Field, SearchField, SelectInput, TextArea, TextInput } from "./field";
 export {
+  AppearanceIcon,
+  AppsIcon,
   ArrowUpRightIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -27,6 +29,7 @@ export {
   MoreIcon,
   PlayIcon,
   PlusIcon,
+  ProfileIcon,
   ProgressIcon,
   SearchIcon,
   SettingsIcon,

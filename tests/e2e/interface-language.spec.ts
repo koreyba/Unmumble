@@ -112,7 +112,7 @@ test("Russian can be selected independently of the learner's translation languag
   await page.reload();
   const picker = page.getByRole("combobox", { name: "Язык интерфейса" });
   await expect(picker).toHaveValue("ru");
-  await expect(page.getByRole("combobox", { name: "Родной язык" })).toHaveValue("Ukrainian");
+  await expect(page.getByRole("combobox", { name: "Родной язык" })).toHaveValue("Украинский");
   await expect(page.locator("#interface-language-status")).toBeEmpty();
   await picker.selectOption("auto");
   await expect(page.locator("html")).toHaveAttribute("lang", "es");

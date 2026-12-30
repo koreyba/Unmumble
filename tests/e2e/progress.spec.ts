@@ -26,7 +26,7 @@ test.beforeEach(async ({ page, isMobile }) => {
 });
 
 async function stubProgress(page: Page, events: ProgressEvent[] = []) {
-  const account = { waiting: 0, joined: false, goal: 5, offline: false, writes: [] as unknown[] };
+  const account = { awards: false, waiting: 0, joined: false, goal: 5, offline: false, writes: [] as unknown[] };
   await page.route(/\/api\/progress(?:\?.*)?$/, route => {
     const request = route.request();
     expect(new URL(request.url()).searchParams.get("timeZone")).toBe(timeZone);
@@ -39,12 +39,15 @@ async function stubProgress(page: Page, events: ProgressEvent[] = []) {
       if ("joined" in body) account.joined = body.joined;
     }
     const json: ProgressResponse = {
+      ...(account.awards ? { newStars: { saved: 1 } } : {}),
       personal: buildProgress(events, now, timeZone, account.goal, {
+        tomorrow: events.length,
         visits: ["2026-12-22"], saved: 1, waiting: account.waiting, ready: events.length || account.waiting ? 0 : 1,
         learned: 0, messages: 0, listened: 0, videos: 0,
       }),
       league: account.joined ? leaderboard : null,
     };
+    account.awards = false;
     return route.fulfill({ json });
   });
   return account;
@@ -85,6 +88,37 @@ test("a learner sets a goal, practises a first card and returns to see today's p
   await expect(main).toContainText(/1\s*\/\s*20/);
   await expect(main.locator(".progress-goal a")).toHaveAttribute("href", "/library");
   await expect(main).toContainText("Come back to a card on another day");
+});
+
+test("Back while a goal save is in flight reconciles the result without sending it twice", async ({ page }) => {
+  await stubAccount(page);
+  const account = await stubProgress(page);
+  await page.route("**/chat", route => route.fulfill({ contentType: "text/html", body: "<main>Chat</main>" }));
+  let finish!: () => void;
+  const gate = new Promise<void>(resolve => { finish = resolve; });
+  let saves = 0;
+  await page.route(/\/api\/progress\?/, async route => {
+    const goal = route.request().postDataJSON()?.goal;
+    if (!goal) return route.fallback();
+    saves++;
+    await gate;
+    account.goal = goal;
+    await route.fulfill({ status: 204 });
+  });
+  await page.goto("/progress");
+  const twenty = page.getByRole("button", { name: "20", exact: true });
+  try {
+    await twenty.click();
+    await expect.poll(() => saves).toBe(1);
+    await page.locator(".progress-chat a").click();
+    await page.waitForURL("**/chat");
+    await page.goBack();
+    await expect(twenty).toHaveAttribute("aria-pressed", "false");
+  } finally {
+    finish();
+  }
+  await expect(twenty).toHaveAttribute("aria-pressed", "true");
+  expect(saves).toBe(1);
 });
 
 test("joining shows nearby learners and a shared rank, leaving hides the leaderboard", async ({ page }) => {
@@ -200,4 +234,88 @@ test.describe("long localized headings", () => {
       await expect(trigger).toBeFocused();
     }
   });
+});
+
+test("only new progress moves the ring and only new server awards sparkle", async ({ page }) => {
+  await stubAccount(page);
+  const events = [{ phraseId: "one", practicedAt: reviewEvaluatedAt, rating: "good" }];
+  const account = await stubProgress(page, events);
+  account.awards = true;
+  await page.goto("/progress");
+  const ring = page.locator(".progress-arc");
+  await expect(ring).toHaveCSS("animation-name", "progress-draw");
+  await expect(page.locator(".progress-stars [data-new=true] svg")).toHaveCSS("animation-name", "progress-pop");
+  await expect(page.locator(".progress-award-xp")).toHaveText("+5 XP");
+  await expect(page.locator(".progress-streak")).toContainText("Cards scheduled for tomorrow · 1");
+  await page.reload();
+  await expect(ring).toHaveCSS("animation-name", "none");
+  await expect(page.locator(".progress-award-xp")).toHaveCount(0);
+  await page.getByRole("button", { name: "10", exact: true }).click();
+  await expect(ring).toHaveAttribute("stroke-dashoffset", "90");
+  await expect(ring).toHaveCSS("animation-name", "none");
+  events.push({ ...events[0], phraseId: "two" });
+  await page.reload();
+  await expect(ring).toHaveCSS("animation-name", "progress-draw");
+  await expect(page.locator(".progress-ring")).toHaveCSS("--previous", "0.1");
+});
+
+test("a medal opens its milestones, cycles with keys, and restores focus on Escape", async ({ page }) => {
+  await stubAccount(page);
+  await stubProgress(page);
+  await page.goto("/progress");
+  const first = page.locator(".progress-badges button").first();
+  await first.focus();
+  await page.keyboard.press("Enter");
+  const sheet = page.getByRole("dialog");
+  await expect(sheet).toHaveAccessibleName("Cards added");
+  await expect(sheet).toContainText("To the next star · 24");
+  await expect(sheet.locator(".medal-levels [data-earned=true]")).toHaveCount(1);
+  const next = sheet.getByRole("button", { name: "Next" });
+  await page.keyboard.press("ArrowLeft");
+  await expect(sheet.locator("a")).toHaveAttribute("href", "/chat");
+  await next.click();
+  await expect(sheet).toHaveAccessibleName("Cards added");
+  await page.keyboard.press("ArrowRight");
+  await expect(sheet.locator("a")).toHaveAttribute("href", "/practice?tab=review");
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(first).toBeFocused();
+});
+
+test("reduced motion keeps the final ring, new star and medal details usable", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await stubAccount(page);
+  const account = await stubProgress(page, [{ phraseId: "one", practicedAt: reviewEvaluatedAt, rating: "good" }]);
+  account.awards = true;
+  await page.goto("/progress");
+  await expect(page.locator(".progress-arc")).toHaveAttribute("stroke-dashoffset", "80");
+  await expect(page.locator(".progress-arc")).toHaveCSS("animation-name", "none");
+  await expect(page.locator(".progress-stars [data-new=true] svg")).toHaveCSS("animation-name", "none");
+  await page.locator(".progress-badges button").first().click();
+  await expect(page.locator(".medal-showcase .progress-medal")).toHaveCSS("animation-name", "none");
+  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("narrow screens keep keyboard controls and failed goal saves visible", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 570 });
+  await stubAccount(page);
+  const account = await stubProgress(page);
+  await page.goto("/progress");
+  await page.locator(".progress-xp .ui-help__trigger").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "5", exact: true })).toBeFocused();
+  const ten = page.getByRole("button", { name: "10", exact: true });
+  await ten.press("Space");
+  await expect(ten).toHaveAttribute("aria-pressed", "true");
+  await expect(ten).toBeFocused();
+  account.offline = true;
+  await page.getByRole("button", { name: "20", exact: true }).click();
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("Couldn’t confirm the change");
+  await expect.poll(() => alert.evaluate(element => element.getBoundingClientRect().bottom)).toBeLessThan(504);
+  await expect(ten).toHaveAttribute("aria-pressed", "true");
 });

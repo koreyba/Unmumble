@@ -60,7 +60,12 @@ export function legacyYoutubeProgressStorageKeys(userId: string | null | undefin
 
 let inFlightSessionPromise: Promise<AccountSessionUser | null> | null = null;
 
-export async function accountSession(fetcher: SessionFetcher = fetch) {
+export function accountSession(fetcher: SessionFetcher = fetch) {
+  return readAccountSession(fetcher).catch(() => null);
+}
+
+// Personal pages can distinguish a signed-out visitor from a temporary outage.
+export async function readAccountSession(fetcher: SessionFetcher = fetch) {
   if (fetcher === fetch && inFlightSessionPromise) {
     return inFlightSessionPromise;
   }
@@ -71,7 +76,7 @@ export async function accountSession(fetcher: SessionFetcher = fetch) {
         cache: "no-store",
         credentials: "same-origin",
       });
-      if (!response.ok) return null;
+      if (!response.ok) throw new Error("Session unavailable");
       const data = await response.json() as { user?: Partial<AccountSessionUser> | null };
       if (!data.user || typeof data.user.id !== "string" || !data.user.id) {
         trackProgressVisits(null);
@@ -86,8 +91,6 @@ export async function accountSession(fetcher: SessionFetcher = fetch) {
         email: typeof data.user.email === "string" ? data.user.email : "",
         name: typeof data.user.name === "string" ? data.user.name : "",
       };
-    } catch {
-      return null;
     } finally {
       if (fetcher === fetch) {
         inFlightSessionPromise = null;

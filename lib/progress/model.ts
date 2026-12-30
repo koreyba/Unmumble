@@ -4,6 +4,15 @@ export const GOALS = [5, 10, 20] as const;
 export const DEFAULT_GOAL = GOALS[0];
 export const WEEK_BONUS = 10;
 export const STAR_BONUS = 5;
+export const MILESTONES = {
+  saved: [1, 25, 100],
+  reviews: [1, 25, 100],
+  learned: [1, 10, 50],
+  listened: [1, 10, 50],
+  videos: [1, 5, 20],
+  words: [1, 3, 10],
+} as const;
+export type AchievementId = keyof typeof MILESTONES;
 
 export type ProgressEvent = { phraseId: string; practicedAt: string; rating: string };
 export type Activity = {
@@ -13,6 +22,7 @@ export type Activity = {
   saved: number;
   waiting: number;
   ready: number;
+  tomorrow?: number;
   learned: number;
   messages: number;
   listened: number;
@@ -26,6 +36,7 @@ export type League = {
 export type ProgressResponse = {
   personal: PersonalProgress;
   league: League | null;
+  newStars?: Partial<Record<AchievementId, number>>;
   readOnly?: boolean;
 };
 
@@ -57,15 +68,10 @@ function visitRewards(dates: string[], today: number) {
 
 // Counts are live, but an earned star survives content deletion and a new chat window.
 function achievements({ saved, learned, chat, listened, videos, awards }: Activity, returns: number) {
-  const tracks = [
-    ["saved", saved, [1, 25, 100]],
-    ["reviews", returns, [1, 25, 100]],
-    ["learned", learned, [1, 10, 50]],
-    ["listened", listened, [1, 10, 50]],
-    ["videos", videos, [1, 5, 20]],
-    ["words", chat?.words ?? 0, [1, 3, 10]],
-  ] as const;
-  return tracks.map(([id, count, targets]) => {
+  const counts = { saved, reviews: returns, learned, listened, videos, words: chat?.words ?? 0 };
+  return (Object.keys(MILESTONES) as AchievementId[]).map(id => {
+    const count = counts[id];
+    const targets = MILESTONES[id];
     const stars = Math.max(awards?.[id] ?? 0, targets.filter(target => target <= count).length);
     return { id, count, stars, next: targets[stars] ?? null };
   });
@@ -121,6 +127,7 @@ export function buildProgress(
     goal, week, previous, ...visits, badges, stars, practice,
     xp: practice + visits.weeks * WEEK_BONUS + stars * STAR_BONUS,
     ready: activity.ready,
+    tomorrow: activity.tomorrow ?? 0,
     waiting: activity.waiting,
     messages: activity.messages,
     chat: activity.chat ?? { words: 0, withVoice: 0 },

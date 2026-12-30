@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { Button, ButtonLink, Card, CheckIcon, ChevronRightIcon, InfoPopover } from "@/app/components/ui";
-import { GOALS, STAR_BONUS, WEEK_BONUS, type PersonalProgress } from "@/lib/progress/model";
+import { GOALS, STAR_BONUS, WEEK_BONUS, type PersonalProgress, type ProgressResponse } from "@/lib/progress/model";
+import type { Feedback } from "@/lib/progress/feedback";
+import { GoalRing } from "./goal-ring";
+import { MedalDetails } from "./medal-details";
 import { Flame, Medal, Spark } from "./art";
 
+type Awards = Pick<ProgressResponse, "newStars">;
 type Personal = { personal: PersonalProgress };
 
 function ProgressHelp({ title, text }: { title: string; text: string }) {
@@ -15,16 +19,22 @@ function ProgressHelp({ title, text }: { title: string; text: string }) {
   }, [open]);
 
   return (
-    <InfoPopover label={title} title={title} open={open} onOpenChange={setOpen} align="end">
-      <span ref={content}>{text}</span>
-    </InfoPopover>
+    <div onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+    }}>
+      <InfoPopover label={title} title={title} open={open} onOpenChange={setOpen} align="end">
+        <span ref={content}>{text}</span>
+      </InfoPopover>
+    </div>
   );
 }
 
-export function Experience({ total }: { total: number }) {
+export function Experience({ total, newStars }: { total: number } & Awards) {
+  const bonus = Object.values(newStars ?? {}).reduce((sum, n) => sum + n, 0) * STAR_BONUS;
   const t = useTranslate();
   return (
     <div className="progress-xp">
+      {bonus > 0 && <span className="progress-award-xp" role="status">{`+${bonus} XP`}</span>}
       <Spark />
       <strong>{total}</strong> {t("progress.total")}
       <ProgressHelp title={t("progress.total")} text={t("progress.xpHelp", { star: STAR_BONUS, bonus: WEEK_BONUS })} />
@@ -40,7 +50,8 @@ function nextAction({ ready, waiting, badges }: PersonalProgress, complete: bool
   return { href: "/library", label: "nav.library", hint: empty ? "progress.first" : "progress.caughtUp" };
 }
 
-export function DailyGoal({ personal, saving, onChange }: Personal & {
+export function DailyGoal({ personal, feedback, saving, onChange }: Personal & {
+  feedback?: Feedback;
   saving: boolean; onChange?: (goal: number) => void;
 }) {
   const t = useTranslate();
@@ -50,24 +61,13 @@ export function DailyGoal({ personal, saving, onChange }: Personal & {
   const action = nextAction(personal, complete);
   return (
     <Card as="section" className="progress-goal">
-      <div className="progress-ring" role="progressbar" aria-label={t("progress.cards")}
-        aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(today, goal)} aria-valuetext={`${today} / ${goal}`}>
-        <svg aria-hidden="true" viewBox="0 0 124 124">
-          <defs>
-            <linearGradient id="goal-sun" x1="0" x2="1" y1="0" y2="1">
-              <stop stopColor="#f73938" /><stop offset=".6" stopColor="#ff6643"/><stop offset="1" stopColor="#ffb02f"/>
-            </linearGradient>
-          </defs>
-          <circle cx="62" cy="62" r="55" stroke="var(--hairline)" />
-          <circle cx="62" cy="62" r="55" stroke="url(#goal-sun)" pathLength="100"
-            strokeLinecap="round" strokeDasharray="100" strokeDashoffset={100 * (1 - Math.min(1, today / goal))} />
-        </svg>
-        <span><b>{today}</b> / {goal}</span>
-        <small>{t("progress.cards")}</small>
-      </div>
+      <GoalRing personal={personal} feedback={feedback} />
       <div className="progress-goal-copy">
-        <h2 aria-live="polite">{t(complete ? "progress.done" : "progress.goal")}</h2>
-        {onChange && <div role="group" aria-label={t("progress.goal")} className="progress-picker">
+        <h2 aria-live="polite">
+          <span aria-hidden={complete}>{t("progress.goal")}</span>
+          <span aria-hidden={!complete}>{t("progress.done")}</span>
+        </h2>
+        {onChange && <div role="group" aria-label={t("progress.goal")} className="progress-picker" data-goal={goal}>
           {GOALS.map(value => (
             <Button key={value} aria-pressed={value === goal} disabled={saving}
               onClick={() => value !== goal && onChange(value)} size="sm" pill>{value}</Button>
@@ -82,14 +82,14 @@ export function DailyGoal({ personal, saving, onChange }: Personal & {
   );
 }
 
-export function Streak({ personal }: Personal) {
+export function Streak({ personal, newVisit }: Personal & { newVisit?: boolean }) {
   const t = useTranslate();
   const { streak, visitedToday, best } = personal;
   const step = streak ? (streak - 1) % 7 + 1 : 0;
   const prompt = visitedToday && step === 7 ? "progress.earned"
     : visitedToday && step === 6 ? "progress.tomorrow" : "progress.bonus";
   return (
-    <Card as="section" className="progress-streak">
+    <Card as="section" className="progress-streak" data-arrival={newVisit}>
       <div className="progress-run">
         <Flame />
         <strong>{streak}</strong>
@@ -97,22 +97,22 @@ export function Streak({ personal }: Personal) {
       </div>
       <div className="progress-days" aria-hidden="true">
         {Array.from({ length: 7 }, (_, i) => (
-          <span key={i} data-earned={i < step}>
+          <span key={i} data-earned={i < step} data-current={i + 1 === step}>
             {i === 6 ? <Spark /> : i < step ? <CheckIcon /> : i + 1}
           </span>
         ))}
       </div>
-      <p>{t(prompt, { bonus: WEEK_BONUS })}</p>
+      <div className="progress-streak-hint">
+        <p>{t(prompt, { bonus: WEEK_BONUS })}</p>
+        {personal.tomorrow > 0 && <p>{t("progress.dueTomorrow", { count: personal.tomorrow })}</p>}
+      </div>
     </Card>
   );
 }
 
-const destinations = {
-  saved: "/library", reviews: "/practice?tab=review", learned: "/practice?tab=learnt", listened: "/library", videos: "/videos", words: "/chat",
-};
-
-export function Achievements({ personal }: Personal) {
+export function Achievements({ personal, newStars }: Personal & Awards) {
   const t = useTranslate();
+  const [selected, setSelected] = useState<number>();
   return (
     <section className="progress-collection">
       <div className="progress-heading">
@@ -123,19 +123,27 @@ export function Achievements({ personal }: Personal) {
         </div>
       </div>
       <ul className="progress-badges">
-        {personal.badges.map(({ id, count, stars, next }) => (
+        {personal.badges.map(({ id, count, stars, next }, index) => (
           <li key={id}>
-            <a href={destinations[id]} data-unlocked={stars > 0}>
+            <button type="button" aria-haspopup="dialog" data-unlocked={stars > 0}
+              data-awarded={!!newStars?.[id]} onClick={() => setSelected(index)}>
               <Medal id={id} />
               <span className="progress-stars" role="img" aria-label={t("progress.stars", { count: stars })}>
-                {[1, 2, 3].map(n => <Spark key={n} filled={n <= stars} />)}
+                {[1, 2, 3].map(n => (
+                  <span key={n} data-new={n <= stars && n > stars - (newStars?.[id] ?? 0)}>
+                    <Spark filled={n <= stars} />
+                  </span>
+                ))}
               </span>
               <span className="progress-count">{count}{next && <small> / {next}</small>}</span>
               <span>{t("progress." + id)}</span>
-            </a>
+            </button>
           </li>
         ))}
       </ul>
+      {selected !== undefined && (
+        <MedalDetails personal={personal} index={selected} onChange={setSelected} onClose={() => setSelected(undefined)} />
+      )}
     </section>
   );
 }

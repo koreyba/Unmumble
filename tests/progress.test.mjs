@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { markProgressViewed } from "../lib/progress/feedback.ts";
 import { buildProgress, DEFAULT_GOAL } from "../lib/progress/model.ts";
 
 const now = new Date("2026-03-30T16:00:00.000Z");
@@ -75,4 +76,18 @@ test("milestones survive a smaller collection and chat volume alone never gives 
   assert.equal(p.xp, 20);
   assert.deepEqual(p.badges[0], { id: "saved", count: 0, stars: 2, next: 100 });
   assert.equal(snapshot([], { messages: 200 }).xp, 0);
+});
+
+test("the ring resumes from the last displayed total per account and local date", () => {
+  const values = new Map();
+  const storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
+  const entry = snapshot([card("p", 30)], { visits: [visit(30)] });
+  assert.deepEqual(markProgressViewed("A", entry, storage), { from: 0, newVisit: true });
+  assert.deepEqual(markProgressViewed("A", entry, storage), { from: undefined, newVisit: false });
+  assert.deepEqual(markProgressViewed("B", entry, storage), { from: 0, newVisit: true });
+  const grown = snapshot([card("p", 30), card("q", 30)], { visits: [visit(30)] });
+  assert.equal(markProgressViewed("A", grown, storage).from, 1);
+  assert.equal(markProgressViewed("A", entry, storage).from, undefined);
+  const next = buildProgress([card("r", 31)], new Date("2026-03-31T12:00Z"), "UTC", 5);
+  assert.equal(markProgressViewed("B", next, storage).from, 0);
 });

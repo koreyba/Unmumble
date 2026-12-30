@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   accountSession,
+  readAccountSession,
   completeSignOut,
   signInHref,
   waitForProgressVisit,
@@ -26,6 +27,12 @@ test("account session safely falls back to guest for invalid or unavailable resp
   assert.equal(await accountSession(async () => Response.json({ user: { id: "" } })), null);
   assert.equal(await accountSession(async () => new Response("bad", { status: 503 })), null);
   assert.equal(await accountSession(async () => { throw new Error("offline"); }), null);
+});
+
+test("personal pages can retry a session outage without signing the learner out", async () => {
+  await assert.rejects(readAccountSession(async () => new Response(null, { status: 503 })));
+  await assert.rejects(readAccountSession(async () => { throw new Error("offline"); }));
+  assert.equal(await readAccountSession(async () => Response.json({ user: null })), null);
 });
 
 test("visits never delay session discovery and failed writes retry without persistent storage", async t => {

@@ -212,6 +212,35 @@ it("only accepts a trusted server-dated visit in the active personal account", a
   expect((await progress(bob)).personal.streak).toBe(0);
 });
 
+it("counts only Learning Now reviews scheduled inside tomorrow's local DST boundaries", async () => {
+  const saturday = new Date("2026-03-28T15:00:00Z");
+  const due = [
+    "2026-03-28T22:59:59.999Z", // Today.
+    "2026-03-28T23:00:00.000Z", // Sunday starts here.
+    "2026-03-29T21:59:59.999Z",
+    "2026-03-29T22:00:00.000Z", // Monday, after a 23-hour Sunday.
+    "2026-03-27T14:00:00.000Z", // Overdue.
+    "2026-03-29T10:00:00.000Z", // Learned.
+    "2026-03-29T11:00:00.000Z", // To learn.
+  ];
+  await env.DB.batch(cards.map(card => env.DB.prepare(`
+    INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
+    VALUES (?, ?, 'learning_now', 'x', 'x')
+  `).bind(alice, card)));
+  await recordPracticeReviews(env.DB, alice, due.map((_, i) => ({ phraseId: cards[i], rating: "good" })),
+    new Date("2026-03-25T10:00:00Z"));
+  await env.DB.batch([
+    ...due.map((time, i) => env.DB.prepare(`
+      UPDATE phrase_practice_state SET next_review_at = ? WHERE user_id = ? AND phrase_id = ?
+    `).bind(time, alice, cards[i])),
+    env.DB.prepare("UPDATE phrase_progress SET status = 'learnt' WHERE user_id = ? AND phrase_id = ?").bind(alice, cards[5]),
+    env.DB.prepare("UPDATE phrase_progress SET status = 'to_learn' WHERE user_id = ? AND phrase_id = ?").bind(alice, cards[6]),
+  ]);
+  const result = await getProgress(env.DB, alice, "Europe/Zagreb", saturday);
+  expect(result.personal).toMatchObject({ tomorrow: 2, ready: 3, waiting: 1 });
+  expect((await getProgress(env.DB, bob, "Europe/Zagreb", saturday)).personal.tomorrow).toBe(0);
+});
+
 it("counts a local day once across devices and clears visits on account deletion", async () => {
   const zone = "Europe/Zagreb";
   const record = (date: string) => recordVisit(env.DB, alice, zone, new Date(date));
@@ -302,6 +331,7 @@ it("matches saved words and phrases in the latest 50 personal chat turns, skippi
   expect(JSON.stringify(result)).not.toMatch(/alpha|beta|gamma|figure out|spoken:|dictation:|example:/i);
   const claimed = await progress(alice, { claim: true });
   expect(claimed.personal.badges.find(badge => badge.id === "words")).toMatchObject({ count: 4, stars: 2 });
+  expect(claimed.newStars).toEqual({ saved: 1, words: 2 });
   await env.DB.prepare("DELETE FROM ai_chats WHERE user_id = ?").bind(alice).run();
   const after = await progress(alice);
   expect(after.personal.chat).toEqual({ words: 0, withVoice: 0 });
@@ -318,13 +348,16 @@ it("only an explicit server-calculated claim preserves stars through card deleti
     INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
     VALUES (?, ?, 'learnt', 'x', 'x')
   `).bind(alice, cards[0]).run();
-  expect((await progress(alice)).personal.stars).toBe(2);
-  await progress(alice, { goal: 20 });
-  await progress(alice, { joined: true });
+  const preview = await progress(alice);
+  expect(preview.personal.stars).toBe(2);
+  expect(preview).not.toHaveProperty("newStars");
+  expect(await progress(alice, { goal: 20 })).not.toHaveProperty("newStars");
+  expect(await progress(alice, { joined: true })).not.toHaveProperty("newStars");
   expect(await awards()).toEqual([]);
 
   const claim = () => progress(alice, { claim: true });
   const snapshots = await Promise.all([claim(), claim(), claim()]);
+  expect(snapshots.flatMap(result => result.newStars ?? [])).toEqual([{ saved: 1, learned: 1 }]);
   for (const result of snapshots) {
     expect(result.personal).toMatchObject({ stars: 2, goal: 20, practice: 0 });
     expect(result.league?.rows[0].points).toBe(0);
@@ -332,6 +365,7 @@ it("only an explicit server-calculated claim preserves stars through card deleti
   expect(await awards()).toEqual([{ track: "learned", stars: 1 }, { track: "saved", stars: 1 }]);
   await env.DB.prepare("DELETE FROM phrase_progress WHERE user_id = ?").bind(alice).run();
   const after = await claim();
+  expect(after).not.toHaveProperty("newStars");
   expect(after.personal.stars).toBe(2);
   expect(after.personal.badges.every(badge => badge.count === 0)).toBe(true);
   expect((await progress(bob)).personal.stars).toBe(0);
@@ -356,17 +390,31 @@ function delayedClaim(interleave: () => Promise<void>) {
   return getProgress(db, alice, "UTC", now, { claim: true });
 }
 
-it("a late claim cannot overwrite a higher award earned in another tab", async () => {
-  const video = (id: string) => env.DB.prepare(`
+function playedVideo(id: string) {
+  return env.DB.prepare(`
     INSERT INTO saved_videos (id, user_id, youtube_video_id, first_played_at, created_at, updated_at)
     VALUES (?1, ?2, ?1, 'x', 'x', 'x')
   `).bind(id, alice);
-  await video("first").run();
-  await delayedClaim(async () => {
-    await env.DB.batch(["2", "3", "4", "5"].map(video));
-    expect((await progress(alice, { claim: true })).personal.stars).toBe(2);
+}
+
+it("reports only the remaining level if another tab claims the first one between read and write", async () => {
+  await env.DB.batch(["1", "2", "3", "4", "5"].map(playedVideo));
+  const delayed = await delayedClaim(async () => {
+    await env.DB.prepare("DELETE FROM saved_videos WHERE user_id = ? AND id <> '1'").bind(alice).run();
+    expect((await progress(alice, { claim: true })).newStars).toEqual({ videos: 1 });
+  });
+  expect(delayed.newStars).toEqual({ videos: 1 });
+  expect((await progress(alice, { claim: true })).newStars).toBeUndefined();
+});
+
+it("a late claim cannot overwrite a higher award earned in another tab", async () => {
+  await playedVideo("first").run();
+  const delayed = await delayedClaim(async () => {
+    await env.DB.batch(["2", "3", "4", "5"].map(playedVideo));
+    expect((await progress(alice, { claim: true })).newStars).toEqual({ videos: 2 });
     await env.DB.prepare("DELETE FROM saved_videos WHERE user_id = ?").bind(alice).run();
   });
+  expect(delayed).not.toHaveProperty("newStars");
   const result = await progress(alice);
   expect(result.personal.badges.find(badge => badge.id === "videos")).toEqual({
     id: "videos", stars: 2, count: 0, next: 20,
@@ -375,10 +423,11 @@ it("a late claim cannot overwrite a higher award earned in another tab", async (
 
 it("a claim started before account deletion cannot grant awards to a recreated account", async () => {
   await env.DB.prepare("INSERT INTO progress_listens (user_id, phrase_id) VALUES (?, ?)").bind(alice, cards[0]).run();
-  await delayedClaim(async () => {
+  const delayed = await delayedClaim(async () => {
     await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(alice).run();
     await env.DB.prepare("INSERT INTO users (id, created_at, updated_at) VALUES (?, 'new', 'new')").bind(alice).run();
   });
+  expect(delayed).not.toHaveProperty("newStars");
   expect((await progress(alice)).personal.stars).toBe(0);
   expect(await env.DB.prepare("SELECT * FROM progress_awards").first()).toBeNull();
 });

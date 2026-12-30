@@ -15,6 +15,7 @@ test("account deletion only clears the current account and its matching legacy m
     ["unmumble.pendingLogin", "pending"],
     ["unmumble.chatConsent.v1:student%3Aa", "yes"],
     ["unmumble.mediaConsent.v1:student%3Aa", "yes"],
+    ["unmumble.progressView.v1:student%3Aa", "2026-12-30|5|1"],
     ["unmumble.visit.v1:student%3Aa", "2026-12-30"],
     ["unmumble.visit.v1:student%3Ab", "2026-12-30"],
     ["theme", "dark"],

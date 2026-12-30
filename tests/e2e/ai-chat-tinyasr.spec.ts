@@ -20,23 +20,47 @@ async function openLocal(page: Page, native: string) {
   };
 }
 
-test("offers only the user's language and English, remembers the mode and closes on Escape", async ({ page }) => {
+test("offers only Auto and the native language, remembers the mode and closes on Escape", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await openLocal(page, "uk");
   const button = page.getByRole("button", { name: /Dictation language/ });
   await expect(button).toHaveText("Auto");
   await button.click();
   const panel = page.getByRole("group", { name: "Dictation language" });
-  await expect(panel.getByRole("button")).toHaveCount(3);
+  await expect(panel.getByRole("button")).toHaveCount(2);
   await expect(panel).toBeInViewport({ ratio: 0.99 });
-  await expect(panel).toContainText("Українська + English");
-  await panel.getByRole("button", { name: "English", exact: true }).click();
+  await expect(panel.getByRole("button", { name: /^Auto/ })).toContainText("Українська + English");
+  await panel.getByRole("button", { name: "Українська", exact: true }).click();
   await page.reload();
-  await expect(button).toHaveText("EN");
+  await expect(button).toHaveText("UK");
   await button.click();
   await page.keyboard.press("Escape");
   await expect(panel).toBeHidden();
   await expect(button).toBeFocused();
+});
+
+test("a saved English-only choice now starts Auto dictation", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("unmumble:dictation-mode:v1", "en"));
+  await recognizer(page, "auto", "ru");
+  await testMic(page);
+  const { mic, field, cancel } = await openLocal(page, "ru");
+  await expect(page.getByRole("button", { name: /Dictation language/ })).toHaveText("Auto");
+  await mic.click();
+  await expect(field).toHaveValue("what does");
+  await cancel.click();
+});
+
+test("English profiles dictate without a language switcher", async ({ page }) => {
+  await recognizer(page, "native", "en");
+  await testMic(page);
+  const { mic, field, stop } = await openLocal(page, "en-US");
+  await expect(mic).toBeVisible();
+  await expect(page.getByRole("button", { name: /Dictation language/ })).toHaveCount(0);
+  await mic.click();
+  await expect(field).toHaveValue("what does");
+  await expect(page.locator(".ai-chat-dictation small")).toHaveText("EN · TinyASR");
+  await stop.click();
+  await expect(field).toHaveValue("what does it mean?");
 });
 
 async function testMic(page: Page, permission: "pending" | "denied" | "allowed" = "allowed") {
@@ -167,12 +191,13 @@ test("switching tabs during capture releases the microphone", async ({ page }) =
 
 // Keep the real worklet. A deterministic worker lets us test revisions and
 // failure paths independently of the model smoke test in tests/preview.
-async function recognizer(page: Page, mode = "auto", native = "ru", cold = false, deferFinish = false) {
+async function recognizer(page: Page, mode = "auto", native = "ru", cold = false, deferFinish = false,
+  transcript = { live: "what does", queued: "queued", final: "what does it mean?" }) {
   const posts: string[] = [];
   page.on("request", req => {
     if (req.method() === "POST" && req.url().includes("/api/ai/")) posts.push(req.url());
   });
-  await page.addInitScript(({ mode, native, cold, deferFinish }) => {
+  await page.addInitScript(({ mode, native, cold, deferFinish, transcript }) => {
     const source = `
       let ready = false;
       self.onmessage = ({ data }) => {
@@ -183,24 +208,49 @@ async function recognizer(page: Page, mode = "auto", native = "ru", cold = false
             self.postMessage({ type: "preparing" });
           }
           self.postMessage({ type: ready ? "ready" : "error" });
-        } else if (data === null && ${deferFinish}) self.postMessage({ type: "partial", text: "queued", language: "en" });
-        else if (data === null || data === "finish") self.postMessage({ type: "result", text: "what does it mean?" });
+        } else if (data === null && ${deferFinish}) self.postMessage({ type: "partial", text: ${JSON.stringify(transcript.queued)}, language: "en" });
+        else if (data === null || data === "finish") self.postMessage({ type: "result", text: ${JSON.stringify(transcript.final)} });
         else if (data === "progress") self.postMessage({ type: "partial", text: "what does it", language: "en" });
         else if (data instanceof Float32Array && data.length === 1600)
-          self.postMessage({ type: "partial", text: "what does", language: "en" });
+          self.postMessage({ type: "partial", text: ${JSON.stringify(transcript.live)}, language: "en" });
       };
     `;
     window.Worker = class extends Worker {
       constructor(url: string | URL, options?: WorkerOptions) {
         super(options?.name === "tinyasr" ? URL.createObjectURL(new Blob([source], { type: "text/javascript" })) : url, options);
         if (deferFinish && options?.name === "tinyasr") {
+          this.addEventListener("message", event => {
+            if (event.data.type === "partial") document.documentElement.dataset.lastPartial = event.data.text;
+          });
           window.addEventListener("decode-progress", () => this.postMessage("progress"));
           window.addEventListener("decode-finish", () => this.postMessage("finish"));
         }
       }
     };
-  }, { mode, native, cold, deferFinish });
+  }, { mode, native, cold, deferFinish, transcript });
   return posts;
+}
+
+for (const native of ["ru", "uk"]) {
+  test(`Stop ignores late partials and accepts the model's final English and ${native} words`, async ({ page }) => {
+    const live = native === "ru" ? "I have a question. А теперь я говорю" : "I have a question. А тепер я говорю";
+    const queued = "I have a question. Atiperia Govarup.";
+    const final = live + (native === "ru" ? " по-русски." : " українською.");
+    const posts = await recognizer(page, "auto", native, false, true, { live, queued, final });
+    await testMic(page);
+    const { field, mic, stop } = await openLocal(page, native);
+    await field.fill("My draft");
+    await mic.click();
+    await expect(field).toHaveValue("My draft " + live);
+    await stop.click();
+    await expect(page.locator("html")).toHaveAttribute("data-last-partial", queued);
+    await expect(field).toHaveValue("My draft " + live);
+    await page.evaluate(() => window.dispatchEvent(new Event("decode-finish")));
+    await expect(field).toBeEditable();
+    await expect(field).toHaveValue("My draft " + final);
+    await expectReleased(page);
+    expect(posts).toEqual([]);
+  });
 }
 
 for (const stalled of [false, true]) {
@@ -214,11 +264,13 @@ for (const stalled of [false, true]) {
     await expect(field).toHaveValue("Hello what does");
     await stop.click();
     await expectReleased(page);
-    await expect(field).toHaveValue("Hello queued");
+    await expect(page.locator("html")).toHaveAttribute("data-last-partial", "queued");
+    await expect(field).toHaveValue("Hello what does");
     await page.clock.fastForward(10_000);
     if (!stalled) {
       await page.evaluate(() => window.dispatchEvent(new Event("decode-progress")));
-      await expect(field).toHaveValue("Hello what does it");
+      await expect(page.locator("html")).toHaveAttribute("data-last-partial", "what does it");
+      await expect(field).toHaveValue("Hello what does");
     }
     await page.clock.fastForward(7_000);
     if (stalled) {
@@ -284,12 +336,16 @@ test("shows revisable local text, restores a cancelled draft and never uploads",
   expect(posts).toEqual([]);
 });
 
-for (const [mode, label] of [["native", "Українська"], ["en", "English"]]) {
+for (const [mode, label] of [["native", "Українська"], ["auto", "Auto Українська + English"]]) {
   test("honors " + label + " in the expanded editor and stops at 30 seconds", async ({ page }) => {
     const posts = await recognizer(page, mode, "uk");
     await testMic(page);
     await page.clock.install();
     const { field, mic } = await openLocal(page, "uk");
+    if (mode === "auto") {
+      await page.getByRole("button", { name: /Dictation language/ }).click();
+      await page.getByRole("button", { name: "Українська", exact: true }).click();
+    }
     await field.fill("First\nSecond");
     await page.getByRole("button", { name: "Expand composer" }).click();
     const dialog = page.getByRole("dialog");

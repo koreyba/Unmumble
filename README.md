@@ -215,9 +215,13 @@ server-side integrations require additional Cloudflare configuration.
 
 TinyASR v10 transcribes up to 30 seconds locally. Auto detects English or the
 account's Native language. With Russian or Ukrainian selected, Auto also
-checks for switches to and from English during dictation. The last few
-words may change as you speak. A fixed language skips the language detector.
-The interface language is independent.
+checks for switches to and from English during dictation. TinyASR v10 takes
+one language per session. The app starts a new session when it detects
+a switch. Stop finishes the active session without choosing a new language
+for an existing transcript. The model can still revise the open sentence.
+The dictation menu offers Auto and the account's Native language. Selecting
+the latter skips language detection. English profiles use English without
+a menu. The interface language is independent.
 
 The first microphone tap downloads the missing files for one or two language
 packs. Edit the draft or tap the progress ring to cancel the download.

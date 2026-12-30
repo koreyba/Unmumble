@@ -10,8 +10,7 @@ const preference = "unmumble:dictation-mode:v1";
 export function useSpeechMode() {
   const [mode, setMode] = useState<SpeechMode>(() => {
     try {
-      const stored = localStorage.getItem(preference);
-      if (stored === "native" || stored === "en") return stored;
+      if (localStorage.getItem(preference) === "native") return "native";
     } catch { /* Storage is optional. */ }
     return "auto";
   });
@@ -33,8 +32,8 @@ export function DictationLanguage({ native, mode, choose, disabled }: LocalSpeec
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const nativeName = languageName(native);
-  const names = { auto: t("chat.voiceAuto"), native: nativeName, en: "English" };
-  const brief = mode === "auto" ? names.auto : (mode === "native" ? native : "en").toUpperCase();
+  const names = { auto: t("chat.voiceAuto"), native: nativeName };
+  const brief = mode === "auto" ? names.auto : native.toUpperCase();
   const title = t("chat.voiceLanguage");
 
   useEffect(() => {
@@ -73,13 +72,13 @@ export function DictationLanguage({ native, mode, choose, disabled }: LocalSpeec
       {open && (
         <div className="dictation-language-panel" role="group" aria-label={title}>
           <strong>{title}</strong>
-          {(["auto", "native", "en"] as const).map(value => (
+          {(["auto", "native"] as const).map(value => (
             <button type="button" key={value} aria-pressed={mode === value} onClick={() => {
               choose(value);
               setOpen(false);
               trigger.current?.focus({ preventScroll: true });
             }}>
-              <span>{names[value]}{value === "auto" && <small>{nativeName} + {names.en}</small>}</span>
+              <span>{names[value]}{value === "auto" && <small>{nativeName} + {languageName("en")}</small>}</span>
               {value === mode && <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20">
                 <path d="m4 10 4 4 8-8" stroke="currentColor" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>}

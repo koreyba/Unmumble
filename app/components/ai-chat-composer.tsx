@@ -78,12 +78,13 @@ export function AiChatComposer({
   const t = useTranslate();
   const [expanded, setExpanded] = useState(false);
   const draft = currentDraft.text;
-  const { mode, choose } = useSpeechMode();
-  const native = dictationLanguage && (speechLanguage(dictationLanguage) ? dictationLanguage : "en");
+  const { mode: preferredMode, choose } = useSpeechMode();
+  const native = dictationLanguage && (speechLanguage(dictationLanguage) ?? "en");
+  const mode = native === "en" ? "native" : preferredMode;
   const tiny = dictationProvider === "TinyASR";
   const voice = useDictation(
     (tiny ? Boolean(native) : Boolean(dictationProvider)) && generationConfigured && !turnBusy,
-    currentDraft, onDraftChange, tiny && native ? { native, mode: native === "en" ? "en" : mode } : undefined,
+    currentDraft, onDraftChange, tiny && native ? { native, mode } : undefined,
   );
   // The expand control only earns its space once the draft wraps onto a second line.
   const [multiline, setMultiline] = useState(false);
@@ -311,8 +312,8 @@ export function AiChatComposer({
   );
   const microphone = voice.available && !dictating && (
     <>
-      {tiny && native && native !== "en" && (
-        <DictationLanguage native={native} mode={mode} choose={choose} disabled={waitingForModel} />
+      {tiny && dictationLanguage && native !== "en" && (
+        <DictationLanguage native={dictationLanguage} mode={mode} choose={choose} disabled={waitingForModel} />
       )}
       <IconButton
         key={waitingForModel ? "cancel" : "mic"}
@@ -343,7 +344,7 @@ export function AiChatComposer({
             <strong>{t("chat.recording")}</strong>{" "}
             <time aria-live="off">0:{String(voice.seconds).padStart(2, "0")} / 0:{MAX_SECONDS}</time>
             {tiny ? (
-              <small>{native !== "en" && mode === "auto" && t("chat.voiceAuto") + " · "}{voice.language.toUpperCase() || (native?.toUpperCase() + " + EN")} · {dictationProvider}</small>
+              <small>{mode === "auto" && t("chat.voiceAuto") + " · "}{voice.language.toUpperCase() || (dictationLanguage?.toUpperCase() + " + EN")} · {dictationProvider}</small>
             ) : <small>{t("chat.audioDestination", { provider: dictationProvider ?? "" })}</small>}
           </>
         ) : t(pendingLabel)}

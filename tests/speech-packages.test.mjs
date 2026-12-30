@@ -9,7 +9,7 @@ const models = (tag, mode = "auto") => speechPlan(tag, mode).models.map(pack => 
 
 // Exercise the real streaming worker with deterministic language scores and
 // time-stamped words in place of the large, device-dependent WASM model.
-async function speechWorker(native, mode, identify) {
+async function speechWorker(native, mode, identify, opening = () => "Hello.") {
   const maxSamples = 16000 * 12;
   const memory = { buffer: new ArrayBuffer(maxSamples * 4 + 128) };
   const sessions = [];
@@ -46,7 +46,7 @@ async function speechWorker(native, mode, identify) {
         const start = (ptr - audio) / 4;
         session.start ??= start;
         const first = session.start === 0;
-        const words = first ? [{ text: "Hello.", start: 0, end: 6 }]
+        const words = first ? [{ text: opening(session.language), start: 0, end: 6 }]
           : [{ text: session.language === "en" ? "Thanks!" : native === "ru" ? "Привет!" : "Привіт!", start: 0, end: 1 }];
         if (first && start + count > 96000) words.push({ text: "Privet...", start: 6.2, end: 6.6 });
         session.words = words;
@@ -67,6 +67,15 @@ async function speechWorker(native, mode, identify) {
 }
 
 for (const native of ["ru", "uk"]) {
+  test(`Stop cannot reinterpret a mixed English and ${native} preview as English when detection was uncertain`, async () => {
+    const mixed = native === "ru" ? "I have a question. А теперь я говорю." : "I have a question. А тепер я говорю.";
+    const worker = await speechWorker(native, "auto", () => ["en", 0.23],
+      language => language === "en" ? "I have a question. Atiperia Govarup." : mixed);
+    assert.equal((await worker.frames(21)).text, mixed);
+    assert.equal((await worker.stop()).text, mixed);
+    assert.equal(worker.sessions.length, 1);
+  });
+
   test(`Auto corrects English → ${native} before Stop and preserves the prefix on a return to English`, async () => {
     const worker = await speechWorker(native, "auto", (start, end) => {
       // The whole recording is predominantly English, even at Stop.
@@ -117,36 +126,27 @@ test("replay includes phonetic guesses on either side of a language switch", asy
   assert.equal(switchBoundary([{ text: "выражение", end: 6.5 }], 7, "en"), null);
 });
 
-test("fixed modes never probe a second language", async () => {
-  for (const mode of ["en", "native"]) {
-    const worker = await speechWorker("uk", mode, () => assert.fail("unexpected language detection"));
+test("native mode never probes a second language", async () => {
+  for (const native of ["en", "uk"]) {
+    const worker = await speechWorker(native, "native", () => assert.fail("unexpected language detection"));
     await worker.frames(80);
-    assert.equal((await worker.stop()).language, mode === "en" ? "en" : "uk");
+    assert.equal((await worker.stop()).language, native);
     assert.equal(worker.sessions.length, 1);
   }
 });
 
-test("a dropped bilingual ending needs a distinct time span and a matching second transcript", async () => {
-  const context = { self: {} };
-  vm.runInNewContext(await readFile(new URL("../lib/dictation/recognize.js", import.meta.url), "utf8"), context);
-  const { completeEnding } = context;
-  const words = [{ text: "Як", start: 0.1, end: 0.2 }, { text: "перекласти?", start: 0.4, end: 1 }];
-  const live = [...words, { text: "hello", start: 1.4, end: 1.7 }, { text: "world...", start: 1.8, end: 2.2 }];
-  const ending = [{ text: "Hello," }, { text: "world!" }];
-  let calls = 0;
-  const decode = async start => {
-    calls++;
-    assert.ok(start >= 1 && start < 1.4);
-    return ending;
-  };
-  assert.deepEqual(await completeEnding(words, live, decode), [...words, ...ending]);
-  assert.equal(await completeEnding(words, words, decode), words);
-  assert.equal(await completeEnding(words, live.slice(0, -1), decode), words);
-  assert.deepEqual(await completeEnding([], live, decode), []);
-  assert.equal(calls, 1);
-  assert.equal(await completeEnding(words, live, async () => []), words);
-  assert.equal(await completeEnding(words, live, async () => [{ text: "unrelated" }, { text: "world" }]), words);
-  assert.equal(await completeEnding(words, live, async () => { throw new Error("unavailable"); }), words);
+test("Stop finishes a session that already has a language without running another detection", async () => {
+  let stopping = false;
+  const worker = await speechWorker("ru", "auto", () => {
+    assert.equal(stopping, false, "Stop must not choose a new language for the recording");
+    return ["ru", 0.96];
+  });
+  const live = await worker.frames(32);
+  stopping = true;
+  const final = await worker.stop();
+  assert.equal(final.type, "result");
+  assert.equal(final.text, live.text);
+  assert.equal(worker.sessions.length, 1);
 });
 
 test("Auto needs at most two models and all UI languages select an actual decoder", () => {
@@ -161,20 +161,18 @@ test("Auto needs at most two models and all UI languages select an actual decode
     assert.ok(plan.models.length <= 2);
     assert.equal(new Set(plan.files.map(file => file.name)).size, plan.files.length);
     assert.ok(plan.files.some(file => file.name === "lid.bin"));
-    for (const mode of ["native", "en"]) {
-      const forced = speechPlan(code, mode);
-      assert.equal(forced.models.length, 1);
-      assert.ok(!forced.files.some(file => file.name === "lid.bin"));
-    }
+    const fixed = speechPlan(code, "native");
+    assert.equal(fixed.models.length, 1);
+    assert.ok(fixed.models[0].languages.includes(plan.native), code);
+    assert.ok(!fixed.files.some(file => file.name === "lid.bin"));
   }
   for (const file of files) assert.match(file.sha, /^[a-f0-9]{64}$/);
 });
 
-test("shared packs, separate packs, fixed modes, variants and unsupported profiles", () => {
+test("shared packs, separate packs, native mode and variants", () => {
   for (const tag of ["RU", "ru-RU", "uk-UA"]) assert.deepEqual(models(tag), ["en-ru-uk"]);
   for (const tag of ["es", "it", "PT-BR"]) assert.deepEqual(models(tag), ["en-es-it-pt"]);
   for (const tag of ["de-AT", "FR"]) assert.deepEqual(models(tag), ["fr-de", "en-ru-uk"]);
-  assert.deepEqual(models("de", "en"), ["en-ru-uk"]);
   assert.deepEqual(models("de", "native"), ["fr-de"]);
   assert.deepEqual(models("fa"), ["en-fa"]);
   assert.deepEqual(models("uz-Cyrl"), ["uz"]);
@@ -182,8 +180,17 @@ test("shared packs, separate packs, fixed modes, variants and unsupported profil
   assert.equal(speechLanguage("nb-NO"), "no-Bokmål");
   assert.equal(speechLanguage("ckb"), "ku-Sorani");
   assert.equal(speechLanguage("sr-Latn"), "sr_latn");
-  assert.equal(speechPlan("zz", "native").mode, "en");
-  assert.equal(speechPlan("en", "auto").models.length, 1);
+});
+
+test("English and unsupported profiles use one English-capable pack without detection", () => {
+  for (const tag of ["en", "en-US", "zz"]) {
+    const plan = speechPlan(tag, "auto");
+    assert.equal(plan.native, "en");
+    assert.equal(plan.mode, "native");
+    assert.equal(plan.models.length, 1);
+    assert.ok(plan.models[0].languages.includes("en"));
+    assert.ok(!plan.files.some(file => file.name === "lid.bin"));
+  }
 });
 
 test("native suggestions respect language priority, preserve regional translation targets and ignore the UI locale", () => {

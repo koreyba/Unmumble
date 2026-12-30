@@ -97,7 +97,7 @@ export function useDictation(enabled: boolean, draft: ChatDraft, update: UpdateD
     const { signal } = controller;
     session.current = controller;
     setPhase(local ? "loading" : "permission");
-    setLanguage(local && local.mode !== "auto" ? (local.mode === "en" ? "en" : local.native) : "");
+    setLanguage(local?.mode === "native" ? local.native : "");
     setError("");
     setSeconds(0);
     let ticker: number | undefined;

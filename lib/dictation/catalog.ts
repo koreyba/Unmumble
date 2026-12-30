@@ -2,7 +2,7 @@
 // The pinned revision also fixes the model format understood by the WASM runtime.
 export const revision = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84";
 export const assetPath = "/tinyasr/v10/assets/";
-export type SpeechMode = "auto" | "native" | "en";
+export type SpeechMode = "auto" | "native";
 export type SpeechFile = { name: string; sha: string; size: number };
 type Pack = SpeechFile & { languages: string[] };
 
@@ -99,9 +99,8 @@ export function speechPlan(tag: string, mode: SpeechMode) {
     ?? packs.find(p => p.languages.includes(native))!;
   const english = pack.languages.includes("en") ? pack : packs.find(p => p.name === "en-ru-uk")!;
   const auto = mode === "auto" && native !== "en";
-  const chosen = mode === "en" ? english : pack;
-  const models = auto && pack !== english ? [pack, english] : [chosen];
-  return { native, mode: native === "en" ? "en" : mode, models,
+  const models = auto && pack !== english ? [pack, english] : [pack];
+  return { native, mode: auto ? "auto" : "native", models,
     files: [wasm, vad, ...(auto ? [lid] : []), ...models] };
 }
 

@@ -1,4 +1,11 @@
 {
+  "beta.title": "Android için Unmumble betasını dene",
+  "beta.account": "Her iki adımda da telefonunda Google Play için kullandığın Google hesabını kullan.",
+  "beta.groupHint": "Google Gruplar’da oturum aç, gruba katıl ve buraya geri dön.",
+  "beta.group": "Gruba katıl",
+  "beta.playHint": "Google Play’de test programına katıl ve indirme bağlantısını kullanarak Unmumble’ı yükle.",
+  "beta.play": "Google Play’i aç",
+  "beta.duration": "Uygulamayı dene ve en az 14 gün boyunca hem grupta hem de test programında kal.",
   "billing.unavailable": "Bu özellik hesabınızda kullanılamıyor.",
   "billing.pick": "Planını seç",
   "billing.base": "Kelimeleri bağlamıyla kaydetmek ve tarayıcıda dinlemek ücretsizdir.",

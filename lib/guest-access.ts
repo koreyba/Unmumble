@@ -65,6 +65,8 @@ export function isPublicGuestRequest(request: Request) {
     || pathname === "/delete-account/"
     || pathname === "/ai"
     || pathname === "/ai/"
+    || pathname === "/beta"
+    || pathname === "/beta/"
     || pathname === "/extension"
     || pathname === "/extension/"
     || pathname === "/library"

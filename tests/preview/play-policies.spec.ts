@@ -27,3 +27,18 @@ test("the public terms and privacy pages expose Android disclosures and deletion
   await expect(policy).toContainText("Translate with Unmumble");
   await expect(policy).toContainText("Save and Undo");
 });
+
+test("guests can join the Android beta in order on a small phone without JavaScript", async ({ page }) => {
+  await page.goto("/beta");
+  await expect(page.locator(".site-navigation[data-focus]")).toBeVisible();
+  const steps = page.getByRole("main").getByRole("listitem");
+  await expect(steps).toHaveCount(2);
+  await expect(steps.first().getByRole("link", { name: "Join the group" })).toHaveAttribute(
+    "href", "https://groups.google.com/g/unmumble-android-beta/about",
+  );
+  await expect(steps.last().getByRole("link", { name: "Open Google Play" })).toHaveAttribute(
+    "href", "https://play.google.com/apps/testing/online.unmumble.app",
+  );
+  await expect(page.getByRole("main")).toContainText("14 days");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

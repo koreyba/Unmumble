@@ -1,0 +1,33 @@
+.android-beta {
+  max-width: 520px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.android-beta h1 { text-wrap: balance; }
+.android-beta > p { color: var(--quiet); }
+.android-beta ol { margin-bottom: 24px; counter-reset: step; }
+.android-beta li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.android-beta li + li { margin-top: 24px; }
+.android-beta li::before {
+  counter-increment: step;
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  background: var(--mark);
+  color: var(--accent-ink);
+  border-radius: 50%;
+  font-weight: 700;
+}
+.android-beta .ui-button {
+  grid-column: 1 / -1;
+  padding-block: 10px;
+  white-space: normal;
+  line-height: 1.3;
+}

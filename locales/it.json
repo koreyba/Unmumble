@@ -1,4 +1,11 @@
 {
+  "beta.title": "Prova la beta di Unmumble per Android",
+  "beta.account": "Per entrambi i passaggi usa lo stesso account Google che usi su Google Play sul telefono.",
+  "beta.groupHint": "Accedi a Google Gruppi, entra nel gruppo e torna qui.",
+  "beta.group": "Entra nel gruppo",
+  "beta.playHint": "Partecipa al test su Google Play e segui il link di download per installare Unmumble.",
+  "beta.play": "Apri Google Play",
+  "beta.duration": "Prova l’app e rimani nel gruppo e nel programma di test per almeno 14 giorni.",
   "billing.unavailable": "Questa funzione non è disponibile per il tuo account.",
   "billing.pick": "Scegli il tuo piano",
   "billing.base": "Salva le parole in contesto e ascoltale nel browser gratis.",

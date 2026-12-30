@@ -90,8 +90,8 @@ test("mobile navigation includes the light and dark brand assets", () => {
 });
 
 test("Android App Links cover every navigable app screen without intercepting web actions", () => {
-  // Owner tools and billing are web-only. /logout would revoke the device session on page load.
-  const excluded = new Set(["/admin", "/plans", "/logout"]);
+  // Owner tools, billing and Google Play enrollment are web-only. /logout would revoke the device session on page load.
+  const excluded = new Set(["/admin", "/beta", "/plans", "/logout"]);
   const pages = readdirSync("../app", { recursive: true })
     .filter(file => /(^|\/)page\.tsx$/.test(file))
     .map(file => "/" + file.replace(/\/?page\.tsx$/, ""))

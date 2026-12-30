@@ -28,7 +28,7 @@ test.describe("extension privacy disclosure", () => {
 });
 
 test("navigation always checks for the current HTML build", async ({ request }) => {
-  for (const path of ["/", "/settings", "/library", "/chat", "/practice", "/videos", "/privacy", "/terms", "/delete-account"]) {
+  for (const path of ["/", "/beta", "/settings", "/library", "/chat", "/practice", "/videos", "/privacy", "/terms", "/delete-account"]) {
     const response = await request.get(path);
     expect(response.status(), path).toBe(200);
     const policy = response.headers()["cache-control"];

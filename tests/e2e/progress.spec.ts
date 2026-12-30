@@ -22,7 +22,6 @@ test.use({ timezoneId: timeZone });
 test.beforeEach(async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 320, height: 740 });
   await page.clock.setFixedTime(now);
-  await page.route("**/api/progress/visit", route => route.fulfill({ json: { date: "2026-12-22" } }));
 });
 
 async function stubProgress(page: Page, events: ProgressEvent[] = []) {
@@ -45,7 +44,7 @@ async function stubProgress(page: Page, events: ProgressEvent[] = []) {
       ...(account.awards ? { newStars: { saved: 1 } } : {}),
       personal: buildProgress(events, now, timeZone, account.goal, {
         tomorrow: events.length,
-        visits: ["2026-12-22"], saved: 1, waiting: account.waiting, ready: events.length || account.waiting ? 0 : 1,
+        saved: 1, waiting: account.waiting, ready: events.length || account.waiting ? 0 : 1,
         learned: 0, chat: account.chat, messages: account.messages, listened: 0, videos: 0,
       }),
       league: !account.joined ? null : account.solo
@@ -68,6 +67,7 @@ test.describe("a new account", () => {
     await page.goto("/progress");
 
     await expect(page.locator(".progress-goal a")).toHaveAttribute("href", "/library");
+    await expect(page.locator(".progress-streak strong")).toHaveText("0");
     await expect(page.locator(".progress-week")).toBeVisible();
     await expect(page.locator(".progress-bars b")).toHaveText(Array(7).fill("0"));
     const recall = page.locator(".progress-recall");
@@ -116,6 +116,7 @@ test("a learner sets a goal, practises a first card and returns to see today's p
   await page.locator(".repeat-board").getByRole("link", { name: "Progress" }).click();
   await expect(goal).toHaveAttribute("aria-pressed", "true");
   await expect(main).toContainText(/1\s*\/\s*20/);
+  await expect(main.locator(".progress-streak strong")).toHaveText("1");
   await expect(main.locator(".progress-goal a")).toHaveAttribute("href", "/library");
   await expect(main).toContainText("Come back to a card on another day");
 });
@@ -264,6 +265,35 @@ test.describe("long localized headings", () => {
       await expect(trigger).toBeFocused();
     }
   });
+});
+
+test("a non-card practice day advances the streak once while the card goal stays at zero", async ({ page }) => {
+  await stubAccount(page);
+  const days = [16, 17, 18, 19, 20, 21].map(day => "2026-12-" + day);
+  await page.route(/\/api\/progress\?/, route => route.fulfill({ json: {
+    personal: buildProgress([], now, timeZone, 5, {
+      additionalPracticeDays: days, saved: 0, waiting: 0, ready: 0,
+      learned: 0, messages: days.length, listened: 0, videos: 0,
+    }),
+    league: null,
+  } }));
+  await page.goto("/progress");
+  const streak = page.locator(".progress-streak");
+  await expect(streak.getByRole("heading")).toHaveText("Days practiced in a row");
+  await expect(streak.locator("strong")).toHaveText("6");
+  await expect(streak).toContainText("Practice today for +10 XP");
+  await expect(streak).toHaveAttribute("data-arrival", "false");
+  days.push("2026-12-22");
+  await page.reload();
+  await expect(streak.locator("strong")).toHaveText("7");
+  await expect(streak.locator("[data-earned=true]")).toHaveCount(7);
+  await expect(streak).toContainText("7 days of practice in a row! +10 XP");
+  await expect(streak).toHaveAttribute("data-arrival", "true");
+  await expect(page.locator(".progress-ring")).toHaveAttribute("aria-valuenow", "0");
+  await expect(page.locator(".progress-xp strong")).toHaveText("10");
+  await page.reload();
+  await expect(streak).toHaveAttribute("data-arrival", "false");
+  await expect(page.locator(".progress-xp strong")).toHaveText("10");
 });
 
 test("only new progress moves the ring and only new server awards sparkle", async ({ page }) => {

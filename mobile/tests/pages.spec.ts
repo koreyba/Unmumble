@@ -61,11 +61,6 @@ for (const [locale, width, signedIn] of [["ru-RU", 320, false], ["en-US", 412, t
           if (origin !== packaged && origin !== baseURL) return route.abort();
           if (origin === packaged && /^\/api\/(admin|subscription)(\/|$)/.test(pathname)) billingRequests.push(pathname);
           if (pathname === "/api/catalog") return route.fulfill({ json: { cards: catalogFixture, formats: {}, mechanisms: {} } });
-          if (pathname === "/api/progress/visit") {
-            const { accountId, timeZone } = route.request().postDataJSON();
-            expect(accountId).toBe(user?.id);
-            return route.fulfill({ json: { date: now.toLocaleDateString("sv-SE", { timeZone }) } });
-          }
           if (pathname === "/api/progress") {
             return route.fulfill({ json: { personal: buildProgress([], now, "UTC", DEFAULT_GOAL), league: null } });
           }

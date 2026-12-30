@@ -3,9 +3,8 @@ import { env } from "cloudflare:workers";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { beforeAll, beforeEach, expect, it } from "vitest";
 import { GET, POST } from "@/app/api/progress/route";
-import { POST as visit } from "@/app/api/progress/visit/route";
 import type { ProgressResponse } from "@/lib/progress/model";
-import { getProgress, recordVisit } from "@/lib/progress/store";
+import { getProgress } from "@/lib/progress/store";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context";
 import { deletePracticeEvent, recordPracticeReviews } from "@/lib/vocabulary/spaced-repetition";
 
@@ -37,8 +36,7 @@ function request(subject: string, body?: unknown, suffix = "", source = origin, 
   if (subject) headers.set(AUTHENTICATED_USER_HEADER, encodeUserContext({ subject, email: "", name: subject }));
   const url = origin + "/api/progress" + suffix;
   if (body === undefined) return GET(new Request(url, { headers }));
-  const write = suffix === "/visit" ? visit : POST;
-  return write(new Request(url, { method: "POST", headers, body: JSON.stringify(body) }));
+  return POST(new Request(url, { method: "POST", headers, body: JSON.stringify(body) }));
 }
 
 async function progress(subject: string, body?: object) {
@@ -192,24 +190,81 @@ it("reflects actual review corrections and undo without a second points ledger",
   expect(undone.league?.rows[0].points).toBe(1);
 });
 
-it("only accepts a trusted server-dated visit in the active personal account", async () => {
-  const body = { accountId: alice, timeZone: "UTC" };
-  expect((await request("", body, "/visit")).status).toBe(401);
-  expect((await request(alice, body, "/visit", "https://other.test")).status).toBe(403);
-  expect((await request(demo, { ...body, accountId: demo }, "/visit")).status).toBe(403);
-  expect((await request(bob, body, "/visit")).status).toBe(409);
-  expect((await request(alice, { ...body, date: "2030-01-01" }, "/visit")).status).toBe(400);
-  expect((await request(alice, { ...body, timeZone: "Bad/Zone" }, "/visit")).status).toBe(400);
-  expect(await env.DB.prepare("SELECT * FROM progress_visits").first()).toBeNull();
+it("counts full runs of practice days across DST once per local date, including misses", async () => {
+  const zone = "Europe/Zagreb";
+  // March 22 through April 4 at local midnight. March 29 lasts 23 hours.
+  const days = Array.from({ length: 14 }, (_, i) =>
+    new Date(Date.UTC(2026, 2, 22 + i, i < 8 ? -1 : -2)).toISOString());
+  await env.DB.batch([
+    ...days.map(day => event(alice, cards[0], day)),
+    event(alice, cards[0], "2026-03-29T21:59:59.999Z"),
+    event(alice, cards[1], "2026-03-29T21:59:59.999Z"),
+    event(bob, cards[0], now.toISOString()),
+  ]);
+  const { personal } = await getProgress(env.DB, alice, zone, now);
+  expect(personal).toMatchObject({ streak: 14, best: 14, weeks: 2, practice: 15, stars: 1, xp: 40, practicedToday: false });
+  expect(personal.week[6].points).toBe(0);
+  expect((await getProgress(env.DB, bob, zone, now)).personal.streak).toBe(1);
+  const expired = await getProgress(env.DB, alice, zone, new Date("2026-04-05T22:00:00Z"));
+  expect(expired.personal).toMatchObject({ streak: 0, best: 14, weeks: 2, xp: 40 });
+});
 
-  const today = () => new Date().toISOString().slice(0, 10);
-  const before = today();
-  const result = await request(alice, body, "/visit");
-  expect(result.status).toBe(200);
-  expect(result.headers.get("cache-control")).toBe("private, no-store");
-  expect([before, today()]).toContain((await result.json<{ date: string }>()).date);
-  expect((await progress(alice)).personal.streak).toBe(1);
-  expect((await progress(bob)).personal.streak).toBe(0);
+it("unites Review, playback and all sent chat days while keeping the card goal and league separate", async () => {
+  const zone = "Europe/Zagreb";
+  const message = (sequence: number, at: string, role = "user") => env.DB.prepare(`
+    INSERT INTO ai_chat_messages (id, chat_id, role, sequence, content, status, client_message_id, created_at, updated_at)
+    VALUES (?1, 'streak', ?2, ?3, 'hello', 'complete', ?1, ?4, ?4)
+  `).bind(crypto.randomUUID(), role, sequence, at);
+  const played = (day: string) => env.DB.prepare("INSERT INTO progress_playback_days (user_id, day) VALUES (?, ?)")
+    .bind(alice, day);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO ai_chats (id, user_id, title, created_at, updated_at) VALUES ('streak', ?, 'x', 'x', 'x')")
+      .bind(alice),
+    message(1, "2026-03-29T10:00:00.000Z", "assistant"),
+    message(2, "2026-03-29T22:00:00.000Z"), // March 30 locally, outside the 50-message challenge.
+    played("2026-03-31"),
+    event(alice, cards[0], "2026-04-01T10:00:00.000Z"),
+    played("2026-04-02"),
+    event(alice, cards[1], "2026-04-02T10:00:00.000Z"),
+    ...Array.from({ length: 50 }, (_, i) => message(i + 3, "2026-04-02T11:00:00.000Z")),
+    played("2026-04-03"),
+    event(alice, cards[2], "2026-04-04T10:00:00.000Z"),
+    message(53, now.toISOString()),
+  ]);
+  const result = await getProgress(env.DB, alice, zone, now, { joined: true });
+  expect(result.personal).toMatchObject({
+    streak: 7, best: 7, weeks: 1, practice: 3, xp: 13, practicedToday: true, messages: 52,
+  });
+  expect(result.personal.week.map(day => day.points)).toEqual([0, 0, 1, 1, 0, 1, 0]);
+  expect(result.league?.rows[0].points).toBe(3);
+  expect((await getProgress(env.DB, alice, "UTC", now)).personal.streak).toBe(6);
+  expect((await getProgress(env.DB, bob, zone, now)).personal.streak).toBe(0);
+  await env.DB.prepare("DELETE FROM ai_chats WHERE user_id = ?").bind(alice).run();
+  const after = await getProgress(env.DB, alice, zone, now);
+  expect(after.personal).toMatchObject({ streak: 5, best: 5, weeks: 0, practice: 3, xp: 3, practicedToday: false });
+});
+
+it("ignores invalid and future timestamps and counts a playback-only day once", async () => {
+  const played = (userId: string, day: string) => env.DB.prepare(`
+    INSERT INTO progress_playback_days (user_id, day) VALUES (?, ?) ON CONFLICT(user_id, day) DO NOTHING
+  `).bind(userId, day);
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO ai_chats (id, user_id, title, created_at, updated_at) VALUES ('dates', ?, 'x', 'x', 'x')")
+      .bind(alice),
+    env.DB.prepare(`
+      INSERT INTO ai_chat_messages (id, chat_id, role, sequence, status, client_message_id, created_at, updated_at)
+      VALUES ('bad', 'dates', 'user', 1, 'complete', 'bad', 'x', 'x'),
+             ('later', 'dates', 'user', 2, 'complete', 'later', '2026-04-05T10:00:00.001Z', 'x')
+    `),
+    played(alice, "2026-04-06"),
+  ]);
+  const read = async () => (await getProgress(env.DB, alice, "UTC", now)).personal;
+  expect(await read()).toMatchObject({ streak: 0, practicedToday: false });
+  await env.DB.batch([played(alice, "2026-04-05"), played(alice, "2026-04-05")]);
+  expect(await read()).toMatchObject({ streak: 1, practicedToday: true, practice: 0, xp: 0 });
+  await expect(played(demo, "2026-04-05").run()).rejects.toThrow();
+  await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(alice).run();
+  expect(await env.DB.prepare("SELECT * FROM progress_playback_days").first()).toBeNull();
 });
 
 it("counts only Learning Now reviews scheduled inside tomorrow's local DST boundaries", async () => {
@@ -241,19 +296,28 @@ it("counts only Learning Now reviews scheduled inside tomorrow's local DST bound
   expect((await getProgress(env.DB, bob, "Europe/Zagreb", saturday)).personal.tomorrow).toBe(0);
 });
 
-it("counts a local day once across devices and clears visits on account deletion", async () => {
-  const zone = "Europe/Zagreb";
-  const record = (date: string) => recordVisit(env.DB, alice, zone, new Date(date));
-  expect(await record("2026-04-04T22:00:00.000Z")).toBe("2026-04-05");
-  expect(await record("2026-04-04T21:59:59.999Z")).toBe("2026-04-04");
-  await Promise.all([record("2026-04-05T05:30:00Z"), record("2026-04-05T06:00:00Z")]);
-  const visits = () => env.DB.prepare("SELECT count(*) AS n FROM progress_visits").first("n");
-  expect(await visits()).toBe(2);
-  const result = await getProgress(env.DB, alice, zone, now, { joined: true });
-  expect(result.personal.streak).toBe(2);
-  expect(result.league?.rows[0].points).toBe(0);
-  await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(alice).run();
-  expect(await visits()).toBe(0);
+it("starts the streak on introduction, then recomputes it and the weekly bonus on Undo", async () => {
+  const phraseId = cards[0];
+  await env.DB.prepare(`
+    INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
+    VALUES (?, ?, 'learning_now', 'x', 'x')
+  `).bind(alice, phraseId).run();
+  const read = async () => (await getProgress(env.DB, alice, "UTC", now, { claim: true })).personal;
+  expect(await read()).toMatchObject({ streak: 0, best: 0, weeks: 0, practicedToday: false });
+  const events: string[] = [];
+  for (let i = 0; i < 7; i++) {
+    const date = new Date(Date.UTC(2026, 2, 30 + i, 10));
+    const result = await recordPracticeReviews(env.DB, alice, [{ phraseId, rating: i ? "again" : "good" }], date);
+    events.push(result.results[0].eventId!);
+    if (!i) expect((await getProgress(env.DB, alice, "UTC", date)).personal.streak).toBe(1);
+  }
+  const full = await read();
+  expect(full).toMatchObject({ streak: 7, best: 7, weeks: 1, practice: 7, practicedToday: true });
+  await deletePracticeEvent(env.DB, alice, phraseId, events[6], now);
+  const undone = await read();
+  expect(undone).toMatchObject({ streak: 6, best: 6, weeks: 0, practice: 6, xp: full.xp - 11, practicedToday: false });
+  await deletePracticeEvent(env.DB, alice, phraseId, events[1], now);
+  expect(await read()).toMatchObject({ streak: 4, best: 4, weeks: 0 });
 });
 
 it("counts only this user's current Practice, sent chat messages and real playback", async () => {
@@ -284,7 +348,7 @@ it("counts only this user's current Practice, sent chat messages and real playba
   const result = await progress(alice, { joined: true });
   const counts = Object.fromEntries(result.personal.badges.map(badge => [badge.id, badge.count]));
   expect(counts).toEqual({ saved: 4, learned: 2, words: 0, listened: 1, videos: 1, reviews: 0 });
-  expect(result.personal).toMatchObject({ ready: 1, waiting: 1 });
+  expect(result.personal).toMatchObject({ ready: 1, waiting: 1, streak: 0, best: 0, weeks: 0, practicedToday: false });
   expect(result.personal.messages).toBe(1);
   expect(result.league?.rows[0].points).toBe(0);
   await env.DB.prepare("DELETE FROM ai_chats WHERE user_id = ?").bind(alice).run();

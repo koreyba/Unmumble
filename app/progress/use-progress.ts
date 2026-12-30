@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getBrowserTimeZone } from "@/app/components/workspace/practice-memory-client";
-import { readAccountSession, waitForProgressVisit } from "@/lib/client-session";
+import { readAccountSession } from "@/lib/client-session";
 import { markProgressViewed, type Feedback } from "@/lib/progress/feedback";
 import type { ProgressResponse } from "@/lib/progress/model";
 
@@ -77,8 +77,6 @@ export function useProgress() {
       const session = await readAccountSession();
       if (controller.signal.aborted) return;
       setSnapshot(current => current?.accountId === session?.id ? current : undefined);
-      if (session) await waitForProgressVisit();
-      if (controller.signal.aborted) return;
       const next = session && await requestProgress(session.id, controller.signal,
         session.id.startsWith("demo:") ? undefined : { claim: true });
       if (!controller.signal.aborted) {

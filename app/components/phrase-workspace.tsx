@@ -136,7 +136,6 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
   const [customText, setCustomText] = useState("");
   const [phraseSort, setPhraseSort] = useState<PhraseSort>(defaultSort);
   const [activeFormat, setActiveFormat] = useState<PracticeFormat>("atom");
-  const speech = usePhraseSpeech(surface === "practice" ? (reviewOpen ? "review" : activeTab) : activeFormat);
   const [selectedMechanisms, setSelectedMechanisms] = useState<Set<ConnectedSpeechMechanism>>(new Set());
   const [openHelpKey, setOpenHelpKey] = useState<string | null>(null);
   const [practiceSources, setPracticeSources] = useState<Set<PracticeSource>>(new Set(["catalog", "custom"]));
@@ -324,6 +323,19 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     }
   }, [phraseSort]);
   const [viewer, setViewer] = useState<Viewer | null>(tour ? sessionUser ?? null : null);
+  const speech = usePhraseSpeech(surface === "practice" ? (reviewOpen ? "review" : activeTab) : activeFormat, reportListen);
+
+  async function reportListen(phraseId: string) {
+    if (tour || !viewer?.id || viewer.id.startsWith("demo:")) return;
+    try {
+      await fetch("/api/progress/playback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId: viewer.id, timeZone: getBrowserTimeZone() ?? "UTC", phraseId }),
+        keepalive: true,
+      });
+    } catch { /* Pronunciation still works offline. */ }
+  }
 
   const requestTourReview: typeof requestPracticeJson = async <T,>(url: string, init: RequestInit | undefined, fallbackError: string) => {
     const now = tour && reviewBoard ? new Date(reviewBoard.evaluatedAt) : undefined;

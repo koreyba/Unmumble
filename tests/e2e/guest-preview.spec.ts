@@ -140,10 +140,6 @@ test("expired selections are discarded with feedback and never written to an acc
   const user = { id: "returning" };
   const writes: string[] = [];
   await page.route("**/api/**", route => {
-    if (new URL(route.request().url()).pathname === "/api/progress/visit") {
-      expect(route.request().postDataJSON()).toEqual({ accountId: user.id, timeZone: expect.any(String) });
-      return route.fulfill({ json: { date: new Date().toLocaleDateString("sv-SE") } });
-    }
     if (route.request().method() !== "GET") writes.push(route.request().url());
     return route.fulfill({ json: { user, phrases: [], videos: [], dueToday: [] } });
   });

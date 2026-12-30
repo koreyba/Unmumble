@@ -1,35 +1,56 @@
 import { getD1 } from "@/db";
+import { localDateOf } from "@/lib/vocabulary/page-filters";
 import { isYouTubeVideoId } from "@/lib/youtube-player";
-import { PRIVATE_NO_STORE_HEADERS, privateJson, readBoundedId } from "../../practice-memory/shared";
+import { PRIVATE_NO_STORE_HEADERS, privateJson, readBoundedId, readTimeZone } from "../../practice-memory/shared";
 import { readProgressWrite } from "../write";
 
 export const dynamic = "force-dynamic";
 
-// Count unique played items, never a seek position or a client-supplied duration.
-// Duplicate or unavailable items are indistinguishable and have no side effects.
+// A new play of the same phrase tomorrow extends the streak without earning a second phrase.
 export async function POST(request: Request) {
   const write = await readProgressWrite(request);
   if (write instanceof Response) return write;
   const { userId, payload } = write;
-  const phraseId = readBoundedId(payload.phraseId);
-  const videoId = payload.videoId;
-  if (Object.keys(payload).length !== 1 || (!phraseId && !isYouTubeVideoId(videoId))) {
-    return privateJson({ error: "Provide a phrase or video." }, 400);
+  const { timeZone, ...item } = payload;
+  const zone = readTimeZone(timeZone);
+  if (!zone.ok) return privateJson({ error: zone.error }, 400);
+  const phraseId = readBoundedId(item.phraseId);
+  const { videoId, listened } = item;
+  if (Object.keys(item).length !== 1 || (!phraseId && !isYouTubeVideoId(videoId) && listened !== true)) {
+    return privateJson({ error: "Provide a phrase, video or listening event." }, 400);
   }
 
   try {
     const db = getD1();
+    const now = new Date().toISOString();
+    const day = localDateOf(now, zone.value);
+    const recordDay = "INSERT INTO progress_playback_days (user_id, day)";
+    const once = "ON CONFLICT(user_id, day) DO NOTHING";
     if (phraseId) {
-      await db.prepare(`
-        INSERT INTO progress_listens (user_id, phrase_id)
-        SELECT ?1, id FROM phrases WHERE id = ?2 AND (source_type = 'preset' OR owner_id = ?1)
-        ON CONFLICT(user_id, phrase_id) DO NOTHING
-      `).bind(userId, phraseId).run();
+      // Invalid or inaccessible items must not qualify as practice.
+      await db.batch([
+        db.prepare(`
+          INSERT INTO progress_listens (user_id, phrase_id)
+          SELECT ?1, id FROM phrases WHERE id = ?2 AND (source_type = 'preset' OR owner_id = ?1)
+          ON CONFLICT(user_id, phrase_id) DO NOTHING
+        `).bind(userId, phraseId),
+        db.prepare(`
+          ${recordDay}
+          SELECT ?1, ?2 FROM progress_listens WHERE user_id = ?1 AND phrase_id = ?3
+          ${once}
+        `).bind(userId, day, phraseId),
+      ]);
     } else {
-      await db.prepare(`
-        UPDATE saved_videos SET first_played_at = ?
-        WHERE user_id = ? AND youtube_video_id = ? AND first_played_at IS NULL
-      `).bind(new Date().toISOString(), userId, videoId).run();
+      // Free searches and spoken selections need no saved item or transcript.
+      const playback = db.prepare(`${recordDay} VALUES (?, ?) ${once}`).bind(userId, day);
+      if (isYouTubeVideoId(videoId)) {
+        await db.batch([playback, db.prepare(`
+          UPDATE saved_videos SET first_played_at = ?
+          WHERE user_id = ? AND youtube_video_id = ? AND first_played_at IS NULL
+        `).bind(now, userId, videoId)]);
+      } else {
+        await playback.run();
+      }
     }
     return new Response(null, { status: 204, headers: PRIVATE_NO_STORE_HEADERS });
   } catch {

@@ -1,6 +1,3 @@
-import { trackProgressVisits } from "../public/progress-visits.js";
-export { waitForProgressVisit } from "../public/progress-visits.js";
-
 export type AccountSessionUser = {
   id: string;
   email: string;
@@ -78,11 +75,7 @@ export async function readAccountSession(fetcher: SessionFetcher = fetch) {
       });
       if (!response.ok) throw new Error("Session unavailable");
       const data = await response.json() as { user?: Partial<AccountSessionUser> | null };
-      if (!data.user || typeof data.user.id !== "string" || !data.user.id) {
-        trackProgressVisits(null);
-        return null;
-      }
-      trackProgressVisits(data.user.id);
+      if (!data.user || typeof data.user.id !== "string" || !data.user.id) return null;
       return {
         id: data.user.id,
         ...(data.user.subscriptionsVisible === true ? { subscriptionsVisible: true } : {}),

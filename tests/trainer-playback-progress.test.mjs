@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { caption, createTrainer, nextTurn } from "./helpers/trainer-harness.mjs";
 
+const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const video = "example0001";
 const phrase = "https://listen-to-learn.test/trainer?phrase=figure+out&phraseId=p1";
 const saved = phrase + "&fullVideo=1&video=" + video + "&query=figure+out&restoreQuery=figure+out";
@@ -40,7 +41,7 @@ test("a matching caption needs real playback, and repeated play only credits the
   events.onPlayerStateChange({ state: 2 });
   events.onPlayerStateChange({ state: 1 });
   events.onCaptionChange(match);
-  assert.deepEqual(writes, [{ method: "POST", accountId: "listener", phraseId: "p1" }]);
+  assert.deepEqual(writes, [{ method: "POST", accountId: "listener", timeZone, phraseId: "p1" }]);
 });
 
 test("a rejected clip, stale caption and failed progress request never interfere with playback", async t => {
@@ -73,7 +74,7 @@ for (const firstFailure of ["offline", "unavailable"]) {
     events.onPlayerStateChange({ state: 1 });
     await nextTurn();
     assert.equal(writes.length, 2);
-    assert.deepEqual(writes[1], { method: "POST", accountId: "listener", videoId: video });
+    assert.deepEqual(writes[1], { method: "POST", accountId: "listener", timeZone, videoId: video });
     events.onPlayerStateChange({ state: 2 });
     events.onPlayerStateChange({ state: 1 });
     assert.equal(writes.length, 2);
@@ -90,7 +91,7 @@ test("video starts count separately, only on the confirmed video after restoring
   assert.deepEqual(writes, []);
   events.onCaptionChange(caption("resumed", 50, "Resumed.", video));
   events.onPlayerStateChange({ state: 1 });
-  assert.deepEqual(writes, [{ method: "POST", accountId: "listener", videoId: video }]);
+  assert.deepEqual(writes, [{ method: "POST", accountId: "listener", timeZone, videoId: video }]);
 });
 
 test("a wrong saved video and guest or demo playback do not earn credit", async t => {
@@ -118,5 +119,14 @@ test("Tatoeba credits the card on playing, not on loading or a play request", as
   assert.deepEqual(writes, []);
   fire("playing");
   fire("playing");
-  assert.deepEqual(writes, [{ method: "POST", accountId: "listener", phraseId: "p1" }]);
+  assert.deepEqual(writes, [{ method: "POST", accountId: "listener", timeZone, phraseId: "p1" }]);
+});
+
+test("playing a free search counts a listening day without sending its words", async t => {
+  const { events, writes } = await open(t, { url: "https://listen-to-learn.test/trainer?phrase=outdoors" });
+  events.onVideoChange({ video });
+  events.onCaptionChange(caption("heard", 2, "I love the [[[outdoors]]].", video));
+  assert.deepEqual(writes, []);
+  events.onPlayerStateChange({ state: 1 });
+  assert.deepEqual(writes, [{ method: "POST", accountId: "listener", timeZone, listened: true }]);
 });

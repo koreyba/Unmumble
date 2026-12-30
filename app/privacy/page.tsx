@@ -46,8 +46,9 @@ export default function PrivacyPage() {
             Some preferences and playback information also remain on the device.
           </li>
           <li>
-            <strong>Progress.</strong> We record the local dates you visit while signed in, your daily
-            goal, which phrases and saved videos you play, and earned stars. We count words and phrases from your
+            <strong>Progress.</strong> We save your daily goal, earned stars, the days you listen,
+            and which phrases and saved videos you play. Your practice streak uses these days,
+            your card reviews and messages you send. We count words and phrases from your
             vocabulary in your recent chat messages. Sent messages can carry a marker when they
             include dictated text. This does not store audio. Earned stars stay on your account
             when you remove individual items or chats.

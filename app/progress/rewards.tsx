@@ -82,14 +82,16 @@ export function DailyGoal({ personal, feedback, saving, onChange }: Personal & {
   );
 }
 
-export function Streak({ personal, newVisit }: Personal & { newVisit?: boolean }) {
+export function Streak({ personal, newDay }: Personal & { newDay?: boolean }) {
   const t = useTranslate();
-  const { streak, visitedToday, best } = personal;
-  const step = streak ? (streak - 1) % 7 + 1 : 0;
-  const prompt = visitedToday && step === 7 ? "progress.earned"
-    : visitedToday && step === 6 ? "progress.tomorrow" : "progress.bonus";
+  const { streak, practicedToday, best } = personal;
+  // A completed set stays visible on its last day. Tomorrow starts the next set.
+  const step = streak % 7 || (practicedToday ? 7 : 0);
+  const prompt = step === 7 ? "progress.earned"
+    : step !== 6 ? "progress.bonus"
+    : practicedToday ? "progress.tomorrow" : "progress.todayBonus";
   return (
-    <Card as="section" className="progress-streak" data-arrival={newVisit}>
+    <Card as="section" className="progress-streak" data-arrival={newDay}>
       <div className="progress-run">
         <Flame />
         <strong>{streak}</strong>

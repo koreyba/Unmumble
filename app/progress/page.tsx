@@ -48,7 +48,7 @@ export default function ProgressPage() {
           <div className="progress-grid" key={snapshot.accountId}>
             <DailyGoal feedback={snapshot.feedback} personal={snapshot.personal} saving={saving} onChange={snapshot.readOnly ? undefined : goal => save({ goal })} />
             {error === "goal" && retry}
-            <Streak personal={snapshot.personal} newVisit={snapshot.feedback?.newVisit} />
+            <Streak personal={snapshot.personal} newDay={snapshot.feedback?.newDay} />
             <Achievements personal={snapshot.personal} newStars={snapshot.newStars} />
             <ReviewStats personal={snapshot.personal} />
             <ChatChallenge chat={snapshot.personal.chat} messages={snapshot.personal.messages} />

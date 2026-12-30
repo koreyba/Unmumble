@@ -602,12 +602,12 @@ export const progressAwards = sqliteTable("progress_awards", {
   check("award_personal", sql`${table.userId} NOT GLOB 'demo:*'`),
 ]);
 
-export const progressVisits = sqliteTable("progress_visits", {
+export const progressPlaybackDays = sqliteTable("progress_playback_days", {
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   day: text("day").notNull(),
 }, table => [
   primaryKey({ columns: [table.userId, table.day] }),
-  check("visit_personal", sql`${table.userId} NOT GLOB 'demo:*'`),
+  check("playback_day_personal", sql`${table.userId} NOT GLOB 'demo:*'`),
 ]);
 
 export const progressListens = sqliteTable("progress_listens", {

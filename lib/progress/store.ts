@@ -9,15 +9,6 @@ export function isSharedDemo(userId: string) {
   return userId.startsWith("demo:");
 }
 
-export async function recordVisit(db: D1Database, userId: string, timeZone: string, now: Date) {
-  const date = localDateOf(now.toISOString(), timeZone);
-  await db.prepare(`
-    INSERT INTO progress_visits (user_id, day) VALUES (?, ?)
-    ON CONFLICT(user_id, day) DO NOTHING
-  `).bind(userId, date).run();
-  return date;
-}
-
 function newAlias() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   return Array.from(crypto.getRandomValues(new Uint8Array(8)), byte => alphabet[byte % alphabet.length]).join("");
@@ -147,7 +138,7 @@ export async function getProgress(
   const { startIso, endIso } = localDayBoundsIso(timeZone, now);
   const tomorrowEnd = localDayBoundsIso(timeZone, now, 1).endIso;
   // A single snapshot includes any settings change, corrections and undo.
-  const [settings, history, peers, visits, awards, totals, messages, words] = await db.batch<Record<string, unknown>>([
+  const [settings, history, peers, awards, totals, playback, sent, messages, words] = await db.batch<Record<string, unknown>>([
     settingsQuery(db, userId, change),
     db.prepare(`
       SELECT phrase_id AS phraseId, practiced_at AS practicedAt, rating
@@ -156,7 +147,6 @@ export async function getProgress(
       ORDER BY practiced_at, id
     `).bind(userId, now.toISOString()),
     leagueQuery(db, userId, now),
-    db.prepare("SELECT day FROM progress_visits WHERE user_id = ? ORDER BY day").bind(userId),
     awardsQuery(db, userId),
     db.prepare(`
       SELECT count(*) AS saved, count(*) FILTER (WHERE status IN ('learnt', 'learned')) AS learned,
@@ -171,19 +161,27 @@ export async function getProgress(
          JOIN phrase_progress p ON p.user_id = s.user_id AND p.phrase_id = s.phrase_id
          WHERE s.user_id = ?1 AND s.next_review_at >= ?3 AND s.next_review_at < ?4
            AND p.status = 'learning_now') AS tomorrow,
-        (SELECT count(*) ${SENT_MESSAGES}) AS messages,
         (SELECT count(*) FROM progress_listens WHERE user_id = ?1) AS listened,
         (SELECT count(*) FROM saved_videos WHERE user_id = ?1 AND first_played_at IS NOT NULL) AS videos
       FROM phrase_progress progress WHERE ${SAVED_CARDS}
     `).bind(userId, startIso, endIso, tomorrowEnd),
+    db.prepare("SELECT day FROM progress_playback_days WHERE user_id = ?").bind(userId),
+    // The full streak needs only message timestamps. The vocabulary challenge reads at most 50 bodies.
+    db.prepare(`SELECT m.created_at AS sentAt ${SENT_MESSAGES}`).bind(userId),
     ...chatQueries(db, userId),
   ]);
   const goal = Number(settings.results[0]?.goal ?? DEFAULT_GOAL);
   const rows = peers.results as LeagueRow[];
   const earned = Object.fromEntries(awards.results.map(row => [String(row.track), Number(row.stars)]));
+  const days = new Set(playback.results.map(row => String(row.day)));
+  const asOf = now.getTime();
+  for (const { sentAt } of sent.results) {
+    if (typeof sentAt === "string" && Date.parse(sentAt) <= asOf) days.add(localDateOf(sentAt, timeZone));
+  }
   const personal = buildProgress(history.results as ProgressEvent[], now, timeZone, goal, {
-    ...totals.results[0] as Omit<Activity, "visits" | "chat" | "awards">,
-    visits: visits.results.map(row => String(row.day)),
+    ...totals.results[0] as Omit<Activity, "chat" | "awards" | "messages" | "additionalPracticeDays">,
+    additionalPracticeDays: days,
+    messages: sent.results.length,
     awards: earned,
     chat: chatPractice(words.results as { text: string }[], messages.results as ChatMessage[]),
   });

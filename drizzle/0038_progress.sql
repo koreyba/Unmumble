@@ -16,13 +16,6 @@ CREATE TABLE progress_awards (
   CHECK (user_id NOT GLOB 'demo:*')
 );
 --> statement-breakpoint
-CREATE TABLE progress_visits (
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  day TEXT NOT NULL,
-  PRIMARY KEY (user_id, day),
-  CHECK (user_id NOT GLOB 'demo:*')
-);
---> statement-breakpoint
 CREATE TABLE progress_listens (
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   phrase_id TEXT NOT NULL REFERENCES phrases(id) ON DELETE CASCADE,

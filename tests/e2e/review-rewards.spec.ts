@@ -13,7 +13,6 @@ test.beforeEach(async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 320, height: 740 });
   await stubAccount(page, { phrases: [{ id: card.phraseId, text: card.text, status: "learning_now" }] });
   await page.route("**/api/settings/practice-tour", route => route.fulfill({ json: { accountId: "learner", status: "completed" } }));
-  await page.route("**/api/progress/visit", route => route.fulfill({ json: { date: "2026-12-22" } }));
 });
 
 async function practice(page: Page, response: TodayProgress | Promise<TodayProgress> | null) {

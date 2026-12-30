@@ -4,7 +4,7 @@ export function progressViewKey(accountId: string) {
   return "unmumble.progressView.v1:" + encodeURIComponent(accountId);
 }
 
-export type Feedback = { from?: number; newVisit?: boolean };
+export type Feedback = { from?: number; newDay?: boolean };
 
 // A display cursor only. Ratings, targets and earned rewards always come from the server.
 export function markProgressViewed(
@@ -15,13 +15,12 @@ export function markProgressViewed(
   const { date, points } = personal.week[6];
   const key = progressViewKey(accountId);
   const stored = storage.getItem(key);
-  const [day, value, visit] = stored?.split("|") ?? [];
+  const [day, value, practiced] = stored?.split("|") ?? [];
   const previous = day === date ? Number(value) : 0;
-  const seen = day === date && visit === "1";
-  const current = [date, points, personal.visitedToday ? 1 : 0].join("|");
+  const current = [date, points, personal.practicedToday ? 1 : 0].join("|");
   if (current !== stored) storage.setItem(key, current);
   return {
     from: Number.isSafeInteger(previous) && previous >= 0 && points > previous ? previous : undefined,
-    newVisit: personal.visitedToday && !seen,
+    newDay: personal.practicedToday && (day !== date || practiced !== "1"),
   };
 }

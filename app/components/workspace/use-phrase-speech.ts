@@ -5,7 +5,7 @@ import type { Phrase } from "./model";
 export type SpeakablePhrase = Pick<Phrase, "id" | "text">;
 
 /** One utterance for the entire list, including virtualized rows. */
-export function usePhraseSpeech(list: string) {
+export function usePhraseSpeech(list: string, onPlayback?: (phraseId: string) => void) {
   const [synth] = useState(getSynth);
   const active = useRef<SpeechSynthesisUtterance | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
@@ -53,7 +53,18 @@ export function usePhraseSpeech(list: string) {
         setSpeakingId(null);
         setFailed(error);
       };
-      utterance.onend = () => finish(false);
+      let reported = false;
+      const report = () => {
+        if (reported || active.current !== utterance) return;
+        reported = true;
+        onPlayback?.(phrase.id);
+      };
+      utterance.onstart = report;
+      utterance.onend = () => {
+        // Android's native voice bridge only signals completion or failure.
+        report();
+        finish(false);
+      };
       utterance.onerror = () => finish(true);
       active.current = utterance;
       setSpeakingId(phrase.id);

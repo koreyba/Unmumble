@@ -3266,8 +3266,16 @@
       renderTranslationSave();
       try {
         const utterance = createEnglishUtterance(synth, activeTranslation.source);
+        let reported = false;
+        const heard = () => {
+          if (reported || pronunciation?.utterance !== utterance) return;
+          reported = true;
+          void recordListening({ listened: true });
+        };
+        utterance.onstart = heard;
         utterance.onend = utterance.onerror = event => {
           if (pronunciation?.utterance !== utterance) return;
+          if (event.type === "end") heard();
           pronunciation = null;
           el.speakTranslationBtn.setAttribute("aria-pressed", "false");
           if (event.type === "error") failed();
@@ -4099,27 +4107,34 @@
 
     // The widget may signal PLAYING before or after a matching caption.
     // Neither the player-ready UI state nor a saved seek position proves playback.
-    async function reportPlayback(source) {
+    function reportPlayback(source) {
       if (!playbackAccountId || source !== state.source || window.unmumbleMediaBlocked) return;
       if (source === "youglish" && (!playbackClip?.playing || playbackClip.attempted || playbackClip.video !== currentYouglishVideoId
           || checkingExample || captionNavigationPendingTargetId || replayPendingTargetId)) return;
-      const field = fullVideoMode ? "videoId" : "phraseId";
-      const id = fullVideoMode ? fullVideoOrigin.videoId : VIEWER_PHRASE_ID;
-      const key = field + ":" + id;
-      if (!id || reportedPlayback.has(key)) return;
       if (fullVideoMode) {
-        if (source !== "youglish" || id !== currentYouglishVideoId
+        if (source !== "youglish" || !fullVideoOrigin.videoId || fullVideoOrigin.videoId !== currentYouglishVideoId
             || fullVideoResumePending || fullVideoResumeProgressBlocked) return;
-      } else if (!VIEWER_PHRASE_STATUS || !captionContainsExactPhrase(currentCaptionRaw, VIEWER_PHRASE)) return;
+      } else if (!captionContainsExactPhrase(currentCaptionRaw, VIEWER_PHRASE)) return;
 
       // Retry a failed write only on a fresh play, never on each caption.
       if (source === "youglish") playbackClip.attempted = true;
+      if (fullVideoMode) return recordListening({ videoId: fullVideoOrigin.videoId });
+      // Free searches and spoken selections count toward the day without sending their text.
+      return recordListening(VIEWER_PHRASE_ID && VIEWER_PHRASE_STATUS ? { phraseId: VIEWER_PHRASE_ID } : { listened: true });
+    }
+
+    async function recordListening(item) {
+      if (!playbackAccountId) return;
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+      const key = new Date().toLocaleDateString("sv-SE", { timeZone }) + JSON.stringify(item);
+      if (reportedPlayback.has(key)) return;
       reportedPlayback.add(key);
       try {
         const response = await fetch("/api/progress/playback", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ accountId: playbackAccountId, [field]: id }),
+          body: JSON.stringify({ accountId: playbackAccountId, timeZone, ...item }),
+          keepalive: true,
         });
         if (response.ok) return;
       } catch { /* Listening must keep working when progress is unavailable. */ }
@@ -5148,11 +5163,6 @@
         }
       } catch (_) {}
 
-      if (sessionUser?.id) {
-        void import("/progress-visits.js")
-          .then(({ trackProgressVisits }) => trackProgressVisits(sessionUser.id))
-          .catch(() => { /* Progress must not interrupt playback. */ });
-      }
       const startTrainerTour = await loadTrainerTour(sessionUser?.id);
       // The guide uses the signed-in translation service but keeps examples,
       // video history and playback preferences out of account sync.

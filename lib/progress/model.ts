@@ -16,7 +16,7 @@ export type AchievementId = keyof typeof MILESTONES;
 
 export type ProgressEvent = { phraseId: string; practicedAt: string; rating: string };
 export type Activity = {
-  visits: string[];
+  additionalPracticeDays?: Iterable<string>;
   awards?: Record<string, number>;
   chat?: { words: number; withVoice: number };
   saved: number;
@@ -45,25 +45,18 @@ const DAY = 86_400_000;
 const dayNumber = (date: string) => Date.parse(date + "T00:00:00Z") / DAY;
 const dayLabel = (day: number) => new Date(day * DAY).toISOString().slice(0, 10);
 
-function visitRewards(dates: string[], today: number) {
-  let lastVisit = -Infinity;
-  let streak = 0;
+function practiceStreak(days: Set<number>, today: number) {
+  let lastDay = -Infinity;
+  let run = 0;
   let best = 0;
   let weeks = 0;
-  for (const date of dates) {
-    const day = dayNumber(date);
-    if (day > today || day === lastVisit) continue;
-    streak = day === lastVisit + 1 ? streak + 1 : 1;
-    best = Math.max(best, streak);
-    if (streak % 7 === 0) weeks++;
-    lastVisit = day;
+  for (const day of [...days].sort((a, b) => a - b)) {
+    run = day === lastDay + 1 ? run + 1 : 1;
+    lastDay = day;
+    best = Math.max(best, run);
+    if (run % 7 === 0) weeks++;
   }
-  return {
-    streak: lastVisit >= today - 1 ? streak : 0,
-    visitedToday: lastVisit === today,
-    best,
-    weeks,
-  };
+  return { streak: lastDay >= today - 1 ? run : 0, practicedToday: days.has(today), best, weeks };
 }
 
 // Counts are live, but an earned star survives content deletion and a new chat window.
@@ -87,7 +80,7 @@ export type PersonalProgress = ReturnType<typeof buildProgress>;
  */
 export function buildProgress(
   events: Iterable<ProgressEvent>, now: Date, timeZone: string, goal: number,
-  activity: Activity = { visits: [], waiting: 0, ready: 0, saved: 0, learned: 0, messages: 0, listened: 0, videos: 0 },
+  activity: Activity = { waiting: 0, ready: 0, saved: 0, learned: 0, messages: 0, listened: 0, videos: 0 },
 ) {
   const asOf = now.toISOString();
   const today = dayNumber(localDateOf(asOf, timeZone));
@@ -97,35 +90,43 @@ export function buildProgress(
   }));
   const ratings = { again: 0, hard: 0, good: 0, easy: 0 };
   const lastSeen = new Map<string, number>();
+  // Chat and playback can extend a streak, but only reviews count toward the card goal.
+  const practiceDays = new Set<number>();
+  for (const date of activity.additionalPracticeDays ?? []) {
+    const day = dayNumber(date);
+    if (day <= today) practiceDays.add(day);
+  }
   let returns = 0;
   let previous = 0;
 
   for (const { phraseId, practicedAt, rating } of events) {
     if (practicedAt > asOf || !Number.isFinite(Date.parse(practicedAt))) continue;
     const day = dayNumber(localDateOf(practicedAt, timeZone));
+    if (day > today) continue;
     const prior = lastSeen.get(phraseId);
     if (day === prior) continue;
     lastSeen.set(phraseId, day);
     if (prior !== undefined) returns++;
+
+    practiceDays.add(day);
 
     const age = today - day;
     if (age >= 7) {
       if (age < 14) previous++;
       continue;
     }
-    if (age < 0) continue;
     week[6 - age].points++;
     if (prior !== undefined && Object.hasOwn(ratings, rating)) ratings[rating as keyof typeof ratings]++;
   }
 
   const total = Object.values(ratings).reduce((sum, count) => sum + count, 0);
-  const visits = visitRewards(activity.visits, today);
+  const streak = practiceStreak(practiceDays, today);
   const badges = achievements(activity, returns);
   const stars = badges.reduce((sum, badge) => sum + badge.stars, 0);
   const practice = lastSeen.size + returns;
   return {
-    goal, week, previous, ...visits, badges, stars, practice,
-    xp: practice + visits.weeks * WEEK_BONUS + stars * STAR_BONUS,
+    goal, week, previous, ...streak, badges, stars, practice,
+    xp: practice + streak.weeks * WEEK_BONUS + stars * STAR_BONUS,
     ready: activity.ready,
     tomorrow: activity.tomorrow ?? 0,
     waiting: activity.waiting,

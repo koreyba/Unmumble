@@ -131,7 +131,11 @@ export function Achievements({ personal, newStars }: Personal & Awards) {
           return (
             <li key={id}>
               <button type="button" aria-haspopup="dialog" data-track={id} data-unlocked={stars > 0}
-                data-awarded={!!newStars?.[id]} onClick={() => setSelected(index)}>
+                data-awarded={!!newStars?.[id]} onClick={event => {
+                  // WebKit does not focus buttons on tap. Give the sheet a return target.
+                  event.currentTarget.focus({ preventScroll: true });
+                  setSelected(index);
+                }}>
                 <span className="progress-emblem">
                   <svg aria-hidden="true" className="progress-halo" viewBox="0 0 100 100">
                     <circle cx="50" cy="50" r="47" />

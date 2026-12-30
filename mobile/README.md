@@ -90,15 +90,17 @@ The [Mobile version workflow](../.github/workflows/mobile-release.yml) maintains
 
 Configure `RELEASE_PLEASE_TOKEN` in the main-only `mobile-release` environment. Use a fine-grained token for this repository with Contents, Issues and Pull requests set to read and write. Rotate it before expiry. The workflow reports a missing token and leaves the existing production pipeline independent.
 
-Merging a release PR creates a tag such as `mobile-v0.2.4` and a draft GitHub Release. The Tests run for the same commit attaches the verified APK, AAB and SHA256SUMS. Check the draft before publishing. Tags are public in a public repository and signed-in readers can download ordinary Actions artifacts. Play submission and iOS signing are manual.
+Merging a release PR creates a tag such as `mobile-v0.2.4` and a draft GitHub Release. The Tests run for the same commit attaches the verified APK, AAB and SHA256SUMS. It then submits that AAB to [Google Play closed alpha](GOOGLE_PLAY.md). Check Publishing overview and the English and Russian release notes before merging. Publishing the GitHub draft, Play production releases and iOS signing remain manual.
 
-If tag creation failed, fix the error and run **Mobile version** on main. If an upload failed, rerun the failed attachment job in the original **Tests** run while its artifact is retained. The job checks the exact tag SHA and draft status, skips identical assets and stops on conflicting checksums.
+The `play-alpha` environment accepts only `main`. Google Workload Identity Federation accepts only a push to main in this repository's Tests workflow using that environment. The service account needs read access and testing releases for this app. No Google key is stored in GitHub. A change to the Play script or Tests workflow without a version bump checks access with a read-only request. Manual Tests runs never submit to Play.
+
+If tag creation failed, fix the error and run **Mobile version** on main. If an upload failed, rerun the failed job in the original **Tests** run while its artifact is retained. The attachment job checks the exact tag SHA and draft status, skips identical assets and stops on conflicting checksums. The Play job verifies the merged release PR and skips an already submitted version. A newer main can block the old website deployment without invalidating the signed release artifact.
 
 ## GitHub releases
 
 The [Tests workflow](../.github/workflows/tests.yml) runs its Mobile release job directly after validation of a push to main or a manual Tests run on main. The private environment `mobile-release` allows only the `main` branch. Store the Base64 bytes of `android.p12`, `android.pass` and `ota.pem` in `UNMUMBLE_ANDROID_P12_B64`, `UNMUMBLE_ANDROID_PASSWORD_B64` and `UNMUMBLE_OTA_KEY_B64`. The deploy step also requires `CLOUDFLARE_API_TOKEN` scoped to the production account. Keep signing keys out of preview builds.
 
-The runner derives the Android version code from the full commit count, signs and verifies both Android outputs and the OTA archive, and retains them in Actions for 14 days. The production deployment checks the main revision and publishes the tested OTA with the site. It verifies the public manifest and ZIP afterwards. A separate Workers Builds web deployment preserves the currently signed live files while tests run. If it cannot verify those files, it stops before publishing. Database migrations, store submission and iOS device signing are separate.
+The runner derives the Android version code from the full commit count, signs and verifies both Android outputs and the OTA archive, and retains them in Actions for 14 days. The production deployment checks the main revision and publishes the tested OTA with the site. It verifies the public manifest and ZIP afterwards. A separate Workers Builds web deployment preserves the currently signed live files while tests run. If it cannot verify those files, it stops before publishing. Database migrations and iOS device signing are separate.
 
 ## Isolated Android testing
 

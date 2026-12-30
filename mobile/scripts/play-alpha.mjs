@@ -31,7 +31,10 @@ function playClient(token) {
   if (!token) throw new Error("Missing Google Play access token.");
   return async (method, path, body) => {
     const upload = Buffer.isBuffer(body);
-    const url = "https://androidpublisher.googleapis.com" + (upload ? "/upload" : "") + app + path;
+    const url = new URL("https://androidpublisher.googleapis.com");
+    const [resource, query = ""] = path.split("?");
+    url.pathname = (upload ? "/upload" : "") + app + resource;
+    url.search = query;
     const response = await fetch(url, {
       method, redirect: "error", signal: AbortSignal.timeout(upload ? 120000 : 30000),
       headers: {
@@ -87,8 +90,10 @@ export async function publishAlpha({ request, bundle, version, code }) {
 
   const release = { name, versionCodes: [code], status: "completed", releaseNotes: releaseNotes() };
   const { id } = await request("POST", "/edits", {});
-  if (!id) throw new Error("Play did not return an edit ID.");
-  const edit = "/edits/" + encodeURIComponent(id);
+  if (typeof id !== "string" || !/^[a-zA-Z0-9_-]{1,256}$/.test(id)) {
+    throw new Error("Play did not return a valid edit ID.");
+  }
+  const edit = "/edits/" + id;
   try {
     const { tracks = [] } = await request("GET", edit + "/tracks");
     checkTracks(tracks, Number(code));

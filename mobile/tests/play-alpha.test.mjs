@@ -98,6 +98,14 @@ test("stop before opening an edit on a pending, conflicting or newer release", a
   }
 });
 
+test("only use a valid edit identifier as a single path segment", async () => {
+  for (const id of [null, "", "..", "12/34", "edit?query", "123#fragment"]) {
+    const api = mockPlay({ "POST /edits": { id } });
+    await assert.rejects(publishAlpha({ ...build, ...api }), /valid edit ID/);
+    assert.deepEqual(api.keys(), [list, "POST /edits"]);
+  }
+});
+
 test("recheck drafts and version codes inside the edit before uploading", async () => {
   for (const items of [[current, { track: "beta", releases: [{ status: "draft" }] }],
     [{ track: "alpha", releases: [{ status: "completed", versionCodes: ["173"] }] }], []]) {

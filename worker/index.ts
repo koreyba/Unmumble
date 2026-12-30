@@ -34,6 +34,8 @@ const PUBLIC_DOCUMENT_PATHS = new Set([
   "/delete-account/",
   "/ai",
   "/ai/",
+  "/beta",
+  "/beta/",
   "/extension",
   "/extension/",
   "/library",

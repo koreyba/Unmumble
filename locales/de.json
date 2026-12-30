@@ -1,4 +1,11 @@
 {
+  "beta.title": "Teste Unmumble für Android",
+  "beta.account": "Verwende für beide Schritte dasselbe Google-Konto wie bei Google Play auf deinem Smartphone.",
+  "beta.groupHint": "Melde dich bei Google Groups an, tritt der Gruppe bei und kehre hierher zurück.",
+  "beta.group": "Der Gruppe beitreten",
+  "beta.playHint": "Melde dich bei Google Play für den Test an und installiere Unmumble über den Downloadlink.",
+  "beta.play": "Google Play öffnen",
+  "beta.duration": "Probiere die App aus und bleibe mindestens 14 Tage in der Gruppe und im Testprogramm.",
   "billing.unavailable": "Diese Funktion ist für dein Konto nicht verfügbar.",
   "billing.pick": "Tarif auswählen",
   "billing.base": "Wörter mit Kontext speichern und im Browser anhören ist immer kostenlos.",

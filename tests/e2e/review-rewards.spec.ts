@@ -58,7 +58,18 @@ test("the goal star fits inside the existing confirmation", async ({ page }) => 
   await expect(notice.getByText("Goal reached!")).toBeVisible();
   await expect(notice).toContainText("+1 XP · 5/5");
   await expect(notice).toBeInViewport({ ratio: 1 });
-  await expect(notice.getByRole("button", { name: "Undo" })).toBeInViewport({ ratio: 1 });
+  const undo = notice.getByRole("button", { name: "Undo" });
+  // WebKit can round the intersection ratio down for a fully visible, fractional-pixel button.
+  // Check its actual edges against the visible notice, then exercise the action.
+  await expect(undo).toBeVisible();
+  expect(await undo.evaluate(button => {
+    const bounds = button.getBoundingClientRect();
+    const panel = button.closest(".practice-undo")!.getBoundingClientRect();
+    return bounds.left >= panel.left && bounds.right <= panel.right
+      && bounds.top >= panel.top && bounds.bottom <= panel.bottom;
+  })).toBe(true);
+  await undo.click();
+  await expect(page.getByRole("button", { name: "Add to review: call it a day" })).toBeVisible();
 });
 
 test("extra credit after the goal stays quiet with reduced motion", async ({ page }) => {

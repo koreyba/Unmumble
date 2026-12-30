@@ -53,18 +53,13 @@
   p { font-size: 18px; margin: 20px auto; }
 }
 
-/* The daily target and the next seven-visit bonus are the two starting points. */
+/* The daily target and the next practice streak bonus are the two starting points. */
 .progress-page .progress-goal {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   align-items: center;
   gap: 20px var(--gap);
   p { grid-column: 1 / -1; text-align: center; }
-}
-:root:not([data-theme="light"]) .progress-goal {
-  background: radial-gradient(ellipse at 30% 0%, color-mix(in srgb, var(--play) 14%, transparent), transparent 82%),
-    color-mix(in srgb, var(--mark) 32%, var(--paper));
-  border-color: transparent;
 }
 .progress-ring {
   position: relative;
@@ -93,6 +88,8 @@
   h2 span[aria-hidden="true"] { visibility: hidden; }
 }
 .progress-picker {
+  --color-interactive-soft-hover: transparent;
+  --color-interactive: var(--muted);
   position: relative;
   --step: 0;
   &[data-goal="10"] { --step: 1; }
@@ -104,7 +101,7 @@
     width: calc((100% - 6px) / 3);
     background: var(--paper);
     border-radius: inherit;
-    box-shadow: 0 2px 6px #37110012;
+    box-shadow: 0 2px 6px #0001;
     transform: translateX(calc(var(--step) * 100%));
   }
   border-radius: var(--radius-pill);

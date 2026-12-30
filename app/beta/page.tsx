@@ -1,24 +1,14 @@
-import type { Metadata } from "next";
+import { localizedMetadata } from "@/lib/page-metadata";
 import { SiteNavigation } from "@/app/components/site-navigation";
 import { Message } from "@/app/components/interface-language";
 import { ArrowUpRightIcon, ButtonLink } from "@/app/components/ui";
-import { socialPreviewMetadata } from "@/lib/social-preview";
 import "./beta.css";
-
-const title = "Join the Unmumble Android beta";
-const description = "Help test Unmumble on Android. Join the group, then sign up on Google Play.";
-const preview = socialPreviewMetadata();
 
 // Google Groups’ own sign-in link returns guests to the Groups homepage.
 const group = "https://groups.google.com/g/unmumble-android-beta/about";
 const groupSignIn = "https://accounts.google.com/ServiceLogin?continue=" + encodeURIComponent(group);
 
-export const metadata: Metadata = {
-  title,
-  description,
-  openGraph: { ...preview.openGraph, title, description, url: "/beta" },
-  twitter: { ...preview.twitter, title, description },
-};
+export const generateMetadata = () => localizedMetadata("/beta");
 
 export default function AndroidBetaPage() {
   return (

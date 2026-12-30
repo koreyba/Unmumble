@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { homePreviewVideo, socialPreviewMetadata } from "@/lib/social-preview";
+import { homePreviewVideo } from "@/lib/social-preview";
+import { localizedMetadata } from "@/lib/page-metadata";
 import { HomeLanding } from "./components/home-landing";
 
 export async function generateMetadata({
@@ -8,7 +9,7 @@ export async function generateMetadata({
   searchParams: Promise<{ preview?: string | string[] }>;
 }): Promise<Metadata> {
   const { preview } = await searchParams;
-  return socialPreviewMetadata(preview, "home");
+  return localizedMetadata("/", preview);
 }
 
 export default async function Home({ searchParams }: {
@@ -16,6 +17,21 @@ export default async function Home({ searchParams }: {
 }) {
   const { view, landing, preview } = await searchParams;
   const video = homePreviewVideo(preview);
+  const { description } = await localizedMetadata("/", preview);
+  const site = { name: "Unmumble", url: "https://unmumble.online/" };
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "WebSite", ...site },
+      {
+        "@type": "WebApplication",
+        ...site,
+        description,
+        applicationCategory: "EducationalApplication",
+        operatingSystem: "Any",
+      },
+    ],
+  };
   return (
     <>
       {/* vinext renders the video URL and dimensions, but omits these two properties. */}
@@ -26,6 +42,9 @@ export default async function Home({ searchParams }: {
         </>
       )}
       <HomeLanding view={view} landing={landing} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{
+        __html: JSON.stringify(structuredData).replace(/</g, "\\u003c"),
+      }} />
     </>
   );
 }

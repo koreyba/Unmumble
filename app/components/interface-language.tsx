@@ -84,6 +84,10 @@ export function Message({ id }: { id: MessageId }) {
 export function InterfaceLanguageSettings() {
   const state = useInterfaceLanguage();
   const t = useTranslator(state);
+  // Changing the language here does not navigate or request new page metadata.
+  useEffect(() => {
+    document.title = `${t("nav.settings")} | Unmumble`;
+  }, [t]);
   return (
     <section className="settings-line" aria-labelledby="interface-language-heading">
       <div>

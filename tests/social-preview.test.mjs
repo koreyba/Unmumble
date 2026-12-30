@@ -1,9 +1,16 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { socialPreviewMetadata } from "../lib/social-preview.ts";
+import { pageMetadata } from "../lib/social-preview.ts";
+import english from "../locales/en.json" with { type: "json" };
 import { isPublicGuestRequest } from "../lib/guest-access.ts";
 import { previewVideoResponse } from "../worker/preview-video.ts";
+
+const home = {
+  path: "/",
+  title: english["seo.home.title"] + " | Unmumble",
+  description: english["seo.home.description"],
+};
 
 test("sharing uses the light artwork by default and dark only for an explicit dark preview", () => {
   for (const [value, suffix, url] of [
@@ -13,9 +20,9 @@ test("sharing uses the light artwork by default and dark only for an explicit da
     [["dark", "light"], "", "/"],
     ["dark", "-dark", "/?preview=dark"],
   ]) {
-    const { openGraph, twitter } = socialPreviewMetadata(value);
+    const { openGraph, twitter, alternates } = pageMetadata({ ...home, preview: value });
+    assert.equal(alternates.canonical, "/");
     assert.equal(openGraph.url, url);
-    assert.equal(openGraph.title, "Unmumble — Learn to understand spoken English.");
     assert.equal(twitter.card, "summary_large_image");
     for (const [channel, name, height] of [[openGraph, "og", 630], [twitter, "x", 600]]) {
       const [image] = channel.images;
@@ -23,14 +30,15 @@ test("sharing uses the light artwork by default and dark only for an explicit da
       assert.equal(image.width, 1200);
       assert.equal(image.height, height);
       assert.match(image.alt, /Learn to understand spoken English/);
-      assert.equal(channel.description, "Listen. Check. Repeat. Hear.");
+      assert.equal(channel.title, home.title);
+      assert.equal(channel.description, home.description);
     }
   }
 });
 
 test("preview PNGs match the declared size and allow anonymous reads", async () => {
   for (const preview of ["light", "dark"]) {
-    const { openGraph, twitter } = socialPreviewMetadata(preview);
+    const { openGraph, twitter } = pageMetadata({ ...home, preview });
     for (const image of [...openGraph.images, ...twitter.images]) {
       const url = new URL(image.url, "https://unmumble.online");
       const png = await readFile(new URL(`../public${url.pathname}`, import.meta.url));
@@ -47,10 +55,11 @@ test("preview PNGs match the declared size and allow anonymous reads", async () 
 });
 
 test("the homepage pairs its light poster with a public, fast-start MP4", async () => {
-  const { openGraph, twitter } = socialPreviewMetadata(undefined, "home");
+  const { openGraph, twitter } = pageMetadata(home);
   assert.equal(openGraph.type, "video.other");
-  assert.deepEqual(openGraph.images, socialPreviewMetadata().openGraph.images);
-  assert.deepEqual(twitter, socialPreviewMetadata().twitter);
+  const other = pageMetadata({ ...home, path: "/library" });
+  assert.deepEqual(openGraph.images, other.openGraph.images);
+  assert.deepEqual(twitter, other.twitter);
   const [video] = openGraph.videos;
   assert.equal(video.type, "video/mp4");
   const url = new URL(video.url, "https://unmumble.online");
@@ -62,7 +71,7 @@ test("the homepage pairs its light poster with a public, fast-start MP4", async 
     assert.ok(isPublicGuestRequest(new Request(url, { method })));
   }
   assert.equal(isPublicGuestRequest(new Request(url, { method: "POST" })), false);
-  for (const meta of [socialPreviewMetadata(), socialPreviewMetadata("dark", "home")]) {
+  for (const meta of [other, pageMetadata({ ...home, preview: "dark" })]) {
     assert.equal(meta.openGraph.type, "website");
     assert.equal(meta.openGraph.videos, undefined);
   }

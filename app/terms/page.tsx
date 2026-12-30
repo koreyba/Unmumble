@@ -1,12 +1,13 @@
-import type { Metadata } from "next";
+import { pageMetadata } from "@/lib/social-preview";
 import { LegalDocument, SupportEmail } from "../privacy/legal-document";
 
 const title = "Unmumble Terms of Use";
 
-export const metadata: Metadata = {
+export const metadata = pageMetadata({
+  path: "/terms",
   title,
   description: "Terms for learning English with the Unmumble Android app, website and Chrome extension.",
-};
+});
 
 export default function TermsPage() {
   return (

@@ -1,19 +1,21 @@
 import type { Metadata } from "next";
 
-const title = "Unmumble — Learn to understand spoken English.";
-const description = "Listen. Check. Repeat. Hear.";
-
 export function homePreviewVideo(preview?: string | string[]) {
   if (preview === "dark") return undefined;
   return { url: "https://unmumble.online/og-video.mp4?v=4", type: "video/mp4", width: 1200, height: 630 };
 }
 
-export function socialPreviewMetadata(
-  preview?: string | string[],
-  page: "home" | "other" = "other",
-): Pick<Metadata, "openGraph" | "twitter"> {
-  const dark = preview === "dark";
-  const video = page === "home" && homePreviewVideo(preview);
+type PageDetails = {
+  path: string;
+  title: string;
+  description: string;
+  preview?: string | string[];
+  noindex?: boolean;
+};
+
+export function pageMetadata({ path, title, description, preview, noindex }: PageDetails): Metadata {
+  const dark = path === "/" && preview === "dark";
+  const video = path === "/" && homePreviewVideo(preview);
   const image = {
     url: dark ? "/og-dark.png?v=3" : "/og.png?v=3",
     width: 1200,
@@ -22,13 +24,16 @@ export function socialPreviewMetadata(
   };
 
   return {
+    title,
+    description,
+    ...(noindex ? { robots: "noindex" } : { alternates: { canonical: path } }),
     openGraph: {
       type: video ? "video.other" : "website",
       ...(video && { videos: [video] }),
       title,
       description,
       siteName: "Unmumble",
-      url: dark ? "/?preview=dark" : "/",
+      url: dark ? "/?preview=dark" : path,
       images: [image],
     },
     twitter: {

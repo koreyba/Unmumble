@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Script from "next/script";
 import { interfaceLocale } from "@/lib/interface-locale";
-import { socialPreviewMetadata } from "@/lib/social-preview";
 import { InterfaceLanguageProvider } from "./components/interface-language";
 import languageScript from "../public/interface-language.js?url&no-inline";
 import installScript from "../public/install.js?url&no-inline";
@@ -28,9 +27,7 @@ const brandAssets = import.meta.env.PROD ? {
 export const metadata: Metadata = {
   metadataBase: new URL("https://unmumble.online"),
   title: "Unmumble",
-  description: "Connect the sounds with the words. Listen, check, repeat, and hear real English clearly.",
   other: { "codex-preview": "development" },
-  ...socialPreviewMetadata(),
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

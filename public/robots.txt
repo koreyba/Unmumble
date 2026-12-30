@@ -3,11 +3,9 @@ Allow: /
 Disallow: /api/
 Disallow: /login
 Disallow: /logout
-Disallow: /chat
-Disallow: /practice
-Disallow: /trainer
-Disallow: /videos
-Disallow: /settings
+# Let crawlers read noindex on the guest screens. Skip parameterized trainer links.
+Disallow: /trainer?
+Disallow: /trainer.html?
 Disallow: /integrations
 
 Sitemap: https://unmumble.online/sitemap.xml

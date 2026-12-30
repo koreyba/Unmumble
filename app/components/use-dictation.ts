@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { AI_CHAT_MESSAGE_MAX_CHARACTERS } from "@/lib/ai-chat/contracts";
 import { encodeRecording, recordClip, supportsDictation } from "@/lib/dictation/recorder";
 import { dictateLocally, supportsLocalSpeech, type LocalSpeech, type ModelProgress } from "@/lib/dictation/local";
-import { voiceId, type ChatDraft, type UpdateDraft } from "@/lib/dictation/draft";
+import { SPOKEN_PREFIX, voiceId, type ChatDraft, type UpdateDraft } from "@/lib/dictation/draft";
 
 type Phase = "downloading" | "preparing" | "ready" | "idle" | "loading" | "permission" | "recording" | "transcribing";
 
@@ -123,7 +123,9 @@ export function useDictation(enabled: boolean, draft: ChatDraft, update: UpdateD
           onPermission: () => { speak.current = null; setPhase("permission"); }, onReady, onProcessing,
           onPartial: (text, lang) => { setPartial(text); setLanguage(lang); },
         });
-        result = { text };
+        // The draft keeps this marker only while dictated text remains.
+        // Reserve "dictation:" for paid server transcription receipts.
+        result = { text, voiceMessageId: SPOKEN_PREFIX + crypto.randomUUID() };
       } else {
         const clip = await recordClip(signal, onReady);
         if (signal.aborted) return;

@@ -1,4 +1,5 @@
 import { legacyYoutubeProgressStorageKeys, youtubeProgressStorageKey } from "./client-session.ts";
+import { progressViewKey } from "./progress/feedback.ts";
 
 type AccountStorage = Pick<Storage, "getItem" | "removeItem">;
 
@@ -22,4 +23,5 @@ export function clearAccountStorage(storage: AccountStorage, userId: string) {
   storage.removeItem("unmumble.pendingLogin");
   storage.removeItem("unmumble.chatConsent.v1:" + suffix);
   storage.removeItem("unmumble.mediaConsent.v1:" + suffix);
+  storage.removeItem(progressViewKey(userId));
 }

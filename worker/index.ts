@@ -51,6 +51,8 @@ const PUBLIC_DOCUMENT_PATHS = new Set([
   "/chat/",
   "/videos",
   "/videos/",
+  "/progress",
+  "/progress/",
   "/settings",
   "/settings/",
   "/integrations",

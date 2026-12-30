@@ -2,6 +2,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { catalogFixture } from "../../tests/e2e/helpers/catalog";
+import { buildProgress, DEFAULT_GOAL } from "../../lib/progress/model";
 
 const packaged = "https://localhost";
 const www = fileURLToPath(new URL("../www/", import.meta.url));
@@ -52,6 +53,7 @@ for (const [locale, width, signedIn] of [["ru-RU", 320, false], ["en-US", 412, t
         const app = await context.newPage();
         const errors: string[] = [];
         const user = signedIn ? { id: "reader", name: "Reader", email: "reader@example.com" } : null;
+        const now = new Date();
         let retryLogout = false;
         const billingRequests: string[] = [];
         await context.route("**/*", route => {
@@ -59,6 +61,9 @@ for (const [locale, width, signedIn] of [["ru-RU", 320, false], ["en-US", 412, t
           if (origin !== packaged && origin !== baseURL) return route.abort();
           if (origin === packaged && /^\/api\/(admin|subscription)(\/|$)/.test(pathname)) billingRequests.push(pathname);
           if (pathname === "/api/catalog") return route.fulfill({ json: { cards: catalogFixture, formats: {}, mechanisms: {} } });
+          if (pathname === "/api/progress") {
+            return route.fulfill({ json: { personal: buildProgress([], now, "UTC", DEFAULT_GOAL), league: null } });
+          }
           if (pathname === "/api/logout") return route.fulfill({ status: retryLogout ? 200 : 503, json: {} });
           if (pathname.startsWith("/api/")) return route.fulfill({
             json: { user, phrases: [], videos: [], languages: [], integrations: [], conversations: [] },
@@ -87,6 +92,15 @@ for (const [locale, width, signedIn] of [["ru-RU", 320, false], ["en-US", 412, t
             if (current === app) await current.locator("#allowMedia").click();
           }
           if (path === "/chat") await expect(current.locator("main")).toHaveAttribute("data-chat-state", signedIn ? "signed-in" : "guest");
+          if (path === "/progress") {
+            if (signedIn) {
+              await expect(current.locator(".site-progress")).toHaveAttribute("aria-current", "page");
+              await expect(current.locator("main h1")).toHaveText("Progress");
+            } else {
+              await expect(current.locator("main a[href='/login?returnTo=%2Fprogress']")).toBeVisible();
+              await expect(current.locator(".site-progress")).toHaveCount(0);
+            }
+          }
           if (path === "/ai" || path === "/extension") {
             await current.locator("main details").last().locator("summary").click();
           }

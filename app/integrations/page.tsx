@@ -324,8 +324,11 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           </div>
           <section className="settings-line settings-account" aria-labelledby="account-heading">
             <h2 id="account-heading">{t("settings.account")}</h2>
-            <p className="settings-email">{session.email}</p>
-            {session.id.startsWith("demo:play-") && <Notice>{t("demo.shared")}</Notice>}
+            <div>
+              <p className="settings-email">{session.email}</p>
+              <ButtonLink href="/progress" native size="sm">{t("progress.title")} <ArrowUpRightIcon size={16} /></ButtonLink>
+              {session.id.startsWith("demo:play-") && <Notice>{t("demo.shared")}</Notice>}
+            </div>
           </section>
           {session.subscriptionsVisible && <SubscriptionPanel />}
           <AppearanceSettings />

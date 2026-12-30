@@ -15,6 +15,8 @@ test("account deletion only clears the current account and its matching legacy m
     ["unmumble.pendingLogin", "pending"],
     ["unmumble.chatConsent.v1:student%3Aa", "yes"],
     ["unmumble.mediaConsent.v1:student%3Aa", "yes"],
+    ["unmumble.progressView.v1:student%3Aa", "2026-12-30|5|1"],
+    ["unmumble.progressView.v1:student%3Ab", "2026-12-30|5|1"],
     ["theme", "dark"],
   ]);
   const storage = {
@@ -29,6 +31,7 @@ test("account deletion only clears the current account and its matching legacy m
     ["listen-to-learn-youtube-progress-v1", "b"],
     ["unmumble-trainer-v1:anonymous", "guest"],
     ["unmumble-youtube-progress-v1:student%3Ab", "b"],
+    ["unmumble.progressView.v1:student%3Ab", "2026-12-30|5|1"],
     ["theme", "dark"],
   ]);
 });

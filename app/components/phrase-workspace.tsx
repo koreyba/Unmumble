@@ -136,7 +136,6 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
   const [customText, setCustomText] = useState("");
   const [phraseSort, setPhraseSort] = useState<PhraseSort>(defaultSort);
   const [activeFormat, setActiveFormat] = useState<PracticeFormat>("atom");
-  const speech = usePhraseSpeech(surface === "practice" ? (reviewOpen ? "review" : activeTab) : activeFormat);
   const [selectedMechanisms, setSelectedMechanisms] = useState<Set<ConnectedSpeechMechanism>>(new Set());
   const [openHelpKey, setOpenHelpKey] = useState<string | null>(null);
   const [practiceSources, setPracticeSources] = useState<Set<PracticeSource>>(new Set(["catalog", "custom"]));
@@ -324,6 +323,19 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     }
   }, [phraseSort]);
   const [viewer, setViewer] = useState<Viewer | null>(tour ? sessionUser ?? null : null);
+  const speech = usePhraseSpeech(surface === "practice" ? (reviewOpen ? "review" : activeTab) : activeFormat, reportListen);
+
+  async function reportListen(phraseId: string) {
+    if (tour || !viewer?.id || viewer.id.startsWith("demo:")) return;
+    try {
+      await fetch("/api/progress/playback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accountId: viewer.id, timeZone: getBrowserTimeZone() ?? "UTC", phraseId }),
+        keepalive: true,
+      });
+    } catch { /* Pronunciation still works offline. */ }
+  }
 
   const requestTourReview: typeof requestPracticeJson = async <T,>(url: string, init: RequestInit | undefined, fallbackError: string) => {
     const now = tour && reviewBoard ? new Date(reviewBoard.evaluatedAt) : undefined;
@@ -387,7 +399,10 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     const timer = window.setTimeout(async () => {
       if (surface === "practice") {
         try {
-          const stored = window.sessionStorage.getItem(PRACTICE_TAB_STORAGE_KEY);
+          // Progress links open a specific tab without overwriting the learner's preference.
+          const tab = new URLSearchParams(location.search).get("tab");
+          const stored = tab === "review" || practiceTabs.some(({ id }) => id === tab)
+            ? tab : window.sessionStorage.getItem(PRACTICE_TAB_STORAGE_KEY);
           if (stored === "review") {
             setReviewOpen(true);
           } else {
@@ -1426,6 +1441,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
                     key={tour ? reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0 : undefined}
                     onReveal={tour ? () => setTourRevealed(true) : undefined}
                     request={tour ? requestTourReview : requestReview}
+                    showProgress={!tour && Boolean(viewer)}
                     board={reviewBoard}
                     error={reviewError ? t(reviewError) : ""}
                     loading={reviewLoading || loading}

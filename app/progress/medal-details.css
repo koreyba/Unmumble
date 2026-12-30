@@ -1,0 +1,142 @@
+.medal-details {
+  position: relative;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  --muted: color-mix(in srgb, var(--ink) 70%, var(--paper));
+  header, .medal-stage {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  header {
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 580;
+    margin: -6px -6px 0 0;
+  }
+  h2 { font-size: 24px; letter-spacing: -.035em; margin: 10px 0 6px; line-height: 1.15; }
+  p {
+    margin: 0 auto;
+    font-size: 15px;
+    line-height: 1.4;
+    min-height: 2.8em;
+    max-width: 34ch;
+    color: var(--muted);
+    text-wrap: pretty;
+  }
+  strong { font-size: 15px; font-weight: 620; }
+  .medal-value { display: block; color: var(--muted); font-size: 13px; margin: 4px 0 18px; }
+  .ui-button { flex: none; }
+}
+.medal-caption {
+  display: grid;
+  > div { grid-area: 1 / 1; }
+  [aria-hidden="true"] { visibility: hidden; }
+}
+@media (max-width: 359px), (max-height: 640px) {
+  .medal-details h2 { font-size: 20px; }
+  .medal-details p { font-size: 14px; }
+}
+.medal-stage {
+  position: relative;
+  isolation: isolate;
+  .ui-button:first-child svg { transform: rotate(180deg); }
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -20px -10px;
+    z-index: -1;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--tone) 21%, transparent), transparent);
+    pointer-events: none;
+  }
+}
+.medal-showcase {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: min(60%, 210px);
+  height: clamp(110px, 20dvh, 166px);
+  .progress-medal {
+    width: min(80%, 15dvh, 119px);
+    border-width: 5px;
+    box-shadow: inset 0 0 0 3px var(--tone), inset 0 0 0 5px var(--rim), 0 5px var(--edge),
+      0 13px 22px color-mix(in srgb, var(--tone) 35%, transparent);
+  }
+  i {
+    position: absolute;
+    width: 15px;
+    aspect-ratio: 1;
+    background: var(--tone);
+    clip-path: polygon(50% 0, 64% 36%, 100% 50%, 64% 64%, 50% 100%, 36% 64%, 0 50%, 36% 36%);
+  }
+  i:nth-of-type(1) { left: 7%; top: 23%; }
+  i:nth-of-type(2) { left: 1%; bottom: 23%; width: 9px; }
+  i:nth-of-type(3) { right: 6%; bottom: 18%; width: 19px; }
+  i:nth-of-type(4) { right: 3%; top: 21%; width: 11px; }
+}
+.medal-levels {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  position: relative;
+  isolation: isolate;
+  margin: 22px auto 16px;
+  max-width: 300px;
+  &::before, &::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 16px;
+    left: 0;
+    right: 18px;
+    height: 5px;
+    border-radius: 6px;
+    background: var(--hairline);
+  }
+  &::after {
+    background: var(--reward-gold);
+    transform-origin: left;
+    transform: scaleX(var(--earned));
+  }
+  span {
+    display: grid;
+    justify-items: center;
+    justify-self: end;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  svg {
+    display: block;
+    box-sizing: border-box;
+    width: 37px;
+    height: 37px;
+    border-radius: 50%;
+    padding: 8px;
+    background: color-mix(in srgb, var(--ink) 8%, var(--paper));
+  }
+  [data-earned="true"] {
+    color: var(--ink);
+    svg { background: var(--reward-gold); color: var(--reward-paper); }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .medal-showcase {
+    .progress-medal { animation: medal-open 560ms var(--ease-out); }
+    .progress-medal::after { animation: medal-shine 650ms 220ms ease-out; }
+    i { animation: medal-sparkle 650ms 140ms var(--ease-out) backwards; }
+    i:nth-of-type(even) { animation-delay: 270ms; }
+  }
+  .medal-levels::after { transition: transform 500ms var(--ease-out); }
+}
+@keyframes medal-open {
+  from { transform: perspective(420px) rotateY(-100deg) rotateZ(-14deg) scale(.6); }
+  65% { transform: perspective(420px) rotateY(18deg) rotateZ(5deg) scale(1.06); }
+  to { transform: perspective(420px) rotateY(0deg) rotateZ(0deg) scale(1); }
+}
+@keyframes medal-sparkle {
+  from { opacity: 0; transform: scale(0) rotate(-60deg); }
+  50% { transform: scale(1.38) rotate(15deg); }
+}

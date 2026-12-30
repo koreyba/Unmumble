@@ -127,6 +127,9 @@ test("only Settings shows the account email and the exit icon keeps its accessib
     await expect(exit).toHaveAttribute("href", "/logout");
     await expect(exit).toHaveText("");
     await expect(exit.locator("svg")).toBeVisible();
+    const progress = page.locator(".site-account").getByRole("link", { name: "Progress" });
+    await expect(progress).toBeVisible();
+    await expect(progress).toHaveAttribute("href", "/progress");
     await expect(page.locator(".site-account")).not.toContainText(email);
     await expect(page.getByText(email, { exact: true })).toHaveCount(path === "/settings" ? 1 : 0);
     if (path === "/settings") {

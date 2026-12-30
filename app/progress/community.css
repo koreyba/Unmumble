@@ -1,0 +1,110 @@
+.progress-grid .progress-chat, .progress-grid .progress-league {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 18px;
+  align-items: start;
+  border-color: color-mix(in srgb, var(--tone) 23%, var(--hairline));
+  background: radial-gradient(ellipse at 92% 0%, color-mix(in srgb, var(--tone) 15%, transparent), transparent 68%),
+    color-mix(in srgb, var(--tone) 3%, var(--paper));
+
+  .ui-button { justify-self: start; max-width: 100%; }
+  .progress-summary { margin: 8px 0 0; gap: 5px 10px; flex-wrap: wrap; }
+  .progress-summary strong { font-size: 40px; }
+  .progress-intro { display: grid; gap: 12px; }
+  .progress-headline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .progress-headline p { margin-top: 8px; }
+  .progress-art {
+    flex: none;
+    width: min(30%, 100px);
+    height: auto;
+    filter: drop-shadow(0 6px 9px color-mix(in srgb, var(--tone) 22%, transparent));
+  }
+}
+.progress-chat {
+  --tone: var(--reward-cyan);
+  .progress-success {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 9px;
+    border-radius: var(--radius-pill);
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--color-success);
+    background: color-mix(in srgb, var(--reward-green) 13%, transparent);
+    svg { flex: none; }
+  }
+  .progress-steps {
+    display: flex;
+    gap: 5px;
+    i {
+      flex: 1;
+      height: 7px;
+      border-radius: var(--radius-pill);
+      background: var(--hairline);
+    }
+    i[data-filled="true"] { background: linear-gradient(90deg, #1995a4, #27beae); }
+  }
+  dl { display: grid; gap: 10px; align-self: center; }
+  dl > div, dt { display: flex; align-items: center; gap: 8px; }
+  dt { color: var(--muted); font-size: 14px; }
+  dt svg { width: 18px; height: 18px; color: color-mix(in srgb, var(--tone) 65%, var(--ink)); flex: none; }
+  dl dd { flex: none; white-space: nowrap; margin-left: auto; font-size: 17px; font-weight: 650; }
+}
+.progress-league {
+  --tone: var(--reward-gold);
+  .progress-standing { display: grid; gap: 6px; align-self: center; }
+  .progress-standing strong { font-size: 16px; }
+  .progress-alias { font-size: 13px; font-weight: 550; }
+  .progress-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .ui-button--ghost { font-size: 13px; padding-inline: 8px; }
+  ul { display: grid; align-self: center; gap: 2px; }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    font-size: 14px;
+    font-weight: 540;
+    border-radius: var(--radius-md);
+    strong { margin-left: auto; white-space: nowrap; }
+  }
+  li[data-me="true"] { color: var(--accent-ink); background: color-mix(in srgb, var(--mark) 55%, transparent); }
+  .progress-rank {
+    min-width: 34px;
+    padding: 5px;
+    text-align: center;
+    border-radius: var(--radius-pill);
+    font-size: 13px;
+    font-weight: 680;
+    color: var(--muted);
+    &[data-rank="1"] { background: linear-gradient(145deg, #ffeaa4, #ffae2c); color: #5a3102; }
+    &[data-rank="2"] { background: linear-gradient(145deg, #f3f6fe, #afbdd6); color: #35435e; }
+    &[data-rank="3"] { background: linear-gradient(145deg, #ffdbb0, #e89058); color: #602708; }
+  }
+}
+
+/* A single learner gets a compact summary. Make room for the table only when peers have scores. */
+@media (min-width: 761px) {
+  .progress-grid:is(:has(.progress-league ul), :not(:has(.progress-league))) {
+    .progress-chat, .progress-league {
+      grid-column: 1 / -1;
+      grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
+      column-gap: calc(var(--gap) + var(--inset));
+    }
+    .progress-chat {
+      grid-template-rows: 1fr auto;
+      .progress-intro { grid-area: 1 / 1 / span 2; align-self: center; }
+    }
+    .progress-league {
+      > * { grid-column: 1; }
+      ul { grid-area: 1 / 2 / -1; }
+      &:has(.progress-error) { grid-template-rows: auto 1fr auto auto; }
+    }
+  }
+}
+@media (max-width: 450px) {
+  .progress-chat dt { font-size: 13px; }
+  .progress-grid .progress-art { width: min(26%, 84px); }
+  .progress-grid .progress-summary strong { font-size: 34px; }
+}

@@ -372,6 +372,40 @@ for (const expanded of [false, true]) {
   });
 }
 
+test("local speech keeps one message ID across retries and loses its marker when deleted", async ({ page }) => {
+  const posts = await recognizer(page);
+  await testMic(page);
+  const sent: { clientMessageId: string; content: string }[] = [];
+  await page.route("**/api/ai/chats/chat-1/messages", route => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 403, json: { code: "plan_required" } });
+  });
+  const { field, mic, stop } = await openLocal(page, "ru");
+  await field.fill("Hello");
+  await mic.click();
+  await expect(field).toHaveValue("Hello what does");
+  await stop.click();
+  const draft = "Hello what does it mean?";
+  await expect(field).toHaveValue(draft);
+  expect(posts).toEqual([]);
+  const send = page.getByRole("button", { name: "Send message" });
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    await send.click();
+    await expect.poll(() => sent.length).toBe(attempt);
+    await expect(field).toHaveValue(draft);
+  }
+  expect(sent[0].clientMessageId).toMatch(/^spoken:[a-f0-9-]{36}$/);
+  expect(sent[1]).toMatchObject({ content: draft, clientMessageId: sent[0].clientMessageId });
+  await field.evaluate(input => (input as HTMLTextAreaElement).setSelectionRange(5, (input as HTMLTextAreaElement).value.length));
+  await field.press("Backspace");
+  await send.click();
+  await expect.poll(() => sent.length).toBe(3);
+  expect(sent[2].content).toBe("Hello");
+  expect(sent[2].clientMessageId).toMatch(/^[a-f0-9-]{36}$/);
+  expect(posts.map(url => new URL(url).pathname)).toEqual(Array(3).fill("/api/ai/chats/chat-1/messages"));
+  for (const body of sent) expect(body).not.toHaveProperty("audio");
+});
+
 test("shows revisable local text, restores a cancelled draft and never uploads", async ({ page }) => {
   const posts = await recognizer(page);
   await testMic(page);

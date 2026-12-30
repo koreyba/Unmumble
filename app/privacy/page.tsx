@@ -46,6 +46,19 @@ export default function PrivacyPage() {
             Some preferences and playback information also remain on the device.
           </li>
           <li>
+            <strong>Progress.</strong> We save your daily goal, earned stars, the days you listen,
+            and which phrases and saved videos you play. Your practice streak uses these days,
+            your card reviews and messages you send. We count words and phrases from your
+            vocabulary in your recent chat messages. Sent messages can carry a marker when they
+            include dictated text. This does not store audio. Earned stars stay on your account
+            when you remove individual items or chats.
+          </li>
+          <li>
+            <strong>Optional leaderboard.</strong> If you join, other participants can see a random
+            alias, your weekly practice points and rank. The score includes practice from the start
+            of the current UTC week. Leave in Progress to remove your listing and discard the alias.
+          </li>
+          <li>
             <strong>Demo access.</strong> If you enter a demo code, we check it on our server and
             start a session in a shared test account. Other people with the code may see, change or
             delete anything you enter there. Use only sample data.

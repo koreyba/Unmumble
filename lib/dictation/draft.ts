@@ -1,4 +1,5 @@
 export const DICTATION_PREFIX = "dictation:";
+export const SPOKEN_PREFIX = "spoken:";
 
 // Offsets are local to the editable draft. Only the last remaining receipt
 // travels with the message, regardless of how many clips went into it.

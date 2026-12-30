@@ -23,6 +23,8 @@ test("guest allowlist exposes only UI, static assets and read-only Tatoeba", () 
     "/chat/",
     "/videos",
     "/videos/",
+    "/progress",
+    "/progress/",
     "/settings",
     "/settings/",
     "/integrations",
@@ -66,6 +68,8 @@ test("guest allowlist rejects account APIs, integrations, login and unknown path
     "/api/phrases",
     "/api/examples?phraseId=preset-0",
     "/api/videos",
+    "/api/progress",
+    "/api/progress?timeZone=Europe%2FKyiv",
     "/api/translate",
     "/api/integrations",
     "/api/ai/chats",
@@ -81,6 +85,7 @@ test("guest allowlist rejects account APIs, integrations, login and unknown path
   }
   assert.equal(isPublicGuestRequest(request("/api/tatoeba", "POST")), false);
   assert.equal(isPublicGuestRequest(request("/api/catalog", "POST")), false);
+  assert.equal(isPublicGuestRequest(request("/api/progress", "POST")), false);
   assert.equal(isPublicGuestRequest(request("/english-speech.js", "POST")), false);
   assert.equal(isPublicGuestRequest(request("/ai", "POST")), false);
   assert.equal(isPublicGuestRequest(request("/beta", "POST")), false);
@@ -101,6 +106,10 @@ test("login redirect is fixed to the public home marker and cannot become an ope
 });
 
 test("login redirect returns to an approved public page and rejects unsafe targets", () => {
+  assert.equal(
+    guestLoginRedirect(request("/login?returnTo=%2Fprogress")).toString(),
+    "https://listen-to-learn.example/progress?signedIn=1",
+  );
   assert.equal(
     guestLoginRedirect(request("/login?returnTo=%2Fvideos")).toString(),
     "https://listen-to-learn.example/videos?signedIn=1",

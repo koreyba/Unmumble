@@ -80,7 +80,7 @@ test.describe("Ukrainian search and link previews", () => {
 });
 
 test("personal pages never expose query values in previews or advertise a canonical URL", async ({ page }) => {
-  for (const path of ["/practice", "/chat", "/videos", "/settings", "/logout", "/trainer"]) {
+  for (const path of ["/practice", "/chat", "/videos", "/progress", "/settings", "/logout", "/trainer"]) {
     await page.goto(path + "?chat=private-id&phrase=private-word");
     await expect(page.locator('head meta[name="robots"]')).toHaveAttribute("content", "noindex");
     await expect(page.locator('head link[rel="canonical"]')).toHaveCount(0);

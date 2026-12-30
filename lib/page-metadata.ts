@@ -23,6 +23,7 @@ const appPages = {
   "/practice": ["seo.practice.title", "seo.practice.description"],
   "/chat": ["seo.chat.title", "seo.chat.description"],
   "/videos": ["seo.videos.title", "seo.videos.description"],
+  "/progress": ["progress.title", "progress.description"],
   "/settings": ["nav.settings", "seo.settings.description"],
   "/logout": ["nav.signOut", "auth.signingOut"],
   "/plans": ["billing.compare", "billing.pick"],

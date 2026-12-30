@@ -49,6 +49,8 @@ const publicLoginReturnPaths = new Set([
   "/trainer.html",
   "/videos",
   "/videos/",
+  "/progress",
+  "/progress/",
   "/integrations",
   "/integrations/",
   "/settings",
@@ -80,6 +82,8 @@ export function isPublicGuestRequest(request: Request) {
     || pathname === "/chat/"
     || pathname === "/videos"
     || pathname === "/videos/"
+    || pathname === "/progress"
+    || pathname === "/progress/"
     || pathname === "/settings"
     || pathname === "/settings/"
     || pathname === "/integrations"

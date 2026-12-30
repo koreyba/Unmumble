@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "f1b6f8bb4440deeca978ab55c1d1fe426ae4ce83",
+  "ignore-pull-request-overrides": true,
+  "separate-pull-requests": true,
+  "packages": {
+    "mobile": {
+      "release-type": "node",
+      "component": "mobile",
+      "bump-minor-pre-major": true,
+      "draft": true,
+      "force-tag-creation": true,
+      "exclude-paths": ["mobile/src", "mobile/tests", "mobile/play"],
+      "changelog-sections": [
+        { "type": "feat", "scope": "mobile", "section": "Features" },
+        { "type": "fix", "scope": "mobile", "section": "Bug Fixes" }
+      ]
+    }
+  }
+}

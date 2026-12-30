@@ -78,7 +78,21 @@ On startup the app checks `/mobile/v2/latest.json`. The release scripts verify t
 
 Starting with 0.2.2 (build 5), `selection.html` follows the signed bundle once the main app signals ready. Android reads the confirmed file from the app's private storage. iOS atomically shares the verified document with Translate through the App Group. Both check its SHA-256 against the digest compiled into the runtime and fall back to the embedded popup on rollback, an absent or damaged file, or a missing popup ready signal after three seconds. Opening a text action never fetches an update. Reopen the main app to apply a staged update, then open a fresh popup. Older binaries need one native upgrade.
 
-New native code, bridge capabilities, plugins, permissions, application identifiers and signing-key changes require a native build. For local builds override the fallback Android versionCode (6) with `ANDROID_VERSION_CODE` greater than every distributed build. Bump both iOS target versions before a new binary release.
+New native code, bridge capabilities, plugins, permissions, application identifiers and signing-key changes require a native build. Android, iOS App and Translate use the version in [package.json](package.json) and the full Git commit count. Run `npm run ios` in `mobile/` after switching revisions and before archiving in Xcode. It regenerates the ignored `ios/version.xcconfig`. A local `ANDROID_VERSION_CODE` override applies to both platforms. A rerun of the same commit keeps its build number. Use a newer main commit for each new store upload.
+
+## Native versions
+
+Squash with the checked PR title. For native code, Capacitor configuration and mobile dependencies, use `fix(mobile): restore sign-in` for a patch or `feat(mobile): add dictation` for a minor release. A PR that touches both native and web code follows the native rule. Use `chore(mobile):` for versioning infrastructure and `docs:` for documentation. Keep unrelated conventional commits out of the squash body.
+
+Shared web files, `mobile/src`, tests and Play listing changes alone stay out of native releases. For other non-native files under `mobile/`, use a non-release title. The [PR check](scripts/check-release-title.mjs) covers edits to the title too. OTA keeps its existing signed update channel.
+
+The [Mobile version workflow](../.github/workflows/mobile-release.yml) maintains one Release Please PR starting from 0.2.3 at `f1b6f8b`. It updates the mobile package and lockfile, release manifest and [changelog](CHANGELOG.md). Review and merge that PR when ready. Decide on 1.0.0 explicitly. To request a specific version, use a `Release-As: 1.0.0` footer in a native squash commit.
+
+Configure `RELEASE_PLEASE_TOKEN` in the main-only `mobile-release` environment. Use a fine-grained token for this repository with Contents, Issues and Pull requests set to read and write. Rotate it before expiry. The workflow reports a missing token and leaves the existing production pipeline independent.
+
+Merging a release PR creates a tag such as `mobile-v0.2.4` and a draft GitHub Release. The Tests run for the same commit attaches the verified APK, AAB and SHA256SUMS. Check the draft before publishing. Tags are public in a public repository and signed-in readers can download ordinary Actions artifacts. Play submission and iOS signing are manual.
+
+If tag creation failed, fix the error and run **Mobile version** on main. If an upload failed, rerun the failed attachment job in the original **Tests** run while its artifact is retained. The job checks the exact tag SHA and draft status, skips identical assets and stops on conflicting checksums.
 
 ## GitHub releases
 

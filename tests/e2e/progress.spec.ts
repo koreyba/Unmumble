@@ -385,6 +385,13 @@ test("all six medals keep moving past three stars without replaying rewards", as
   saved = 99999;
   await page.reload();
   await expect(first.locator(".progress-count")).toHaveText("99999 / 100000");
+  const stars = first.locator(".progress-stars");
+  await expect(stars).toHaveText("2001");
+  expect(await stars.evaluate(el => {
+    const digits = document.createRange();
+    digits.selectNodeContents(el.lastChild!);
+    return digits.getClientRects().length;
+  })).toBe(1);
   await first.click();
   await expect(sheet.locator(".medal-levels > span")).toHaveCount(4);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

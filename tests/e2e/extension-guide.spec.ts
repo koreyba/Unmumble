@@ -60,6 +60,6 @@ test("guests can explore the extension page, try the subtitle demo, load the vid
 
 test("Settings links to the Chrome extension guide", async ({ page }) => {
   await page.goto("/settings");
-  await page.getByRole("link", { name: "How it works" }).click();
+  await page.getByRole("link", { name: "Chrome extension" }).click();
   await expect(page).toHaveURL("/extension");
 });

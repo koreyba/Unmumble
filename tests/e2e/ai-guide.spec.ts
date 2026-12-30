@@ -52,7 +52,7 @@ test("guests can get the setup message, explore features and copy the advertised
 test("Settings links to the guide and the message can be selected without clipboard access", async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, "clipboard", { value: undefined }));
   await page.goto("/settings");
-  await page.getByRole("link", { name: "How to connect" }).click();
+  await page.getByRole("link", { name: "Connect your AI assistant (MCP)" }).click();
   await expect(page).toHaveURL("/ai");
   await page.getByRole("button", { name: "Copy message" }).click();
   await expect(page.getByText("Select the text and copy it manually.")).toBeVisible();

@@ -15,9 +15,10 @@ test("settings show usage, renewal status and plan capabilities without a live c
   } }));
   await page.route("**/api/integrations", route => route.fulfill({ json: { integrations: [] } }));
   await page.route("**/api/settings/native-language", route => route.fulfill({ json: { languages: [] } }));
-  await page.goto("/settings");
+  await page.goto("/settings#subscription");
   const section = page.locator("#subscription");
   await expect(section).toContainText("Core", { timeout: 5000 });
+  await expect(section.getByRole("heading")).toBeInViewport({ ratio: 1 });
   await expect(section).toContainText("2 / 30");
   await expect(section).toContainText("Ends");
   await expect(section).not.toContainText("Simulate");

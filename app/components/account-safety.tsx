@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useTranslate } from "./interface-language";
-import { Button, TextInput } from "./ui";
+import { Button, ChevronRightIcon, TextInput } from "./ui";
 
 declare global {
   interface Window { unmumbleDemoLogin?: (access: string) => Promise<void> }
@@ -54,12 +54,10 @@ export function DemoAccess() {
 
 export function AccountSafety() {
   const t = useTranslate();
-  return <section className="settings-line" aria-labelledby="account-safety">
-    <h2 id="account-safety">{t("legal.title")}</h2>
-    <div className="legal-links">
-      <a href="/privacy">{t("legal.privacy")}</a>
-      <a href="/terms">{t("legal.terms")}</a>
-      <a href="/delete-account">{t("legal.delete")}</a>
-    </div>
+  return <section className="legal-links" aria-labelledby="account-safety">
+    <h3 id="account-safety" className="ui-visually-hidden">{t("legal.title")}</h3>
+    <a href="/privacy">{t("legal.privacy")} <ChevronRightIcon size={16} /></a>
+    <a href="/terms">{t("legal.terms")} <ChevronRightIcon size={16} /></a>
+    <a href="/delete-account">{t("legal.delete")} <ChevronRightIcon size={16} /></a>
   </section>;
 }

@@ -102,3 +102,26 @@ export function ChromeIcon(props: IconProps) {
     </Icon>
   );
 }
+
+export function AppearanceIcon(props: IconProps) {
+  return <Icon strokeWidth={1.8} {...props}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" />
+  </Icon>;
+}
+
+export function ProfileIcon(props: IconProps) {
+  return <Icon strokeWidth={1.8} {...props}>
+    <circle cx="12" cy="8" r="4" />
+    <path d="M4 20a8.5 6 0 0 1 16 0" />
+  </Icon>;
+}
+
+export function AppsIcon(props: IconProps) {
+  return <Icon strokeWidth={1.8} {...props}>
+    <rect x="3" y="3" width="7" height="7" rx="2" />
+    <rect x="3" y="14" width="7" height="7" rx="2" />
+    <rect x="14" y="14" width="7" height="7" rx="2" />
+    <path d="M17.5 3v7M14 6.5h7" />
+  </Icon>;
+}

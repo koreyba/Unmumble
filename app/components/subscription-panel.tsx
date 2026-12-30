@@ -97,14 +97,26 @@ export function useSubscription() {
   return { data, failed, refresh, update };
 }
 
-export function SubscriptionPanel() {
+// The URL fragment is resolved before the asynchronous plan request completes.
+function revealSubscription(section: HTMLElement | null) {
+  if (section && window.location.hash === "#subscription" && window.scrollY === 0) {
+    section.scrollIntoView({ block: "start" });
+  }
+}
+
+export function SubscriptionPanel({ nested = false }: Readonly<{ nested?: boolean }>) {
   const t = useTranslate();
   const { data, failed, refresh } = useSubscription();
-  if (failed) return <Notice tone="warning" action={<Button onClick={refresh}>{t("repeat.retry")}</Button>}>{t("billing.error")}</Notice>;
+  const Heading = nested ? "h3" : "h2";
+  if (failed) return (
+    <div id="subscription" ref={revealSubscription}>
+      <Notice tone="warning" action={<Button onClick={refresh}>{t("repeat.retry")}</Button>}>{t("billing.error")}</Notice>
+    </div>
+  );
   if (!data) return null;
   const native = (globalThis as { Capacitor?: { isNativePlatform(): boolean } }).Capacitor?.isNativePlatform();
-  return <section className="settings-line settings-subscription" id="subscription">
-    <div><h2>{t("billing.title")}</h2><p>{planName(data.plan)}</p></div>
+  return <section className="settings-line settings-subscription" id="subscription" ref={revealSubscription}>
+    <div><Heading>{t("billing.title")}</Heading><p>{planName(data.plan)}</p></div>
     <div className="access-stack">
       <AccessStatus data={data} compact />
       {!native && <ButtonLink native variant="primary" href="/plans">{t("billing.compare")} <ArrowUpRightIcon /></ButtonLink>}

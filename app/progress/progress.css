@@ -59,10 +59,12 @@
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   align-items: center;
   gap: 20px var(--gap);
+  p { grid-column: 1 / -1; text-align: center; }
+}
+:root:not([data-theme="light"]) .progress-goal {
   background: radial-gradient(ellipse at 30% 0%, color-mix(in srgb, var(--play) 14%, transparent), transparent 82%),
     color-mix(in srgb, var(--mark) 32%, var(--paper));
   border-color: transparent;
-  p { grid-column: 1 / -1; text-align: center; }
 }
 .progress-ring {
   position: relative;

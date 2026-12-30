@@ -269,7 +269,7 @@
 
 /* ───────────── Messages ───────────── */
 
-.ai-chat-log { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: 0; }
+.ai-chat-log { display: grid; min-height: 0; }
 
 .ai-chat-messages {
   position: relative;
@@ -387,11 +387,11 @@
 
 .ai-chat-message-failure { margin-top: 4px; }
 
-.ai-chat-log > .ai-chat-jump-latest {
-  width: max-content;
-  margin: 4px auto 0;
+/* Keep the transcript height stable as the jump control appears and disappears. */
+.ai-chat-composer > .ai-chat-jump-latest {
+  grid-column: 3;
+  justify-self: center;
   animation: ai-chat-pop var(--duration-base) var(--ease-out) both;
-  transform-origin: 50% 100%;
 }
 
 /* ───────────── Composer ───────────── */
@@ -408,7 +408,7 @@
 
 .ai-chat-composer {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   align-items: end;
   column-gap: 2px;
   padding: 6px;
@@ -790,7 +790,6 @@ body:has(.ai-chat-workspace) .feedback-trigger {
   .ai-chat-outbound-recovery { align-items: stretch; flex-direction: column; }
   .ai-chat-outbound-recovery button { width: 100%; }
   .ai-chat-composer-hint { display: none; }
-  .ai-chat-log > .ai-chat-jump-latest { --ui-height: 44px; }
 
   .ai-chat-composer-dialog { padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
   .ai-chat-composer-dialog > header { min-height: 62px; padding-bottom: 10px; }

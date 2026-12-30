@@ -22,7 +22,7 @@ import { isExerciseAnswer, readExercise } from "@/lib/ai-chat/exercise/protocol"
 import { savedExercises } from "@/lib/ai-chat/exercise/history";
 import { ReportReply } from "@/app/components/report-reply";
 import { InteractiveEnglishText } from "@/app/components/interactive-english-text";
-import { Badge, Button, EmptyState, Notice } from "@/app/components/ui";
+import { Badge, Button, EmptyState, IconButton, Notice } from "@/app/components/ui";
 import {
   useAiChatTurnController,
   type AiChatRefreshOptions,
@@ -216,6 +216,21 @@ export function ChatConversation({
     setSelection(null);
   }
 
+  const jumpToLatest = !following && (
+    <IconButton
+      className="ai-chat-jump-latest"
+      label={t("chat.jump")}
+      onClick={() => {
+        setFollowing("bottom");
+        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        scrollToLatest(reduceMotion ? "auto" : "smooth");
+      }}
+      pill
+    >
+      <ArrowDownIcon />
+    </IconButton>
+  );
+
   return (
     <section className="ai-chat-conversation" aria-label={t("chat.conversation", { title: chat.title })}>
       <header className="ai-chat-conversation-header">
@@ -341,20 +356,6 @@ export function ChatConversation({
             </article>
           )}
         </div>
-
-        {!following && (
-          <Button
-            className="ai-chat-jump-latest"
-            icon={<ArrowDownIcon />}
-            onClick={() => {
-              setFollowing("bottom");
-              const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-              scrollToLatest(reduceMotion ? "auto" : "smooth");
-            }}
-            pill
-            size="sm"
-          >{t("chat.jump")}</Button>
-        )}
       </div>
 
       {selection && (
@@ -365,11 +366,14 @@ export function ChatConversation({
         />
       )}
 
-      {readOnly ? <Notice action={turnBusy && (
-        <Button size="sm" disabled={cancelling} onClick={stopPendingTurn}>
-          {t(cancelling ? "chat.stoppingResponse" : "chat.stop")}
-        </Button>
-      )}>
+      {readOnly ? <Notice action={turnBusy ? (
+        <>
+          {jumpToLatest}
+          <Button size="sm" disabled={cancelling} onClick={stopPendingTurn}>
+            {t(cancelling ? "chat.stoppingResponse" : "chat.stop")}
+          </Button>
+        </>
+      ) : jumpToLatest}>
         <LockedFeature visible={subscriptionsVisible} message="billing.chatLocked" />
         {turnControlError && <span>{t(turnControlError)}</span>}
       </Notice> : <AiChatComposer
@@ -379,6 +383,7 @@ export function ChatConversation({
         dictationLanguage={dictationLanguage}
         draft={draft}
         generationConfigured={generationConfigured}
+        jumpToLatest={jumpToLatest}
         onDraftChange={updateDraft}
         onExpand={() => setSelection(null)}
         onRetryRecoverable={() => void retryRecoverableOutbound()}

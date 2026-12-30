@@ -50,14 +50,14 @@ export function NativeLanguageCombobox({ languages, value, onSelect, disabled = 
   // A phone's keyboard can resize the viewport after the list has already opened.
   useEffect(() => {
     if (!open) return;
-    list.current?.scrollIntoView({ block: "nearest" });
+    list.current?.scrollIntoView?.({ block: "nearest" });
     const viewport = window.visualViewport;
     if (!viewport) return;
     let height = viewport.height;
     const onResize = () => {
       if (viewport.height < height) {
-        list.current?.scrollIntoView({ block: "center" });
-        activeOption.current?.scrollIntoView({ block: "nearest" });
+        list.current?.scrollIntoView?.({ block: "center" });
+        activeOption.current?.scrollIntoView?.({ block: "nearest" });
       }
       height = viewport.height;
     };

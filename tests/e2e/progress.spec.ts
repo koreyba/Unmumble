@@ -26,7 +26,10 @@ test.beforeEach(async ({ page, isMobile }) => {
 });
 
 async function stubProgress(page: Page, events: ProgressEvent[] = []) {
-  const account = { awards: false, waiting: 0, joined: false, goal: 5, offline: false, writes: [] as unknown[] };
+  const account = {
+    awards: false, waiting: 0, joined: false, goal: 5, offline: false, writes: [] as unknown[],
+    chat: { words: 0, withVoice: 0 }, messages: 0, solo: false,
+  };
   await page.route(/\/api\/progress(?:\?.*)?$/, route => {
     const request = route.request();
     expect(new URL(request.url()).searchParams.get("timeZone")).toBe(timeZone);
@@ -43,9 +46,11 @@ async function stubProgress(page: Page, events: ProgressEvent[] = []) {
       personal: buildProgress(events, now, timeZone, account.goal, {
         tomorrow: events.length,
         visits: ["2026-12-22"], saved: 1, waiting: account.waiting, ready: events.length || account.waiting ? 0 : 1,
-        learned: 0, messages: 0, listened: 0, videos: 0,
+        learned: 0, chat: account.chat, messages: account.messages, listened: 0, videos: 0,
       }),
-      league: account.joined ? leaderboard : null,
+      league: !account.joined ? null : account.solo
+        ? { participants: 1, rows: [{ ...leaderboard.rows[1], rank: 1, points: 0 }] }
+        : leaderboard,
     };
     account.awards = false;
     return route.fulfill({ json });
@@ -318,4 +323,88 @@ test("narrow screens keep keyboard controls and failed goal saves visible", asyn
   await expect(alert).toContainText("Couldn’t confirm the change");
   await expect.poll(() => alert.evaluate(element => element.getBoundingClientRect().bottom)).toBeLessThan(504);
   await expect(ten).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the chat target caps its steps at three and a solo learner gets a next action", async ({ page }) => {
+  await stubAccount(page);
+  const account = await stubProgress(page);
+  account.joined = true;
+  account.solo = true;
+  account.chat = { words: 5, withVoice: 0 };
+  account.messages = 50;
+  await page.goto("/progress");
+  const chat = page.locator(".progress-chat");
+  const league = page.locator(".progress-league");
+  const filled = chat.locator(".progress-steps [data-filled=true]");
+  await expect(chat.locator(".progress-summary strong")).toHaveText("5");
+  await expect(filled).toHaveCount(3);
+  await expect(chat.getByText("Goal reached!")).toBeVisible();
+  await expect(chat.locator("dd")).toHaveText(["50", "0"]);
+  await expect(chat.getByRole("link")).toHaveAttribute("href", "/chat");
+  await expect(league).toContainText("Practise a card to get a rank");
+  await expect(league).toContainText("BNV7RT24");
+  await expect(league.getByRole("list")).toHaveCount(0);
+  await expect(league.getByRole("link")).toHaveAttribute("href", "/practice?tab=review");
+  await expect(league.getByRole("button", { name: "Leave leaderboard" })).toBeVisible();
+
+  account.solo = false;
+  account.chat = { words: 2, withVoice: 1 };
+  await page.reload();
+  await expect(filled).toHaveCount(2);
+  await expect(chat.getByText("Goal reached!")).toHaveCount(0);
+  await expect(chat.locator("dd")).toHaveText(["50", "1"]);
+  await expect(league.getByRole("listitem")).toHaveCount(4);
+  await expect(league.locator("[data-rank='2']")).toHaveCount(2);
+});
+
+test("card lifts and chart highlights respect the pointer and motion preference", async ({ page }) => {
+  await stubAccount(page);
+  await stubProgress(page, ["again", "good"].flatMap((rating, i) => [
+    { phraseId: "word-" + i, practicedAt: "2026-12-21T12:00:00.000Z", rating: "good" },
+    { phraseId: "word-" + i, practicedAt: reviewEvaluatedAt, rating },
+  ]).sort((a, b) => a.practicedAt.localeCompare(b.practicedAt)));
+  await page.goto("/progress");
+  const week = page.locator(".progress-week");
+  const bar = week.locator("li").last();
+  const number = bar.locator("b");
+  await expect(week).toBeVisible();
+  const canHover = await page.evaluate(() => matchMedia("(hover: hover) and (pointer: fine)").matches);
+  await bar.hover();
+  if (canHover) {
+    await expect(week).toHaveCSS("transform", "matrix(1, 0, 0, 1, 0, -3)");
+    await expect(number).not.toHaveCSS("transform", "none");
+    await page.locator(".progress-recall dt").first().hover();
+    await expect(page.locator('.progress-meter [data-rating="good"]')).toHaveCSS("opacity", "0.45");
+    await expect(page.locator('.progress-meter [data-rating="again"]')).toHaveCSS("opacity", "1");
+    await page.locator(".progress-ring span").hover();
+    await expect(page.locator(".progress-ring span")).not.toHaveCSS("transform", "none");
+  } else {
+    await expect(week).toHaveCSS("transform", "none");
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await bar.hover();
+  await expect(week).toHaveCSS("transform", "none");
+  await expect(number).toHaveCSS("transform", "none");
+});
+
+test.describe("long chat statistics", () => {
+  test.use({ locale: "uk-UA" });
+
+  test("chat counts stay aligned and never wrap between digits", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await stubAccount(page);
+    const account = await stubProgress(page);
+    account.chat = { words: 101, withVoice: 39 };
+    account.messages = 123456;
+    await page.goto("/progress");
+    const counts = page.locator(".progress-chat dd");
+    await expect(counts).toHaveText(["123456", "39"]);
+    const [first, second] = await counts.evaluateAll(elements => elements.map(el => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return { right: el.getBoundingClientRect().right, lines: range.getClientRects().length };
+    }));
+    expect(second.right).toBeCloseTo(first.right);
+    expect([first.lines, second.lines]).toEqual([1, 1]);
+  });
 });

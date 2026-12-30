@@ -78,3 +78,47 @@
   100% { opacity: 0; transform: translateY(-10px); }
 }
 @keyframes medal-shine { to { transform: translateX(100%); } }
+
+/* Keep touch scrolling still. Only the item under the pointer responds. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .progress-grid > .ui-card {
+    position: relative;
+    transition: transform 230ms var(--ease-out), box-shadow 230ms var(--ease-out);
+    &:hover {
+      transform: translateY(-3px);
+      box-shadow: var(--shadow-soft), 0 2px 6px var(--wash);
+      /* Keep the original bottom edge hittable throughout the lift. */
+      &::after { content: ""; position: absolute; inset: 100% 0 -4px; }
+    }
+  }
+  .progress-page :is(.progress-summary strong, .progress-run strong, .progress-ring span,
+      .progress-days span, .progress-xp strong, .progress-art, .progress-bars b, dd, .progress-league li strong) {
+    transition: transform var(--duration-base) var(--ease-spring);
+    transform-origin: center;
+  }
+  .progress-page :is(.progress-summary strong, .progress-run strong, .progress-ring span,
+      .progress-days span, .progress-xp strong, .progress-chat dd, .progress-league li strong):hover {
+    transform: translateY(-1px) scale(1.07);
+  }
+  .progress-bars {
+    span { transition: background-color var(--duration-base), box-shadow var(--duration-base); }
+    li:hover {
+      b { transform: translateY(-2px) scale(1.15); }
+      span {
+        background: var(--play);
+        box-shadow: 0 3px 10px color-mix(in srgb, var(--play) 24%, transparent);
+      }
+    }
+  }
+  .progress-recall dl > div:hover dd { transform: scale(1.18); }
+  .progress-meter i { transition: opacity var(--duration-base); }
+  .progress-meter:hover i:not(:hover) { opacity: .45; }
+  .progress-recall:has(dt:hover [data-rating="again"]) .progress-meter i:not([data-rating="again"]),
+  .progress-recall:has(dt:hover [data-rating="hard"]) .progress-meter i:not([data-rating="hard"]),
+  .progress-recall:has(dt:hover [data-rating="good"]) .progress-meter i:not([data-rating="good"]),
+  .progress-recall:has(dt:hover [data-rating="easy"]) .progress-meter i:not([data-rating="easy"]) { opacity: .45; }
+  .progress-chat:hover .progress-art { transform: rotate(-5deg) scale(1.04); }
+  .progress-league:hover .progress-art { transform: rotate(5deg) scale(1.04); }
+  .progress-league li { transition: background-color var(--duration-base); }
+  .progress-league li[data-me="false"]:hover { background-color: var(--wash); }
+}

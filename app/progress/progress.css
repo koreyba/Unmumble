@@ -76,7 +76,7 @@
   font-weight: 600;
   color: var(--muted);
   text-align: center;
-  > svg { position: absolute; inset: 0; width: 100%; transform: rotate(-90deg); fill: none; stroke-width: 12; }
+  > svg { position: absolute; inset: 0; pointer-events: none; width: 100%; transform: rotate(-90deg); fill: none; stroke-width: 12; }
   .progress-tip { transform-origin: center; transform: rotate(calc(1turn * var(--fraction))); }
   span { font-size: 19px; line-height: 1.1; letter-spacing: -.05em; }
   b { font-size: clamp(36px, 4vw, 48px); color: var(--ink); }
@@ -282,31 +282,6 @@
   dt i { width: 8px; height: 8px; border-radius: 50%; }
 }
 
-.progress-grid .progress-chat, .progress-grid .progress-league {
-  align-self: start;
-  display: grid;
-  gap: 14px;
-  .ui-button { justify-self: start; }
-  .progress-summary { margin: 0; }
-}
-.progress-grid:not(:has(.progress-chat)) .progress-league { grid-column: 1 / -1; }
-.progress-league {
-  .progress-heading { font-size: 15px; }
-  li {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
-    font-size: 14px;
-    font-weight: 500;
-    border-radius: var(--radius-md);
-    span:first-child { min-width: 32px; color: var(--muted); }
-    strong { margin-left: auto; }
-    svg { color: var(--reward-gold); flex: none; }
-  }
-  li[data-me="true"] { color: var(--accent-ink); background: color-mix(in srgb, var(--mark) 55%, transparent); }
-}
-
 @media (max-width: 870px) {
   .progress-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .progress-picker .ui-button { width: 44px; }
@@ -345,26 +320,6 @@
   .progress-page h1 { font-size: 26px; }
   .progress-page .progress-badges { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .progress-bars { font-size: 11px; }
-}
-
-/* With standings visible, give the table a column of its own. */
-@media (min-width: 761px) {
-  .progress-grid:has(.progress-league ul) {
-    .progress-chat, .progress-league {
-      grid-column: 1 / -1;
-      grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
-      column-gap: calc(var(--gap) + var(--inset));
-      align-items: center;
-    }
-    .progress-chat {
-      .progress-summary { grid-area: 1 / 2; }
-      p:nth-of-type(2) { grid-area: 2 / 2; }
-    }
-    .progress-league {
-      > * { grid-column: 1; }
-      ul { grid-area: 1 / 2 / span 7; }
-    }
-  }
 }
 
 @media (max-width: 760px) {

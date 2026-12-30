@@ -3,7 +3,9 @@ import { useTranslate } from "@/app/components/interface-language";
 import { Button, ButtonLink, Card, CheckIcon, ChevronRightIcon } from "@/app/components/ui";
 import { ratingOptions } from "@/app/components/workspace/repeat-format";
 import type { League, PersonalProgress } from "@/lib/progress/model";
-import { Spark } from "./art";
+import { MessageIcon, MicrophoneIcon } from "@/app/components/ai-chat-icons";
+import { Conversation, Trophy } from "./art";
+import "./community.css";
 
 export function ReviewStats({ personal }: { personal: PersonalProgress }) {
   const t = useTranslate();
@@ -57,53 +59,87 @@ export function ReviewStats({ personal }: { personal: PersonalProgress }) {
 
 export function ChatChallenge({ chat, messages }: Pick<PersonalProgress, "chat" | "messages">) {
   const t = useTranslate();
+  const complete = chat.words >= 3;
   return (
     <Card as="section" className="progress-chat">
-      <h2>{t("progress.challenge")}</h2>
-      <div className="progress-summary">
-        <strong>{chat.words} {chat.words < 3 && <small>/ 3</small>}</strong>
-        {chat.words >= 3 && <CheckIcon size={28} />}
+      <div className="progress-intro">
+        <div className="progress-headline">
+          <div>
+            <h2>{t("progress.words")}</h2>
+            <div className="progress-summary">
+              <strong>{chat.words}{!complete && <small> / 3</small>}</strong>
+              {complete && <span className="progress-success"><CheckIcon size={16} />{t("progress.done")}</span>}
+            </div>
+          </div>
+          <Conversation />
+        </div>
+        <div className="progress-steps" aria-hidden="true">
+          {[1, 2, 3].map(step => <i key={step} data-filled={step <= chat.words} />)}
+        </div>
+        <p>{t("progress.chatWords")}</p>
       </div>
-      <p>{t("progress.chatWords", { count: chat.withVoice })}</p>
-      <p>{t("progress.messages")} · {messages}</p>
+      <dl>
+        <div><dt><MessageIcon size={18} />{t("progress.messages")}</dt><dd>{messages}</dd></div>
+        <div><dt><MicrophoneIcon />{t("progress.chatVoice")}</dt><dd>{chat.withVoice}</dd></div>
+      </dl>
       <ButtonLink native href="/chat" pill>{t("chat.title")} <ChevronRightIcon size={16} /></ButtonLink>
     </Card>
   );
 }
 
-export function Leaderboard({ league, saving, onChange, children }: {
-  league: League | null; saving: boolean; onChange: (joined: boolean) => void; children: ReactNode;
+function Standings({ rows }: Pick<League, "rows">) {
+  const t = useTranslate();
+  return (
+    <ul>
+      {rows.filter(row => row.me || row.points > 0).map(({ alias, me, rank, points }) => (
+        <li key={alias} data-me={me}>
+          <span className="progress-rank" data-rank={points ? rank : undefined}>{points ? "#" + rank : "—"}</span>
+          <span>{me && <b>{t("chat.you")} </b>}{alias}</span>
+          <strong>{points}</strong>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function Leaderboard({ league, saving, onChange, children, ready }: {
+  league: League | null; saving: boolean; onChange: (joined: boolean) => void; children: ReactNode; ready: number;
 }) {
   const t = useTranslate();
   const me = league?.rows.find(row => row.me);
+  const hasPeers = league?.rows.some(row => !row.me && row.points > 0);
   return (
     <Card as="section" className="progress-league">
-      <h2>{t("progress.league")}</h2>
-      <p>{t("progress.leagueHint")}</p>
-      {league && me ? (
-        <>
-          <div className="progress-heading">
-            <strong>{me.points ? t("progress.rank", { rank: me.rank, total: league.participants }) : t("progress.unranked")}</strong>
-            <span>{t("progress.points")} · {me.points}</span>
+      <div className="progress-intro">
+        <div className="progress-headline">
+          <div>
+            <h2>{t("progress.league")}</h2>
+            {me
+              ? <div className="progress-summary"><strong>{me.points}</strong>{t("progress.points")}</div>
+              : <p>{t("progress.peers")}</p>}
           </div>
+          <Trophy />
+        </div>
+        <p>{t("progress.leagueHint")}</p>
+      </div>
+      {league && me ? (
+        <div className="progress-standing">
+          <strong>{me.points ? t("progress.rank", { rank: me.rank, total: league.participants }) : t("progress.unranked")}</strong>
           {league.gap !== undefined && <p>{t("progress.gap", { count: league.gap })}</p>}
-          <ul>
-            {league.rows.filter(row => row.me || row.points > 0).map(({ alias, me, rank, points }) => (
-              <li key={alias} data-me={me}>
-                <span>{points ? "#" + rank : "—"}</span>
-                <span>{me && <b>{t("chat.you")} </b>}{alias}</span>
-                {rank <= 3 && points > 0 && <Spark />}
-                <strong>{points}</strong>
-              </li>
-            ))}
-          </ul>
           {league.participants === 1 && <p>{t("progress.alone")}</p>}
-        </>
+          {!hasPeers && <p className="progress-alias">{t("chat.you")} · {me.alias}</p>}
+        </div>
       ) : <p>{t("progress.privacy")}</p>}
+      {hasPeers && league && <Standings rows={league.rows} />}
       {children}
-      <Button disabled={saving} onClick={() => onChange(!league)} variant={league ? "ghost" : "secondary"} pill>
-        {t(league ? "progress.leave" : "progress.join")}
-      </Button>
+      <div className="progress-actions">
+        {me?.points === 0 && ready > 0 && (
+          <ButtonLink native href="/practice?tab=review" pill>{t("progress.start")} <ChevronRightIcon size={16} /></ButtonLink>
+        )}
+        <Button disabled={saving} onClick={() => onChange(!league)} variant={league ? "ghost" : "secondary"} pill>
+          {t(league ? "progress.leave" : "progress.join")}
+        </Button>
+      </div>
     </Card>
   );
 }

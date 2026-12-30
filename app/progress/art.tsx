@@ -42,3 +42,56 @@ export function Medal({ id }: { id: PersonalProgress["badges"][number]["id"] }) 
     </span>
   );
 }
+
+export function Conversation() {
+  return (
+    <svg className="progress-art" aria-hidden="true" width="104" height="90" viewBox="0 0 104 90">
+      <defs>
+        <linearGradient id="chat-back" x2=".7" y2="1">
+          <stop stopColor="#b8b2ff" /><stop offset="1" stopColor="#6750cc" />
+        </linearGradient>
+        <linearGradient id="chat-front" x2=".45" y2="1">
+          <stop stopColor="#72efdf" /><stop offset=".58" stopColor="#21baba" /><stop offset="1" stopColor="#07859a" />
+        </linearGradient>
+      </defs>
+      <g transform="rotate(10 65 34)">
+        <path fill="url(#chat-back)" d="M56 12h20a17 17 0 0 1 17 17v6q0 11-9 16l2 9a2 2 0 0 1-3 2L69 53H56a17 17 0 0 1-17-17v-7a17 17 0 0 1 17-17Z" />
+        <path d="M58 26h21m-17 9h12" fill="none" stroke="#f0ebff" strokeWidth="4" strokeLinecap="round" />
+      </g>
+      <g transform="rotate(-8 40 56)">
+        <path fill="url(#chat-front)" stroke="#81fff0" strokeOpacity=".6" d="M28 27h22a20 20 0 0 1 20 20v6a20 20 0 0 1-20 20H34l-14 8a2 2 0 0 1-3-2l2-8Q8 66 8 53v-6a20 20 0 0 1 20-20Z" />
+        <path fill="none" stroke="#d4fff8" strokeWidth="2.5" strokeLinecap="round" d="M14 44q3-12 15-12h11" />
+        <g fill="#fff">
+          <circle cx="26" cy="51" r="4" /><circle cx="39" cy="51" r="4" /><circle cx="52" cy="51" r="4" />
+        </g>
+      </g>
+      <path fill="#50daca" d="m22 6 2 7 7 2-7 2-2 7-2-7-7-2 7-2Z" />
+      <path fill="#a090ff" d="m84 63 2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" />
+    </svg>
+  );
+}
+
+export function Trophy() {
+  return (
+    <svg className="progress-art" aria-hidden="true" width="104" height="90" viewBox="0 0 104 90">
+      <defs>
+        <linearGradient id="cup" x2=".7" y2="1">
+          <stop stopColor="#fff190" /><stop offset=".55" stopColor="#ffba29" /><stop offset="1" stopColor="#ed7411" />
+        </linearGradient>
+      </defs>
+      <g fill="none" stroke="url(#cup)" strokeWidth="6" strokeLinejoin="round">
+        <path d="M32 22H14q3 27 25 27m33-27h18Q87 49 65 49" />
+      </g>
+      <path fill="url(#cup)" d="M46 51h12v10q0 6 9 10H37q9-4 9-10Z" />
+      <path fill="url(#cup)" d="M26 14h52q-1 44-26 44T26 14Z" />
+      <rect x="23" y="10" width="58" height="7" rx="3.5" fill="#ffda59" />
+      <path d="M33 21q0 13 6 21" stroke="#fff4b1" strokeWidth="3" strokeLinecap="round" fill="none" />
+      <path d="m52 22 3.8 7.6 8.4 1.2-6.1 6 1.4 8.3-7.5-4-7.5 4 1.4-8.3-6.1-6 8.4-1.2Z" fill="#fff9d6" />
+      <rect x="33" y="68" width="38" height="12" rx="4" fill="#bc561b" />
+      <rect x="30" y="76" width="44" height="6" rx="3" fill="url(#cup)" />
+      <rect x="42" y="71" width="20" height="5" rx="1" fill="#ffda59" />
+      <path fill="#ffbe29" d="m18 49 2 7 7 2-7 2-2 7-2-7-7-2 7-2Zm70-47 1.5 5.5L95 9l-5.5 1.5L88 16l-1.5-5.5L81 9l5.5-1.5Z" />
+      <path fill="#ff9143" d="m82 53 1.5 5.5L89 60l-5.5 1.5L82 67l-1.5-5.5L75 60l5.5-1.5Z" />
+    </svg>
+  );
+}

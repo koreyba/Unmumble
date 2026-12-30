@@ -4,6 +4,7 @@ import { useTranslate } from "@/app/components/interface-language";
 import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -32,6 +33,7 @@ type AiChatComposerProps = Readonly<{
   dictationLanguage?: string;
   draft: ChatDraft;
   generationConfigured: boolean;
+  jumpToLatest: ReactNode;
   onDraftChange: UpdateDraft;
   onExpand: () => void;
   onRetryRecoverable: () => void;
@@ -65,6 +67,7 @@ export function AiChatComposer({
   dictationLanguage,
   draft: currentDraft,
   generationConfigured,
+  jumpToLatest,
   onDraftChange,
   onExpand,
   onRetryRecoverable,
@@ -439,6 +442,7 @@ export function AiChatComposer({
               <ExpandIcon />
             </IconButton>
           )}
+          {jumpToLatest}
           {turnBusy ? (
             <IconButton
               className="ai-chat-stop"

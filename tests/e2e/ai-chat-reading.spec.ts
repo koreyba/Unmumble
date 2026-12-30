@@ -113,10 +113,42 @@ test("a saved long answer opens at the beginning even with no previous messages"
     content: first + examples + last, clientMessageId: "sent",
   })]));
   await page.goto("/chat?chat=chat-1");
-  const paragraphs = page.getByRole("log").locator("p");
-  await expect(page.locator(".ai-chat-jump-latest")).toBeVisible();
+  const log = page.getByRole("log");
+  const paragraphs = log.locator("p");
+  const jump = page.getByRole("button", { name: "Jump to latest" });
+  await expect(jump).toBeVisible();
   await expect(paragraphs.first()).toBeInViewport({ ratio: 1 });
   await expect(paragraphs.last()).not.toBeInViewport();
+
+  // A touch can land between the scroll and React hiding the jump button.
+  const lastTop = await log.evaluate(el => {
+    el.scrollTop = el.scrollHeight;
+    return [...el.querySelectorAll("p")].at(-1)!.getBoundingClientRect().top;
+  });
+  await expect(jump).toBeHidden();
+  expect((await paragraphs.last().boundingBox())!.y).toBeCloseTo(lastTop, 0);
+});
+
+test("the jump button fits between draft and dictation controls on a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  const detail = chatDetail([chatMessage({
+    id: "reply", role: "assistant", sequence: 1, status: "complete",
+    content: first + examples + last, clientMessageId: "sent",
+  })]);
+  await mockAuthenticatedChat(page, () => detail);
+  await page.route("**/api/ai/chats", route => route.fulfill({ json: {
+    generationConfigured: true, chats: [detail], localDictation: { model: "tinyasr-v10", native: "ru" },
+  } }));
+  await page.goto("/chat?view=focus&chat=chat-1");
+  await page.locator(".ai-chat-composer textarea").fill("One\nTwo");
+  const expand = page.locator(".ai-chat-composer-expand");
+  const jump = page.getByRole("button", { name: "Jump to latest" });
+  const language = page.getByRole("button", { name: /Dictation language/ });
+  for (const button of [expand, jump, language]) await expect(button).toBeInViewport({ ratio: 1 });
+  const left = (await expand.boundingBox())!;
+  const center = (await jump.boundingBox())!;
+  expect(left.x + left.width).toBeLessThanOrEqual(center.x);
+  expect(center.x + center.width).toBeLessThanOrEqual((await language.boundingBox())!.x);
 });
 
 test("wide Markdown tables scroll inside the reply and keep readable columns on a narrow phone", async ({ page }) => {

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const mobile = new URL("../", import.meta.url);
 
 function commitCount() {
-  const git = (...args) => execFileSync("git", args, { cwd: mobile, encoding: "utf8" }).trim();
+  const git = (...args) => execFileSync("/usr/bin/git", args, { cwd: mobile, encoding: "utf8" }).trim();
   if (git("rev-parse", "--is-shallow-repository") !== "false") {
     throw new Error("Native build numbers require full Git history. Use fetch-depth: 0 or set ANDROID_VERSION_CODE.");
   }

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { nativeVersion } from "./native-versions.mjs";
 
-const github = (...args) => execFileSync("gh", args, { encoding: "utf8" }).trim();
+const github = (...args) => execFileSync("/usr/bin/gh", args, { encoding: "utf8" }).trim();
 const digest = file => createHash("sha256").update(readFileSync(file)).digest("hex");
 
 // Only the binaries from this run's verified artifact belong on the draft.
@@ -46,5 +46,5 @@ export function attachRelease(directory, sha, gh = github) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  attachRelease(process.argv[2], process.env.GITHUB_SHA);
+  attachRelease(fileURLToPath(new URL("../release/mobile/", import.meta.url)), process.env.GITHUB_SHA);
 }

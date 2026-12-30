@@ -78,8 +78,8 @@ jobs:
         with:
           artifact-ids: ${{ inputs.android-artifact }}
           merge-multiple: true
-          path: ${{ runner.temp }}/signed-android
+          path: mobile/release/mobile
       - name: Upload signed files without publishing to the stores
         env:
           GH_TOKEN: ${{ github.token }}
-        run: node mobile/scripts/attach-release.mjs "$RUNNER_TEMP/signed-android"
+        run: node mobile/scripts/attach-release.mjs

@@ -34,7 +34,9 @@ export function checkReleaseTitle({ title, head }, files) {
     if (native.every(file => buildFiles.has(file)) && /^chore\(mobile\): \S/.test(title)) return;
     throw new Error("Use fix(mobile): <summary> or feat(mobile): <summary> for native changes.");
   }
-  if (/^(?:feat(?:ure)?|fix)(?:\([^)]*\))?!?:|^[\w-]+(?:\([^)]*\))?!:/i.test(title)) {
+  const releaseType = /^(?:feat(?:ure)?|fix)(?:\([^)]*\))?!?:/i;
+  const breaking = /^[\w-]+(?:\([^)]*\))?!:/;
+  if (releaseType.test(title) || breaking.test(title)) {
     throw new Error("This PR only touches non-native mobile files. Use a non-release title such as chore: <summary>.");
   }
 }
@@ -42,7 +44,7 @@ export function checkReleaseTitle({ title, head }, files) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { pull_request: pr } = readJson(process.env.GITHUB_EVENT_PATH);
   // A rename across directories must be checked as both a deletion and an addition.
-  const changed = execFileSync("git", [
+  const changed = execFileSync("/usr/bin/git", [
     "diff", "--name-only", "--no-renames", "-z", pr.base.sha + "..." + pr.head.sha, "--",
   ], { encoding: "utf8" });
   checkReleaseTitle(pr, changed.split("\0").filter(Boolean));

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getBrowserTimeZone } from "@/app/components/workspace/practice-memory-client";
 import { readAccountSession } from "@/lib/client-session";
 import { markProgressViewed, type Feedback } from "@/lib/progress/feedback";
+import { achievement } from "@/lib/progress/milestones";
 import type { ProgressResponse } from "@/lib/progress/model";
 
 type Change = { goal: number } | { joined: boolean };
@@ -39,6 +40,9 @@ async function requestProgress(accountId: string, signal: AbortSignal, change?: 
   if (response.status === 401 || response.status === 409) throw new SessionChanged();
   if (!response.ok) throw new Error("Progress request failed");
   const data = await response.json() as ProgressResponse;
+  // A previously deployed server used null for a completed third star.
+  data.personal.badges = data.personal.badges.map(badge =>
+    badge.next === null ? achievement(badge.id, badge.count, 4) : badge);
   let feedback: Feedback | undefined;
   if (!signal.aborted && !data.readOnly && change && "claim" in change) {
     try {

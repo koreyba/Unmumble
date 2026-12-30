@@ -19,7 +19,7 @@ export function MilestonePath({ badge }: { badge: Badge }) {
       style={{ "--fraction": fraction } as CSSProperties}>
       {levels.map((level, index) => (
         <span key={level} data-earned={level > 0 && level <= stars}
-          data-next={level === stars + 1} data-start={level === 0}>
+          data-next={level === stars + 1} data-start={level === 0} data-moving={fraction > 0}>
           {index > 0 && <i className="medal-link" />}
           <span className="medal-stop">{level > 0 && <Spark filled={level <= stars} />}</span>
           {labels[index]}

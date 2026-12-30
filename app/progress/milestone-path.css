@@ -55,23 +55,29 @@
       box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 14%, transparent);
       svg { color: var(--tone); }
     }
+    /* Keep the moving point clear of both stars, including at the last unit. */
+    .medal-link {
+      --edge-gap: calc(var(--stop) / 2 + 7px);
+      --point: calc(var(--edge-gap) + (100% - 2 * var(--edge-gap)) * var(--fraction));
+    }
+    &[data-moving="false"] .medal-link { &::before, &::after { display: none; } }
     .medal-link::before, .medal-link::after {
       content: "";
       position: absolute;
       background: var(--tone);
       border-radius: 20px;
     }
-    .medal-link::before { inset: 0; transform-origin: left; transform: scaleX(var(--fraction)); }
+    .medal-link::before { inset: 0 auto 0 0; width: var(--point); }
     .medal-link::after {
       width: 10px;
       height: 10px;
       top: -3px;
-      left: calc(var(--fraction) * 100% - 5px);
+      left: calc(var(--point) - 5px);
       box-shadow: 0 0 0 3px color-mix(in srgb, var(--tone) 22%, transparent);
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .medal-link::before { transition: transform 450ms var(--ease-out); }
+    .medal-link::before { transition: width 450ms var(--ease-out); }
     .medal-link::after { transition: left 450ms var(--ease-out); }
   }
 }

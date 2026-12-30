@@ -11,6 +11,7 @@
   h2 { font-size: clamp(20px, 2.2vw, 24px); }
   p, .progress-heading > span { color: var(--muted); font-size: 14px; line-height: 1.45; }
   ul, ol { padding: 0; list-style: none; }
+  .ui-help__panel { scroll-margin-block: 80px calc(96px + env(safe-area-inset-bottom)); }
   .ui-card { border-radius: var(--radius-xl); padding: var(--inset); min-width: 0; }
   .ui-button { white-space: normal; line-height: 1.2; }
 }
@@ -28,6 +29,7 @@
 }
 .progress-heading { justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .progress-xp {
+  margin-inline-start: auto;
   gap: 6px;
   font-size: 13px;
   font-weight: 550;

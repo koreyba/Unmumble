@@ -1,33 +1,16 @@
 "use client";
 
-import { useState } from "react";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { useTranslate } from "@/app/components/interface-language";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { SiteNavigation } from "@/app/components/site-navigation";
-import { Button, ButtonLink, InfoPopover, Notice, Skeleton } from "@/app/components/ui";
+import { Button, ButtonLink, Notice, Skeleton } from "@/app/components/ui";
 import { signInHref } from "@/lib/client-session";
-import { STAR_BONUS, WEEK_BONUS } from "@/lib/progress/model";
-import { Achievements, DailyGoal, Streak } from "./rewards";
+import { Achievements, DailyGoal, Experience, Streak } from "./rewards";
 import { ChatChallenge, Leaderboard, ReviewStats } from "./stats";
 import { useProgress } from "./use-progress";
 import { Spark } from "./art";
 import "./progress.css";
-
-function Experience({ total }: { total: number }) {
-  const t = useTranslate();
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="progress-xp">
-      <Spark />
-      <strong>{total}</strong> {t("progress.total")}
-      <InfoPopover label={t("progress.total")} title={t("progress.total")}
-        open={open} onOpenChange={setOpen} align="end">
-        {t("progress.xpHelp", { star: STAR_BONUS, bonus: WEEK_BONUS })}
-      </InfoPopover>
-    </div>
-  );
-}
 
 export default function ProgressPage() {
   const t = useTranslate();

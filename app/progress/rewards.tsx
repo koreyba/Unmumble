@@ -1,10 +1,36 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { Button, ButtonLink, Card, CheckIcon, ChevronRightIcon, InfoPopover } from "@/app/components/ui";
 import { GOALS, STAR_BONUS, WEEK_BONUS, type PersonalProgress } from "@/lib/progress/model";
 import { Flame, Medal, Spark } from "./art";
 
 type Personal = { personal: PersonalProgress };
+
+function ProgressHelp({ title, text }: { title: string; text: string }) {
+  const [open, setOpen] = useState(false);
+  const content = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (open) content.current?.closest('[role="dialog"]')?.scrollIntoView({ block: "nearest" });
+  }, [open]);
+
+  return (
+    <InfoPopover label={title} title={title} open={open} onOpenChange={setOpen} align="end">
+      <span ref={content}>{text}</span>
+    </InfoPopover>
+  );
+}
+
+export function Experience({ total }: { total: number }) {
+  const t = useTranslate();
+  return (
+    <div className="progress-xp">
+      <Spark />
+      <strong>{total}</strong> {t("progress.total")}
+      <ProgressHelp title={t("progress.total")} text={t("progress.xpHelp", { star: STAR_BONUS, bonus: WEEK_BONUS })} />
+    </div>
+  );
+}
 
 function nextAction({ ready, waiting, badges }: PersonalProgress, complete: boolean) {
   const empty = badges.find(b => b.id === "saved")?.count === 0;
@@ -87,15 +113,13 @@ const destinations = {
 
 export function Achievements({ personal }: Personal) {
   const t = useTranslate();
-  const [open, setOpen] = useState(false);
   return (
     <section className="progress-collection">
       <div className="progress-heading">
         <h2>{t("progress.achievements")}</h2>
         <div className="progress-explain">
           <span>{t("progress.star", { count: STAR_BONUS })}</span>
-          <InfoPopover label={t("progress.achievements")} title={t("progress.achievements")}
-            open={open} onOpenChange={setOpen} align="end">{t("progress.tracked")}</InfoPopover>
+          <ProgressHelp title={t("progress.achievements")} text={t("progress.tracked")} />
         </div>
       </div>
       <ul className="progress-badges">

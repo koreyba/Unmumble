@@ -174,3 +174,30 @@ test("a goal change for a stale session reloads the account and hides the old st
   await expect(main.getByRole("link", { name: "Sign in with Google" })).toBeVisible();
   await expect(main).not.toContainText("A52WFB6F");
 });
+
+test.describe("long localized headings", () => {
+  test.use({ locale: "de-DE" });
+
+  test("help stays on screen when the XP total wraps below the heading", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await stubAccount(page);
+    const events = Array.from({ length: 10 }, (_, n) => ({
+      phraseId: String(n), practicedAt: reviewEvaluatedAt, rating: "good",
+    }));
+    await stubProgress(page, events);
+    await page.goto("/progress");
+    await expect(page.getByRole("heading", { name: "Fortschritt" })).toBeVisible();
+    await expect(page.locator(".progress-goal a")).toHaveAttribute("href", "/chat");
+    const help = page.locator("main .ui-help__trigger");
+    await expect(help).toHaveCount(2);
+    for (const trigger of await help.all()) {
+      await trigger.click();
+      const panel = page.getByRole("dialog");
+      await expect(panel).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => panel.evaluate(el => el.getBoundingClientRect().bottom))
+        .toBeLessThanOrEqual(740 - 68); // Leave room for the bottom navigation.
+      await page.keyboard.press("Escape");
+      await expect(trigger).toBeFocused();
+    }
+  });
+});

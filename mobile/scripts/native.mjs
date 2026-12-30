@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { nativeVersion } from "./native-versions.mjs";
 import { pinnedKey } from "./signing.mjs";
 import { mode, site, scheme, label } from "./target.mjs";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -6,6 +7,11 @@ import sharp from "sharp";
 
 const platform = process.argv[2];
 if (!["android", "ios"].includes(platform)) throw new Error("Choose android or ios.");
+const { version, code } = nativeVersion();
+if (platform === "ios") {
+  if (mode !== "production") throw new Error("iOS requires the production target.");
+  writeFileSync("ios/version.xcconfig", `MARKETING_VERSION = ${version}\nCURRENT_PROJECT_VERSION = ${code}\n`);
+}
 execFileSync("./node_modules/.bin/cap", [existsSync(platform) ? "sync" : "add", platform], { stdio: "inherit" });
 
 // Rasterize the existing brand mark at the native template's target sizes.
@@ -30,8 +36,6 @@ if (platform === "android") {
     const { width, height } = await sharp(path).metadata();
     await icon(path, width, height, Math.round(Math.min(width, height) * 0.24));
   }
-  const code = process.env.ANDROID_VERSION_CODE || "6";
-  if (!/^[1-9]\d{0,8}$/.test(code)) throw new Error("Invalid Android version code.");
   const local = mode === "device-test";
   const main = "android/app/src/main/";
   const configPath = main + "assets/capacitor.config.json";
@@ -61,7 +65,6 @@ if (platform === "android") {
   writeFileSync(strings, readFileSync(strings, "utf8")
     .replace(/(<string name="(?:app_name|title_activity_main)">)[^<]*/g, "$1" + label));
   const gradle = "android/app/build.gradle";
-  const { version } = JSON.parse(readFileSync("package.json"));
   const build = readFileSync(gradle, "utf8");
   writeFileSync(gradle, (build.includes("com.squareup.okhttp3:okhttp:") ? build :
     build.replace("dependencies {", 'dependencies {\n    implementation "com.squareup.okhttp3:okhttp:5.3.2"'))
@@ -69,7 +72,6 @@ if (platform === "android") {
     .replace(/versionCode \d+/, "versionCode " + code)
     .replace(/versionName "[^"]*"/, 'versionName "' + version + '"'));
 } else {
-  if (mode !== "production") throw new Error("iOS requires the production target.");
   // Xcode reads the app workspace's lockfile when the Swift package is local.
   const swiftpm = "ios/App/App.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/";
   mkdirSync(swiftpm, { recursive: true });

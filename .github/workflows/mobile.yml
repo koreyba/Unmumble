@@ -10,6 +10,9 @@ on:
       - "package*.json"
       - "playwright.*.config.ts"
       - ".github/workflows/mobile.yml"
+      - ".github/workflows/mobile-release.yml"
+      - "release-please-config.json"
+      - ".release-please-manifest.json"
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,6 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:
@@ -41,6 +45,12 @@ jobs:
           test -f "$app/PlugIns/Translate.appex/PrivacyInfo.xcprivacy"
           cmp "$app/PlugIns/Translate.appex/selection.html" "$app/public/selection.html"
           test -f "$app/public/index.html"
+          version="$(node -p "require('../../package.json').version")"
+          build="$(git rev-list --count HEAD)"
+          for plist in "$app/Info.plist" "$app/PlugIns/Translate.appex/Info.plist"; do
+            test "$(plutil -extract CFBundleShortVersionString raw "$plist")" = "$version"
+            test "$(plutil -extract CFBundleVersion raw "$plist")" = "$build"
+          done
   android:
     name: Mobile tests and Android build
     runs-on: ubuntu-latest
@@ -48,6 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
         with:

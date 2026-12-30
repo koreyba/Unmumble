@@ -167,12 +167,12 @@ test("switching tabs during capture releases the microphone", async ({ page }) =
 
 // Keep the real worklet. A deterministic worker lets us test revisions and
 // failure paths independently of the model smoke test in tests/preview.
-async function recognizer(page: Page, mode = "auto", native = "ru", cold = false) {
+async function recognizer(page: Page, mode = "auto", native = "ru", cold = false, deferFinish = false) {
   const posts: string[] = [];
   page.on("request", req => {
     if (req.method() === "POST" && req.url().includes("/api/ai/")) posts.push(req.url());
   });
-  await page.addInitScript(({ mode, native, cold }) => {
+  await page.addInitScript(({ mode, native, cold, deferFinish }) => {
     const source = `
       let ready = false;
       self.onmessage = ({ data }) => {
@@ -183,7 +183,9 @@ async function recognizer(page: Page, mode = "auto", native = "ru", cold = false
             self.postMessage({ type: "preparing" });
           }
           self.postMessage({ type: ready ? "ready" : "error" });
-        } else if (data === null) self.postMessage({ type: "result", text: "what does it mean?" });
+        } else if (data === null && ${deferFinish}) self.postMessage({ type: "partial", text: "queued", language: "en" });
+        else if (data === null || data === "finish") self.postMessage({ type: "result", text: "what does it mean?" });
+        else if (data === "progress") self.postMessage({ type: "partial", text: "what does it", language: "en" });
         else if (data instanceof Float32Array && data.length === 1600)
           self.postMessage({ type: "partial", text: "what does", language: "en" });
       };
@@ -191,10 +193,43 @@ async function recognizer(page: Page, mode = "auto", native = "ru", cold = false
     window.Worker = class extends Worker {
       constructor(url: string | URL, options?: WorkerOptions) {
         super(options?.name === "tinyasr" ? URL.createObjectURL(new Blob([source], { type: "text/javascript" })) : url, options);
+        if (deferFinish && options?.name === "tinyasr") {
+          window.addEventListener("decode-progress", () => this.postMessage("progress"));
+          window.addEventListener("decode-finish", () => this.postMessage("finish"));
+        }
       }
     };
-  }, { mode, native, cold });
+  }, { mode, native, cold, deferFinish });
   return posts;
+}
+
+for (const stalled of [false, true]) {
+  test(stalled ? "times out a stalled decoder after Stop" : "keeps decoding while queued audio makes progress after Stop", async ({ page }) => {
+    await recognizer(page, "auto", "ru", false, true);
+    await testMic(page);
+    await page.clock.install();
+    const { field, mic, stop } = await openLocal(page, "ru");
+    await field.fill("Hello");
+    await mic.click();
+    await expect(field).toHaveValue("Hello what does");
+    await stop.click();
+    await expectReleased(page);
+    await expect(field).toHaveValue("Hello queued");
+    await page.clock.fastForward(10_000);
+    if (!stalled) {
+      await page.evaluate(() => window.dispatchEvent(new Event("decode-progress")));
+      await expect(field).toHaveValue("Hello what does it");
+    }
+    await page.clock.fastForward(7_000);
+    if (stalled) {
+      await expect(page.getByText(/Could not transcribe/)).toBeVisible();
+      await expect(field).toHaveValue("Hello");
+    } else {
+      await page.evaluate(() => window.dispatchEvent(new Event("decode-finish")));
+      await expect(field).toHaveValue("Hello what does it mean?");
+    }
+    await expect(field).toBeEditable();
+  });
 }
 
 for (const expanded of [false, true]) {

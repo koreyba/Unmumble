@@ -470,6 +470,8 @@
   "settings.save": "Anahtarı kaydet",
   "settings.delete": "Sil",
   "settings.account": "Hesap",
+  "settings.speechOnly": "Yalnızca dikte",
+  "settings.unsupportedTranslation": "Bu dile çeviri yapılamıyor.",
   "settings.nativePurpose": "Dikte ve desteklenen yeni çeviriler için.",
   "settings.nativeLanguage": "Ana dil",
   "settings.newTranslations": "Yeni çeviriler için.",

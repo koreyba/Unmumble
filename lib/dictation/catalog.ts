@@ -74,8 +74,10 @@ const aliases = new Map(Object.entries({
 // Resolve locale tags from both DeepL and the browser to the exact decoder code.
 export function speechLanguage(tag: string) {
   const key = tag.trim().replaceAll("_", "-").toLowerCase();
-  const base = key.split("-")[0];
-  return aliases.get(key) ?? codes.get(key) ?? aliases.get(base) ?? codes.get(base);
+  const [base, subtag] = key.split("-", 2);
+  const script = subtag?.length === 4 ? base + "-" + subtag : base;
+  return aliases.get(key) ?? codes.get(key) ?? aliases.get(script) ?? codes.get(script)
+    ?? aliases.get(base) ?? codes.get(base);
 }
 
 export const nativeCodes = [...new Set(packs.flatMap(pack => pack.languages.map(code => code.split(/[-_]/)[0])))]
@@ -107,11 +109,13 @@ export function speechPlan(tag: string, mode: SpeechMode) {
 // Keep regional DeepL choices (pt-BR, pt-PT etc.) and their original API codes.
 export function nativeOptions(targets: {code: string; name: string}[] = []) {
   const names = new Intl.DisplayNames(["en"], { type: "language" });
-  const result = [...targets];
+  const result: { code: string; name: string; speechOnly?: boolean }[] = [...targets];
   for (const code of nativeCodes) {
     if (targets.some(item => item.code.toLowerCase() === code.toLowerCase()
       || (code === "pt" && /^pt-/i.test(item.code)))) continue;
-    result.push({ code, name: names.of(code) || nativeName(code) });
+    // An empty list can mean a missing key or temporary outage. Only mark
+    // speech-only choices when a working translation catalog was returned.
+    result.push({ code, name: names.of(code) || nativeName(code), ...(targets.length ? { speechOnly: true } : {}) });
   }
   return result.sort((a, b) => a.name.localeCompare(b.name, "en"));
 }
@@ -122,9 +126,10 @@ export function browserNative(acceptLanguage: string) {
     return { tag: tag.toLowerCase(), quality: Number(q) };
   }).filter(item => item.quality > 0).sort((a, b) => b.quality - a.quality);
   for (const { tag } of tags) {
+    const decoder = speechLanguage(tag);
     const found = nativeCodes.find(code => code.toLowerCase() === tag)
-      ?? nativeCodes.find(code => code === tag.split("-")[0])
-      ?? nativeCodes.find(code => speechLanguage(code) === speechLanguage(tag));
+      ?? nativeCodes.find(code => speechLanguage(code) === decoder)
+      ?? nativeCodes.find(code => code === tag.split("-")[0]);
     if (found) return found;
   }
   return "ru";

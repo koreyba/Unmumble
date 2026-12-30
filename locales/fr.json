@@ -470,6 +470,8 @@
   "settings.save": "Enregistrer la clé",
   "settings.delete": "Supprimer",
   "settings.account": "Compte",
+  "settings.speechOnly": "Dictée uniquement",
+  "settings.unsupportedTranslation": "La traduction est indisponible pour cette langue.",
   "settings.nativePurpose": "Pour la dictée et les nouvelles traductions disponibles.",
   "settings.nativeLanguage": "Langue maternelle",
   "settings.newTranslations": "Pour les nouvelles traductions.",

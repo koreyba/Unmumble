@@ -274,7 +274,8 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           {integration?.configured ? t("settings.languagesUnavailable") : t("settings.chooseHint")}
         </p>
       )}
-      <p className="native-language-hint">{t("settings.translationsHint")}</p>
+      <p className="native-language-hint">{t(languages.some(item => item.code === nativeLanguage && item.speechOnly)
+        ? "settings.unsupportedTranslation" : "settings.translationsHint")}</p>
     </div>
   );
   const keyForm = (

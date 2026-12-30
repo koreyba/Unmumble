@@ -16,7 +16,7 @@ type TranslationResponse = {
 export class DeepLError extends Error {
   constructor(
     message: string,
-    public readonly code: "not_configured" | "upstream" | "empty" | "plan_required" | "quota_exhausted",
+    public readonly code: "not_configured" | "unsupported_language" | "upstream" | "empty" | "plan_required" | "quota_exhausted",
   ) {
     super(message);
   }
@@ -166,6 +166,12 @@ async function translateBatch(apiKey: string, targetLanguage: string, cleaned: s
 
   const data = (await response.json().catch(() => null)) as TranslationResponse | null;
   if (!response.ok) {
+    // Speech supports more targets than translation. Handle a rejected
+    // language from either sign-in or Settings without changing the account.
+    if ((response.status === 400 || response.status === 422)
+      && /target[ _-]?lang|language pair/i.test(data?.message ?? "")) {
+      throw new DeepLError("Translation is unavailable for this language.", "unsupported_language");
+    }
     const message = data?.message || `DeepL returned HTTP ${response.status}`;
     throw new DeepLError(message, "upstream");
   }

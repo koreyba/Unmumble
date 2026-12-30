@@ -56,6 +56,10 @@ export async function POST(request: Request) {
 }
 
 function translationError(error: unknown) {
+  if (error instanceof DeepLError && error.code === "unsupported_language") {
+    return Response.json({ error: error.message, code: error.code },
+      { status: 422, headers: { "Cache-Control": "no-store" } });
+  }
   if (error instanceof DeepLError && (error.code === "plan_required" || error.code === "quota_exhausted")) {
     return Response.json({ error: error.message, code: error.code },
       { status: error.code === "plan_required" ? 403 : 429, headers: { "Cache-Control": "no-store" } });

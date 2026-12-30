@@ -8,7 +8,8 @@ export async function speechModel(request: Request) {
   if (!file || request.method !== "GET") return new Response(null, { status: 404 });
   try {
     const response = await fetch(upstream(file), {
-      redirect: "manual", cf: { cacheEverything: true, cacheTtl: 86400 },
+      redirect: "manual",
+      cf: { cacheEverything: true, cacheTtlByStatus: { "100-199": -1, "200": 86400, "201-599": -1 } },
     });
     if (response.status === 200) {
       return new Response(response.body, { headers: {
@@ -17,5 +18,5 @@ export async function speechModel(request: Request) {
       } });
     }
   } catch { /* Never expose upstream errors. */ }
-  return new Response(null, { status: 502 });
+  return new Response(null, { status: 502, headers: { "Cache-Control": "no-store" } });
 }

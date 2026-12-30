@@ -111,7 +111,8 @@ export async function backfillTranslations(userId: string, request: Request) {
       }
     }
   } catch (error) {
-    if (error instanceof DeepLError && (error.code === "plan_required" || error.code === "quota_exhausted")) return;
+    if (error instanceof DeepLError && (error.code === "plan_required" || error.code === "quota_exhausted"
+      || error.code === "unsupported_language")) return;
     console.error("Phrase translation backfill failed:", error);
   }
 }

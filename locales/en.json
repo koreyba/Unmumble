@@ -470,6 +470,8 @@
   "settings.save": "Save key",
   "settings.delete": "Delete",
   "settings.account": "Account",
+  "settings.speechOnly": "Dictation only",
+  "settings.unsupportedTranslation": "Translation is unavailable for this language.",
   "settings.nativePurpose": "For dictation and new translations where available.",
   "settings.nativeLanguage": "Native language",
   "settings.newTranslations": "For new translations.",

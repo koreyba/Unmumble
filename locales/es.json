@@ -470,6 +470,8 @@
   "settings.save": "Guardar clave",
   "settings.delete": "Eliminar",
   "settings.account": "Cuenta",
+  "settings.speechOnly": "Solo dictado",
+  "settings.unsupportedTranslation": "La traducción no está disponible para este idioma.",
   "settings.nativePurpose": "Para el dictado y las nuevas traducciones disponibles.",
   "settings.nativeLanguage": "Idioma nativo",
   "settings.newTranslations": "Para nuevas traducciones.",

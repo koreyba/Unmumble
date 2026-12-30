@@ -187,6 +187,12 @@ test("shared packs, separate packs, fixed modes, variants and unsupported profil
 });
 
 test("native suggestions respect language priority, preserve regional translation targets and ignore the UI locale", () => {
+  for (const [locale, stored, decoder] of [
+    ["zh-Hant-TW", "zh-Hant", "zh-Hant"], ["sr-Latn-RS", "sr-Latn", "sr_latn"], ["uz-Cyrl-UZ", "uz-Cyrl", "uz-Cyrl"],
+  ]) {
+    assert.equal(browserNative(locale), stored);
+    assert.equal(speechLanguage(locale), decoder);
+  }
   assert.equal(browserNative("en-US,fr;q=0.4,uk-UA;q=0.9"), "uk");
   assert.equal(browserNative("de-DE;q=0,es-MX"), "es");
   assert.equal(browserNative("zh-TW"), "zh-Hant");
@@ -204,13 +210,19 @@ test("the public model route streams only known release files and forwards no cl
     assert.match(url, /^https:\/\/raw\.githubusercontent\.com\/dkaraush\/tinyasr\/[a-f0-9]{40}\/models\/fr-de\.tzf\.gz$/);
     assert.equal(init.redirect, "manual");
     assert.equal(init.headers, undefined);
+    assert.equal(init.cf.cacheTtl, undefined);
+    assert.deepEqual(init.cf.cacheTtlByStatus, { "100-199": -1, "200": 86400, "201-599": -1 });
+    if (calls === 1) return new Response(null, { status: 503 });
     return new Response("bytes");
   });
   const request = (name, method) => new Request("https://local.test/tinyasr/v10/assets/" + name, { method });
   assert.equal((await speechModel(request("other"))).status, 404);
   assert.equal((await speechModel(request("fr-de", "POST"))).status, 404);
+  const unavailable = await speechModel(request("fr-de"));
+  assert.equal(unavailable.status, 502);
+  assert.equal(unavailable.headers.get("cache-control"), "no-store");
   const bytes = await speechModel(request("fr-de?ignored=1"));
   assert.equal(await bytes.text(), "bytes");
   assert.equal(bytes.headers.get("access-control-allow-origin"), "*");
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
 });

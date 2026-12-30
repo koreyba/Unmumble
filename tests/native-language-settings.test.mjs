@@ -94,7 +94,8 @@ test("native language supports speech without a DeepL key and scopes the choice 
     const first = await initial.json();
     assert.equal(first.nativeLanguage, "ru");
     assert.equal(first.languages.filter(item => item.code === "uk").length, 1);
-    assert.ok(first.languages.some(item => item.code === "de"));
+    assert.ok(first.languages.some(item => item.code === "am" && item.speechOnly));
+    assert.ok(!first.languages.find(item => item.code === "uk").speechOnly);
     assert.ok(!first.languages.some(item => item.code === "en"));
 
     const request = (nativeLanguage) => new Request("http://local.test/api/settings/native-language", {
@@ -142,7 +143,7 @@ test("native language supports speech without a DeepL key and scopes the choice 
     process.env.DEEPL_DEFAULT_API_KEY = "";
     process.env.DEEPL_API_KEY = "";
     const withoutKey = await route.GET(new Request("http://local.test/api/settings/native-language"));
-    assert.ok((await withoutKey.json()).languages.some(item => item.code === "de"));
+    assert.ok((await withoutKey.json()).languages.some(item => item.code === "de" && !item.speechOnly));
     const offline = await route.PUT(request("de"));
     assert.equal(offline.status, 200);
     assert.equal(database.prepare("SELECT native_language FROM users WHERE id = 'user-a'").get().native_language, "de");
@@ -154,6 +155,30 @@ test("native language supports speech without a DeepL key and scopes the choice 
     else process.env.DEEPL_API_KEY = previousApiKey;
     database.close();
   }
+});
+
+test("a native language rejected by the translator stays available for speech and reports an actionable error", async t => {
+  const database = fixture();
+  t.after(() => database.close());
+  const settings = await compile("app/api/settings/native-language/route.ts");
+  const translate = await compile("app/api/translate/route.ts");
+  const origin = "http://local.test";
+  const saved = await settings.PUT(new Request(origin + "/api/settings/native-language", {
+    method: "PUT", headers: { origin }, body: JSON.stringify({ nativeLanguage: "am" }),
+  }));
+  assert.equal(saved.status, 200);
+  t.mock.method(globalThis, "fetch", async (_, init) => {
+    assert.equal(JSON.parse(init.body).target_lang, "am");
+    return Response.json({ message: "Value for 'target_lang' not supported." }, { status: 400 });
+  });
+  const response = await translate.POST(new Request(origin + "/api/translate", {
+    method: "POST", headers: { origin }, body: JSON.stringify({ text: "hello" }),
+  }));
+  assert.equal(response.status, 422);
+  assert.deepEqual(await response.json(), {
+    code: "unsupported_language", error: "Translation is unavailable for this language.",
+  });
+  assert.equal(database.prepare("SELECT native_language FROM users WHERE id = 'user-a'").get().native_language, "am");
 });
 
 test("DeepL translation uses the saved native language and keeps the key on the server", async () => {

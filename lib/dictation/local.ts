@@ -53,11 +53,12 @@ export async function dictateLocally(settings: LocalSpeech, signal: AbortSignal,
         window.clearTimeout(timer);
         timer = window.setTimeout(callback, ms);
       }
+      const decoderIdleMs = 15_000;
       function finish() {
         if (finishing || closed) return;
         finishing = true;
         events.onProcessing();
-        timeout(15_000);
+        timeout(decoderIdleMs);
         input?.port.postMessage("flush");
         stream?.getTracks().forEach(track => track.stop());
       }
@@ -102,7 +103,12 @@ export async function dictateLocally(settings: LocalSpeech, signal: AbortSignal,
               events.onPrepared(() => { if (!closed && !signal.aborted) void record().catch(reject); });
             } else void record().catch(reject);
             break;
-          case "partial": events.onPartial(data.text, data.language); break;
+          case "partial":
+            // Stop releases the microphone immediately. Slower devices may
+            // still be decoding frames already queued ahead of the flush.
+            if (finishing) timeout(decoderIdleMs);
+            events.onPartial(data.text, data.language);
+            break;
           case "result": if (data.text) resolve(data.text); else fail(); break;
           default: fail();
         }

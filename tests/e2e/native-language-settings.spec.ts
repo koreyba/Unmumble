@@ -44,6 +44,7 @@ test("Settings searches DeepL languages and saves the native language", async ({
     return route.fulfill({
       contentType: "application/json",
       body: JSON.stringify({ nativeLanguage, languages: languagesAvailable ? [
+        { code: "am", name: "Amharic", speechOnly: true },
         { code: "de", name: "German" },
         { code: "ru", name: "Russian" },
         { code: "uk", name: "Ukrainian" },
@@ -55,10 +56,18 @@ test("Settings searches DeepL languages and saves the native language", async ({
   const search = page.getByRole("combobox", { name: "Native Language" });
   await expect(search).toHaveValue("Russian");
   await search.click();
+  await page.getByRole("option", { name: /Amharic · Dictation only/ }).click();
+  const unavailable = page.getByText("Translation is unavailable for this language.");
+  await expect(unavailable).toBeVisible();
+  await page.reload();
+  await expect(search).toHaveValue("Amharic");
+  await expect(unavailable).toBeVisible();
+  await search.click();
   await search.fill("uk");
   await expect(page.getByRole("listbox", { name: "Native languages" }).getByRole("option")).toHaveCount(1);
   await page.getByRole("option", { name: "Ukrainian UK" }).click();
   await expect(search).toHaveValue("Ukrainian");
+  await expect(unavailable).toBeHidden();
   await expect(page.getByText("Native language saved.")).toBeVisible();
   expect(nativeLanguage).toBe("uk");
   await search.click();
@@ -101,7 +110,13 @@ test("Removing the only DeepL key keeps speech languages available", async ({ pa
   const search = page.getByRole("combobox", { name: "Native Language" });
   await expect(search).toBeEnabled();
   await page.getByText("Manage personal key").click();
+  const deleted = page.waitForResponse(response => response.request().method() === "DELETE"
+    && response.url().endsWith("/api/integrations?provider=deepl"));
+  const refreshed = page.waitForResponse(response => !keyConfigured && response.url().endsWith("/api/settings/native-language"));
   await page.getByRole("button", { name: "Delete" }).click();
+  expect((await deleted).ok()).toBe(true);
+  expect((await refreshed).ok()).toBe(true);
+  await expect(page.getByText("The key saved on this page was deleted.")).toBeVisible();
   await expect(search).toBeEnabled();
   await search.click();
   await expect(page.getByRole("option", { name: "German DE" })).toBeVisible();

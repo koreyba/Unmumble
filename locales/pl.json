@@ -470,6 +470,8 @@
   "settings.save": "Zapisz klucz",
   "settings.delete": "Usuń",
   "settings.account": "Konto",
+  "settings.speechOnly": "Tylko dyktowanie",
+  "settings.unsupportedTranslation": "Tłumaczenie na ten język jest niedostępne.",
   "settings.nativePurpose": "Do dyktowania oraz nowych tłumaczeń, jeśli są dostępne.",
   "settings.nativeLanguage": "Język ojczysty",
   "settings.newTranslations": "Do nowych tłumaczeń.",

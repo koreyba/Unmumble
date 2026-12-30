@@ -470,6 +470,8 @@
   "settings.save": "Зберегти ключ",
   "settings.delete": "Видалити",
   "settings.account": "Акаунт",
+  "settings.speechOnly": "Лише диктування",
+  "settings.unsupportedTranslation": "Переклад цією мовою недоступний.",
   "settings.nativePurpose": "Для диктування й нових перекладів, якщо вони доступні.",
   "settings.nativeLanguage": "Рідна мова",
   "settings.newTranslations": "Для нових перекладів.",

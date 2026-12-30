@@ -470,6 +470,8 @@
   "settings.save": "Schlüssel speichern",
   "settings.delete": "Löschen",
   "settings.account": "Konto",
+  "settings.speechOnly": "Nur Diktat",
+  "settings.unsupportedTranslation": "Für diese Sprache ist keine Übersetzung verfügbar.",
   "settings.nativePurpose": "Für Diktate und neue Übersetzungen, sofern verfügbar.",
   "settings.nativeLanguage": "Muttersprache",
   "settings.newTranslations": "Für neue Übersetzungen.",

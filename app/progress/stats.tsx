@@ -41,17 +41,15 @@ export function ReviewStats({ personal }: { personal: PersonalProgress }) {
           {attempts > 0 && <span>{attempts - ratings.again} / {attempts}</span>}
         </div>
         <p>{t(recall === null ? "progress.noRecall" : "progress.recallHint")}</p>
-        {attempts > 0 && <>
-          <div aria-hidden="true" className="progress-meter">
-            {ratingOptions.map(({ value }) => <i key={value} data-rating={value} style={{ flex: ratings[value] }} />)}
+        <div aria-hidden="true" className="progress-meter">
+          {ratingOptions.map(({ value }) => <i key={value} data-rating={value} style={{ flex: ratings[value] }} />)}
+        </div>
+        <dl>{ratingOptions.map(({ label, value }) => (
+          <div key={value}>
+            <dt><i data-rating={value} />{t(label)}</dt>
+            <dd>{ratings[value]}</dd>
           </div>
-          <dl>{ratingOptions.map(({ label, value }) => (
-            <div key={value}>
-              <dt><i data-rating={value} />{t(label)}</dt>
-              <dd>{ratings[value]}</dd>
-            </div>
-          ))}</dl>
-        </>}
+        ))}</dl>
       </Card>
     </>
   );

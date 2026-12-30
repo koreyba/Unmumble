@@ -58,6 +58,31 @@ async function stubProgress(page: Page, events: ProgressEvent[] = []) {
   return account;
 }
 
+test.describe("a new account", () => {
+  test.use({ locale: "uk-UA" });
+
+  test("practice, recall and chat are visible before the first saved card", async ({ page }) => {
+    await stubAccount(page);
+    const json: ProgressResponse = { personal: buildProgress([], now, timeZone, 5), league: null };
+    await page.route(/\/api\/progress\?/, route => route.fulfill({ json }));
+    await page.goto("/progress");
+
+    await expect(page.locator(".progress-goal a")).toHaveAttribute("href", "/library");
+    await expect(page.locator(".progress-week")).toBeVisible();
+    await expect(page.locator(".progress-bars b")).toHaveText(Array(7).fill("0"));
+    const recall = page.locator(".progress-recall");
+    await expect(recall.locator("strong")).toHaveText("—");
+    await expect(recall.locator("p")).toContainText("Повторіть картку іншого дня");
+    await expect(recall.locator("dd")).toHaveText(["0", "0", "0", "0"]);
+    const chat = page.locator(".progress-chat");
+    await expect(chat.locator("strong")).toHaveText("0 / 3");
+    await expect(chat.locator("dd")).toHaveText(["0", "0"]);
+    await expect(chat.getByRole("link")).toHaveAttribute("href", "/chat");
+    await expect(page.locator(".progress-league")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+});
+
 test("a learner sets a goal, practises a first card and returns to see today's progress", async ({ page }) => {
   const card = { ...defaultNewItem, sourceType: "custom", category: "learning" } as const;
   await stubAccount(page, { phrases: [{ id: card.phraseId, text: card.text, status: "learning_now" }] });

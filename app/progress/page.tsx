@@ -50,10 +50,8 @@ export default function ProgressPage() {
             {error === "goal" && retry}
             <Streak personal={snapshot.personal} newVisit={snapshot.feedback?.newVisit} />
             <Achievements personal={snapshot.personal} newStars={snapshot.newStars} />
-            {snapshot.personal.practice > 0 && <ReviewStats personal={snapshot.personal} />}
-            {snapshot.personal.badges.some(b => b.id === "saved" && b.count > 0) && (
-              <ChatChallenge chat={snapshot.personal.chat} messages={snapshot.personal.messages} />
-            )}
+            <ReviewStats personal={snapshot.personal} />
+            <ChatChallenge chat={snapshot.personal.chat} messages={snapshot.personal.messages} />
             {!snapshot.readOnly && (
               <Leaderboard league={snapshot.league} ready={snapshot.personal.ready} saving={saving} onChange={joined => save({ joined })}>
                 {error === "league" && retry}

@@ -84,23 +84,18 @@
   }
 }
 
-/* A single learner gets a compact summary. Make room for the table only when peers have scores. */
 @media (min-width: 761px) {
-  .progress-grid:is(:has(.progress-league ul), :not(:has(.progress-league))) {
-    .progress-chat, .progress-league {
-      grid-column: 1 / -1;
-      grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
-      column-gap: calc(var(--gap) + var(--inset));
-    }
-    .progress-chat {
-      grid-template-rows: 1fr auto;
-      .progress-intro { grid-area: 1 / 1 / span 2; align-self: center; }
-    }
-    .progress-league {
-      > * { grid-column: 1; }
-      ul { grid-area: 1 / 2 / -1; }
-      &:has(.progress-error) { grid-template-rows: auto 1fr auto auto; }
-    }
+  /* Only the shared demo omits the leaderboard. */
+  .progress-grid .progress-chat:last-child {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
+    grid-template-rows: 1fr auto;
+    column-gap: calc(var(--gap) + var(--inset));
+    .progress-intro { grid-area: 1 / 1 / span 2; align-self: center; }
+  }
+  .progress-grid .progress-league:has(ul) {
+    gap: 12px;
+    li, .progress-rank { padding-block: 2px; }
   }
 }
 @media (max-width: 450px) {

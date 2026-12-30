@@ -342,6 +342,53 @@ test("a medal opens its milestones, cycles with keys, and restores focus on Esca
   await expect(first).toBeFocused();
 });
 
+test("all six medals keep moving past three stars without replaying rewards", async ({ page }) => {
+  await stubAccount(page);
+  let saved = 149;
+  const events = [0, 1].flatMap(days => Array.from({ length: 101 }, (_, index) => ({
+    phraseId: String(index), rating: "good",
+    practicedAt: new Date(now.getTime() - (1 - days) * 86_400_000).toISOString(),
+  })));
+  await page.route(/\/api\/progress\?/, route => {
+    expect(new URL(route.request().url()).searchParams.get("milestones")).toBe("2");
+    const personal = buildProgress(events, now, timeZone, 5, {
+      saved, learned: 51, listened: 74, videos: 29, wordUses: 14, messages: 200, waiting: 0, ready: 0,
+    });
+    return route.fulfill({ json: { personal, league: null } });
+  });
+  await page.goto("/progress");
+  const collection = page.locator(".progress-badges");
+  const first = collection.locator("button").first();
+  await expect(collection.locator(".progress-count")).toHaveText([
+    "149 / 150", "101 / 150", "51 / 75", "74 / 75", "29 / 30", "14 / 15",
+  ]);
+  await expect(first).toHaveAccessibleName(/Stars earned · 4/);
+  await first.click();
+  const sheet = page.getByRole("dialog");
+  await expect(sheet.locator(".medal-levels > span")).toHaveText(["50", "100", "150", "200"]);
+  await expect(sheet).toContainText("To the next star · 1");
+  await expect(sheet.locator(".medal-value")).toHaveText("Stars earned · 4 · 20 XP");
+  await page.keyboard.press("Escape");
+
+  saved++;
+  await page.reload();
+  await expect(first.locator(".progress-count")).toHaveText("150 / 200");
+  await expect(first).toHaveAccessibleName(/Stars earned · 5/);
+  await first.click();
+  await expect(sheet.locator(".medal-levels > span")).toHaveText(["100", "150", "200", "250"]);
+  await expect(sheet.locator("[data-next=true]")).toHaveText("200");
+  await expect(sheet).toContainText("To the next star · 50");
+  await expect(page.locator(".progress-award-xp")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  saved = 99999;
+  await page.reload();
+  await expect(first.locator(".progress-count")).toHaveText("99999 / 100000");
+  await first.click();
+  await expect(sheet.locator(".medal-levels > span")).toHaveCount(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test("reduced motion keeps the final ring, new star and medal details usable", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await stubAccount(page);

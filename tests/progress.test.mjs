@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { achievement, milestone, stageProgress } from "../lib/progress/milestones.ts";
 import { markProgressViewed } from "../lib/progress/feedback.ts";
 import { buildProgress, DEFAULT_GOAL } from "../lib/progress/model.ts";
 
@@ -77,20 +78,20 @@ test("a listening day lights the flame once without moving the card ring", () =>
   assert.deepEqual(show([card("q", 30)]), { from: 0, newDay: false });
 });
 
-test("all six activities earn capped stars, the next milestone advances and removals recompute", () => {
+test("all six activities continue beyond their old milestones", () => {
   const p = snapshot([], { saved: 25, learned: 1, messages: 500, chat: { words: 13, withVoice: 2 }, listened: 49, videos: 5 });
   assert.deepEqual(p.badges.map(b => [b.id, b.stars, b.next]), [
-    ["saved", 2, 100], ["reviews", 0, 1], ["learned", 1, 10],
-    ["listened", 2, 50], ["videos", 2, 20], ["words", 3, null],
+    ["saved", 2, 50], ["reviews", 0, 1], ["learned", 1, 10],
+    ["listened", 3, 50], ["videos", 2, 10], ["words", 4, 15],
   ]);
-  assert.equal(p.xp, 50);
+  assert.equal(p.xp, 60);
   assert.equal(snapshot([], { saved: 24 }).xp, 5);
 });
 
 test("milestones survive a smaller collection and chat volume alone never gives points", () => {
   const p = snapshot([], { awards: { saved: 2, learned: 1, words: 1 }, messages: 200 });
   assert.equal(p.xp, 20);
-  assert.deepEqual(p.badges[0], { id: "saved", count: 0, stars: 2, next: 100 });
+  assert.deepEqual(p.badges[0], { id: "saved", count: 0, stars: 2, next: 50 });
   assert.equal(snapshot([], { messages: 200 }).xp, 0);
 });
 
@@ -106,4 +107,38 @@ test("the ring resumes from the last displayed total per account and local date"
   assert.equal(markProgressViewed("A", entry, storage).from, undefined);
   const next = buildProgress([card("r", 31)], new Date("2026-03-31T12:00Z"), "UTC", 5);
   assert.equal(markProgressViewed("B", next, storage).from, 0);
+});
+
+test("every track always has a reachable next star, including at the former cap", () => {
+  const starts = {
+    saved: [1, 25, 50, 100, 150, 200, 250],
+    reviews: [1, 25, 50, 100, 150, 200, 250],
+    learned: [1, 10, 25, 50, 75, 100],
+    listened: [1, 10, 25, 50, 75, 100],
+    videos: [1, 5, 10, 20, 30, 40],
+    words: [1, 3, 5, 10, 15, 20],
+  };
+  for (const [id, targets] of Object.entries(starts)) {
+    targets.forEach((value, i) => {
+      assert.equal(milestone(id, i + 1), value);
+      assert.equal(achievement(id, value - 1).next, value);
+      assert.equal(achievement(id, value).stars, i + 1);
+      assert.equal(stageProgress(achievement(id, value)), 0);
+    });
+    const high = achievement(id, 1_000_000_001);
+    assert.ok(high.next > high.count && high.next - high.count <= 50);
+    assert.equal(milestone(id, high.stars + 1), high.next);
+  }
+  assert.equal(stageProgress(achievement("saved", 123)), 0.46);
+  assert.equal(stageProgress(achievement("saved", 5, 4)), 0);
+  assert.equal(snapshot([], { saved: 150, awards: { saved: 4 } }).xp, 25);
+});
+
+test("chat milestones continue independently of the 50-message challenge", () => {
+  const recent = { words: 1, withVoice: 1 };
+  const p = snapshot([], { chat: recent, wordUses: 37 });
+  assert.deepEqual(p.chat, recent);
+  assert.deepEqual(p.badges.at(-1), { id: "words", count: 37, stars: 9, next: 40 });
+  assert.equal(snapshot([], { chat: recent, wordUses: 0 }).badges.at(-1).stars, 0);
+  assert.equal(snapshot([], { awards: { words: 4 } }).badges.at(-1).next, 15);
 });

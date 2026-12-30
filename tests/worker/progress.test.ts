@@ -40,7 +40,7 @@ function request(subject: string, body?: unknown, suffix = "", source = origin, 
 }
 
 async function progress(subject: string, body?: object) {
-  const response = await request(subject, body && { accountId: subject, ...body });
+  const response = await request(subject, body && { accountId: subject, ...body }, "?milestones=2");
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toBe("private, no-store");
   return response.json<ProgressResponse>();
@@ -401,9 +401,18 @@ it("matches saved words and phrases in the latest 50 personal chat turns, skippi
   expect(after.personal.chat).toEqual({ words: 0, withVoice: 0 });
   expect(after.personal.messages).toBe(0);
   expect(after.personal.badges.find(badge => badge.id === "words")).toEqual({
-    id: "words", count: 0, stars: 2, next: 10,
+    id: "words", count: 3, stars: 2, next: 5,
   });
   expect(after.personal.xp).toBe(claimed.personal.xp);
+});
+
+it("keeps three visible slots for older mobile bundles without capping earned XP", async () => {
+  await env.DB.prepare("INSERT INTO progress_awards (user_id, track, stars, level) VALUES (?, 'videos', 3, 7)").bind(alice).run();
+  const current = await progress(alice);
+  const old = await (await request(alice)).json<ProgressResponse>();
+  expect(current.personal.badges.find(b => b.id === "videos")).toMatchObject({ stars: 7, next: 60 });
+  expect(old.personal.badges.find(b => b.id === "videos")).toMatchObject({ stars: 3, next: null });
+  expect(old.personal.xp).toBe(current.personal.xp);
 });
 
 it("only an explicit server-calculated claim preserves stars through card deletion", async () => {
@@ -461,6 +470,46 @@ function playedVideo(id: string) {
   `).bind(id, alice);
 }
 
+it("grants every new video milestone once across tabs and keeps its XP after deletion", async () => {
+  const claim = () => getProgress(env.DB, alice, "UTC", now, { claim: true });
+  const stored = () => env.DB.prepare("SELECT stars, level FROM progress_awards WHERE user_id = ? AND track = 'videos'")
+    .bind(alice).first();
+  const videos = Array.from({ length: 30 }, (_, index) => playedVideo(String(index)));
+  await env.DB.batch(videos.slice(0, 10));
+  expect((await claim()).newStars).toEqual({ videos: 3 });
+  expect(await stored()).toEqual({ stars: 2, level: 3 });
+  await env.DB.batch(videos.slice(10));
+  const snapshots = await Promise.all([claim(), claim(), claim()]);
+  expect(snapshots.flatMap(result => result.newStars ?? [])).toEqual([{ videos: 2 }]);
+  for (const { personal } of snapshots) {
+    expect(personal).toMatchObject({ stars: 5, xp: 25 });
+    expect(personal.badges.find(badge => badge.id === "videos")).toMatchObject({ count: 30, stars: 5, next: 40 });
+  }
+  expect(await claim()).not.toHaveProperty("newStars");
+  expect(await stored()).toEqual({ stars: 3, level: 5 });
+  await env.DB.prepare("DELETE FROM saved_videos WHERE user_id = ?").bind(alice).run();
+  const after = await claim();
+  expect(after).not.toHaveProperty("newStars");
+  expect(after.personal).toMatchObject({ stars: 5, xp: 25 });
+  expect(after.personal.badges.find(badge => badge.id === "videos")).toMatchObject({ count: 0, stars: 5, next: 40 });
+});
+
+it("preserves the former final milestone when an older worker upgrades a claim mid-flight", async () => {
+  await env.DB.batch(Array.from({ length: 10 }, (_, index) => playedVideo(String(index))));
+  const delayed = await delayedClaim(async () => {
+    await env.DB.prepare("INSERT INTO progress_awards (user_id, track, stars) VALUES (?, 'videos', 3)").bind(alice).run();
+    await env.DB.prepare("DELETE FROM saved_videos WHERE user_id = ?").bind(alice).run();
+  });
+  expect(delayed).not.toHaveProperty("newStars");
+  const after = await getProgress(env.DB, alice, "UTC", now, { claim: true });
+  expect(after.personal).toMatchObject({ stars: 4, xp: 20 });
+  expect(after.personal.badges.find(badge => badge.id === "videos")).toMatchObject({ count: 0, stars: 4, next: 30 });
+  expect(after).not.toHaveProperty("newStars");
+  await env.DB.batch(Array.from({ length: 30 }, (_, index) => playedVideo(String(index))));
+  const upgraded = await getProgress(env.DB, alice, "UTC", now, { claim: true });
+  expect(upgraded).toMatchObject({ newStars: { videos: 1 }, personal: { stars: 5, xp: 25 } });
+});
+
 it("reports only the remaining level if another tab claims the first one between read and write", async () => {
   await env.DB.batch(["1", "2", "3", "4", "5"].map(playedVideo));
   const delayed = await delayedClaim(async () => {
@@ -481,7 +530,7 @@ it("a late claim cannot overwrite a higher award earned in another tab", async (
   expect(delayed).not.toHaveProperty("newStars");
   const result = await progress(alice);
   expect(result.personal.badges.find(badge => badge.id === "videos")).toEqual({
-    id: "videos", stars: 2, count: 0, next: 20,
+    id: "videos", stars: 2, count: 0, next: 10,
   });
 });
 

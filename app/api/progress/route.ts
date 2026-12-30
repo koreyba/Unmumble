@@ -1,6 +1,7 @@
 import { getD1 } from "@/db";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
-import { GOALS } from "@/lib/progress/model";
+import { GOALS, type ProgressResponse } from "@/lib/progress/model";
+import { legacySlots, milestone } from "@/lib/progress/milestones";
 import { getProgress, type ProgressChange } from "@/lib/progress/store";
 import { INVALID_TIME_ZONE_ERROR } from "@/lib/vocabulary/page-filters";
 import { privateJson, readTimeZone } from "../practice-memory/shared";
@@ -16,12 +17,26 @@ function parseChange(body: Record<string, unknown>): ProgressChange | null {
   return goal === undefined ? null : { goal };
 }
 
+// Installed apps can still draw exactly three slots until their next OTA launch.
+// Project the old labels only. The ledger, XP and weekly scores are always canonical.
+function legacyView(result: ProgressResponse) {
+  const { personal } = result;
+  const badges = personal.badges.map(({ id, count, stars }) => {
+    const slots = legacySlots(stars);
+    const next = slots === 3 ? null : milestone(id, slots === 2 ? 4 : slots + 1);
+    return { id, count: id === "words" ? personal.chat.words : count, stars: slots, next };
+  });
+  return { ...result, personal: { ...personal, badges } };
+}
+
 async function progress(request: Request, userId: string, change?: ProgressChange) {
-  const zones = new URL(request.url).searchParams.getAll("timeZone");
+  const params = new URL(request.url).searchParams;
+  const zones = params.getAll("timeZone");
   const zone = readTimeZone(zones[0]);
   if (zones.length > 1 || !zone.ok) return privateJson({ error: INVALID_TIME_ZONE_ERROR }, 400);
   try {
-    return privateJson(await getProgress(getD1(), userId, zone.value, new Date(), change));
+    const result = await getProgress(getD1(), userId, zone.value, new Date(), change);
+    return privateJson(params.get("milestones") === "2" ? result : legacyView(result));
   } catch {
     return privateJson({ error: "Could not load progress." }, 500);
   }

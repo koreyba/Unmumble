@@ -27,6 +27,7 @@ import {
 } from "./terminal-telemetry.ts";
 import { voiceId } from "../dictation/draft.ts";
 import { markDictationSent } from "../dictation/usage.ts";
+import { recordChatUsage } from "../progress/chat-usage.ts";
 
 export const AI_CHAT_LEGACY_MEANING_ID = VOCABULARY_LEGACY_MEANING_ID;
 // Crash recovery is independent from provider inactivity timeouts. Keep this
@@ -1124,6 +1125,10 @@ export function createAiChatRepository(
     const leaseExpiresAt = attemptLeaseExpiresAt(timestamp);
     const configuredProvenance = cleanConfiguredProvenance(input.configuredProvenance);
     const recoveryStatements = stalePendingTurnRecoveryStatements(userId, chatId, timestamp);
+    // A stats write must never roll back a message or prevent the tutor from replying.
+    const creditWords = () => recordChatUsage(db, userId, {
+      id: userMessageId, createdAt: timestamp, content: input.content, clientMessageId: input.clientMessageId,
+    }).catch(() => console.warn("Could not record chat vocabulary progress."));
     try {
       await db.batch([
         ...recoveryStatements,
@@ -1210,11 +1215,12 @@ export function createAiChatRepository(
         && raced.attempt?.id === attemptId
         && raced.attempt.status === "pending"
       ) {
+        await creditWords();
         return { state: "created", ...raced };
       }
       return reuseTurn(userId, chatId, input, raced);
     }
-    const created = await findTurn(userId, chatId, input.clientMessageId);
+    const [created] = await Promise.all([findTurn(userId, chatId, input.clientMessageId), creditWords()]);
     if (!created) repositoryError("conflict", "Turn could not be persisted.");
     return { state: "created", ...created };
   }

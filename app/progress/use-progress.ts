@@ -27,7 +27,7 @@ class SessionChanged extends Error {}
 
 async function requestProgress(accountId: string, signal: AbortSignal, change?: Change | { claim: true }): Promise<Snapshot> {
   const zone = encodeURIComponent(getBrowserTimeZone() ?? "UTC");
-  const response = await fetch(`/api/progress?timeZone=${zone}`, {
+  const response = await fetch(`/api/progress?timeZone=${zone}&milestones=2`, {
     cache: "no-store", signal,
     ...(change && {
       method: "POST",

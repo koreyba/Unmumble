@@ -31,19 +31,26 @@ const appPages = {
 
 const routes = { ...pages, ...appPages };
 
+const deletionCopy = {
+  en: {
+    title: "How to Delete Your Unmumble Account",
+    description: "Find out how to delete your Unmumble account, which data is removed and how to request help if you can’t sign in.",
+  },
+  ru: {
+    title: "Как удалить аккаунт Unmumble",
+    description: "Узнайте, как удалить аккаунт Unmumble, какие данные будут удалены и куда обратиться, если не получается войти.",
+  },
+  uk: {
+    title: "Як видалити обліковий запис Unmumble",
+    description: "Інструкція англійською про те, як видалити обліковий запис Unmumble, які дані буде видалено та куди звернутися, якщо не вдається увійти.",
+  },
+};
+
 export async function localizedMetadata(path: keyof typeof routes | "/delete-account", preview?: string | string[]) {
   const { lang, catalog } = interfaceLocale(await headers());
   if (path === "/delete-account") {
-    // The deletion guide is available in English and Russian only.
-    return pageMetadata(lang === "ru" ? {
-      path,
-      title: "Как удалить аккаунт Unmumble",
-      description: "Узнайте, как удалить аккаунт Unmumble, какие данные будут удалены и куда обратиться, если не получается войти.",
-    } : {
-      path,
-      title: "How to Delete Your Unmumble Account",
-      description: "Find out how to delete your Unmumble account, which data is removed and how to request help if you can’t sign in.",
-    });
+    const copy = deletionCopy[lang === "ru" || lang === "uk" ? lang : "en"];
+    return pageMetadata({ path, ...copy });
   }
   const [title, description] = routes[path];
   return pageMetadata({

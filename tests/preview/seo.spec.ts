@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import english from "../../locales/en.json" with { type: "json" };
+import ukrainian from "../../locales/uk.json" with { type: "json" };
 import russian from "../../locales/ru.json" with { type: "json" };
 
 test.use({ javaScriptEnabled: false });
@@ -55,6 +56,27 @@ test("language preference applies to search, sharing and structured data before 
   ]);
   await page.goto("/ai");
   await expect(page).toHaveTitle(russian["seo.ai.title"] + " | Unmumble");
+});
+
+test.describe("Ukrainian search and link previews", () => {
+  test.use({ locale: "uk-UA" });
+
+  test("regional locale selects Ukrainian copy before JavaScript runs", async ({ page }) => {
+    for (const section of ["home", "library", "extension", "ai", "beta", "practice", "chat", "videos", "settings"] as const) {
+      const path = section === "home" ? "/" : `/${section}`;
+      await page.goto(path);
+      await expect(page.locator("html")).toHaveAttribute("lang", "uk");
+      const title = section === "settings" ? ukrainian["nav.settings"] : ukrainian[`seo.${section}.title`];
+      expect(await checkHead(page, path)).toEqual({
+        title: title + " | Unmumble",
+        description: ukrainian[`seo.${section}.description`],
+      });
+    }
+    await page.goto("/delete-account");
+    const deletion = await checkHead(page, "/delete-account");
+    expect(deletion.title).toContain("Як видалити");
+    expect(deletion.description).toContain("англійською");
+  });
 });
 
 test("personal pages never expose query values in previews or advertise a canonical URL", async ({ page }) => {

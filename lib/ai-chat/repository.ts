@@ -5,172 +5,41 @@ import {
   type AiChatMeaningMode,
   type AiChatTargetInput,
 } from "./contracts.ts";
-import { deleteOwnedChat } from "./delete-chat.ts";
-import { hasActiveTurn, isOwnedChat } from "./chat-write-guards.ts";
-import {
-  VOCABULARY_LEGACY_MEANING_ID,
-  type VocabularyMeaning,
-} from "../vocabulary/contracts.ts";
 import {
   createVocabularyPracticeReader,
   VocabularyPracticeReaderError,
-  type VocabularyPracticeItem,
   type VocabularyPracticeTargetDraft,
 } from "../vocabulary/practice-reader.ts";
-import {
-  AI_CHAT_PREVIEW_CHARACTERS,
-  AI_CHAT_PREVIEW_SOURCE_CHARACTERS,
-  toChatPreview,
-} from "./preview.ts";
-import {
-  parseAiChatTerminalTelemetry,
-  serializeAiChatTerminalTelemetry,
-  type AiChatTerminalTelemetry,
-} from "./terminal-telemetry.ts";
+import { parseAiChatTerminalTelemetry, serializeAiChatTerminalTelemetry } from "./terminal-telemetry.ts";
 import { voiceId } from "../dictation/draft.ts";
 import { markDictationSent } from "../dictation/usage.ts";
 import { prepareChatUsage } from "../progress/chat-usage.ts";
-import { preferredName, type NameFields } from "../preferred-name.ts";
+import type { AiChatConfiguredProvenance, AiChatMessage, AiChatAssistantAttempt, AiChatTurn } from "./repository/models.ts";
+import type { RepositoryOptions } from "./repository/context.ts";
+import { repositoryError } from "./repository/errors.ts";
+import { deleteOwnedChat } from "./repository/delete-chat.ts";
+import { hasActiveTurn, isOwnedChat, requireOwnedChat } from "./repository/chat-access.ts";
+import {
+  getChatAfterRecovery,
+  getChatSummary,
+  getCurrentPracticeItems,
+  getGenerationSettings,
+  listChats,
+} from "./repository/chat-queries.ts";
+import { getCanonicalHistory } from "./repository/canonical-history.ts";
+import { findTurn } from "./repository/find-turn.ts";
+import { stalePendingTurnRecoveryStatements } from "./repository/recover-turns.ts";
+import { attemptLeaseExpiresAt, pendingTurnIsStale } from "./repository/turn-lease.ts";
 
-export const AI_CHAT_LEGACY_MEANING_ID = VOCABULARY_LEGACY_MEANING_ID;
-// Crash recovery is independent from provider inactivity timeouts. Keep this
-// lease generous relative to bounded output so ordinary active streams are not fenced.
-export const AI_CHAT_PENDING_LEASE_MS = 5 * 60_000;
+export { VOCABULARY_LEGACY_MEANING_ID as AI_CHAT_LEGACY_MEANING_ID } from "../vocabulary/contracts.ts";
+export { AI_CHAT_PREVIEW_CHARACTERS, toChatPreview } from "./preview.ts";
+export { AI_CHAT_PENDING_LEASE_MS } from "./repository/turn-lease.ts";
+export { AI_CHAT_LIST_LIMIT } from "./repository/chat-queries.ts";
+export { AI_CHAT_MESSAGE_LIST_LIMIT } from "./repository/messages.ts";
+export { AiChatRepositoryError, type AiChatRepositoryErrorCode } from "./repository/errors.ts";
+export type * from "./repository/models.ts";
+
 export const AI_CHAT_ACCOUNT_LIMIT = 100;
-export const AI_CHAT_LIST_LIMIT = 100;
-export const AI_CHAT_MESSAGE_LIST_LIMIT = 200;
-export { AI_CHAT_PREVIEW_CHARACTERS, toChatPreview };
-
-export type AiChatRepositoryErrorCode =
-  | "not_found"
-  | "conflict"
-  | "turn_in_progress"
-  | "invalid_target"
-  | "target_limit";
-
-export class AiChatRepositoryError extends Error {
-  readonly code: AiChatRepositoryErrorCode;
-
-  constructor(code: AiChatRepositoryErrorCode, message: string) {
-    super(message);
-    this.name = "AiChatRepositoryError";
-    this.code = code;
-  }
-}
-
-export type AiChatMeaning = VocabularyMeaning;
-
-export type AiChatPracticeItem = VocabularyPracticeItem;
-
-export type AiChatMessage = {
-  id: string;
-  role: "user" | "assistant";
-  sequence: number;
-  content: string;
-  status: "complete" | "pending" | "failed";
-  practiceContext: unknown;
-  clientMessageId: string;
-  provider: string | null;
-  model: string | null;
-  usage: unknown;
-  errorCode: string | null;
-  terminal: AiChatTerminalTelemetry | null;
-  createdAt: string;
-  updatedAt: string;
-};
-
-export type AiChatSummary = {
-  id: string;
-  title: string;
-  explanationLanguage: string;
-  targetCount: number;
-  messageCount: number;
-  preview: string;
-  createdAt: string;
-  updatedAt: string;
-};
-
-export type AiChatDetail = AiChatSummary & {
-  targets: AiChatPracticeItem[];
-  messages: AiChatMessage[];
-};
-
-export type AiChatCanonicalMessage = Pick<
-  AiChatMessage,
-  "id" | "role" | "sequence" | "content" | "clientMessageId"
->;
-
-export type AiChatAssistantAttempt = {
-  id: string;
-  attemptNumber: number;
-  status: "pending" | "complete" | "failed" | "expired";
-  leaseExpiresAt: string;
-  configuredProvenance: AiChatConfiguredProvenance;
-  errorCode: string | null;
-  terminal: AiChatTerminalTelemetry | null;
-  createdAt: string;
-  updatedAt: string;
-};
-
-export type AiChatConfiguredProvenance = {
-  provider: string;
-  model: string;
-};
-
-export type AiChatTurn = {
-  state: "created" | "existing" | "retrying";
-  user: AiChatMessage;
-  assistant: AiChatMessage;
-  attempt: AiChatAssistantAttempt | null;
-};
-
-type RepositoryOptions = {
-  replySlotId?: string;
-  createId?: (kind: "chat" | "target" | "message" | "attempt") => string;
-  now?: () => string;
-  practiceReader?: ReturnType<typeof createVocabularyPracticeReader>;
-};
-
-type ChatRow = {
-  id: string;
-  title: string;
-  explanation_language: string;
-  target_count: number;
-  message_count: number;
-  preview_source: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-type MessageRow = {
-  id: string;
-  role: "user" | "assistant";
-  sequence: number;
-  content: string;
-  status: "complete" | "pending" | "failed";
-  practice_context_json: string;
-  client_message_id: string;
-  provider: string | null;
-  model: string | null;
-  usage_json: string | null;
-  error_code: string | null;
-  terminal_json?: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-type AttemptRow = {
-  id: string;
-  attempt_number: number;
-  status: "pending" | "complete" | "failed" | "expired";
-  lease_expires_at: string;
-  configured_provider: string;
-  configured_model: string;
-  error_code: string | null;
-  terminal_json: string | null;
-  created_at: string;
-  updated_at: string;
-};
 
 type TargetDraft = VocabularyPracticeTargetDraft;
 
@@ -205,10 +74,6 @@ type CreatedChatPayloadRow = {
   message_updated_at: string | null;
 };
 
-function repositoryError(code: AiChatRepositoryErrorCode, message: string): never {
-  throw new AiChatRepositoryError(code, message);
-}
-
 function cleanSingleLine(value: string) {
   return value.normalize("NFKC").trim().replace(/\s+/gu, " ");
 }
@@ -219,30 +84,6 @@ function cleanContext(value: string) {
 
 function truncateCharacters(value: string, maximum: number) {
   return [...value].slice(0, maximum).join("");
-}
-
-function parseJson(value: string | null, fallback: unknown) {
-  if (value === null) return fallback;
-  try {
-    return JSON.parse(value) as unknown;
-  } catch {
-    return fallback;
-  }
-}
-
-function pendingTurnIsStale(leaseExpiresAt: string, referenceTime: string) {
-  const expires = Date.parse(leaseExpiresAt);
-  const reference = Date.parse(referenceTime);
-  return Number.isFinite(expires)
-    && Number.isFinite(reference)
-    && expires <= reference;
-}
-
-function attemptLeaseExpiresAt(timestamp: string) {
-  const started = Date.parse(timestamp);
-  return Number.isFinite(started)
-    ? new Date(started + AI_CHAT_PENDING_LEASE_MS).toISOString()
-    : timestamp;
 }
 
 function cleanConfiguredProvenance(
@@ -260,55 +101,6 @@ function defaultCreateId(kind: "chat" | "target" | "message" | "attempt") {
   return `${kind}-${crypto.randomUUID()}`;
 }
 
-function mapChat(row: ChatRow): AiChatSummary {
-  return {
-    id: row.id,
-    title: row.title,
-    explanationLanguage: row.explanation_language,
-    targetCount: Number(row.target_count),
-    messageCount: Number(row.message_count),
-    preview: toChatPreview(row.preview_source),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
-
-function mapMessage(row: MessageRow): AiChatMessage {
-  return {
-    id: row.id,
-    role: row.role,
-    sequence: Number(row.sequence),
-    content: row.content,
-    status: row.status,
-    practiceContext: parseJson(row.practice_context_json, []),
-    clientMessageId: row.client_message_id,
-    provider: row.provider,
-    model: row.model,
-    usage: parseJson(row.usage_json, null),
-    errorCode: row.error_code,
-    terminal: parseAiChatTerminalTelemetry(row.terminal_json ?? null),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
-
-function mapAttempt(row: AttemptRow): AiChatAssistantAttempt {
-  return {
-    id: row.id,
-    attemptNumber: Number(row.attempt_number),
-    status: row.status,
-    leaseExpiresAt: row.lease_expires_at,
-    configuredProvenance: {
-      provider: row.configured_provider,
-      model: row.configured_model,
-    },
-    errorCode: row.error_code,
-    terminal: parseAiChatTerminalTelemetry(row.terminal_json),
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
-  };
-}
-
 function deriveTitle(targets: readonly TargetDraft[]) {
   if (!targets.length) return "New vocabulary practice";
   const first = truncateCharacters(targets[0].text, 72);
@@ -324,35 +116,7 @@ export function createAiChatRepository(
   const practiceReader = options.practiceReader || createVocabularyPracticeReader(db, {
     meaningsPerTarget: AI_CHAT_LIMITS.meaningsPerTarget,
   });
-
-  async function ownedChat(userId: string, chatId: string) {
-    return db.prepare(`
-      SELECT
-        chats.id,
-        chats.title,
-        chats.explanation_language,
-        (SELECT COUNT(*) FROM ai_chat_practice_items AS items WHERE items.chat_id = chats.id) AS target_count,
-        (SELECT COUNT(*) FROM ai_chat_messages AS messages WHERE messages.chat_id = chats.id) AS message_count,
-        (
-          SELECT substr(previews.content, 1, ${AI_CHAT_PREVIEW_SOURCE_CHARACTERS})
-          FROM ai_chat_messages AS previews
-          WHERE previews.chat_id = chats.id AND previews.content <> ''
-          ORDER BY previews.sequence DESC
-          LIMIT 1
-        ) AS preview_source,
-        chats.created_at,
-        chats.updated_at
-      FROM ai_chats AS chats
-      WHERE chats.id = ? AND chats.user_id = ?
-      LIMIT 1
-    `).bind(chatId, userId).first<ChatRow>();
-  }
-
-  async function requireOwnedChat(userId: string, chatId: string) {
-    const chat = await db.prepare(`SELECT 1 FROM ai_chats WHERE ${isOwnedChat}`)
-      .bind(chatId, userId).first();
-    if (!chat) repositoryError("not_found", "Chat not found.");
-  }
+  const context = { db, now, createId, practiceReader, replySlotId: options.replySlotId };
 
   async function resolveTarget(userId: string, input: AiChatTargetInput): Promise<TargetDraft> {
     const meaningMode: unknown = input.meaningMode;
@@ -547,189 +311,6 @@ export function createAiChatRepository(
     );
   }
 
-  async function getCurrentPracticeItems(userId: string, chatId: string) {
-    await requireOwnedChat(userId, chatId);
-    return practiceReader.readCurrentItems(userId, chatId);
-  }
-
-  async function listMessages(userId: string, chatId: string) {
-    const result = await db.prepare(`
-      SELECT
-        bounded.id,
-        bounded.role,
-        bounded.sequence,
-        bounded.content,
-        bounded.status,
-        bounded.practice_context_json,
-        bounded.client_message_id,
-        bounded.provider,
-        bounded.model,
-        bounded.usage_json,
-        bounded.error_code,
-        bounded.terminal_json,
-        bounded.created_at,
-        bounded.updated_at
-      FROM (
-        SELECT
-          messages.id,
-          messages.role,
-          messages.sequence,
-          messages.content,
-          messages.status,
-          messages.practice_context_json,
-          messages.client_message_id,
-          messages.provider,
-          messages.model,
-          messages.usage_json,
-          messages.error_code,
-          CASE WHEN messages.role = 'assistant' THEN (
-            SELECT attempts.terminal_json
-            FROM ai_chat_assistant_attempts AS attempts
-            WHERE attempts.assistant_message_id = messages.id
-            ORDER BY attempts.attempt_number DESC
-            LIMIT 1
-          ) ELSE NULL END AS terminal_json,
-          messages.created_at,
-          messages.updated_at
-        FROM ai_chat_messages AS messages
-        JOIN ai_chats AS chats ON chats.id = messages.chat_id
-        WHERE messages.chat_id = ? AND chats.user_id = ?
-        ORDER BY messages.sequence DESC
-        LIMIT ?
-      ) AS bounded
-      ORDER BY bounded.sequence
-    `).bind(chatId, userId, AI_CHAT_MESSAGE_LIST_LIMIT).all<MessageRow>();
-    return result.results.map(mapMessage);
-  }
-
-  function stalePendingTurnRecoveryStatements(
-    userId: string,
-    chatId: string,
-    timestamp: string,
-  ) {
-    const reference = Date.parse(timestamp);
-    if (!Number.isFinite(reference)) return [];
-    const staleBefore = new Date(reference - AI_CHAT_PENDING_LEASE_MS).toISOString();
-    return [
-      db.prepare(`
-        UPDATE ai_chat_assistant_attempts
-        SET status = 'expired', error_code = 'generation_interrupted',
-            terminal_json = ?,
-            updated_at = ?, completed_at = ?
-        WHERE chat_id = ? AND user_id = ? AND status = 'pending'
-          AND lease_expires_at <= ?
-      `).bind(
-        serializeAiChatTerminalTelemetry({ termination: "lease_expired" }),
-        timestamp,
-        timestamp,
-        chatId,
-        userId,
-        timestamp,
-      ),
-      db.prepare(`
-        UPDATE ai_chat_messages
-        SET content = '', status = 'failed', provider = NULL, model = NULL,
-            usage_json = NULL, error_code = 'generation_interrupted', updated_at = ?
-        WHERE chat_id = ? AND role = 'assistant' AND status = 'pending'
-          AND (
-            updated_at <= ?
-            OR EXISTS (
-              SELECT 1
-              FROM ai_chat_assistant_attempts AS attempts
-              WHERE attempts.assistant_message_id = ai_chat_messages.id
-                AND attempts.status = 'expired'
-            )
-          )
-          AND NOT EXISTS (
-            SELECT 1
-            FROM ai_chat_assistant_attempts AS active
-            WHERE active.assistant_message_id = ai_chat_messages.id
-              AND active.status = 'pending'
-          )
-          AND EXISTS (
-            SELECT 1 FROM ai_chats WHERE ai_chats.id = ? AND ai_chats.user_id = ?
-          )
-      `).bind(timestamp, chatId, staleBefore, chatId, userId),
-    ];
-  }
-
-  async function recoverStalePendingTurns(userId: string, chatId: string) {
-    const timestamp = now();
-    const recoveryStatements = stalePendingTurnRecoveryStatements(userId, chatId, timestamp);
-    if (recoveryStatements.length === 0) return;
-    const results = await db.batch([
-      ...recoveryStatements,
-      db.prepare(`
-        UPDATE ai_chats
-        SET updated_at = ?
-        WHERE id = ? AND user_id = ?
-          AND EXISTS (
-            SELECT 1
-            FROM ai_chat_messages
-            WHERE chat_id = ? AND role = 'assistant'
-              AND status = 'failed' AND updated_at = ?
-          )
-      `).bind(timestamp, chatId, userId, chatId, timestamp),
-    ]);
-    if (Number(results[1]?.meta.changes || 0) === 0) {
-      return;
-    }
-  }
-
-  async function getChatSummary(userId: string, chatId: string): Promise<AiChatSummary | null> {
-    const row = await ownedChat(userId, chatId);
-    return row ? mapChat(row) : null;
-  }
-
-  // Read current preferences without copying personal data into chat summaries or saved turns.
-  async function getGenerationSettings(userId: string, chatId: string) {
-    const row = await db.prepare(`
-      SELECT chats.explanation_language, users.display_name, users.given_name, users.preferred_name
-      FROM ai_chats AS chats JOIN users ON users.id = chats.user_id
-      WHERE chats.id = ? AND chats.user_id = ?
-    `).bind(chatId, userId).first<NameFields & { explanation_language: string }>();
-    return row && {
-      explanationLanguage: row.explanation_language,
-      preferredName: userId.startsWith("demo:") ? "" : preferredName(row),
-    };
-  }
-
-  async function getChat(userId: string, chatId: string): Promise<AiChatDetail | null> {
-    await recoverStalePendingTurns(userId, chatId);
-    const row = await ownedChat(userId, chatId);
-    if (!row) return null;
-    const [targets, messages] = await Promise.all([
-      practiceReader.readCurrentItems(userId, chatId),
-      listMessages(userId, chatId),
-    ]);
-    return { ...mapChat(row), targets, messages };
-  }
-
-  async function listChats(userId: string) {
-    const result = await db.prepare(`
-      SELECT
-        chats.id,
-        chats.title,
-        chats.explanation_language,
-        (SELECT COUNT(*) FROM ai_chat_practice_items AS items WHERE items.chat_id = chats.id) AS target_count,
-        (SELECT COUNT(*) FROM ai_chat_messages AS messages WHERE messages.chat_id = chats.id) AS message_count,
-        (
-          SELECT substr(previews.content, 1, ${AI_CHAT_PREVIEW_SOURCE_CHARACTERS})
-          FROM ai_chat_messages AS previews
-          WHERE previews.chat_id = chats.id AND previews.content <> ''
-          ORDER BY previews.sequence DESC
-          LIMIT 1
-        ) AS preview_source,
-        chats.created_at,
-        chats.updated_at
-      FROM ai_chats AS chats
-      WHERE chats.user_id = ?
-      ORDER BY chats.updated_at DESC, chats.id DESC
-      LIMIT ?
-    `).bind(userId, AI_CHAT_LIST_LIMIT).all<ChatRow>();
-    return result.results.map(mapChat);
-  }
-
   async function renameChat(userId: string, chatId: string, title: string) {
     const cleaned = truncateCharacters(cleanSingleLine(title), AI_CHAT_TITLE_MAX_CHARACTERS);
     // A rename is not activity: updated_at keeps ordering the list by real conversation.
@@ -737,7 +318,7 @@ export function createAiChatRepository(
       UPDATE ai_chats SET title = ? WHERE id = ? AND user_id = ?
     `).bind(cleaned, chatId, userId).run();
     if (Number(result.meta.changes || 0) === 0) repositoryError("not_found", "Chat not found.");
-    const summary = await getChatSummary(userId, chatId);
+    const summary = await getChatSummary(db, userId, chatId);
     if (!summary) repositoryError("not_found", "Chat not found.");
     return summary;
   }
@@ -830,14 +411,14 @@ export function createAiChatRepository(
         openingMessage,
       });
       if (!exactPayloadCommitted) throw error;
-      const recovered = await getChat(userId, chatId);
+      const recovered = await getChatAfterRecovery(context, userId, chatId);
       if (!recovered) repositoryError("conflict", "Chat could not be recovered.");
       return recovered;
     }
     if (Number(results[0]?.meta.changes || 0) !== 1) {
       repositoryError("conflict", "Chat account limit reached.");
     }
-    const chat = await getChat(userId, chatId);
+    const chat = await getChatAfterRecovery(context, userId, chatId);
     if (!chat) repositoryError("conflict", "Chat could not be persisted.");
     return chat;
   }
@@ -847,7 +428,7 @@ export function createAiChatRepository(
     chatId: string,
     inputs: readonly AiChatTargetInput[],
   ) {
-    await requireOwnedChat(userId, chatId);
+    await requireOwnedChat(db, userId, chatId);
     const targets = await resolveTargets(userId, inputs);
     const timestamp = now();
     await db.batch([db.prepare(`
@@ -862,121 +443,6 @@ export function createAiChatRepository(
         .bind(timestamp, chatId, userId),
     ]);
     return practiceReader.readCurrentItems(userId, chatId);
-  }
-
-  async function getCanonicalHistory(
-    userId: string,
-    chatId: string,
-    options: { excludeClientMessageId?: string; beforeSequence?: number } = {},
-  ): Promise<AiChatCanonicalMessage[]> {
-    await requireOwnedChat(userId, chatId);
-    const exclusion = options.excludeClientMessageId
-      ? "AND messages.client_message_id <> ?"
-      : "";
-    const beforeSequence = Number.isSafeInteger(options.beforeSequence)
-      && Number(options.beforeSequence) > 0
-      ? Number(options.beforeSequence)
-      : null;
-    const sequenceBoundary = beforeSequence === null
-      ? ""
-      : "AND messages.sequence < ?";
-    const bindings: unknown[] = [chatId, userId];
-    if (options.excludeClientMessageId) bindings.push(options.excludeClientMessageId);
-    if (beforeSequence !== null) bindings.push(beforeSequence);
-    bindings.push(AI_CHAT_LIMITS.historyMessages);
-    const result = await db.prepare(`
-      SELECT id, role, sequence, content, client_message_id
-      FROM (
-        SELECT
-          messages.id,
-          messages.role,
-          messages.sequence,
-          messages.content,
-          messages.client_message_id
-        FROM ai_chat_messages AS messages
-        JOIN ai_chats AS chats ON chats.id = messages.chat_id
-        WHERE messages.chat_id = ?
-          AND chats.user_id = ?
-          AND messages.status = 'complete'
-          AND (
-            messages.role = 'assistant'
-            OR EXISTS (
-              SELECT 1
-              FROM ai_chat_messages AS paired_assistant
-              WHERE paired_assistant.chat_id = messages.chat_id
-                AND paired_assistant.client_message_id = messages.client_message_id
-                AND paired_assistant.role = 'assistant'
-                AND paired_assistant.status = 'complete'
-            )
-          )
-          ${exclusion}
-          ${sequenceBoundary}
-        ORDER BY messages.sequence DESC
-        LIMIT ?
-      )
-      ORDER BY sequence
-    `).bind(...bindings).all<Pick<
-      MessageRow,
-      "id" | "role" | "sequence" | "content" | "client_message_id"
-    >>();
-    return result.results.map((row) => ({
-      id: row.id,
-      role: row.role,
-      sequence: Number(row.sequence),
-      content: row.content,
-      clientMessageId: row.client_message_id,
-    }));
-  }
-
-  async function findTurn(userId: string, chatId: string, clientMessageId: string) {
-    const result = await db.prepare(`
-      SELECT
-        messages.id,
-        messages.role,
-        messages.sequence,
-        messages.content,
-        messages.status,
-        messages.practice_context_json,
-        messages.client_message_id,
-        messages.provider,
-        messages.model,
-        messages.usage_json,
-        messages.error_code,
-        messages.created_at,
-        messages.updated_at
-      FROM ai_chat_messages AS messages
-      JOIN ai_chats AS chats ON chats.id = messages.chat_id
-      WHERE messages.chat_id = ?
-        AND messages.client_message_id = ?
-        AND chats.user_id = ?
-      ORDER BY messages.sequence
-    `).bind(chatId, clientMessageId, userId).all<MessageRow>();
-    if (!result.results.length) return null;
-    const messages = result.results.map(mapMessage);
-    const user = messages.find((message) => message.role === "user");
-    const assistant = messages.find((message) => message.role === "assistant");
-    if (!user || !assistant) repositoryError("conflict", "Stored turn is incomplete.");
-    const attemptRow = await db.prepare(`
-      SELECT
-        attempts.id,
-        attempts.attempt_number,
-        attempts.status,
-        attempts.lease_expires_at,
-        attempts.configured_provider,
-        attempts.configured_model,
-        attempts.error_code,
-        attempts.terminal_json,
-        attempts.created_at,
-        attempts.updated_at
-      FROM ai_chat_assistant_attempts AS attempts
-      WHERE attempts.user_id = ?
-        AND attempts.chat_id = ?
-        AND attempts.user_message_id = ?
-        AND attempts.assistant_message_id = ?
-      ORDER BY attempts.attempt_number DESC
-      LIMIT 1
-    `).bind(userId, chatId, user.id, assistant.id).first<AttemptRow>();
-    return { user, assistant, attempt: attemptRow ? mapAttempt(attemptRow) : null };
   }
 
   async function reuseTurn(
@@ -1080,7 +546,7 @@ export function createAiChatRepository(
           .bind(timestamp, chatId, userId),
       ]);
     } catch {
-      const raced = await findTurn(userId, chatId, input.clientMessageId);
+      const raced = await findTurn(db, userId, chatId, input.clientMessageId);
       if (!raced) repositoryError("conflict", "Turn retry could not be persisted.");
       if (
         raced.user.id === turn.user.id
@@ -1093,7 +559,7 @@ export function createAiChatRepository(
       }
       return { state: "existing", ...raced };
     }
-    const retried = await findTurn(userId, chatId, input.clientMessageId);
+    const retried = await findTurn(db, userId, chatId, input.clientMessageId);
     if (!retried) repositoryError("conflict", "Turn retry could not be persisted.");
     return Number(results[2]?.meta.changes || 0) === 1
       ? { state: "retrying", ...retried }
@@ -1110,8 +576,8 @@ export function createAiChatRepository(
       configuredProvenance?: AiChatConfiguredProvenance;
     },
   ): Promise<AiChatTurn> {
-    await requireOwnedChat(userId, chatId);
-    const existing = await findTurn(userId, chatId, input.clientMessageId);
+    await requireOwnedChat(db, userId, chatId);
+    const existing = await findTurn(db, userId, chatId, input.clientMessageId);
     if (existing) return reuseTurn(userId, chatId, input, existing);
 
     const timestamp = now();
@@ -1121,7 +587,7 @@ export function createAiChatRepository(
     const attemptId = createId("attempt");
     const leaseExpiresAt = attemptLeaseExpiresAt(timestamp);
     const configuredProvenance = cleanConfiguredProvenance(input.configuredProvenance);
-    const recoveryStatements = stalePendingTurnRecoveryStatements(userId, chatId, timestamp);
+    const recoveryStatements = stalePendingTurnRecoveryStatements(db, userId, chatId, timestamp);
     // A stats write must never roll back a message or prevent the tutor from replying.
     const reportMiss = () => console.warn("Could not record chat vocabulary progress.");
     const credit = await prepareChatUsage(db, userId, {
@@ -1193,7 +659,7 @@ export function createAiChatRepository(
           .bind(timestamp, chatId, userId),
       ]);
     } catch (error) {
-      const raced = await findTurn(userId, chatId, input.clientMessageId);
+      const raced = await findTurn(db, userId, chatId, input.clientMessageId);
       if (!raced) {
         const chat = await db.prepare(`
           SELECT ${hasActiveTurn} AS active FROM ai_chats WHERE ${isOwnedChat}
@@ -1214,7 +680,7 @@ export function createAiChatRepository(
       }
       return reuseTurn(userId, chatId, input, raced);
     }
-    const [created] = await Promise.all([findTurn(userId, chatId, input.clientMessageId), creditWords()]);
+    const [created] = await Promise.all([findTurn(db, userId, chatId, input.clientMessageId), creditWords()]);
     if (!created) repositoryError("conflict", "Turn could not be persisted.");
     return { state: "created", ...created };
   }
@@ -1232,7 +698,7 @@ export function createAiChatRepository(
       terminal?: unknown;
     },
   ) {
-    const existing = await findTurn(userId, chatId, clientMessageId);
+    const existing = await findTurn(db, userId, chatId, clientMessageId);
     if (!existing) repositoryError("not_found", "Turn not found.");
     const timestamp = now();
     if (
@@ -1334,7 +800,7 @@ export function createAiChatRepository(
       }
       results = await db.batch(completionStatements);
     } catch (error) {
-      const completed = await findTurn(userId, chatId, clientMessageId);
+      const completed = await findTurn(db, userId, chatId, clientMessageId);
       if (
         completed?.assistant.status === "complete"
         && completed.attempt?.id === input.attemptId
@@ -1348,7 +814,7 @@ export function createAiChatRepository(
       Number(results[0]?.meta.changes || 0) !== 1
       || Number(results[1]?.meta.changes || 0) !== 1
     ) {
-      const raced = await findTurn(userId, chatId, clientMessageId);
+      const raced = await findTurn(db, userId, chatId, clientMessageId);
       if (!raced) repositoryError("conflict", "Turn completion could not be persisted.");
       return { state: "existing", ...raced } satisfies AiChatTurn;
     }
@@ -1385,7 +851,7 @@ export function createAiChatRepository(
     attemptId: string,
     terminal?: unknown,
   ) {
-    const existing = await findTurn(userId, chatId, clientMessageId);
+    const existing = await findTurn(db, userId, chatId, clientMessageId);
     if (!existing) repositoryError("not_found", "Turn not found.");
     const timestamp = now();
     const terminalJson = serializeAiChatTerminalTelemetry(terminal);
@@ -1466,7 +932,7 @@ export function createAiChatRepository(
         `).bind(timestamp, chatId, userId, attemptId, timestamp),
       ]);
     } catch (error) {
-      const recovered = await findTurn(userId, chatId, clientMessageId);
+      const recovered = await findTurn(db, userId, chatId, clientMessageId);
       if (
         recovered?.assistant.status === "failed"
         && recovered.assistant.errorCode === errorCode
@@ -1482,7 +948,7 @@ export function createAiChatRepository(
       Number(results[0]?.meta.changes || 0) !== 1
       || Number(results[1]?.meta.changes || 0) !== 1
     ) {
-      const failed = await findTurn(userId, chatId, clientMessageId);
+      const failed = await findTurn(db, userId, chatId, clientMessageId);
       if (!failed) repositoryError("conflict", "Turn failure could not be persisted.");
       return { state: "existing", ...failed } satisfies AiChatTurn;
     }
@@ -1517,7 +983,7 @@ export function createAiChatRepository(
     chatId: string,
     clientMessageId: string,
   ) {
-    const existing = await findTurn(userId, chatId, clientMessageId);
+    const existing = await findTurn(db, userId, chatId, clientMessageId);
     if (!existing) repositoryError("not_found", "Turn not found.");
     const attempt = existing.attempt;
     const interrupted = existing.assistant.status === "failed"
@@ -1610,7 +1076,7 @@ export function createAiChatRepository(
         `).bind(timestamp, chatId, userId, attemptId, timestamp),
       ]);
     } catch (error) {
-      const recovered = await findTurn(userId, chatId, clientMessageId);
+      const recovered = await findTurn(db, userId, chatId, clientMessageId);
       if (
         recovered?.assistant.status === "failed"
         && recovered.assistant.errorCode === "generation_cancelled"
@@ -1626,7 +1092,7 @@ export function createAiChatRepository(
       Number(results[0]?.meta.changes || 0) !== 1
       || Number(results[1]?.meta.changes || 0) !== 1
     ) {
-      const raced = await findTurn(userId, chatId, clientMessageId);
+      const raced = await findTurn(db, userId, chatId, clientMessageId);
       if (!raced) repositoryError("conflict", "Turn cancellation could not be persisted.");
       return { state: "existing", ...raced } satisfies AiChatTurn;
     }
@@ -1661,12 +1127,12 @@ export function createAiChatRepository(
     deleteChat,
     failTurn,
     finishTurn,
-    getCanonicalHistory,
-    getChat,
-    getChatSummary,
-    getGenerationSettings,
-    getCurrentPracticeItems,
-    listChats,
+    getCanonicalHistory: getCanonicalHistory.bind(null, db),
+    getChat: getChatAfterRecovery.bind(null, context),
+    getChatSummary: getChatSummary.bind(null, db),
+    getGenerationSettings: getGenerationSettings.bind(null, db),
+    getCurrentPracticeItems: getCurrentPracticeItems.bind(null, context),
+    listChats: listChats.bind(null, db),
     renameChat,
     replacePracticeItems,
   };

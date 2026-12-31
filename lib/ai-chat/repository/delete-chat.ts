@@ -1,4 +1,4 @@
-import { hasActiveTurn, isOwnedChat } from "./chat-write-guards.ts";
+import { hasActiveTurn, isOwnedChat } from "./chat-access.ts";
 
 const deletableChat = `${isOwnedChat} AND NOT ${hasActiveTurn}`;
 

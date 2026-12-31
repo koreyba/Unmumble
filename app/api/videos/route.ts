@@ -63,6 +63,14 @@ function json(value: unknown, init: ResponseInit = {}) {
   return Response.json(value, { ...init, headers });
 }
 
+// An origin can be cleared by a foreign key without changing the saved video's timestamp.
+async function videoListEtag(subject: string, body: string) {
+  const bytes = new TextEncoder().encode(`${JSON.stringify(subject)}\n${body}`);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const hash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  return `W/"videos-${hash}"`;
+}
+
 export async function GET(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
@@ -77,8 +85,8 @@ export async function GET(request: Request) {
       ORDER BY updated_at DESC, id ASC
       LIMIT 200
     `).bind(user.subject).all<SavedVideoRow>();
-    const videos = result.results.map(publicVideo);
-    const etag = `W/"videos-${videos.length}-${videos[0]?.updatedAt || ""}-${user.subject}"`;
+    const body = JSON.stringify({ videos: result.results.map(publicVideo) });
+    const etag = await videoListEtag(user.subject, body);
     const cacheHeaders: Record<string, string> = {
       "Cache-Control": "private, no-cache",
       ETag: etag,
@@ -86,7 +94,7 @@ export async function GET(request: Request) {
     if (request.headers.get("if-none-match") === etag) {
       return new Response(null, { status: 304, headers: cacheHeaders });
     }
-    return Response.json({ videos }, { headers: cacheHeaders });
+    return new Response(body, { headers: { ...cacheHeaders, "Content-Type": "application/json" } });
   } catch (error) {
     console.error("Videos GET failed:", error instanceof Error ? error.message : "unknown error");
     return json({ error: "Could not load saved videos." }, { status: 500 });

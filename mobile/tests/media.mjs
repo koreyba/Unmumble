@@ -31,6 +31,39 @@ export async function monitor(page) {
 }
 
 export function testMedia(packagedPhone) {
+  test("an old Android bridge boots the offline Trainer without media or update plugins", async t => {
+    const page = await packagedPhone(t);
+    const external = await monitor(page);
+    const failures = [];
+    page.on("response", response => { if (!response.ok()) failures.push(response.url()); });
+    await page.addInitScript(() => {
+      window.androidBridge = {};
+      window.attempts = [];
+      window.Capacitor = {
+        PluginHeaders: [
+          { name: "App", methods: [{ name: "addListener", rtype: "callback" }, { name: "getLaunchUrl", rtype: "promise" }] },
+          { name: "Unmumble", methods: [{ name: "request", rtype: "promise" }] },
+        ],
+        nativeCallback: () => "1",
+        nativePromise: async (plugin, method, args) => {
+          if (method === "request") {
+            window.attempts.push([args.method, args.path]);
+            throw new Error("offline");
+          }
+        },
+      };
+    });
+    await page.goto(trainer);
+    await page.locator("#declineMedia").click();
+    await page.locator("#reviewMedia").waitFor();
+    assert.deepEqual(await page.evaluate(() => window.attempts), [["GET", "/api/session"]]);
+    assert.equal(await page.evaluate(() => window.unmumbleSupportsDictation()), false);
+    assert.equal(await page.evaluate(() => typeof window.UnmumbleTrainer.createRepeat), "function");
+    assert.equal(await page.locator(player).count(), 0);
+    assert.deepEqual(failures, []);
+    assert.deepEqual(external, []);
+  });
+
   test("online examples stay off after declining, including source changes and later launches", async t => {
     const page = await packagedPhone(t, "ru-RU");
     const requests = await monitor(page);

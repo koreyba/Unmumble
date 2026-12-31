@@ -12,7 +12,7 @@ description: Learner and Owner interactions on web and mobile
 
 The six [achievement rings](../../../app/progress/rewards.tsx), stars and XP stay unchanged. Directly below them, [Special badges](../../../app/progress/special-badges.tsx) shows the number of distinct badges held, up to three recent pins and **View all**. With none earned, the learner sees **Explore badges** and one attainable learning goal.
 
-- **View all** opens a responsive grid in the [shared sheet](../../../app/components/ui/bottom-sheet.tsx). Earned badges come first. Public badges yet to be earned show a lock. Undiscovered secrets are absent from the grid, totals and accessibility tree.
+- **View all** opens a responsive grid in the [shared sheet](../../../app/components/ui/bottom-sheet.tsx). Earned badges come first. Locked public badges show a muted illustration. Hovering, keyboard focus or a press reveals its full colour. The detail view also shows the full-colour pin. The lock remains visible throughout. Undiscovered secrets are absent from the grid, totals and accessibility tree.
 - Tap any pin for its illustration, name, earning rule and award dates. Manual awards explain who grants them. **Back to collection** restores the grid position and selected tile. Escape or Close returns focus to the opener.
 - Bug Hunter and Co-Creator show a lower-right counter from ×1 onward. There is one tile per badge. A screen reader announces ×5 as “Times earned · 5”. Weekly Champion and Podium will follow this pattern in stage 3.
 

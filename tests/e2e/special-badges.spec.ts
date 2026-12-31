@@ -150,3 +150,43 @@ test("hidden visits wait for a verified visible account before claiming", async 
   await expect(page.locator(".special-strip")).toHaveCount(0);
   await expect(page.locator(".special-awards")).toHaveCount(0);
 });
+
+test("preview a locked pin in colour and keep the header controls inside the scroll area", async ({ page, isMobile }) => {
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  const state = await progress(page);
+  await page.goto("/progress");
+  await page.getByRole("button", { name: "Explore badges" }).click();
+  const sheet = page.getByRole("dialog");
+  const tile = sheet.getByRole("button", { name: "Beta Tester · Locked" });
+  const art = tile.locator(".special-emblem > svg");
+  await expect(art).toHaveCSS("filter", /grayscale/);
+  if (!isMobile) {
+    await tile.hover();
+    await expect(art).toHaveCSS("opacity", "1");
+    await expect(art).not.toHaveCSS("filter", /grayscale/);
+    await expect(tile.locator("b")).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(art).toHaveCSS("filter", /grayscale/);
+    await sheet.getByRole("button", { name: "Close" }).focus();
+    await page.keyboard.press("Tab");
+    await expect(tile).toBeFocused();
+    await expect(art).toHaveCSS("opacity", "1");
+  }
+  await tile.click();
+  const back = sheet.getByRole("button", { name: "Back to collection" });
+  if (!isMobile) await back.hover();
+  await expect(sheet.locator(".special-detail .special-emblem > svg")).toHaveCSS("opacity", "1");
+  await expect(sheet.getByText("Locked", { exact: true })).toBeVisible();
+  for (const control of [back, sheet.getByRole("button", { name: "Close" })]) {
+    const gap = await control.evaluate(button => {
+      const area = button.closest(".ui-sheet__body")!.getBoundingClientRect();
+      const bounds = button.getBoundingClientRect();
+      return Math.min(bounds.top - area.top, bounds.left - area.left, area.right - bounds.right);
+    });
+    // The 2px focus ring with a 2px offset must fit even during the hover lift.
+    expect(gap).toBeGreaterThanOrEqual(4);
+  }
+  await back.click();
+  await expect(tile).toBeVisible();
+  expect(state.ack).toEqual([]);
+});

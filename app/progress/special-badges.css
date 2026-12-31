@@ -83,10 +83,14 @@
     overflow-wrap: normal;
   }
   &[data-locked] {
-    > svg { filter: grayscale(.85); opacity: .46; }
     b { background: var(--paper); color: var(--ink); padding: 4px; }
     b svg { display: block; }
   }
+}
+/* Only the resting tile is muted. The lock stays visible during a preview. */
+.special-tile:not(:hover, :focus-visible, :active) .special-emblem[data-locked] > svg {
+  filter: drop-shadow(0 3px 4px #15102b1a) grayscale(.85);
+  opacity: .46;
 }
 .special-sheet {
   overflow-wrap: anywhere;
@@ -95,7 +99,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin: -6px 0 12px;
+    /* Keep hover lift and keyboard outlines inside the scrollable sheet. */
+    margin: 6px 0 8px;
     .ui-button:first-child { white-space: normal; margin-inline-start: -10px; }
     .ui-button:first-child svg { transform: rotate(180deg); }
     .ui-button:last-child { flex: none; }
@@ -151,6 +156,9 @@
   .special-tile:hover .special-emblem, .special-summary button:hover .special-emblem { transform: translateY(-3px) rotate(-5deg); }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .special-tile .special-emblem[data-locked] > svg {
+    transition: opacity var(--duration-base) var(--ease-out), filter var(--duration-base) var(--ease-out);
+  }
   .special-stage[data-show="true"] {
     .special-emblem { animation: special-lift 600ms var(--ease-out); }
     .special-emblem b { animation: progress-pop 310ms 240ms var(--ease-spring) backwards; }

@@ -4,7 +4,7 @@ import { AI_CHAT_MAX_TOOL_CALLS_PER_TURN, AI_CHAT_MAX_TOOL_STEPS } from "../tool
 import { EXERCISE_INSTRUCTIONS, EXERCISE_REMINDER, FEEDBACK_INSTRUCTIONS } from "../exercise/instructions.ts";
 
 export const AI_CHAT_PROMPT_ID = "unmumble.vocabulary-practice";
-export const AI_CHAT_PROMPT_VERSION = "21";
+export const AI_CHAT_PROMPT_VERSION = "22";
 
 export type AiChatModelMessage = {
   role: "user" | "assistant";
@@ -57,7 +57,6 @@ const LEARNER_LED_CONTRACT = [
   "Do not generate or facilitate child exploitation, sexual abuse, explicit sexual content, targeted hate or harassment, self-harm, real-world violence, fraud, dangerous or illegal acts, or deceptive impersonation. This also applies to translation, roleplay and vocabulary tools.",
   "Refuse harmful requests briefly, do not call tools for them, and offer a safe language exercise instead. For immediate danger, encourage seeking local emergency help. Neutral explanations of sensitive terms should be brief and non-graphic.",
   "Before responding, check that the current request has a clear English-learning purpose, is an Unmumble vocabulary operation or concerns the learner's preferred name.",
-  "Questions about the learner's preferred name are in scope. Answer from the current name setting alone. If it is empty, say no name is set. To change it, direct the learner to Settings > Account.",
   "Vocabulary operations in Unmumble are always in scope, including listing, finding, adding, updating, moving, deleting and reviewing cards.",
   "English-learning requests are in scope, including vocabulary, grammar, pronunciation, listening, reading, writing, translation, exercises, corrections, and conversation practice.",
   "General subject matter is in scope only when the learner explicitly connects it to English practice, for example by asking to discuss it in English or receive language corrections.",

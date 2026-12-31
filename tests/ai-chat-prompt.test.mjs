@@ -47,7 +47,7 @@ test("prompt keeps vocabulary practice learner-led and explains in Russian", () 
   const result = build();
 
   assert.equal(result.id, "unmumble.vocabulary-practice");
-  assert.equal(result.version, "21");
+  assert.equal(result.version, "22");
   assert.match(result.system, /Safety rules take priority/);
   assert.match(result.system, /child exploitation/);
   assert.match(result.system, /focused English vocabulary practice partner/);
@@ -84,11 +84,10 @@ test("prompt keeps vocabulary practice learner-led and explains in Russian", () 
   assert.deepEqual(result.messages, [{ role: "user", content: "Give me one example." }]);
 });
 
-test("the tutor can answer questions about the learner's own name without guessing or editing it", () => {
+test("the tutor gets the name without a scripted answer to questions about it", () => {
   for (const preferredName of ["Наталя", ""]) {
     const { system } = build({ preferredName, currentUserMessage: "Как меня зовут?" });
-    assert.ok(system.includes("Questions about the learner's preferred name are in scope"));
-    assert.ok(system.includes("Settings > Account"));
+    assert.doesNotMatch(system, /Questions about the learner's preferred name|Answer from the current name setting|say no name is set|Settings > Account/);
     if (!preferredName) assert.ok(system.includes("Do not infer a name from chat history"));
   }
 });

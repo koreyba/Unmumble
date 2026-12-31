@@ -1,3 +1,7 @@
+import { DEFAULT_JSON_BODY_BYTES } from "../http/request.ts";
+
+export { hasSameOrigin, readBoundedJsonObject } from "../http/request.ts";
+
 export const AI_CHAT_GENERATION_TIMEOUT = /* @__PURE__ */ Object.freeze({
   firstChunkMs: 20_000,
   chunkMs: 20_000,
@@ -8,7 +12,7 @@ export const AI_CHAT_GENERATION_TIMEOUT = /* @__PURE__ */ Object.freeze({
 export const AI_CHAT_MESSAGE_MAX_CHARACTERS = 4_000;
 
 export const AI_CHAT_LIMITS = /* @__PURE__ */ Object.freeze({
-  bodyBytes: 16_384,
+  bodyBytes: DEFAULT_JSON_BODY_BYTES,
   targetCount: 12,
   targetTextCharacters: 240,
   meaningsPerTarget: 12,
@@ -105,61 +109,6 @@ export function readBoundedText(
     return { ok: false, error: { code: "field_too_long", status: 400 } };
   }
   return { ok: true, value: cleaned };
-}
-
-export function hasSameOrigin(request: Request): boolean {
-  return request.headers.get("Origin") === new URL(request.url).origin;
-}
-
-export async function readBoundedJsonObject(
-  request: Request,
-  maxBytes: number = AI_CHAT_LIMITS.bodyBytes,
-): Promise<AiChatValidationResult<Record<string, unknown>>> {
-  const declaredLength = request.headers.get("Content-Length");
-  if (declaredLength !== null) {
-    const parsedLength = Number(declaredLength);
-    if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
-      return { ok: false, error: { code: "request_too_large", status: 413 } };
-    }
-  }
-
-  const reader = request.body?.getReader();
-  if (!reader) return { ok: false, error: { code: "invalid_json", status: 400 } };
-
-  const chunks: Uint8Array[] = [];
-  let receivedBytes = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    receivedBytes += value.byteLength;
-    if (receivedBytes > maxBytes) {
-      try {
-        await reader.cancel();
-      } catch {
-        // The size verdict is already known; cancellation is best-effort cleanup.
-      }
-      return { ok: false, error: { code: "request_too_large", status: 413 } };
-    }
-    chunks.push(value);
-  }
-
-  const bytes = new Uint8Array(receivedBytes);
-  let offset = 0;
-  for (const chunk of chunks) {
-    bytes.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-
-  try {
-    const decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    const parsed = JSON.parse(decoded) as unknown;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error("JSON body must be an object");
-    }
-    return { ok: true, value: parsed as Record<string, unknown> };
-  } catch {
-    return { ok: false, error: { code: "invalid_json", status: 400 } };
-  }
 }
 
 export function readAiChatTarget(value: unknown): AiChatValidationResult<AiChatTargetInput> {

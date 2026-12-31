@@ -1,5 +1,5 @@
 import { appSessionTokenFromRequest, clearAppSessionCookies, hashAppSessionToken } from "@/lib/app-session";
-import { hasSameOrigin, readBoundedJsonObject } from "@/lib/ai-chat/contracts";
+import { hasSameOrigin, readBoundedJsonObject } from "@/lib/http/request";
 import { revokeMcpAccess } from "@/lib/mcp/oauth";
 import type { AuthenticatedUser } from "@/lib/user-context";
 

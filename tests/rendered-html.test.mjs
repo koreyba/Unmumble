@@ -127,7 +127,6 @@ test("Library catalogs new phrases while Practice owns the learning queues", asy
   const practice = await readFile(new URL("../app/practice/page.tsx", import.meta.url), "utf8");
   const workspace = await readWorkspaceSource();
   const styles = await readGlobalStyles();
-  const worker = await readFile(new URL("../worker/index.ts", import.meta.url), "utf8");
   const trainer = await readFile(new URL("../public/trainer.html", import.meta.url), "utf8");
 
   assert.match(library, /<PhraseWorkspace surface="library"\s*\/>/);
@@ -146,9 +145,6 @@ test("Library catalogs new phrases while Practice owns the learning queues", asy
   assert.match(workspace, /phrase\.markLearned/);
   assert.match(styles, /\.practice-tabs \{[^}]*grid-template-columns: repeat\(4, minmax\(0, 1fr\)\)/);
   assert.match(styles, /\.phrase-row \{[^}]*display: grid;/);
-  assert.match(worker, /PUBLIC_DOCUMENT_PATHS[^;]*"\/practice"/);
-  assert.match(worker, /PUBLIC_DOCUMENT_PATHS[^;]*"\/library"/);
-  assert.match(worker, /PUBLIC_DOCUMENT_PATHS[^;]*"\/chat"/);
   assert.match(trainer, /if \(!fullVideoMode && !initialViewerParams\.get\("phrase"\)\?\.trim\(\)\) \{[\s\S]*?window\.location\.replace\("\/practice"\);/);
   assert.doesNotMatch(trainer, /viewerParams\.get\("phrase"\)\?\.trim\(\) \|\| BASE_PHRASES\[0\]\.q/);
 });

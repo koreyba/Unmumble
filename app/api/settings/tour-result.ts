@@ -1,6 +1,6 @@
 import { getD1 } from "@/db";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
-import { readBoundedJsonObject } from "@/lib/ai-chat/contracts";
+import { readBoundedJsonObject } from "@/lib/http/request";
 import { privateJson, requireSameOrigin } from "../practice-memory/shared";
 
 // Only the two route modules choose the column, never request data.

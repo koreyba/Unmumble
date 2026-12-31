@@ -1,0 +1,124 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { practiceTabs, type Phrase, type PhraseStatus, type Surface } from "./model";
+import { finishPendingSave, pendingSave, type PendingSave } from "@/lib/pending-save";
+import { mergeGuestCatalog } from "@/lib/catalog/guest-catalog";
+import { LEGACY_PRESET_PHRASES } from "@/lib/catalog/connected-speech-catalog";
+import type { AccountSessionUser } from "@/lib/client-session";
+import { createGuestLibrary } from "@/lib/guest-library";
+import { fetchCatalog, fetchPhrases, type CatalogCard } from "./workspace-client";
+
+type Options = {
+  surface: Surface;
+  tour: boolean;
+  sessionUser?: AccountSessionUser | null;
+  loadReviewBoard: () => Promise<void>;
+  restorePractice: () => void;
+  selectTab: (tab: PhraseStatus) => void;
+};
+
+export function useWorkspaceData({
+  surface, tour, sessionUser, loadReviewBoard, restorePractice, selectTab,
+}: Options) {
+  const returnTo = `/${surface}`;
+  const [allPhrases, setPhrases] = useState<Phrase[]>([]);
+  const [catalogCards, setCatalogCards] = useState<CatalogCard[]>([]);
+  const [pendingSaveItem, setPendingSaveItem] = useState<PendingSave | null>(null);
+  const [loading, setLoading] = useState(!tour);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [noticeText, setNotice] = useState("");
+  const [viewer, setViewer] = useState<AccountSessionUser | null>(tour ? sessionUser ?? null : null);
+  const activeLoad = useRef<AbortController | null>(null);
+  const owner = useRef<AccountSessionUser | null>(null);
+
+  const loadGuestCatalog = useCallback(async (signal: AbortSignal) => {
+    const next = createGuestLibrary();
+    try {
+      const cards = await fetchCatalog(signal);
+      if (signal.aborted) return;
+      setCatalogCards(cards);
+      setPhrases(mergeGuestCatalog(next, cards, LEGACY_PRESET_PHRASES));
+    } catch (reason) {
+      if (signal.aborted) return;
+      setPhrases(mergeGuestCatalog(next, [], LEGACY_PRESET_PHRASES));
+      setError(reason instanceof Error ? reason.message : "Could not load the connected-speech catalog.");
+    } finally {
+      if (!signal.aborted) setLoading(false);
+    }
+  }, []);
+
+  const loadAccount = useCallback(async (account: AccountSessionUser) => {
+    if (owner.current?.id !== account.id) return;
+    activeLoad.current?.abort();
+    const controller = new AbortController();
+    activeLoad.current = controller;
+    setViewer(account);
+    setLoading(true);
+    try {
+      const data = await fetchPhrases(account, controller.signal);
+      if (controller.signal.aborted) return;
+      setViewer(data.viewer);
+      setPhrases(data.phrases);
+      if (surface === "practice") void loadReviewBoard();
+    } catch (reason) {
+      if (controller.signal.aborted) return;
+      setError(reason instanceof Error ? reason.message : "Could not load account phrases.");
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }, [loadReviewBoard, surface]);
+
+  useEffect(() => {
+    if (tour || sessionUser === undefined) return;
+    const controller = new AbortController();
+    owner.current = sessionUser;
+    const timer = window.setTimeout(async () => {
+      if (surface === "practice") restorePractice();
+      const { save, unavailable } = surface === "practice"
+        ? pendingSave("/practice", Boolean(sessionUser))
+        : { save: null, unavailable: false };
+      if (!sessionUser) {
+        if (surface === "library") void loadGuestCatalog(controller.signal);
+        else {
+          setPendingSaveItem(save);
+          setLoading(false);
+        }
+        return;
+      }
+      if (unavailable) setError("preview.saveUnavailable");
+      if (new URLSearchParams(window.location.search).has("signedIn")) {
+        window.history.replaceState(null, "", returnTo);
+      }
+      if (save) {
+        try {
+          const { status, exampleFailed, notice: savedNotice } = await finishPendingSave(save);
+          if (controller.signal.aborted) return;
+          selectTab(practiceTabs.find(({ id }) => id === status)?.id ?? "to_learn");
+          if (exampleFailed) setError("trainer.updateError");
+          else if (savedNotice) setNotice(savedNotice);
+        } catch {
+          if (controller.signal.aborted) return;
+          setError("practice.saveError");
+        }
+      }
+      void loadAccount(sessionUser);
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      owner.current = null;
+      controller.abort();
+      activeLoad.current?.abort();
+    };
+  }, [loadAccount, loadGuestCatalog, restorePractice, returnTo, selectTab, surface, tour, sessionUser]);
+
+  function isCurrentAccount() {
+    return Boolean(viewer && viewer.id === owner.current?.id);
+  }
+
+  return {
+    isCurrentAccount, allPhrases, setPhrases, catalogCards, pendingSaveItem, viewer, loading, loadAccount, returnTo,
+    busyId, setBusyId, error, setError, noticeText, setNotice,
+  };
+}
+
+export type WorkspaceData = ReturnType<typeof useWorkspaceData>;

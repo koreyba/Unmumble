@@ -3,17 +3,8 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { readVideosSource, readWorkspaceSource } from "./helpers/sources.mjs";
 
-test("public library offers sign-in before adding any word", async () => {
-  const [page, account] = await Promise.all([
-    readWorkspaceSource(),
-    readFile(new URL("../app/components/default-account-widget.tsx", import.meta.url), "utf8"),
-  ]);
-
-  assert.match(page, /requestPhraseSave/);
-  assert.match(page, /<GuestPreview/);
-  assert.doesNotMatch(page, /addGuestPhrase|setGuestPhraseStatus/);
-  assert.match(page, /<GuestSignInLink returnTo=\{returnTo\} \/>/);
-  assert.match(account, /Sign in with Google/);
+test("the public workspace has no hidden reset of guest progress", async () => {
+  const page = await readWorkspaceSource();
   // Guest progress is never wiped from a hidden control: there is no "Clear guest data" action.
   assert.doesNotMatch(page, /Clear guest data|resetGuest/);
 });

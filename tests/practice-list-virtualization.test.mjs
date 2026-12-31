@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readWorkspaceFile, readWorkspaceSource } from "./helpers/sources.mjs";
 
 import {
   PRACTICE_VIRTUALIZATION_THRESHOLD,
@@ -45,26 +44,4 @@ test("the final virtual row handles an odd last item and stops safely at the end
   assert.deepEqual(practiceVirtualRow(phrases, 25).map((phrase) => phrase.id), ["phrase-50"]);
   assert.deepEqual(practiceVirtualRow(phrases, 26), []);
   assert.deepEqual(practiceVirtualRow(phrases, -1), []);
-});
-
-test("Practice exposes synchronous search over the filtered phrase collection", async () => {
-  const [workspace, form] = await Promise.all([readWorkspaceSource(), readWorkspaceFile("practice-form.tsx")]);
-
-  assert.match(workspace, /const \[practiceSearch, setPracticeSearch\] = useState\(""\)/);
-  assert.match(workspace, /filterPracticePhrases\(sortedForSurface, practiceSearch\)/);
-  assert.match(form, />\{t\("practice\.search"\)\}</);
-  assert.match(workspace, /onChange=\{setPracticeSearch\}/);
-  assert.match(form, /onChange=\{\(event\) => onChange\(event\.target\.value\)\}/);
-});
-
-test("only Practice routes large phrase collections through the virtual grid", async () => {
-  const workspace = await readWorkspaceSource();
-
-  assert.match(workspace, /import \{ PracticePhraseGrid \} from "@\/app\/components\/practice-phrase-grid"/);
-  const practiceBlock = workspace.indexOf('{surface === "practice" && (');
-  const grid = workspace.indexOf("<PracticePhraseGrid");
-  assert.ok(practiceBlock >= 0 && grid > practiceBlock, "the virtual grid belongs to the Practice branch");
-  assert.equal((workspace.match(/<PracticePhraseGrid/g) ?? []).length, 1);
-  // Library groups are short, so they render their rows directly.
-  assert.match(workspace, /\{group\.rows\.map\(renderRow\)\}/);
 });

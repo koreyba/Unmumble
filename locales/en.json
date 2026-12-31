@@ -305,6 +305,7 @@
   "exercise.retryItem": "Retry this item",
   "exercise.formatError": "The exercise format is incomplete or unsupported. Ask the tutor to revise it.",
   "exercise.picker": "Exercises",
+  "exercise.choose": "Choose",
   "exercise.gap-select": "Choose from a list",
   "exercise.gap-buttons": "Tap the missing word",
   "exercise.gap-input": "Type the missing word",

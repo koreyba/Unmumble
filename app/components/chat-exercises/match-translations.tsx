@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import { answerKey, correct } from "@/lib/ai-chat/exercise/templates/model";
 import { useTranslate } from "../interface-language";
-import { Button, CheckIcon, ChipButton } from "../ui";
+import { Button, CheckIcon, ChipButton, PlusIcon } from "../ui";
 import type { TemplateProps } from "./session";
 import { shuffled, useChipDrag } from "./use-chip-drag";
 
@@ -53,7 +53,7 @@ export function MatchTranslations({ rows }: TemplateProps) {
   function targetLabel(value: string, index: number) {
     if (value) return <><CheckIcon size={15} />{value}</>;
     if (miss === index) return t("exercise.retry");
-    return <span aria-hidden="true">{target === index || lift?.over === index ? "↓" : "+"}</span>;
+    return <PlusIcon size={16} strokeWidth={2} />;
   }
 
   return (
@@ -61,13 +61,14 @@ export function MatchTranslations({ rows }: TemplateProps) {
       <ol className="exercise-rows" start={rows[0].index + 1}>
         {rows.map(({index, item, mark, value, extras}, i) => (
           <li key={index} data-drop-row={i}>
+            <span className="exercise-index" aria-hidden="true" data-mark={value ? mark : undefined}>{index + 1}</span>
             <div className="exercise-pair">
               <span lang="en">{item.prompt}</span>
               <Button className="exercise-target" size="sm" disabled={mark === "yes"}
                 onKeyDown={handleKey}
                 aria-label={`${item.prompt} — ${value || t("exercise.match-translations")}`}
                 aria-pressed={target === i} data-over={lift?.over === i || undefined}
-                data-mark={miss === i ? "no" : mark} onClick={() => {
+                data-mark={value || miss === i ? mark : undefined} onClick={() => {
                   if (selected !== null) place(selected, i);
                   else { setMiss(null); setTarget(target === i ? null : i); }
                 }}>

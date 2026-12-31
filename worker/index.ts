@@ -5,7 +5,7 @@ import { access } from "@/lib/subscriptions/access";
 import handler from "vinext/server/app-router-entry";
 import { createRemoteJWKSet } from "jose";
 import { scheduleBackfill } from "./schedule-backfill";
-import { accessTokenFromRequest, optionalSessionResponse, verifyAccessJwtIdentity } from "@/lib/access-session";
+import { accessTokenFromRequest, isProtectedBranchPreview, optionalSessionResponse, verifyAccessJwtIdentity } from "@/lib/access-session";
 import {
   appSessionCookie,
   clearAppSessionCookies,
@@ -20,6 +20,8 @@ import { guestLoginRedirect, isPublicGuestRequest } from "@/lib/guest-access";
 import { isMcpPath, serveMcp } from "@/lib/mcp/oauth";
 import { isMissingPageRequest, pageNotFoundResponse } from "@/lib/page-not-found";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context";
+import { clearGoogleCookie, googleConfig, type GoogleBindings } from "@/lib/google-oidc";
+import { googleLogin } from "./google-login";
 import { mobileLogin } from "./mobile-login";
 import { demoAccess } from "./demo-access";
 import { deleteAccount } from "./delete-account";
@@ -73,12 +75,22 @@ async function verifyAccessIdentity(request: Request, env: Env) {
   if (!token || !config) return null;
 
   try {
-    return await verifyAccessJwtIdentity(token, {
+    let profile: ReturnType<typeof accessProfile> | undefined;
+    const getIdentity = () => profile ??= accessProfile(config.issuer, token);
+    const identity = await verifyAccessJwtIdentity(token, {
       issuer: config.issuer,
       audiences: config.audiences,
       getKey: jwksFor(config.teamDomain),
-      getIdentity: () => accessProfile(config.issuer, token),
+      getIdentity,
     });
+    return {
+      identity,
+      async viaGoogle() {
+        const details = await getIdentity().catch(() => undefined);
+        return details?.idp?.type === "google" && details.user_uuid === identity.subject
+          && !!identity.email && details.email?.toLowerCase() === identity.email;
+      },
+    };
   } catch (error) {
     console.warn("Access login identity verification failed:", error instanceof Error ? error.message : "unknown error");
     return null;
@@ -118,6 +130,7 @@ const worker = {
     const requestUrl = new URL(request.url);
     env = billingForRequest(env, requestUrl);
     const pathname = requestUrl.pathname;
+    const google = googleConfig(env as Env & GoogleBindings, requestUrl);
     if (pathname.startsWith(assetPath)) return speechModel(request);
     if (pathname === "/api/demo-access") {
       try {
@@ -128,7 +141,7 @@ const worker = {
     }
     if (pathname === "/mobile/connect" || pathname === "/api/mobile/exchange") {
       try {
-        return await mobileLogin(request, env.DB);
+        return await mobileLogin(request, env.DB, google?.primary);
       } catch {
         return sessionUnavailableResponse();
       }
@@ -147,29 +160,76 @@ const worker = {
     if (pathname === "/api/logout" && request.method === "POST") {
       try {
         await revokeAppSession(request, sessionStore);
-        return responseWithCookies({ signedOut: true }, clearAppSessionCookies());
+        return responseWithCookies({ signedOut: true }, [...clearAppSessionCookies(), clearGoogleCookie]);
       } catch (error) {
         console.warn("Application session revocation failed:", error instanceof Error ? error.message : "unknown error");
         return sessionUnavailableResponse();
       }
     }
 
-    if (pathname === "/login") {
-      const identity = await verifyAccessIdentity(request, env);
-      if (!identity) return unauthorizedResponse();
+    if (pathname === "/sign-in" && !google?.primary) {
+      // Only carry the destination. The protected confirmation marker belongs
+      // exclusively to a completed Google callback, never to a public link.
+      if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
+      const login = new URL("/login", requestUrl);
+      const target = requestUrl.searchParams.get("returnTo");
+      if (target && target.length <= 2000) login.searchParams.set("returnTo", target);
+      return new Response(null, { status: 303, headers: {
+        "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", Location: login.href,
+      } });
+    }
+
+    if (pathname === "/login" || pathname === "/sign-in"
+      || pathname === "/auth/google/start" || pathname === "/auth/google/callback") {
       try {
-        await ensureUser(identity, browserNative(request.headers.get("Accept-Language") ?? ""));
-        await migrateLegacyOwnerData(identity);
+        let identity, location;
+        let linkedPreview = false;
+        const direct = pathname !== "/login" || google?.primary || requestUrl.searchParams.has("google_legacy");
+        if (direct) {
+          if (!google) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+          const result = await googleLogin(request, env.DB, google,
+            async () => (await verifyAccessIdentity(request, env))?.identity ?? null);
+          if (result instanceof Response) return result;
+          ({ identity, location } = result);
+        } else {
+          const accessLogin = await verifyAccessIdentity(request, env);
+          if (!accessLogin) return unauthorizedResponse();
+          identity = accessLogin.identity;
+          const saved = await ensureUser(identity, browserNative(request.headers.get("Accept-Language") ?? ""));
+          if (!saved && google) {
+            // An account created during a pilot must still prove its Google sub.
+            requestUrl.pathname = "/auth/google/start";
+            return new Response(null, { status: 303, headers: { "Cache-Control": "no-store", Location: requestUrl.href } });
+          }
+          if (!saved) {
+            // Other branch previews share stage D1 but have no registered
+            // Google redirect. Read only the original, already-linked profile.
+            if (!isProtectedBranchPreview(requestUrl, env.ACCESS_AUD) || !await accessLogin.viaGoogle()) {
+              return unauthorizedResponse();
+            }
+            const existing = await env.DB.prepare(`
+              SELECT id FROM users WHERE id = ? AND email = ? AND google_sub IS NOT NULL
+              AND id NOT LIKE 'google:%' AND id NOT LIKE 'demo:%' AND id NOT LIKE 'legacy:%'
+            `).bind(identity.subject, identity.email).first();
+            if (!existing) return unauthorizedResponse();
+            linkedPreview = true;
+          }
+          location = guestLoginRedirect(request).toString();
+        }
+        if (!linkedPreview) await migrateLegacyOwnerData(identity);
         const issued = await issueAppSession(request, identity, sessionStore);
         const responseHeaders = new Headers({
           "Cache-Control": "no-store",
-          Location: guestLoginRedirect(request).toString(),
+          "Referrer-Policy": "no-referrer",
+          Location: location,
         });
+        if (direct) responseHeaders.append("Set-Cookie", clearGoogleCookie);
         responseHeaders.append("Set-Cookie", appSessionCookie(issued.token));
         responseHeaders.append("Set-Cookie", clearLegacySignedOutCookie());
         return new Response(null, { status: 303, headers: responseHeaders });
-      } catch (error) {
-        console.warn("Application session creation failed:", error instanceof Error ? error.message : "unknown error");
+      } catch {
+        // Provider errors can contain identifiers and protocol parameters.
+        console.warn("Application session creation failed.");
         return sessionUnavailableResponse();
       }
     }

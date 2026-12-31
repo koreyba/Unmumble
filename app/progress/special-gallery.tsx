@@ -11,15 +11,17 @@ export function badgeState(t: ReturnType<typeof useTranslate>, id: SpecialBadgeI
   return specialBadges[id].counted ? t("special.count", { count }) : t("special.earned");
 }
 
-export function BadgeTile({ id, count, onClick, picker, disabled }: Readonly<{
+export function BadgeTile({ id, count, onClick, picker, disabled, current }: Readonly<{
   id: SpecialBadgeId; count: number; onClick: MouseEventHandler<HTMLButtonElement>;
-  picker?: boolean; disabled?: boolean;
+  picker?: boolean; disabled?: boolean; current?: boolean;
 }>) {
   const t = useTranslate();
   const name = t("special." + id);
+  const hint = t("special.hint." + id);
   const owned = picker && count > 0 && !specialBadges[id].counted;
   return (
     <button className="special-tile" type="button" disabled={owned || disabled} data-badge={id}
+      title={hint} aria-current={current}
       aria-label={picker && !count ? name : name + " · " + badgeState(t, id, count)} onClick={onClick}>
       {picker && (!count || owned) ? (
         <span className="special-emblem" aria-hidden="true">
@@ -27,7 +29,7 @@ export function BadgeTile({ id, count, onClick, picker, disabled }: Readonly<{
           {owned && <b><CheckIcon size={14} /></b>}
         </span>
       ) : <SpecialEmblem id={id} count={count} />}
-      {name}
+      <span>{name}<small>{hint}</small></span>
     </button>
   );
 }

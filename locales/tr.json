@@ -305,6 +305,7 @@
   "exercise.retryItem": "Bu soruyu tekrar dene",
   "exercise.formatError": "Alıştırma biçimi eksik veya desteklenmiyor. Alıştırmanın düzeltilmesini iste.",
   "exercise.picker": "Alıştırmalar",
+  "exercise.choose": "Seç",
   "exercise.gap-select": "Listeden kelime seç",
   "exercise.gap-buttons": "Doğru kelimeye dokun",
   "exercise.gap-input": "Eksik kelimeyi yaz",

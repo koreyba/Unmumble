@@ -409,7 +409,7 @@
           <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M5 20v-5m7 5V10m7 10V4" /></svg>
           <span data-i18n>Progress</span>
         </a>
-        <a id="loginLink" hidden class="site-account-link ui-button ui-button--sm" href="/login" aria-label="Sign in with Google"><span data-i18n class="site-signin-full">Sign in with Google</span><span data-i18n class="site-signin-short" aria-hidden="true">Sign in</span></a>
+        <a id="loginLink" hidden class="site-account-link ui-button ui-button--sm" href="/sign-in" aria-label="Sign in with Google"><span data-i18n class="site-signin-full">Sign in with Google</span><span data-i18n class="site-signin-short" aria-hidden="true">Sign in</span></a>
       </div>
     </div>
   </header>
@@ -615,7 +615,7 @@
       <h2 id="trainerSignInTitle" data-i18n>Sign in to continue</h2>
       <p id="signInSelection" lang="en" hidden></p>
       <p id="signInSearch" data-i18n>Search for a word or phrase</p>
-      <a id="continueSignIn" class="ui-button ui-button--primary" href="/login" data-i18n>Sign in with Google</a>
+      <a id="continueSignIn" class="ui-button ui-button--primary" href="/sign-in" data-i18n>Sign in with Google</a>
     </div>
   </dialog>
 
@@ -2692,7 +2692,7 @@
       const returnTo = selection?.id
         ? saveReturnTo(selection)
         : location.pathname + location.search;
-      continueSignIn.href = "/login?returnTo=" + encodeURIComponent(returnTo);
+      continueSignIn.href = "/sign-in?returnTo=" + encodeURIComponent(returnTo);
       if (!signInDialog.open) signInDialog.showModal();
     }
 
@@ -4079,7 +4079,7 @@
       document.getElementById("trainerProgress").hidden = !isAuthenticated || tourMode;
       link.hidden = isAuthenticated;
       if (!isAuthenticated) {
-        link.href = "/login?returnTo=" + encodeURIComponent(location.pathname + location.search);
+        link.href = "/sign-in?returnTo=" + encodeURIComponent(location.pathname + location.search);
       }
     }
 

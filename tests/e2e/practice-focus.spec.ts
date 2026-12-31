@@ -141,7 +141,7 @@ for (const [action, destination] of [
     expect(target).toMatch(new RegExp("^/" + destination + "[?]save="));
     expect(await page.evaluate(() => localStorage.getItem("unmumble-guest-library-v1"))).toBeNull();
     const account = await stubAccount(page);
-    await page.route("**/login?*", route => route.fulfill({ status: 303, headers: { location: target! } }));
+    await page.route("**/sign-in?*", route => route.fulfill({ status: 303, headers: { location: target! } }));
     await link.click();
     if (destination === "videos") {
       await expect(page.getByRole("button", { name: "Continue tell me" })).toBeVisible();

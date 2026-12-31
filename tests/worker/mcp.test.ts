@@ -102,6 +102,7 @@ it("advertises a protected MCP resource and rejects unauthenticated calls", asyn
 it("uses the existing login and supports declining the connection", async () => {
   const { decide, path } = await consent("decline");
   const login = await send(path);
+  expect(new URL(login.headers.get("location")!).pathname).toBe("/sign-in");
   expect(new URL(login.headers.get("location")!).searchParams.get("returnTo")).toBe(path);
   const denied = await decide("deny");
   expect(new URL(denied.headers.get("location")!).searchParams.get("error")).toBe("access_denied");

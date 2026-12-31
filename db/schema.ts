@@ -4,6 +4,7 @@ import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
   email: text("email").notNull().default(""),
+  googleSub: text("google_sub"),
   displayName: text("display_name").notNull().default(""),
   givenName: text("given_name"),
   preferredName: text("preferred_name"),
@@ -14,6 +15,8 @@ export const users = sqliteTable("users", {
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (table) => [
+  uniqueIndex("idx_users_google_sub").on(table.googleSub),
+  index("idx_users_login_email").on(sql`${table.email} COLLATE NOCASE`),
   check("users_auto_move_to_learned_check", sql`${table.autoMoveToLearned} IN (0, 1)`),
   check("users_practice_tour_check", sql`${table.practiceTour} IN ('pending', 'skipped', 'completed')`),
   check("users_trainer_tour_check", sql`${table.trainerTour} IN ('pending', 'skipped', 'completed')`),

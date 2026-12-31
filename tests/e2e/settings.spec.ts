@@ -130,7 +130,7 @@ test("guest settings keep sign-in, demo and privacy available without loading pr
   await page.route("**/api/demo-access", route => route.fulfill({ status: 403 }));
   await page.goto("/integrations");
   const guest = page.getByRole("region", { name: "Guest account" });
-  await expect(guest.getByRole("link", { name: "Sign in with Google" })).toHaveAttribute("href", "/login?returnTo=%2Fsettings");
+  await expect(guest.getByRole("link", { name: "Sign in with Google" })).toHaveAttribute("href", "/sign-in?returnTo=%2Fsettings");
   await expect(page.locator(".site-account").getByRole("link", { name: "Sign in with Google" })).toBeVisible();
   await expect(page.locator("a[href='/logout']")).toHaveCount(0);
   await expect(guest.getByRole("link", { name: "Privacy policy" })).toHaveAttribute("href", "/privacy");

@@ -2,6 +2,8 @@ User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /login
+Disallow: /sign-in
+Disallow: /auth/google/
 Disallow: /logout
 # Let crawlers read noindex on the guest screens. Skip parameterized trainer links.
 Disallow: /trainer?

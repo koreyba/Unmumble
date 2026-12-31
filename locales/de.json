@@ -305,6 +305,7 @@
   "exercise.retryItem": "Aufgabe wiederholen",
   "exercise.formatError": "Das Übungsformat ist unvollständig oder wird nicht unterstützt. Bitte um eine Überarbeitung.",
   "exercise.picker": "Übungen",
+  "exercise.choose": "Wählen",
   "exercise.gap-select": "Wort aus der Liste wählen",
   "exercise.gap-buttons": "Passendes Wort antippen",
   "exercise.gap-input": "Wort eingeben",

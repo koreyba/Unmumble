@@ -3,6 +3,7 @@ import { useTranslate } from "@/app/components/interface-language";
 import { Button, CloseIcon, IconButton } from "@/app/components/ui";
 import { specialBadges, type BadgeAward, type SpecialBadgeId } from "@/lib/progress/special-badges";
 import { SpecialEmblem } from "./special-emblem";
+import { BadgeTile } from "./special-gallery";
 import { acknowledge } from "./use-special-badges";
 
 function visible(panel: HTMLElement) {
@@ -66,6 +67,7 @@ export function SpecialAwards({ accountId, leaseId, awards, expires, paused, ope
           <div className="special-message">
             {many && <p>{index + 1} / {awards.length}</p>}
             <strong>{title}</strong>
+            <p>{t("special.hint." + award.badgeId)}</p>
             {specialBadges[award.badgeId].counted && <p>{t("special.count", { count: award.count })}</p>}
           </div>
           <Button pill onClick={event => open(event, award.badgeId)}>{t("special.view")}</Button>
@@ -73,11 +75,10 @@ export function SpecialAwards({ accountId, leaseId, awards, expires, paused, ope
       ) : (
         <>
           <strong>{result}</strong>
-          <div className="special-summary">
+          <div className="special-gallery special-summary">
             {unique.map(id => (
-              <button type="button" key={id} aria-label={t("special." + id)} onClick={event => open(event, id)}>
-                <SpecialEmblem id={id} count={awards.findLast(item => item.badgeId === id)!.count} />
-              </button>
+              <BadgeTile key={id} id={id} count={awards.findLast(item => item.badgeId === id)!.count}
+                onClick={event => open(event, id)} />
             ))}
           </div>
         </>

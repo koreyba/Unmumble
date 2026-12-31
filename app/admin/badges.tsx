@@ -61,6 +61,7 @@ function AwardSheet({ change, profile, badge, count, close }: Readonly<{
         <span className="member-badge"><SpecialBadgeArt id={badge} /></span>
         <div>
           <strong>{t("special." + badge)}</strong>
+          <p className="access-note">{t("special.hint." + badge)}</p>
           {change.action !== "grant" && <p className="access-note">{stamp(change.grant.awardedAt)} · {change.grant.reason ?? t("special.admin.automatic")}</p>}
           <p>{t("special.admin.result", { count: count + (revoke ? -1 : 1) })}</p>
         </div>
@@ -105,6 +106,17 @@ function AwardHistory({ history, change }: Readonly<{
   </ol>;
 }
 
+export function BadgeOptions({ counts, current, pick }: Readonly<{
+  counts?: ReadonlyMap<SpecialBadgeId, number>; current?: SpecialBadgeId; pick: (id: SpecialBadgeId) => void;
+}>) {
+  return <div className="special-gallery member-picker">
+    {specialBadgeIds.map(id => (
+      <BadgeTile picker key={id} id={id} count={counts?.get(id) ?? 0}
+        current={current === id || undefined} onClick={() => pick(id)} />
+    ))}
+  </div>;
+}
+
 function BadgeControls({ profile, grants, initialBadge, panel, show, close, updating }: Readonly<{
   profile: Profile; grants: OwnerGrant[]; initialBadge?: SpecialBadgeId;
   panel?: Panel; show: (panel: Panel) => void; close: (outcome: Outcome) => void; updating: boolean;
@@ -139,14 +151,13 @@ function BadgeControls({ profile, grants, initialBadge, panel, show, close, upda
       ))}
     </div>}
     {panel === "picker" && <BadgeSheet title={t("special.admin.add")} close={cancel}>
-      <div className="special-gallery member-picker">
-        {specialBadgeIds.map(id => <BadgeTile picker key={id} id={id} count={counts.get(id) ?? 0} onClick={() => pick(id)} />)}
-      </div>
+      <BadgeOptions counts={counts} pick={pick} />
     </BadgeSheet>}
     {selected && !selected.change && <BadgeSheet title={t("special." + selected.badge)} close={cancel}>
       <div className="access-stack">
-        <div className="access-actions">
+        <div className="access-actions member-award">
           <span className="member-badge"><SpecialBadgeArt id={selected.badge} /></span>
+          <div className="access-note">{t("special.hint." + selected.badge)}</div>
           {specialBadges[selected.badge].counted && <Button size="sm"
             onClick={() => show({ badge: selected.badge, change: { action: "grant" } })}>
             {t("special.admin.again")}

@@ -3,6 +3,14 @@ import { jwtVerify, type JWTPayload, type JWTVerifyGetKey } from "jose";
 const ACCESS_ASSERTION_HEADER = "Cf-Access-Jwt-Assertion";
 const MAX_ACCESS_TOKEN_LENGTH = 16_384;
 
+// Only the separate, Access-protected Workers preview application can use
+// this proof. Never accept a production or stable stage host here.
+const previewAudience = "85d7b3fcc999788239cf6f922a2bcf6b63be99dd2e05df2af5e66e7645bea1a4";
+export function isProtectedBranchPreview(url: URL, audience: string) {
+  return audience === previewAudience
+    && /^https:\/\/[a-z0-9][a-z0-9-]*-unmumble-preview\.koreybadenis\.workers\.dev$/.test(url.origin);
+}
+
 export type VerifiedAccessIdentity = {
   subject: string;
   email: string;

@@ -101,7 +101,7 @@ for (const [locale, width, signedIn] of [["ru-RU", 320, false], ["en-US", 412, t
               await expect(current.locator(".site-progress")).toHaveAttribute("aria-current", "page");
               await expect(current.locator("main h1")).toHaveText("Progress");
             } else {
-              await expect(current.locator("main a[href='/login?returnTo=%2Fprogress']")).toBeVisible();
+              await expect(current.locator("main a[href='/sign-in?returnTo=%2Fprogress']")).toBeVisible();
               await expect(current.locator(".site-progress")).toHaveCount(0);
             }
           }

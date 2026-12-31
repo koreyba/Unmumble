@@ -3,7 +3,7 @@ import {
   setFieldValue, shownFields, type Field, type FieldValue, type FieldValues, type Outcome,
 } from "@/lib/ai-chat/exercise/templates/fields";
 import { useTranslate } from "../interface-language";
-import { Button, ChipButton, TextInput } from "../ui";
+import { Button, ChevronRightIcon, ChipButton, TextInput } from "../ui";
 
 type Props = {
   fields: Field[];
@@ -18,7 +18,7 @@ export function ExerciseFields({ fields, values, change, parent }: Readonly<Prop
     if (field.type === "text") return <p className="exercise-note" key={index} dir="auto">{field.text}</p>;
     if (field.type === "reveal") return (
       <details className="exercise-reveal" key={index}>
-        <summary dir="auto">{field.label}</summary>
+        <summary dir="auto"><ChevronRightIcon size={16} />{field.label}</summary>
         <div dir="auto">{field.text}</div>
       </details>
     );

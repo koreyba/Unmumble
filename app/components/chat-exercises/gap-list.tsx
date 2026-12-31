@@ -14,6 +14,7 @@ export function GapList({ rows, renderField, renderBelow }: TemplateProps & {
         const [before, after] = row.item.prompt.split("___");
         return (
           <li key={row.index}>
+            <span className="exercise-index" aria-hidden="true" data-mark={row.mark}>{row.index + 1}</span>
             <div className="exercise-line">
               <span className="exercise-sentence" lang="en">{before}{renderField(row)}{after}</span>
               <output data-mark={row.mark}>

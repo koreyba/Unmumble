@@ -303,6 +303,7 @@
   "exercise.retryItem": "Повторити завдання",
   "exercise.formatError": "Формат вправи неповний або не підтримується. Попросіть виправити вправу.",
   "exercise.picker": "Вправи",
+  "exercise.choose": "Вибрати",
   "exercise.gap-select": "Вибери слово зі списку",
   "exercise.gap-buttons": "Натисни на потрібне слово",
   "exercise.gap-input": "Впиши слово",

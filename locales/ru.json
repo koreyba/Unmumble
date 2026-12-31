@@ -303,6 +303,7 @@
   "exercise.retryItem": "Повторить задание",
   "exercise.formatError": "Формат упражнения неполный или не поддерживается. Попросите исправить упражнение.",
   "exercise.picker": "Упражнения",
+  "exercise.choose": "Выбрать",
   "exercise.gap-select": "Выбери слово из списка",
   "exercise.gap-buttons": "Нажми на подходящее слово",
   "exercise.gap-input": "Впиши слово",

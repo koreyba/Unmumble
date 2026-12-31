@@ -303,6 +303,7 @@
   "exercise.retryItem": "Riprova questa domanda",
   "exercise.formatError": "Il formato è incompleto o non supportato. Chiedi di correggere l’esercizio.",
   "exercise.picker": "Esercizi",
+  "exercise.choose": "Scegli",
   "exercise.gap-select": "Scegli una parola dall’elenco",
   "exercise.gap-buttons": "Tocca la parola giusta",
   "exercise.gap-input": "Scrivi la parola mancante",

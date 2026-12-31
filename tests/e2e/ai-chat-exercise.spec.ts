@@ -214,12 +214,96 @@ test("saved dropdown exercises work without a worker and check on change", async
   await page.addInitScript(() => { Object.defineProperty(window, "Worker", { value: undefined }); });
   await load(page, [template("gap-select", Array(7).fill(gap))]);
   const card = page.locator(".chat-exercise");
-  await expect(card.locator("select")).toHaveCount(7);
-  const first = card.locator("select").first();
+  const choices = card.getByRole("combobox");
+  await expect(choices).toHaveCount(7);
+  const first = choices.first();
+  await expect(first).toHaveAccessibleName("1. " + gap.prompt);
+  await first.click();
+  await expect(card.getByRole("option")).toHaveText(gap.options);
+  await card.getByRole("option", {name:"make"}).click();
+  await expect(card.getByText("Try again")).toBeVisible();
+  await expect(first).toHaveAttribute("aria-invalid","true");
+  await first.click();
+  await expect(card.getByRole("option", {selected:true})).toHaveText("make");
+  await card.getByRole("option", {name:"do"}).click();
+  await expect(card.getByText("1 of 7 correct")).toBeVisible();
+  await card.getByRole("button", { name: "Restart" }).click();
+  await expect(first).toHaveText("Choose");
+  await expect(card.getByText("0 of 7 correct")).toBeVisible();
+});
+
+test("navigating a dropdown never grades until confirmed, including a one-attempt item", async ({page}) => {
+  await load(page,[message(block(JSON.stringify({template:"gap-select",maxAttempts:1,items:[gap,gap]})))]);
+  const card = page.locator(".chat-exercise");
+  const first = card.getByRole("combobox").first();
+  const menu = card.getByRole("listbox");
+  await first.press("ArrowDown");
+  await expect(menu).toBeVisible();
+  await first.press("End");
+  await expect(first).toHaveAttribute("aria-activedescendant", (await menu.getByRole("option").last().getAttribute("id"))!);
+  await first.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(first).toBeFocused();
+  await first.press("Space");
+  await first.press("ArrowDown");
+  await first.press("Tab");
+  await expect(menu).toBeHidden();
+  await expect(card.getByRole("combobox").last()).toBeFocused();
+  await first.click();
+  await card.locator(".exercise-heading strong").click();
+  await expect(menu).toBeHidden();
+  await expect(first).toHaveText("Choose");
+  await first.press("d");
+  await expect(menu.locator("[data-active]")).toHaveText("do");
+  await first.press("Enter");
+  await expect(first).toHaveText("do");
+  await expect(card.getByText("1 of 2 correct")).toBeVisible();
+  await first.press("Enter");
+  await first.press("Home");
+  await first.press("Enter");
+  await expect(first).toBeDisabled();
+  await expect(menu).toBeHidden();
+  await card.getByRole("button",{name:"Retry this item"}).click();
+  await expect(first).toBeEnabled();
+  await expect(first).toHaveText("Choose");
+});
+
+test("long lists stay inside the phone viewport and scroll to the keyboard choice", async ({page,isMobile}) => {
+  await page.setViewportSize({width:320,height:640});
+  const options = [...gap.options,"let go","move on","work out","drop by","take off","look up","word".repeat(24)];
+  const item = {prompt:"We should ___ together.",options,answer:options.at(-1)};
+  await load(page,[template("gap-select",[item,item,item])]);
+  const card = page.locator(".chat-exercise");
+  const blank = card.getByRole("combobox").last();
+  if (isMobile) await blank.tap();
+  else await blank.click();
+  const menu = card.getByRole("listbox");
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("option")).toHaveCount(10);
+  const bounds = (await menu.boundingBox())!;
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(320);
+  expect(bounds.y).toBeGreaterThanOrEqual(0);
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(640);
+  await blank.press("End");
+  const last = menu.getByRole("option").last();
+  await expect(last).toBeInViewport();
+  if (isMobile) await last.tap();
+  else await last.click();
+  await expect(blank).toHaveText(options.at(-1)!);
+  await expect(card.getByText("1 of 3 correct")).toBeVisible();
+  expect(await card.evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true);
+});
+
+test("older WebViews keep a working native dropdown", async ({page}) => {
+  await page.addInitScript(() => { Object.defineProperty(HTMLElement.prototype, "showPopover", {value:undefined}); });
+  await load(page, [template("gap-select", [gap])]);
+  const card = page.locator(".chat-exercise");
+  const first = card.locator("select");
   await first.selectOption("make");
   await expect(card.getByText("Try again")).toBeVisible();
   await first.selectOption("do");
-  await expect(card.getByText("1 of 7 correct")).toBeVisible();
+  await expect(card.getByText("1 of 1 correct")).toBeVisible();
   await card.getByRole("button", { name: "Restart" }).click();
   await expect(first).toHaveValue("");
 });
@@ -268,6 +352,29 @@ test("typed answers check via Enter or Check, show success immediately and never
   await field.fill(" HAVE ");
   await expect(card.getByText("1 of 1 correct")).toBeVisible();
   await expect(page.locator(".ai-chat-message.user")).toHaveCount(0);
+});
+
+test("selecting a translation is distinct from a mistake and clears the previous miss", async ({page}) => {
+  const pairs = [{prompt:"hold off",answer:"отложить"},{prompt:"point out",answer:"указать"}];
+  await load(page, [template("match-translations", pairs)]);
+  const card = page.locator(".chat-exercise");
+  const word = card.getByRole("button", {name:"указать",exact:true});
+  const slot = card.locator(".exercise-target").first();
+  for (const theme of ["dark","light"] as const) {
+    await page.emulateMedia({ colorScheme:theme, reducedMotion:"reduce" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme",theme);
+    await word.click();
+    await expect(word).toHaveAttribute("aria-pressed","true");
+    const color = await word.evaluate(el=>getComputedStyle(el).color);
+    await slot.click();
+    await expect(slot).toHaveText("Try again.");
+    await expect(slot).toHaveAttribute("data-mark","no");
+    await expect(slot).not.toHaveCSS("color",color);
+    await word.click();
+    await expect(slot).not.toHaveAttribute("data-mark","no");
+    await expect(card.getByText("Try again.")).toHaveCount(0);
+    await word.press("Escape");
+  }
 });
 
 test("match ten translations using full-row drop targets, touch, keyboard and pages", async ({ page, isMobile }) => {
@@ -522,9 +629,9 @@ test("short dropdown sentences use the whole row and typing keeps Check beside i
   expect(Math.abs((await check.boundingBox())!.x-(await sentence.boundingBox())!.x)).toBeLessThan(3);
   await cards.first().getByRole("button",{name:"Open"}).click();
   const line = cards.first().locator(".exercise-line");
-  await expect(line.locator("select")).toBeVisible();
+  await expect(line.getByRole("combobox")).toBeVisible();
   if (!isMobile) {
-    expect((await line.boundingBox())!.height).toBeLessThan((await line.locator("select").boundingBox())!.height+10);
+    expect((await line.boundingBox())!.height).toBeLessThan((await line.getByRole("combobox").boundingBox())!.height+10);
   }
   expect(await line.evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true);
 });

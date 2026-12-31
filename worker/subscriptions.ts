@@ -1,6 +1,8 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { readBoundedJsonObject } from "@/lib/ai-chat/contracts";
+import { isSpecialBadgeId, type SpecialBadgeId } from "@/lib/progress/special-badges";
+import { BADGE_HOLDER_PAGE_SIZE, changeOwnerBadge, listBadgeHolders, readOwnerBadges } from "@/lib/progress/special-store";
 import { accountAiCosts } from "@/lib/subscriptions/ai-costs";
 import { accountDictationUsage } from "@/lib/dictation/usage";
 import { listAccounts, type Profile } from "@/lib/subscriptions/directory";
@@ -13,6 +15,7 @@ const headers = { "Cache-Control": "private, no-store" };
 const json = (data: unknown, status = 200) => Response.json(data, { headers, status });
 const reject = (status: number, error: string) => json({ error }, status);
 const adminPath = "/api/admin/subscriptions";
+const badgesPath = "/api/admin/badges";
 function owner(env: BillingEnv, subject: string, local: boolean) {
   if (!subject || subject.startsWith("demo:") || subject.startsWith("legacy:")) return false;
   if (local) return env.BILLING_ADMIN_ID === subject;
@@ -28,6 +31,33 @@ const support = z.object({
   target: z.object({ id: z.string().min(1), createdAt: z.string() }).strict(),
   reason: z.string().trim().min(1).max(240),
 });
+const badgeId = z.custom<SpecialBadgeId>(isSpecialBadgeId);
+const badgeChange = support.extend({ operationId: z.string().uuid() });
+const badgeAction = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("list"), badgeId, page: z.number().int().min(1).max(1_000_000) }).strict(),
+  z.object({ action: z.literal("detail"), target: support.shape.target }).strict(),
+  badgeChange.extend({ action: z.literal("grant"), badgeId }).strict(),
+  badgeChange.extend({ action: z.enum(["revoke", "reissue"]), grantId: z.string().uuid() }).strict(),
+]);
+
+async function adminBadges(db: D1Database, actor: string, body: Record<string, unknown>) {
+  const parsed = badgeAction.safeParse(body);
+  if (!parsed.success) return reject(400, "Invalid badge request.");
+  const input = parsed.data;
+  if (input.action === "list") {
+    const result = await listBadgeHolders(db, input.badgeId, input.page);
+    return json({ ...result, pageSize: BADGE_HOLDER_PAGE_SIZE });
+  }
+  if (input.action !== "detail") {
+    const result = await changeOwnerBadge(db, actor, input, new Date());
+    return result === "conflict" ? reject(409, "Account or award changed.") : json({ ok: true });
+  }
+  const { id, createdAt } = input.target;
+  const exists = await db.prepare("SELECT 1 FROM users WHERE id = ? AND created_at = ?").bind(id, createdAt).first();
+  if (!exists) return reject(409, "Account changed.");
+  return json({ grants: await readOwnerBadges(db, id, createdAt) });
+}
+
 const metric = z.enum(metrics);
 const choice = z.object({ plan: z.enum(plans), revision: z.number().int().positive() }).strict();
 const simulateChange = support.extend({ action: z.literal("simulate"), event: simulation }).strict();
@@ -201,6 +231,7 @@ async function subscriptionPost(request: Request, url: URL, env: BillingEnv, use
   const data = await readBoundedJsonObject(request, 4096);
   if (!data.ok) return reject(data.error.status, "Invalid request.");
   if (url.pathname === adminPath) return admin(env, user, data.value, mock);
+  if (url.pathname === badgesPath) return adminBadges(env.DB, user, data.value);
   if (url.pathname === "/api/subscription/plan" && mock) return changePlan(env, user, data.value);
   if (url.pathname === "/api/subscription/youglish") return checkExample(env, user, data.value);
   return reject(404, "Not found.");
@@ -226,9 +257,9 @@ export async function subscriptionRequest(request: Request, env: BillingEnv, use
   const url = new URL(request.url);
   const path = url.pathname;
   const mock = localSimulation(env, url);
-  if (isAdminPage(path) || path === adminPath) {
+  if (isAdminPage(path) || path === adminPath || path === badgesPath) {
     if (!owner(env, user, mock)) return reject(403, "Owner access required.");
-    return path === adminPath ? subscriptionPost(request, url, env, user, mock) : null;
+    return isAdminPage(path) ? null : subscriptionPost(request, url, env, user, mock);
   }
   const customerUI = isPlansPage(path) || path === "/api/subscription" || path === "/api/subscription/plan";
   if (customerUI && !subscriptionsVisible(env)) return reject(404, "Not found.");

@@ -8,7 +8,10 @@ import type { Subscription } from "@/lib/subscriptions/access";
 import type { AiCost, AiCosts } from "@/lib/subscriptions/ai-costs";
 import type { DictationUsage } from "@/lib/dictation/usage";
 import type { Profile } from "@/lib/subscriptions/directory";
+import type { SpecialBadgeId } from "@/lib/progress/special-badges";
 import { day, includesPlan, paidPlans, type Metric, type PaidPlan } from "@/lib/subscriptions/plans";
+import { AccountBadges } from "./badges";
+import { requestAdmin } from "./request";
 
 type Account = Subscription & {
   profile: Profile;
@@ -19,14 +22,6 @@ type Account = Subscription & {
 };
 type TestEvent = { action: string; plan?: PaidPlan };
 type Change = { action: "grant" | "revoke" } | { action: "limit"; metric: Metric } | { action: "simulate"; event: TestEvent };
-
-export async function requestAdmin<T>(payload: object, signal?: AbortSignal): Promise<T> {
-  const response = await fetch("/api/admin/subscriptions", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal,
-  });
-  if (!response.ok) throw new Error("Could not load or update this account");
-  return await response.json() as T;
-}
 
 export function Identity({ profile, heading }: Readonly<{ profile: Profile; heading?: boolean }>) {
   const name = profile.name || profile.email || profile.id;
@@ -140,7 +135,7 @@ function ChangeSheet({ change, account, close, save }: Readonly<{
     if (!reason || !params) return setError(true);
     setBusy(true);
     try {
-      save(await requestAdmin<Account>({
+      save(await requestAdmin<Account>("subscriptions", {
         ...params, target: account.target, reason, operationId: operation === "reset" ? resetId : undefined,
       }));
     } catch { setError(true); }
@@ -262,7 +257,7 @@ function VoiceSpending({ usage }: Readonly<{ usage: DictationUsage | null }>) {
   </section>;
 }
 
-export function AccountView({ id }: Readonly<{ id: string }>) {
+export function AccountView({ id, initialBadge }: Readonly<{ id: string; initialBadge?: SpecialBadgeId }>) {
   const t = useTranslate();
   const [account, setAccount] = useState<Account>();
   const [change, setChange] = useState<Change>();
@@ -273,7 +268,7 @@ export function AccountView({ id }: Readonly<{ id: string }>) {
     const controller = new AbortController();
     const refresh = () => setAttempt(value => value + 1);
     window.addEventListener("focus", refresh);
-    requestAdmin<Account>({ action: "detail", id }, controller.signal)
+    requestAdmin<Account>("subscriptions", { action: "detail", id }, controller.signal)
       .then(data => { if (!controller.signal.aborted) { setAccount(data); setFailed(false); } })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => {
@@ -303,6 +298,8 @@ export function AccountView({ id }: Readonly<{ id: string }>) {
       <h2>{t("billing.usage")}</h2>
       <Usage data={account} onEdit={metric => setChange({ action: "limit", metric })} />
     </section>
+    <AccountBadges key={account.target.createdAt} profile={account.profile} initialBadge={initialBadge}
+      refreshAccount={() => setAttempt(value => value + 1)} />
     <AiSpending costs={account.aiCosts} />
     <VoiceSpending usage={account.voiceUsage} />
     {account.mock && <details className="member-simulation">

@@ -729,3 +729,32 @@ export const progressChatWords = sqliteTable("progress_chat_words", {
   day: text("day").notNull(),
   fingerprint: text("fingerprint").notNull(),
 }, table => [primaryKey({ columns: [table.userId, table.day, table.fingerprint] })]);
+
+export const specialBadgeEvents = sqliteTable("special_badge_events", {
+  sequence: integer("sequence").primaryKey({ autoIncrement: true }),
+  eventId: text("event_id").notNull().unique(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  badgeId: text("badge_id").notNull(),
+  eventType: text("event_type").notNull(),
+  createdAt: text("created_at").notNull(),
+  countAfter: integer("count_after").notNull(),
+  occurrence: text("occurrence"),
+  referenceId: text("reference_id"),
+  operationId: text("operation_id").unique(),
+  actor: text("actor"),
+  reason: text("reason"),
+  leaseId: text("lease_id"),
+  leaseUntil: integer("lease_until"),
+  acknowledgedAt: text("acknowledged_at"),
+}, table => [
+  uniqueIndex("idx_badge_occurrence").on(table.userId, table.badgeId, table.occurrence),
+  uniqueIndex("idx_badge_correction").on(table.referenceId, table.eventType),
+  index("idx_special_badge_holders").on(table.badgeId, table.userId, table.sequence),
+  check("badge_personal", sql`${table.userId} NOT GLOB 'demo:*'`),
+  check("badge_type", sql`${table.eventType} IN ('badge.awarded.v1', 'badge.revoked.v1')`),
+  check("badge_count", sql`${table.countAfter} >= 0`),
+  check("badge_audit", sql`(${table.actor} IS NULL) = (${table.operationId} IS NULL)
+    AND (${table.reason} IS NULL) = (${table.operationId} IS NULL)`),
+  check("badge_source", sql`(${table.occurrence} IS NOT NULL AND ${table.referenceId} IS NULL AND ${table.eventType} = 'badge.awarded.v1')
+    OR (${table.occurrence} IS NULL AND ${table.referenceId} IS NOT NULL AND ${table.operationId} IS NOT NULL)`),
+]);

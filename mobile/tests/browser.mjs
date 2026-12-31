@@ -236,6 +236,34 @@ test("the packaged app signs out from Account and restores the guest header", as
   assert.deepEqual(calls, ["POST"]);
 });
 
+test("the packaged collection celebrates a repeat and shows one badge with two dates", async t => {
+  const page = await packagedPhone(t, "ru-RU");
+  await page.setViewportSize({ width: 320, height: 740 });
+  const user = { id: "reader" };
+  const first = { badgeId: "bugHunter", source: "owner", grantId: "a", awardedAt: "2026-10-10T12:00:00Z" };
+  const repeat = { ...first, grantId: "b", awardedAt: "2026-12-10T12:00:00Z" };
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route(/\/api\/progress\?/, route => route.fulfill({
+    json: { personal: buildProgress([], new Date(), "UTC", DEFAULT_GOAL), league: null },
+  }));
+  await page.route("**/api/progress/badges", route => route.fulfill({ json:
+    route.request().postDataJSON().action === "ack" ? { ok: true } :
+      { grants: [repeat, first], pending: [{ ...repeat, count: 2 }], leaseId: "lease" },
+  }));
+  const shown = page.waitForRequest(request => request.url().endsWith("/progress/badges")
+    && request.postDataJSON().action === "ack");
+  await page.goto("https://localhost/progress");
+  assert.deepEqual((await shown).postDataJSON(), { action: "ack", grantId: "b", accountId: user.id, leaseId: "lease" });
+  await page.getByRole("button", { name: "Показать значок" }).tap();
+  const sheet = page.getByRole("dialog");
+  assert.equal(await sheet.locator("time").count(), 2);
+  await sheet.getByRole("button", { name: "К коллекции" }).tap();
+  const tile = sheet.getByRole("button", { name: /Охотник за багами/ });
+  assert.equal(await tile.count(), 1);
+  assert.equal(await tile.locator("b").textContent(), "×2");
+  assert.ok(await sheet.evaluate(el => el.scrollWidth <= el.clientWidth));
+});
+
 test("the packaged trainer and library link to Progress on a narrow phone", async t => {
   const page = await packagedPhone(t, "ru-RU");
   await page.setViewportSize({ width: 320, height: 740 });

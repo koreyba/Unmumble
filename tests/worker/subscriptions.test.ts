@@ -2,6 +2,10 @@
 import { createAiChatRepository } from "@/lib/ai-chat/repository";
 import { env } from "cloudflare:workers";
 import { applyD1Migrations, createExecutionContext, type D1Migration } from "cloudflare:test";
+import { POST as progress } from "@/app/api/progress/route";
+import { POST as studentBadges } from "@/app/api/progress/badges/route";
+import { specialBadgeIds, type SpecialCollection, type SpecialGrant } from "@/lib/progress/special-badges";
+import type { OwnerGrant } from "@/lib/progress/special-store";
 import { GET as vocabulary, POST as addWord } from "@/app/api/phrases/route";
 import { POST as translate } from "@/app/api/translate/route";
 import { GET as chatDetail } from "@/app/api/ai/chats/[chatId]/route";
@@ -20,11 +24,22 @@ import worker from "../../worker/index";
 import { subscriptionRequest } from "../../worker/subscriptions";
 import { createHash } from "node:crypto";
 
-vi.mock("vinext/server/app-router-entry", () => ({ default: { fetch: () => new Response("app") } }));
+// Route the authenticated learner requests to the actual handlers against the Owner's D1.
+vi.mock("vinext/server/app-router-entry", () => ({
+  default: {
+    fetch(request: Request) {
+      const path = new URL(request.url).pathname;
+      if (path === "/api/progress") return progress(request);
+      if (path === "/api/progress/badges") return studentBadges(request);
+      return new Response("app");
+    },
+  },
+}));
 const origin = "http://localhost:5173";
 const bindings = { ...env, BILLING_UI: "on" as "on" | "off", BILLING_MODE: "enforce", BILLING_ADMIN_ID: "owner", BILLING_MOCK: "local" };
 const api = "/api/subscription";
 const admin = "/api/admin/subscriptions";
+const badges = "/api/admin/badges";
 const email = "student@example.org";
 const cookies = new Map<string, string>();
 
@@ -126,6 +141,125 @@ it("protects the owner page and API with the authenticated subject and origin", 
   expect((await send(admin, {}, "owner", bindings, "https://evil.invalid")).status).toBe(403);
   expect((await send(admin, {}, "owner", { ...bindings, BILLING_ADMIN_ID: "" })).status).toBe(403);
   expect((await send(admin, { action: "lookup", email: "unknown@example.org" }, "owner")).status).toBe(404);
+});
+
+it("applies the Owner and JSON gates to badge reads and changes even when subscription UI is off", async () => {
+  const { target } = await inspect();
+  const hidden = { ...bindings, BILLING_UI: "off" as const };
+  const grant = { action: "grant", target, badgeId: "betaTester", reason: "Beta", operationId: crypto.randomUUID() };
+  const list = { action: "list", badgeId: grant.badgeId, page: 1 };
+  for (const body of [list, grant, { action: "detail", target }]) {
+    expect((await send(badges, body, "guest", hidden)).status).toBe(401);
+    expect((await send(badges, body, "student", hidden)).status).toBe(403);
+    expect((await send(badges, body, "owner", hidden, "https://other.invalid")).status).toBe(403);
+  }
+  expect((await send(badges, undefined, "owner")).status).toBe(405);
+  for (const invalid of [{ ...list, page: 0 }, { ...grant, badgeId: "unreleased" }, { ...grant, reason: " " },
+    { ...grant, count: 10 }, { ...grant, operationId: "" }, { ...grant, reason: "x".repeat(241) }]) {
+    expect((await send(badges, invalid, "owner")).status).toBe(400);
+  }
+  const stale = { ...target, createdAt: "stale" };
+  expect((await send(badges, { ...grant, target: stale }, "owner")).status).toBe(409);
+  expect((await send(badges, { action: "detail", target: stale }, "owner")).status).toBe(409);
+  const response = await send(badges, list, "owner", hidden);
+  expect(response.status).toBe(200);
+  expect(response.headers.get("cache-control")).toContain("no-store");
+  expect(await response.json()).toEqual({ holders: [], total: 0, pageSize: 20 });
+});
+
+it("grants a secret badge by account, records corrections and lists active holders without audit notes", async () => {
+  const { target } = await inspect();
+  const request = (body: object) => send(badges, body, "owner");
+  const history = async () => (await request({ action: "detail", target })).json<{ grants: { grantId: string }[] }>();
+  const grant = { action: "grant", target, badgeId: "explorer", reason: "  Pilot  ", operationId: crypto.randomUUID() };
+  const list = () => request({ action: "list", badgeId: grant.badgeId, page: 1 });
+  expect((await request(grant)).status).toBe(200);
+  expect((await request(grant)).status).toBe(200);
+  expect((await request({ ...grant, reason: "Changed" })).status).toBe(409);
+  expect((await request({ ...grant, operationId: crypto.randomUUID() })).status).toBe(409);
+  const { grants } = await history();
+  expect(grants).toMatchObject([{ actor: "owner", reason: "Pilot", source: "owner", revokedAt: null }]);
+  const active = await list();
+  expect(await active.json()).toEqual({
+    holders: [{ ...target, name: "student", email, count: 1, latestAt: expect.any(String) }], total: 1, pageSize: 20,
+  });
+  const revoke = { action: "revoke", target, reason: "Correction", operationId: crypto.randomUUID(), grantId: grants[0].grantId };
+  expect((await request(revoke)).status).toBe(200);
+  expect(await (await list()).json()).toMatchObject({ holders: [], total: 0 });
+  expect((await request({ ...revoke, action: "reissue", operationId: crypto.randomUUID() })).status).toBe(200);
+  expect((await history()).grants).toMatchObject([
+    { grantId: expect.not.stringMatching(grants[0].grantId), revokedAt: null },
+    { revokedBy: "owner", revokeReason: "Correction", replaced: true },
+  ]);
+  expect((await inspect()).history).toHaveLength(0);
+});
+
+async function visitProgress(accountId: string) {
+  const snapshot = await send("/api/progress?timeZone=UTC&milestones=2", { accountId, claim: true });
+  expect(snapshot.status).toBe(200);
+  const response = await send("/api/progress/badges", { accountId, action: "claim", supported: specialBadgeIds });
+  expect(response.status).toBe(200);
+  return response.json<SpecialCollection>();
+}
+
+it("shows both grants immediately even when the previous celebration is still open", async () => {
+  const { target } = await inspect();
+  const grant = (badgeId: string) => send(badges, {
+    action: "grant", target, badgeId, reason: "Contribution", operationId: crypto.randomUUID(),
+  }, "owner");
+  expect((await grant("betaTester")).status).toBe(200);
+  const first = await visitProgress(target.id);
+  expect(first.pending).toMatchObject([{ badgeId: "betaTester" }]);
+  expect((await grant("bugHunter")).status).toBe(200);
+  const second = await visitProgress(target.id);
+  expect(second.grants).toMatchObject([{ badgeId: "bugHunter" }, first.grants[0]]);
+  expect(second.pending).toEqual([]);
+
+  const ack = await send("/api/progress/badges", {
+    accountId: target.id, action: "ack", leaseId: first.leaseId, grantId: first.pending[0].grantId,
+  });
+  expect(ack.status).toBe(200);
+  const next = await visitProgress(target.id);
+  expect(next.grants).toEqual(second.grants);
+  expect(next.pending).toEqual([{ ...second.grants[0], count: 1 }]);
+});
+
+it("keeps every distinct Owner grant on the same learner through subsequent grants and a targeted revoke", async () => {
+  const { target } = await inspect();
+  const accountId = target.id;
+  const adminAction = async (input: object) => {
+    const response = await send(badges, { target, ...input }, "owner");
+    expect(response.status).toBe(200);
+    return response;
+  };
+  const history = async () => {
+    const response = await adminAction({ action: "detail" });
+    return (await response.json<{ grants: OwnerGrant[] }>()).grants;
+  };
+
+  const expected: SpecialGrant[] = [];
+  for (const badgeId of specialBadgeIds) {
+    await adminAction({ action: "grant", badgeId, reason: "Contribution", operationId: crypto.randomUUID() });
+    const records = await history();
+    const { grantId, awardedAt } = records[0];
+    const grant: SpecialGrant = { badgeId, grantId, awardedAt, source: "owner" };
+    expected.unshift(grant);
+    expect(records).toMatchObject(expected.map(item => ({ ...item, revokedAt: null })));
+
+    const collection = await visitProgress(accountId);
+    expect(collection.grants).toEqual(expected);
+    expect(collection.pending).toEqual([{ ...grant, count: 1 }]);
+    const ack = await send("/api/progress/badges", { accountId, action: "ack", leaseId: collection.leaseId, grantId });
+    expect(ack.status).toBe(200);
+  }
+
+  const removed = expected.find(g => g.badgeId === "earlyAdopter")!;
+  await adminAction({ action: "revoke", grantId: removed.grantId, reason: "Correction", operationId: crypto.randomUUID() });
+  const retained = expected.filter(g => g.grantId !== removed.grantId);
+  const records = await history();
+  expect(records.filter(g => g.revokedAt)).toMatchObject([{ ...removed, revokedBy: "owner" }]);
+  expect(records.filter(g => !g.revokedAt)).toMatchObject(retained);
+  expect(await visitProgress(accountId)).toEqual({ grants: retained, pending: [] });
 });
 
 it("pins admin access to the configured subject, ignoring local overrides outside loopback", async () => {

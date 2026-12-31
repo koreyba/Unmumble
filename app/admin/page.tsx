@@ -5,27 +5,36 @@ import { useTranslate } from "@/app/components/interface-language";
 import { SiteNavigation } from "@/app/components/site-navigation";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { planName } from "@/app/components/subscription-panel";
-import { Button, ChevronRightIcon, Notice, SearchField, SearchIcon, Spinner } from "@/app/components/ui";
+import { Button, ChevronRightIcon, Notice, SearchField, SearchIcon, SelectInput, Spinner } from "@/app/components/ui";
+import { specialBadgeIds, type SpecialBadgeId } from "@/lib/progress/special-badges";
+import type { BadgeHolder } from "@/lib/progress/special-store";
 import type { Directory } from "@/lib/subscriptions/directory";
-import { AccountView, costAmount, Identity, requestAdmin } from "./account";
+import { AccountView, costAmount, Identity } from "./account";
+import { requestAdmin } from "./request";
+
+type HolderDirectory = { holders: BadgeHolder[]; total: number; pageSize: number };
+type Filter = SpecialBadgeId | "";
 
 function selectedId() {
   const match = /^#user=(.+)$/.exec(location.hash);
   try { return match ? decodeURIComponent(match[1]) : ""; } catch { return ""; }
 }
 
-function UserDirectory({ query, search, page, paginate }: Readonly<{
+function UserDirectory({ query, search, page, paginate, badge, filter }: Readonly<{
   query: string; search: (value: string) => void; page: number; paginate: (value: number) => void;
+  badge: Filter; filter: (value: Filter) => void;
 }>) {
   const t = useTranslate();
-  const [results, setResults] = useState<Directory>();
+  const [results, setResults] = useState<Directory | HolderDirectory>();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
-        const data = await requestAdmin<Directory>({ action: "list", query, page }, controller.signal);
+        const data = badge
+          ? await requestAdmin<HolderDirectory>("badges", { action: "list", badgeId: badge, page: page + 1 }, controller.signal)
+          : await requestAdmin<Directory>("subscriptions", { action: "list", query, page }, controller.signal);
         if (!controller.signal.aborted) {
           const lastPage = Math.max(0, Math.ceil(data.total / data.pageSize) - 1);
           if (page > lastPage) {
@@ -38,7 +47,7 @@ function UserDirectory({ query, search, page, paginate }: Readonly<{
       } catch {
         if (!controller.signal.aborted) setFailed(true);
       }
-    }, query ? 180 : 0);
+    }, !badge && query ? 180 : 0);
     const refresh = () => setAttempt(value => value + 1);
     window.addEventListener("focus", refresh);
     return () => {
@@ -46,18 +55,43 @@ function UserDirectory({ query, search, page, paginate }: Readonly<{
       clearTimeout(timer);
       window.removeEventListener("focus", refresh);
     };
-  }, [query, page, attempt, paginate]);
+  }, [query, page, badge, attempt, paginate]);
 
   return <>
     <header className="page-header directory-header">
       <h1>{t("billing.users")} <span aria-live="polite">{results?.total}</span></h1>
-      <SearchField icon={<SearchIcon />} aria-label={t("billing.search")} placeholder={t("billing.search")}
-        value={query} maxLength={254} onChange={event => search(event.target.value)} />
+      <SelectInput value={badge} aria-label={t("special.admin.filter")} onChange={event => {
+        setResults(undefined);
+        filter(event.target.value as Filter);
+      }}>
+        <option value="">{t(badge ? "special.admin.all" : "special.admin.filter")}</option>
+        <optgroup label={t("special.title")}>
+          {specialBadgeIds.map(id => <option value={id} key={id}>{t("special." + id)}</option>)}
+        </optgroup>
+      </SelectInput>
+      {!badge && <SearchField icon={<SearchIcon />} aria-label={t("billing.search")} placeholder={t("billing.search")}
+        value={query} maxLength={254} onChange={event => search(event.target.value)} />}
     </header>
-    {failed && <Notice tone="danger" action={<Button onClick={() => setAttempt(attempt + 1)}>{t("repeat.retry")}</Button>}>{t("billing.error")}</Notice>}
+    {failed && <Notice tone="danger" action={<Button onClick={() => setAttempt(attempt + 1)}>{t("repeat.retry")}</Button>}>
+      {t(badge ? "special.admin.error" : "billing.error")}
+    </Notice>}
     {!failed && !results && <Spinner />}
     {!failed && results?.total === 0 && <p className="access-note">{t("billing.empty")}</p>}
     {!failed && results && results.total > 0 && <>
+      {"holders" in results ? <>
+        <div className="directory-line directory-labels directory-holder">
+          <span>{t("settings.account")}</span><span>{t("special.admin.awards")}</span>
+          <span className="directory-cost-label">{t("special.admin.latest")}</span>
+        </div>
+        {results.holders.map(user => <a key={user.id} className="directory-line directory-holder member" href={"#user=" + encodeURIComponent(user.id)}>
+          <Identity profile={user} />
+          <span className="member-plan"><strong>{user.count}</strong></span>
+          <span className="member-cost"><small>{t("special.admin.latest")}</small>
+            {new Date(user.latestAt).toLocaleDateString(undefined, { dateStyle: "medium" })}
+          </span>
+          <ChevronRightIcon />
+        </a>)}
+      </> : <>
         <div className="directory-line directory-labels">
           <span>{t("settings.account")}</span><span>{t("billing.title")}</span>
           <span className="directory-cost-label">{t("billing.aiMonth")}</span><span className="member-date">{t("billing.joined")}</span>
@@ -76,6 +110,7 @@ function UserDirectory({ query, search, page, paginate }: Readonly<{
           <span className="member-date">{new Date(user.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>
           <ChevronRightIcon />
         </a>)}
+      </>}
         {results.total > results.pageSize && <div className="directory-pages">
           <Button size="sm" disabled={page === 0} onClick={() => paginate(page - 1)}>{t("trainer.previous")}</Button>
           <span>{page + 1} / {Math.ceil(results.total / results.pageSize)}</span>
@@ -90,6 +125,7 @@ export default function AccessAdmin() {
   const [id, setId] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
+  const [badge, setBadge] = useState<Filter>("");
   useEffect(() => {
     function navigate() {
       setId(selectedId());
@@ -104,8 +140,9 @@ export default function AccessAdmin() {
     <main className="page-shell access-admin">
       {id ? <>
         <a className="access-link access-back" href="#users"><ChevronRightIcon />{t("billing.users")}</a>
-        <AccountView key={id} id={id} />
-      </> : <UserDirectory query={query} search={value => { setQuery(value); setPage(0); }} page={page} paginate={setPage} />}
+        <AccountView key={id} id={id} initialBadge={badge || undefined} />
+      </> : <UserDirectory query={query} search={value => { setQuery(value); setPage(0); }}
+        badge={badge} filter={value => { setBadge(value); setPage(0); }} page={page} paginate={setPage} />}
     </main>
   </>;
 }

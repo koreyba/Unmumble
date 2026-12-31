@@ -1,4 +1,28 @@
 import { activeFields, personalMeaningJoin } from "./card-projection.ts";
+import { scheduleKeys, stateKeys } from "./review-rows.ts";
+
+const cardFields = `p.id AS phrase_id, p.text, p.source_type, progress.status, ${activeFields}`;
+const reviewFields = `${cardFields}, ${stateKeys.map(key => `state.${key}`).join(", ")}`;
+const scheduleSql = scheduleKeys.map(key => `state.${key}`).join(", ");
+
+// Visit Learning Now once. Sort new cards separately from scheduled cards.
+// Preserve SQLite's original Julian date and UTF-8 byte order for equal times.
+export function queueRowsQuery(db: D1Database, userId: string) {
+  return db.prepare(`
+    SELECT ${cardFields},
+           state.fsrs_stability, state.fsrs_difficulty,
+           CASE WHEN state.user_id IS NOT NULL THEN json_array(${scheduleSql}) END AS schedule,
+           CASE WHEN state.user_id IS NULL THEN julianday(progress.updated_at) END AS added,
+           CASE WHEN state.user_id IS NULL THEN hex(p.id) END AS binary_id
+    FROM phrase_progress AS progress
+    JOIN phrases AS p ON p.id = progress.phrase_id
+    LEFT JOIN phrase_practice_state AS state
+      ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
+    ${personalMeaningJoin}
+    WHERE progress.user_id = ? AND progress.status = 'learning_now'
+      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+  `).bind(userId, userId);
+}
 
 export function practicedRowsQuery(
   db: D1Database,
@@ -8,13 +32,7 @@ export function practicedRowsQuery(
 ) {
   const placeholders = statuses.map(() => "?").join(", ");
   return db.prepare(`
-    SELECT p.id AS phrase_id, p.text, p.source_type, progress.status,
-           ${activeFields},
-           state.practice_count, state.again_count, state.hard_count, state.good_count, state.easy_count,
-           state.last_error_context, state.last_rating, state.last_practiced_at, state.next_review_at,
-           state.fsrs_state, state.fsrs_stability, state.fsrs_difficulty, state.fsrs_reps,
-           state.fsrs_lapses, state.fsrs_scheduled_days, state.fsrs_learning_step,
-           state.fsrs_schedule_status, state.updated_at AS state_updated_at
+    SELECT ${reviewFields}
     FROM phrase_practice_state AS state
     JOIN phrase_progress AS progress
       ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
@@ -50,23 +68,15 @@ export function unpracticedCountQuery(db: D1Database, userId: string, statuses: 
   `).bind(userId, ...statuses);
 }
 
-const UNPRACTICED_ORDER_SQL = {
-  oldest: "julianday(progress.updated_at) ASC, p.id ASC",
-  // The most recently moved cards first, so a word just added is at the top.
-  board: "julianday(progress.updated_at) DESC, p.id ASC",
-} as const;
-
 export function unpracticedRowsQuery(
   db: D1Database,
   userId: string,
   statuses: readonly string[],
-  order: keyof typeof UNPRACTICED_ORDER_SQL,
-  limit = -1, // SQLite reads a negative LIMIT as "no limit".
+  limit: number,
 ) {
   const placeholders = statuses.map(() => "?").join(", ");
   return db.prepare(`
-    SELECT p.id AS phrase_id, p.text, p.source_type, progress.status,
-           ${activeFields}
+    SELECT ${cardFields}
     FROM phrase_progress AS progress
     JOIN phrases AS p ON p.id = progress.phrase_id
     ${personalMeaningJoin}
@@ -77,7 +87,7 @@ export function unpracticedRowsQuery(
         SELECT 1 FROM phrase_practice_state AS state
         WHERE state.user_id = progress.user_id AND state.phrase_id = progress.phrase_id
       )
-    ORDER BY ${UNPRACTICED_ORDER_SQL[order]}
+    ORDER BY julianday(progress.updated_at) ASC, p.id ASC
     LIMIT ?
   `).bind(userId, userId, ...statuses, limit);
 }

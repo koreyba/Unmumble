@@ -3,7 +3,7 @@ import { clampLimit, isFirstLearningState, presentPracticeSummary, type Practice
 import { localDayBoundsIso } from "./page-filters.ts";
 import { compareDueItems, type PracticeReviewCategory } from "./review-board.ts";
 import { practicedRowsQuery, unpracticedCountQuery, unpracticedRowsQuery } from "./review-queries.ts";
-import { rowToState, type CandidateRow } from "./review-rows.ts";
+import { rowToState, type CandidateRow, type QueueCard } from "./review-rows.ts";
 
 type PracticeCandidateReason = "recent_again" | "due" | "due_learned" | "new";
 
@@ -19,7 +19,7 @@ type ReviewCandidate = {
 };
 
 function projectCandidate(
-  row: CandidateRow,
+  row: QueueCard,
   category: PracticeReviewCategory,
   reason: PracticeCandidateReason,
   practice: PracticeSummary | null,
@@ -80,7 +80,7 @@ export async function getReviewCandidates(
   // Query 2 fetches only unpracticed cards for the eligible bucket (never unpracticed learned in mixed mode).
   const newCountQuery = unpracticedCountQuery(db, userId, newStatuses);
 
-  const newRowsQuery = unpracticedRowsQuery(db, userId, newStatuses, "oldest", limit);
+  const newRowsQuery = unpracticedRowsQuery(db, userId, newStatuses, limit);
 
   const [dueResult, newCountResult, newRowsResult] = includeNew
     ? await db.batch([dueQuery, newCountQuery, newRowsQuery])
@@ -117,7 +117,7 @@ export async function getReviewCandidates(
 
   const newTotal = Number((newCountResult.results[0] as { n: number } | undefined)?.n ?? 0);
   const newCandidates: ReviewCandidate[] = includeNew && newRowsResult
-    ? (newRowsResult.results as CandidateRow[]).map(row =>
+    ? (newRowsResult.results as QueueCard[]).map(row =>
       projectCandidate(row, category === "learned" ? "learned" : "learning", "new", null))
     : [];
 

@@ -18,6 +18,7 @@ import {
   type PracticeStateRow,
   type PracticeSummary,
 } from "./fsrs-engine.ts";
+import { stateKeys } from "./review-rows.ts";
 import { isSamePracticeSession } from "./review-board.ts";
 
 export { getReviewCandidates } from "./review-candidates.ts";
@@ -89,12 +90,7 @@ const ACTIVE_PHRASE_EXISTS_SQL = `
     AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
 `;
 
-const STATE_COLUMNS_SQL = `
-  practice_count, again_count, hard_count, good_count, easy_count,
-  last_error_context, last_rating, last_practiced_at, next_review_at,
-  fsrs_state, fsrs_stability, fsrs_difficulty, fsrs_reps, fsrs_lapses,
-  fsrs_scheduled_days, fsrs_learning_step, fsrs_schedule_status, updated_at
-`;
+const STATE_COLUMNS_SQL = stateKeys.join(", ");
 
 const EVENT_SNAPSHOT_SQL = `
   COALESCE(

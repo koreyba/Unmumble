@@ -1,0 +1,57 @@
+import { env } from "cloudflare:workers";
+import { applyD1Migrations, type D1Migration } from "cloudflare:test";
+import { expect, it } from "vitest";
+import { getReviewBoard, recordPracticeReviews } from "@/lib/vocabulary/spaced-repetition";
+
+it("reloads the learner's queue once, without traversing review history or other accounts", async () => {
+  const db = env.DB;
+  await applyD1Migrations(db, (env as Env & { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS);
+  await db.batch([
+    db.prepare(`INSERT INTO users (id,email,display_name,created_at,updated_at)
+      VALUES ('queue','q@example.org','Q','now','now'),('elsewhere','e@example.org','E','now','now')`),
+    db.prepare(`INSERT INTO phrase_progress (user_id,phrase_id,status,created_at,updated_at)
+      SELECT 'elsewhere',id,'learning_now','now','now' FROM phrases WHERE source_type='preset'`),
+    db.prepare(`INSERT INTO phrase_progress (user_id,phrase_id,status,created_at,updated_at) VALUES
+      ('queue','a01','learning_now','now','2026-01-02T00:00:00Z'),
+      ('queue','a02','learning_now','now','2026-01-02T00:00:00Z'),
+      ('queue','a03','learning_now','now','2026-01-01T22:30:00-03:00'),
+      ('queue','a04','learning_now','now','2026-01-01T00:00:00Z')`),
+  ]);
+  const now = new Date("2026-01-02T04:30:00Z");
+  const rated = await recordPracticeReviews(db, "queue", [{ phraseId: "a04", rating: "good" }], now);
+  expect(rated.recorded).toBe(1);
+
+  const plans = new Map<D1PreparedStatement, D1PreparedStatement>();
+  const calls: number[] = [];
+  const details: string[] = [];
+  const observed = {
+    prepare(sql: string) {
+      const statement = db.prepare(sql);
+      const bind = statement.bind.bind(statement);
+      statement.bind = (...values) => {
+        const bound = bind(...values);
+        plans.set(bound, db.prepare("EXPLAIN QUERY PLAN " + sql).bind(...values));
+        return bound;
+      };
+      return statement;
+    },
+    async batch(statements: D1PreparedStatement[]) {
+      calls.push(statements.length);
+      const result = await db.batch(statements);
+      expect(result.reduce((sum, item) => sum + item.meta.rows_written, 0)).toBe(0);
+      expect(result.reduce((sum, item) => sum + item.meta.rows_read, 0)).toBeLessThanOrEqual(15);
+      for (const statement of statements) {
+        const plan = await plans.get(statement)!.all<{ detail: string }>();
+        details.push(...plan.results.map(row => row.detail));
+      }
+      return result;
+    },
+  } as D1Database;
+
+  const board = await getReviewBoard(observed, "queue", now);
+  expect(board.unpracticed.map(item => item.phraseId)).toEqual(["a03", "a01", "a02"]);
+  expect(board.upcoming.map(item => item.phraseId)).toEqual(["a04"]);
+  expect(calls).toEqual([2]);
+  expect(details.filter(step => step.startsWith("SEARCH progress "))).toHaveLength(1);
+  expect(details.join("\n")).not.toMatch(/SCAN |phrase_practice_events/u);
+});

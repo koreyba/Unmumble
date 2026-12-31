@@ -140,7 +140,7 @@ test("state-change updates an active batch with one owner-scoped CAS snapshot", 
   ]);
 });
 
-test("remove-state is atomic when any immutable snapshot is stale or missing", async (t) => {
+test("remove-state with a guarded receipt rolls back a stale snapshot", async (t) => {
   const { database, planner, sqlite } = createSqliteFixture(t);
   sqlite.exec(`
     INSERT INTO phrases (

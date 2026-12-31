@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getBrowserTimeZone, practiceMemoryUrl, requestPracticeJson } from "./practice-memory-client";
 import type { ReviewBoard } from "@/lib/vocabulary/spaced-repetition";
 
-export function useReviewBoard(accountId?: string) {
+export function useReviewBoard(accountId: string | undefined, onAccountChange: () => void) {
   const [reviewBoard, setReviewBoard] = useState<ReviewBoard | null>(null);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState("");
@@ -19,9 +19,10 @@ export function useReviewBoard(accountId?: string) {
     boardLoadingRef.current = false;
     setReviewLoading(false);
     setReviewBoard(null);
+    if (reason.message === "repeat.accountChanged") onAccountChange();
     setReviewError(reason.message);
     return true;
-  }, []);
+  }, [onAccountChange]);
 
   const loadReviewBoard = useCallback(async () => {
     boardAbortRef.current?.abort();

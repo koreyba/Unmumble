@@ -105,3 +105,31 @@ it("rejects supplied catalog metadata and preserves a pending phrase on provider
   expect(matched.headers.get("x-unmumble-backfill")).toBe("1");
   expect(translateEnglishToNativeLanguage).toHaveBeenCalledTimes(1);
 });
+
+it("checks the Practice account before reading or changing the phrase, including shared catalog cards", async () => {
+  const other = { "X-Practice-Account": "other" };
+  for (const [method, handle] of Object.entries({ GET, POST, PUT, PATCH, DELETE })) {
+    const response = await handle(request(method, method === "GET" ? undefined : {}, "", other));
+    expect(response.status, method).toBe(409);
+    expect(await response.json()).toMatchObject({ code: "review_account_changed" });
+  }
+  const created = await POST(request("POST", { text: "Take off", translation: "depart" }, "", { "X-Practice-Account": "api" }));
+  expect(created.status).toBe(201);
+});
+
+it("keeps the expected account on mobile phrase writes without changing the saved JSON", async () => {
+  const { nativeFetch } = await import("../../mobile/src/transport.js");
+  const { reviewAccountHeaders } = await import("../../lib/vocabulary/review-request");
+  const text = JSON.stringify({ text: "Take off", translation: "depart" });
+  const mobile = nativeFetch({
+    async request({ path, method, body }: { path: string; method: string; body: string }) {
+      expect(body).toBe(text);
+      expect(path).not.toContain("other");
+      const response = await POST(request(method, JSON.parse(body), new URL(path, url).search));
+      return { status: response.status, body: await response.text() };
+    },
+  }, new URL("https://localhost/"), () => { throw new Error("unexpected browser request"); });
+  const add = (id: string) => mobile("/api/phrases", { method: "POST", headers: reviewAccountHeaders(id), body: text });
+  expect((await add("other")).status).toBe(409);
+  expect((await add("api")).status).toBe(201);
+});

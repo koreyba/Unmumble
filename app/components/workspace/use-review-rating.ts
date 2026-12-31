@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslate } from "@/app/components/interface-language";
+import { reviewAccountHeaders } from "@/lib/vocabulary/review-request";
 import type { PracticeRating, ReviewBoard, ReviewBoardItem, ReviewNewItem } from "@/lib/vocabulary/spaced-repetition";
 import { getBrowserTimeZone } from "./practice-memory-client";
 import { findBoardItem, formatDue } from "./repeat-format";
@@ -21,7 +22,7 @@ type Options = ReviewWrite & {
 };
 
 export function useReviewRating({
-  board, request, motion, mutatingRef, setPendingMove, onBoardChange, onBoardPatch,
+  accountId, board, request, motion, mutatingRef, setPendingMove, onBoardChange, onBoardPatch,
   onPhraseChange, hideDetails, rewardEnabled,
 }: Options) {
   const t = useTranslate();
@@ -109,7 +110,7 @@ export function useReviewRating({
       "/api/phrases",
       {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(accountId && reviewAccountHeaders(accountId)) },
         body: JSON.stringify({ id: phraseId, status }),
       },
       t("practice.statusError"),

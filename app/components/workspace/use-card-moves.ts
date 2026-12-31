@@ -24,7 +24,7 @@ type Options = {
 export function useCardMoves({
   surface, focus, data, phrases, visible, motion, phraseSort, expandTimeBuckets, loadReviewBoard,
 }: Options) {
-  const { viewer, allPhrases, setPhrases, setBusyId, setError, setNotice, loadAccount, isCurrentAccount } = data;
+  const { accountFetch, viewer, allPhrases, setPhrases, setBusyId, setError, setNotice, loadAccount, isCurrentAccount } = data;
   const {
     captureFlipSnapshot, findPracticeRowRect, launchRowGhost, launchFlyToTarget,
     flashLanded, flashTab, clearPulseTab,
@@ -50,7 +50,7 @@ export function useCardMoves({
     const move = practiceReorder(allPhrases, updates);
     setPhrases(move.apply);
     try {
-      const confirm = await move.save(() => { if (viewer) void loadAccount(viewer); });
+      const confirm = await move.save(() => { if (viewer) void loadAccount(viewer); }, accountFetch);
       setPhrases(confirm);
     } catch (reason) {
       setPhrases(move.rollback);
@@ -95,7 +95,7 @@ export function useCardMoves({
     const move = cardMove(previous, status, dragged ? new Date().toISOString() : undefined);
     if (dragged) setPhrases(move.apply);
     try {
-      const data = await updateStatus(id, status);
+      const data = await updateStatus(accountFetch, id, status);
       if (!isCurrentAccount()) return;
       const resolvedStatus = data.status || status;
       setPhrases(move.confirm(data));

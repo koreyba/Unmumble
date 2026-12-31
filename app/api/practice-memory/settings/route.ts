@@ -10,7 +10,7 @@ export async function PUT(request: Request) {
   if (csrfError) return csrfError;
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
-  const client = reviewRequest(request, user.subject);
+  const client = await reviewRequest(request, user.subject);
   if (client instanceof Response) return client;
 
   try {

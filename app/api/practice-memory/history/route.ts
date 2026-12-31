@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
-  const client = reviewRequest(request, user.subject);
+  const client = await reviewRequest(request, user.subject);
   if (client instanceof Response) return client;
 
   try {
@@ -56,7 +56,7 @@ export async function DELETE(request: Request) {
   if (csrfError) return csrfError;
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
-  const client = reviewRequest(request, user.subject);
+  const client = await reviewRequest(request, user.subject);
   if (client instanceof Response) return client;
 
   try {
@@ -90,7 +90,7 @@ export async function PATCH(request: Request) {
   if (csrfError) return csrfError;
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
-  const client = reviewRequest(request, user.subject);
+  const client = await reviewRequest(request, user.subject);
   if (client instanceof Response) return client;
 
   try {

@@ -34,27 +34,40 @@ import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { SiteNavigation } from "@/app/components/site-navigation";
 import { PRACTICE_FORMATS } from "@/lib/catalog/connected-speech-catalog";
 import type { AccountSessionUser } from "@/lib/client-session";
-import { useEffect, useRef, useState } from "react";
+import { Button, Notice } from "./ui";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type WorkspaceProps = { surface: Surface; focus?: boolean; tour?: boolean };
 
 export function PhraseWorkspace({ surface, focus, tour: replay = false }: WorkspaceProps) {
   const { entry, exitTour } = useWorkspaceEntry(surface === "practice", replay);
+  const t = useTranslate();
+  const [unavailable, setUnavailable] = useState<string>();
+  const userId = entry?.user?.id;
+  const onAccountChange = useCallback(() => setUnavailable(userId), [userId]);
+  if (userId && unavailable === userId) {
+    return (
+      <Notice tone="danger" action={<Button onClick={() => window.location.reload()}>{t("repeat.retry")}</Button>}>
+        {t("repeat.accountChanged")}
+      </Notice>
+    );
+  }
   return <WorkspaceContent key={entry?.tour ? "tour" : entry?.user?.id ?? "list"} surface={surface} focus={entry?.tour || focus}
-    sessionUser={entry?.user} tour={entry?.tour} onExitTour={exitTour} tourSaveFailed={entry?.saveFailed} />;
+    onAccountChange={onAccountChange} sessionUser={entry?.user} tour={entry?.tour} onExitTour={exitTour} tourSaveFailed={entry?.saveFailed} />;
 }
 
-function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, onExitTour, tourSaveFailed }: WorkspaceProps & {
+function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, onExitTour, tourSaveFailed, onAccountChange }: WorkspaceProps & {
   sessionUser?: AccountSessionUser | null;
+  onAccountChange: () => void;
   onExitTour: (saved: boolean) => void;
   tourSaveFailed?: boolean;
 }) {
   const t = useTranslate();
   const preferences = useWorkspacePreferences(surface, tour);
   const { activeTab, reviewOpen, selectTab, restorePractice, phraseSort, collapsedByTab, expandTimeBuckets } = preferences;
-  const review = useReviewBoard(sessionUser?.id);
+  const review = useReviewBoard(sessionUser?.id, onAccountChange);
   const { reviewBoard, loadReviewBoard, setReviewBoard } = review;
-  const data = useWorkspaceData({ surface, tour, sessionUser, loadReviewBoard, restorePractice, selectTab });
+  const data = useWorkspaceData({ surface, tour, sessionUser, loadReviewBoard, restorePractice, selectTab, onAccountChange });
   const { allPhrases, catalogCards, pendingSaveItem, viewer, loading, returnTo, busyId, error, noticeText, setNotice } = data;
   const demo = useTourReview(tour, allPhrases, review);
   const { tourRevealed, loadTourReview } = demo;

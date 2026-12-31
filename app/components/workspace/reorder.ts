@@ -33,8 +33,8 @@ export function practiceReorder(phrases: Phrase[], updates: Update[]) {
         : item;
     }),
     rollback: settle(),
-    async save(onConflict: () => void) {
-      const response = await fetch("/api/phrases", {
+    async save(onConflict: () => void, accountFetch = fetch) {
+      const response = await accountFetch("/api/phrases", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(entries.length === 1 ? entries[0] : { reorders: entries }),

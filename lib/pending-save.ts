@@ -59,8 +59,8 @@ export function saveReturnTo(item: Pick<PendingSave, "id" | "destination">) {
   return item.destination + "?save=" + encodeURIComponent(item.id);
 }
 
-async function post(path: string, payload: unknown) {
-  const response = await fetch(path, {
+async function post(accountFetch: typeof fetch, path: string, payload: unknown) {
+  const response = await accountFetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -70,18 +70,18 @@ async function post(path: string, payload: unknown) {
 }
 
 /** Called only after session discovery, before loading the account's lists. */
-export async function finishPendingSave(item: PendingSave) {
+export async function finishPendingSave(item: PendingSave, accountFetch = fetch) {
   if (item.destination === "/videos") {
-    await post("/api/videos", item.payload);
+    await post(accountFetch, "/api/videos", item.payload);
     return {};
   }
-  const phrase = await post("/api/phrases", item.payload) as {
+  const phrase = await post(accountFetch, "/api/phrases", item.payload) as {
     id?: string; status?: string; created?: boolean; translationPending?: boolean;
   };
   if (!phrase.id) throw new Error("Missing phrase");
   if (item.example) {
     try {
-      await post("/api/examples", { ...item.example, phraseId: phrase.id });
+      await post(accountFetch, "/api/examples", { ...item.example, phraseId: phrase.id });
       return { status: phrase.status, notice: "trainer.exampleSaved" };
     } catch {
       return { status: phrase.status, exampleFailed: true };

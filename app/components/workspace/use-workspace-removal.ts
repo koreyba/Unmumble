@@ -20,7 +20,7 @@ export function useWorkspaceRemoval(surface: Surface, focus: boolean, data: Work
       setError("");
     }
     try {
-      await deletePhrase(phrase, swiped, () => { if (viewer) void loadAccount(viewer); });
+      await deletePhrase(data.accountFetch, phrase, swiped, () => { if (viewer) void loadAccount(viewer); });
       if (!isCurrentAccount()) return;
       if (surface === "practice" && motion) {
         if (removingRect) {

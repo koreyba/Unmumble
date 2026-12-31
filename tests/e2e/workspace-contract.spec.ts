@@ -133,6 +133,7 @@ for (const [change, user] of [["a switch", { id: "another" }], ["logout", null]]
     await page.goto("/practice");
     await expect(page.getByRole("alert")).toBeVisible();
     await expect(page.getByText("private words")).toHaveCount(0);
+    await expect(page.getByRole("searchbox")).toHaveCount(0);
     expect(reviewRequests).toEqual([]);
   });
 }

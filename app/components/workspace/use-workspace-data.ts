@@ -1,23 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { practiceTabs, type Phrase, type PhraseStatus, type Surface } from "./model";
 import { finishPendingSave, pendingSave, type PendingSave } from "@/lib/pending-save";
 import { mergeGuestCatalog } from "@/lib/catalog/guest-catalog";
 import { LEGACY_PRESET_PHRASES } from "@/lib/catalog/connected-speech-catalog";
 import type { AccountSessionUser } from "@/lib/client-session";
 import { createGuestLibrary } from "@/lib/guest-library";
-import { fetchCatalog, fetchPhrases, type CatalogCard } from "./workspace-client";
+import { createAccountFetch, fetchCatalog, fetchPhrases, type CatalogCard } from "./workspace-client";
 
 type Options = {
   surface: Surface;
   tour: boolean;
   sessionUser?: AccountSessionUser | null;
+  onAccountChange: () => void;
   loadReviewBoard: () => Promise<void>;
   restorePractice: () => void;
   selectTab: (tab: PhraseStatus) => void;
 };
 
 export function useWorkspaceData({
-  surface, tour, sessionUser, loadReviewBoard, restorePractice, selectTab,
+  surface, tour, sessionUser, onAccountChange, loadReviewBoard, restorePractice, selectTab,
 }: Options) {
   const returnTo = `/${surface}`;
   const [allPhrases, setPhrases] = useState<Phrase[]>([]);
@@ -28,6 +29,7 @@ export function useWorkspaceData({
   const [error, setError] = useState("");
   const [noticeText, setNotice] = useState("");
   const [viewer, setViewer] = useState<AccountSessionUser | null>(tour ? sessionUser ?? null : null);
+  const accountFetch = useMemo(() => createAccountFetch(sessionUser?.id, onAccountChange), [sessionUser?.id, onAccountChange]);
   const activeLoad = useRef<AbortController | null>(null);
   const owner = useRef<AccountSessionUser | null>(null);
 
@@ -55,18 +57,19 @@ export function useWorkspaceData({
     setViewer(account);
     setLoading(true);
     try {
-      const data = await fetchPhrases(account, controller.signal);
+      const data = await fetchPhrases(accountFetch, account, controller.signal);
       if (controller.signal.aborted) return;
       setViewer(data.viewer);
       setPhrases(data.phrases);
       if (surface === "practice") void loadReviewBoard();
     } catch (reason) {
       if (controller.signal.aborted) return;
-      setError(reason instanceof Error ? reason.message : "Could not load account phrases.");
+      if (reason instanceof Error && reason.message === "repeat.accountChanged") onAccountChange();
+      else setError(reason instanceof Error ? reason.message : "Could not load account phrases.");
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
-  }, [loadReviewBoard, surface]);
+  }, [accountFetch, loadReviewBoard, onAccountChange, surface]);
 
   useEffect(() => {
     if (tour || sessionUser === undefined) return;
@@ -91,7 +94,7 @@ export function useWorkspaceData({
       }
       if (save) {
         try {
-          const { status, exampleFailed, notice: savedNotice } = await finishPendingSave(save);
+          const { status, exampleFailed, notice: savedNotice } = await finishPendingSave(save, accountFetch);
           if (controller.signal.aborted) return;
           selectTab(practiceTabs.find(({ id }) => id === status)?.id ?? "to_learn");
           if (exampleFailed) setError("trainer.updateError");
@@ -109,14 +112,14 @@ export function useWorkspaceData({
       controller.abort();
       activeLoad.current?.abort();
     };
-  }, [loadAccount, loadGuestCatalog, restorePractice, returnTo, selectTab, surface, tour, sessionUser]);
+  }, [accountFetch, loadAccount, loadGuestCatalog, restorePractice, returnTo, selectTab, surface, tour, sessionUser]);
 
   function isCurrentAccount() {
     return Boolean(viewer && viewer.id === owner.current?.id);
   }
 
   return {
-    isCurrentAccount, allPhrases, setPhrases, catalogCards, pendingSaveItem, viewer, loading, loadAccount, returnTo,
+    accountFetch, isCurrentAccount, allPhrases, setPhrases, catalogCards, pendingSaveItem, viewer, loading, loadAccount, returnTo,
     busyId, setBusyId, error, setError, noticeText, setNotice,
   };
 }

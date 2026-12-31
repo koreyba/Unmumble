@@ -1,3 +1,5 @@
+import { bindMobilePracticeRequest } from "../../lib/vocabulary/review-request.ts";
+
 // Neither the web bundle nor third-party players need the device session secret.
 export function nativeFetch(api, base, original) {
   return async function mobileFetch(input, init) {
@@ -9,6 +11,9 @@ export function nativeFetch(api, base, original) {
     const { method, signal } = request;
     checkAbort(signal);
     const body = request.body ? await request.text() : null;
+    if (/^\/api\/(?:phrases|examples|practice-memory(?:\/(?:history|settings))?)$/.test(url.pathname)) {
+      await bindMobilePracticeRequest(url, request.headers);
+    }
     // The user may have cancelled while a large clip was being read.
     checkAbort(signal);
     const options = { path: url.pathname + url.search, method, body };

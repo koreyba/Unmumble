@@ -1,4 +1,4 @@
-import { REVIEW_ACCOUNT_HEADER, REVIEW_REQUEST_HEADER } from "@/lib/vocabulary/review-request";
+import { practiceRequest } from "@/lib/vocabulary/review-request";
 import { hasSameOrigin } from "@/lib/ai-chat/contracts";
 import { parseTimeZone } from "@/lib/vocabulary/page-filters";
 import { cleanErrorContext, PRACTICE_RATINGS, type PracticeRating } from "@/lib/vocabulary/spaced-repetition";
@@ -45,12 +45,10 @@ export function readTimeZone(
 }
 
 /** Older clients send neither header. A new client must never reconcile another account's board. */
-export function reviewRequest(request: Request, subject: string) {
-  const account = request.headers.get(REVIEW_ACCOUNT_HEADER);
-  const requestId = request.headers.get(REVIEW_REQUEST_HEADER);
-  if ((account !== null || requestId !== null) && account !== encodeURIComponent(subject)) {
-    return privateJson({ code: "review_account_changed", error: "Review account changed." }, 409);
-  }
+export async function reviewRequest(request: Request, subject: string) {
+  const client = await practiceRequest(request, subject);
+  if (client instanceof Response) return client;
+  const { requestId } = client;
   if (requestId !== null && !readBoundedId(requestId)) {
     return privateJson({ error: "Invalid review request ID." }, 400);
   }

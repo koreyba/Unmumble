@@ -1,3 +1,4 @@
+import { practiceRequest } from "@/lib/vocabulary/review-request";
 import { getD1 } from "@/db";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
 import { readPhraseDetail, readPhraseList } from "@/lib/vocabulary/phrase-list-query";
@@ -35,6 +36,8 @@ function containsCatalogMetadata(payload: Record<string, unknown>) {
 export async function GET(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
+  const client = await practiceRequest(request, user.subject);
+  if (client instanceof Response) return client;
 
   try {
     const db = getD1();
@@ -54,6 +57,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
+  const client = await practiceRequest(request, user.subject);
+  if (client instanceof Response) return client;
 
   try {
     const payload = (await request.json()) as Record<string, unknown>;
@@ -88,6 +93,8 @@ export async function POST(request: Request) {
 export async function PUT(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
+  const client = await practiceRequest(request, user.subject);
+  if (client instanceof Response) return client;
   const payload = await request.json().catch(() => null) as {
     id?: unknown; text?: unknown; translation?: unknown;
     previous?: { text?: unknown; translation?: unknown };
@@ -117,6 +124,8 @@ export async function PUT(request: Request) {
 export async function PATCH(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
+  const client = await practiceRequest(request, user.subject);
+  if (client instanceof Response) return client;
 
   try {
     const payload = (await request.json()) as {
@@ -175,6 +184,8 @@ export async function PATCH(request: Request) {
 export async function DELETE(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
+  const client = await practiceRequest(request, user.subject);
+  if (client instanceof Response) return client;
 
   try {
     const id = cleanText(new URL(request.url).searchParams.get("id"));

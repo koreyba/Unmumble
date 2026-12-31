@@ -143,3 +143,34 @@ it("rejects a stale account on both mutations and the follow-up read", async () 
   expect(await events(bob)).toEqual([]);
   expect(read).not.toHaveBeenCalled();
 });
+
+it("carries Review receipts and account checks through the mobile path/body bridge without exposing account IDs", async () => {
+  const { nativeFetch } = await import("../../mobile/src/transport.js");
+  const { reviewAccountHeaders } = await import("../../lib/vocabulary/review-request");
+  const seen: string[] = [];
+  let subject = alice;
+  const mobile = nativeFetch({
+    async request({ path, method, body }: { path: string; method: "GET" | "POST"; body: string | null }) {
+      seen.push(path);
+      const response = await { GET, POST }[method](new Request(origin + path, {
+        method, body, headers: { origin, [AUTHENTICATED_USER_HEADER]: encodeUserContext({ subject, email: "", name: subject }) },
+      }));
+      return { status: response.status, body: await response.text() };
+    },
+  }, new URL("https://localhost/"), () => { throw new Error("unexpected browser request"); });
+  const url = "/api/practice-memory";
+  const requestId = crypto.randomUUID();
+  const headers = reviewAccountHeaders(alice);
+  const rating = {
+    method: "POST", headers: { ...headers, "X-Practice-Request": requestId }, body: JSON.stringify({ phraseId, rating: "good" }),
+  };
+  expect(await (await mobile(url, rating)).json()).toMatchObject({ receipt: { requestId } });
+  expect((await mobile(url + "?timeZone=UTC", { headers })).status).toBe(200);
+  subject = bob;
+  expect((await mobile(url + "?timeZone=UTC", { headers })).status).toBe(409);
+  expect((await mobile(url, rating)).status).toBe(409);
+  expect(await events(bob)).toEqual([]);
+  expect(seen).toHaveLength(4);
+  expect(seen.every(path => !path.includes(alice) && !path.includes("..") && path.startsWith(url))).toBe(true);
+  expect(seen[1]).not.toBe(seen[2]);
+});

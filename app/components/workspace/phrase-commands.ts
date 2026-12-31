@@ -13,8 +13,8 @@ export type PhraseMutationResponse = {
   translationPending?: boolean;
 };
 
-async function writePhrase(method: "POST" | "PATCH", body: object, fallback: string) {
-  const response = await fetch("/api/phrases", {
+async function writePhrase(accountFetch: typeof fetch, method: "POST" | "PATCH", body: object, fallback: string) {
+  const response = await accountFetch("/api/phrases", {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -24,16 +24,16 @@ async function writePhrase(method: "POST" | "PATCH", body: object, fallback: str
   return data;
 }
 
-export function addPhrase({ text, translation }: PhraseEdit) {
-  return writePhrase("POST", { text, translation: translation || undefined }, "Could not add the phrase.");
+export function addPhrase(accountFetch: typeof fetch, { text, translation }: PhraseEdit) {
+  return writePhrase(accountFetch, "POST", { text, translation: translation || undefined }, "Could not add the phrase.");
 }
 
-export function updateStatus(id: string, status: PhraseStatus) {
-  return writePhrase("PATCH", { id, status }, "Could not update the phrase status.");
+export function updateStatus(accountFetch: typeof fetch, id: string, status: PhraseStatus) {
+  return writePhrase(accountFetch, "PATCH", { id, status }, "Could not update the phrase status.");
 }
 
-export async function editPhrase(phrase: Phrase, edit: PhraseEdit) {
-  const response = await fetch("/api/phrases", {
+export async function editPhrase(accountFetch: typeof fetch, phrase: Phrase, edit: PhraseEdit) {
+  const response = await accountFetch("/api/phrases", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -48,9 +48,9 @@ export async function editPhrase(phrase: Phrase, edit: PhraseEdit) {
   return { id: data.id, context: data.context };
 }
 
-export async function deletePhrase(phrase: Phrase, swiped: boolean, onConflict: () => void) {
+export async function deletePhrase(accountFetch: typeof fetch, phrase: Phrase, swiped: boolean, onConflict: () => void) {
   const { text, translation, context, status, updated_at } = phrase;
-  const response = await fetch(`/api/phrases?id=${encodeURIComponent(phrase.id)}`, {
+  const response = await accountFetch(`/api/phrases?id=${encodeURIComponent(phrase.id)}`, {
     method: "DELETE",
     keepalive: swiped,
     ...(swiped && {

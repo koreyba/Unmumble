@@ -24,7 +24,7 @@ export function usePhraseEditor({
   data, filters, tour, phrases, pending, selectPracticeTab, handleUndoRemoval, loadReviewBoard,
 }: Options) {
   const {
-    allPhrases, setPhrases, isCurrentAccount, viewer, loading, loadAccount, busyId, setBusyId, setError, setNotice,
+    accountFetch, allPhrases, setPhrases, isCurrentAccount, viewer, loading, loadAccount, busyId, setBusyId, setError, setNotice,
   } = data;
   const {
     surface, focus, practiceSearch, setPracticeSearch, practiceSources, setPracticeSources, setSelectedMechanisms,
@@ -73,7 +73,7 @@ export function usePhraseEditor({
     setError("");
     setNotice("");
     try {
-      const data = await addPhrase({ text, translation });
+      const data = await addPhrase(accountFetch, { text, translation });
       if (!isCurrentAccount()) return;
       const nextStatus = data.status || "to_learn";
       showSavedPhrase(nextStatus);
@@ -156,7 +156,7 @@ export function usePhraseEditor({
       edited.ipa = "";
       edited.catalog_order = null;
     }
-    const data = await editPhrase(phrase, edit);
+    const data = await editPhrase(accountFetch, phrase, edit);
     if (!isCurrentAccount()) return;
     edited.id = data.id;
     if (typeof data.context === "string") edited.context = data.context;

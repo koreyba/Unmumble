@@ -127,7 +127,7 @@ class SQLiteD1Database {
   }
 }
 
-function createFixture() {
+function createFixture({ replySlotId } = {}) {
   assert.equal(
     typeof repositoryModule.createAiChatRepository,
     "function",
@@ -166,7 +166,7 @@ function createFixture() {
     createId: (kind) => `${kind}-${++id}`,
     now: () => new Date(milliseconds++).toISOString(),
   };
-  const repository = repositoryModule.createAiChatRepository(database, options);
+  const repository = repositoryModule.createAiChatRepository(database, { ...options, replySlotId });
   const vocabulary = vocabularyModule.createVocabularyRepository(database, options);
   return { database, repository, sqlite, vocabulary };
 }
@@ -1440,6 +1440,65 @@ test("finishTurn recovers its exact completion after an ambiguous D1 response", 
     stepCount: 3,
     toolCallCount: 2,
   });
+});
+
+test("reply quota and completion roll back together and settle once after a lost response", async () => {
+  const { database, repository, sqlite } = createFixture({ replySlotId: "reply-1" });
+  const chat = await repository.createChat("user-a");
+  const started = await repository.beginTurn("user-a", chat.id, {
+    clientMessageId: "charged", content: "Try.", practiceContext: [],
+  });
+  sqlite.prepare(`
+    INSERT INTO ai_reply_slots (id, user_id, period, attempt_id, expires_at)
+    VALUES ('reply-1', 'user-a', 1, ?, 1000)
+  `).run(started.attempt.id);
+  const finish = () => repository.finishTurn("user-a", chat.id, "charged", {
+    attemptId: started.attempt.id, content: "Done.", provider: "test", model: "test/model",
+  });
+  const counters = "SELECT used FROM usage_counters WHERE user_id = 'user-a' AND metric = 'turns' AND period = 1";
+  const slot = sqlite.prepare("SELECT attempt_id FROM ai_reply_slots WHERE id = 'reply-1'");
+  database.throwBeforeNextSqlContaining = "DELETE FROM ai_reply_slots";
+  await assert.rejects(finish(), /Simulated D1 statement failure/);
+  assert.equal(sqlite.prepare(counters).get(), undefined);
+  assert.equal(slot.get().attempt_id, started.attempt.id);
+  assert.equal((await repository.getChat("user-a", chat.id)).messages.at(-1).status, "pending");
+  assert.equal(sqlite.prepare("SELECT status FROM ai_chat_assistant_attempts WHERE id = ?")
+    .get(started.attempt.id).status, "pending");
+
+  const lost = database.loseResponseWhen(counters);
+  const completed = await finish();
+  assert.equal(lost.hits, 1);
+  assert.equal(completed.assistant.content, "Done.");
+  assert.equal(completed.attempt.status, "complete");
+  assert.deepEqual(await finish(), completed);
+  assert.equal(slot.get(), undefined);
+  assert.equal(sqlite.prepare(counters).get().used, 1);
+});
+
+test("cancellation recovers a lost commit response and wins against an in-flight provider write", async () => {
+  const { database, repository } = createFixture();
+  const chat = await repository.createChat("user-a");
+  const started = await repository.beginTurn("user-a", chat.id, {
+    clientMessageId: "stop-race", content: "Try.", practiceContext: [],
+  });
+  const lost = database.loseResponseWhen(
+    "SELECT 1 FROM ai_chat_assistant_attempts WHERE id = ? AND error_code = 'generation_cancelled'",
+    started.attempt.id,
+  );
+  let cancelled;
+  database.interleave = {
+    marker: "UPDATE ai_chat_messages",
+    action: async () => {
+      cancelled = await repository.cancelTurn("user-a", chat.id, "stop-race");
+    },
+  };
+  const late = await repository.finishTurn("user-a", chat.id, "stop-race", {
+    attemptId: started.attempt.id, content: "Late.", provider: "test", model: "test/model",
+  });
+  assert.equal(lost.hits, 1);
+  assert.equal(cancelled.attempt.errorCode, "generation_cancelled");
+  assert.deepEqual(late, cancelled);
+  assert.deepEqual(await repository.cancelTurn("user-a", chat.id, "stop-race"), cancelled);
 });
 
 test("cancelling an active owned turn immediately persists a retryable terminal state", async () => {

@@ -1,3 +1,4 @@
+import { directoryFilter } from "./directory-filter";
 import { monthBounds, monthlyAttempts, type AiCost } from "./ai-costs";
 import { resolveAccess, type PaidSource } from "./access";
 import { defaultPlan, type BillingEnv, type PaidPlan } from "./plans";
@@ -5,32 +6,6 @@ import { defaultPlan, type BillingEnv, type PaidPlan } from "./plans";
 export type Profile = { id: string; createdAt: string; name: string; email: string };
 export const pageSize = 20;
 type Row = Profile & AiCost & { giftPlan: PaidPlan | null; until: number | null; sources: string };
-
-// SQLite lower() only folds ASCII. Match single-code-point case pairs in
-// international names and escape the GLOB operators in the search term.
-function namePattern(value: string) {
-  const pattern = Array.from(value, char => {
-    if (char === "*" || char === "?" || char === "[") return "[" + char + "]";
-    const lower = char.toLowerCase(), upper = char.toUpperCase();
-    if (upper === "Σ") return "[σςΣ]";
-    return lower !== upper && [...lower].length === 1 && [...upper].length === 1
-      ? "[" + lower + upper + "]" : char;
-  }).join("");
-  return "*" + pattern + "*";
-}
-
-function directoryFilter(search: string) {
-  // Avoid evaluating both predicates on every user for the initial directory.
-  if (!search) return { where: "", parameters: [] };
-  // ASCII case folding is identical for ordinary names and addresses. Expanding
-  // a complete email to [aA][bB]... can exceed D1's GLOB pattern limit.
-  const ascii = /^[ -~]+$/.test(search);
-  const name = ascii ? "instr(lower(display_name), lower(?)) > 0" : "display_name GLOB ?";
-  return {
-    where: " WHERE instr(lower(email), lower(?)) > 0 OR " + name,
-    parameters: [search, ascii ? search : namePattern(search)],
-  };
-}
 
 export async function listAccounts(env: BillingEnv, search: string, page: number) {
   // Select IDs first so only the visible page joins attempts. Keep billing

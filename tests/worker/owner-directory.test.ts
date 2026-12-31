@@ -151,3 +151,20 @@ it("reads the page, plans and month in one batch without reading attempts from l
   for (let i = 0; i < 10; i++) await addAiAttempt("extra-" + i, "59", first, 5);
   expect(await firstPage()).toBe(baseline);
 });
+
+it("matches long international names contiguously even when case pairs exceed one D1 GLOB", async () => {
+  const name = "Олександр Марченко Σίσυφος [*]?";
+  await db.batch([
+    profile("A", first, "", "Contact: " + name),
+    profile("B", first, "", "Олександр Петро Марченко Σίσυφος [*]?"),
+    profile("C", first, "", name.replace("[*]?", "123")),
+    profile("D", first, "", "Олександр " + name.toUpperCase()),
+    profile("E", first, "", "А".repeat(254)),
+  ]);
+  const result = await listAccounts(env, name.toLowerCase(), 0);
+  expect(result.users.map(member => member.id)).toEqual(["A", "D"]);
+  for (const length of [8, 9, 254]) {
+    const page = await listAccounts(env, "а".repeat(length), 0);
+    expect(page.users.map(member => member.id)).toEqual(["E"]);
+  }
+});

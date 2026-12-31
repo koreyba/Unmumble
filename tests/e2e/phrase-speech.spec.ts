@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { stubAccount } from "./helpers/account";
+import { stubAccount, stubPracticeSession } from "./helpers/account";
 import { stubCatalog } from "./helpers/catalog";
 import { makeReviewBoard } from "./helpers/review";
 
@@ -64,7 +64,7 @@ test("Practice pronounces just the term, switches instantly and stops on a secon
     { id: "one", text: "snap", translation: "щёлкать", context: "She snapped her fingers." },
     { id: "two", text: "catch up", translation: "наверстать", context: "" },
   ].map(item => ({ ...item, sourceType: "custom", status: "learning_now", analysis: null }));
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases", route => route.fulfill({ json: { user, phrases } }));
   const requests: string[] = [];
   page.on("request", request => {

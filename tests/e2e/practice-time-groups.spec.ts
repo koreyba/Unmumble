@@ -1,7 +1,7 @@
 import { center, drag as dragToTarget } from "./helpers/practice-drag";
 import { expect, test } from "@playwright/test";
 import { makeReviewBoard } from "./helpers/review";
-import { stubAccount } from "./helpers/account";
+import { stubAccount, stubPracticeSession } from "./helpers/account";
 
 function daysAgoIso(days: number) {
   const now = new Date();
@@ -76,7 +76,7 @@ test("signed-in account bucket drag persists updated_at and rolls back on failur
   ];
   const original = phrases[1].updated_at;
   const patches: Array<{ id: string; status: string; updated_at?: string }> = [];
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases", route => {
     if (route.request().method() === "GET") return route.fulfill({ json: { user, phrases } });
     const body = route.request().postDataJSON();

@@ -1,6 +1,6 @@
 import { swipe } from "./helpers/swipe";
 import { expect, test, type Page } from "@playwright/test";
-import { stubAccount } from "./helpers/account";
+import { stubAccount, stubPracticeSession } from "./helpers/account";
 
 async function openPractice(page: Page, count = 2) {
   const customPhrases = Array.from({ length: count }, (_, i) => ({
@@ -78,7 +78,7 @@ test("account deletes wait for Undo, then persist or restore a failed swipe", as
   const phrase = { id: "word", text: "saved word", status: "learnt", sourceType: "custom", translation: "слово", context: "", updated_at: "2026-01-01T12:00:00.000Z" };
   const deletes: string[] = [];
   let firstDeleteAt = 0;
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases*", route => {
     const req = route.request();
     if (req.method() === "GET") return route.fulfill({ json: { user, phrases: [phrase] } });

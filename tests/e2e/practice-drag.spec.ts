@@ -1,6 +1,6 @@
 import { center, drag } from "./helpers/practice-drag";
 import { expect, test } from "@playwright/test";
-import { stubAccount } from "./helpers/account";
+import { stubAccount, stubPracticeSession } from "./helpers/account";
 
 test("new and dragged phrases lead the destination queue across reloads", async ({ page, isMobile }) => {
   await stubAccount(page);
@@ -48,7 +48,7 @@ test("an account move puts an older phrase first and the menu can send it back",
     created_at: `2025-01-0${index + 1}T00:00:00Z`, updated_at: `2025-01-0${index + 1}T00:00:00Z`,
     translation: "", pattern: "", ipa: "", context: "", analysis: null,
   }));
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases", route => {
     if (route.request().method() === "GET") return route.fulfill({ json: { user, phrases } });
     const { id, status } = route.request().postDataJSON();
@@ -86,7 +86,7 @@ test("a scrolled account list only saves valid drops and rolls back a failed sav
   const moves: unknown[] = [];
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases", async route => {
     if (route.request().method() === "GET") return route.fulfill({ json: { user, phrases } });
     moves.push(route.request().postDataJSON());

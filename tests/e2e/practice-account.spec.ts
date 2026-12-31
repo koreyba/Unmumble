@@ -37,3 +37,12 @@ test("adding a phrase sends the original account and cannot keep editing after a
   expect(owners).toEqual(["learner", "learner"]);
   await expect(page.getByRole("searchbox")).toHaveCount(0);
 });
+
+test("a 401 from Review closes the signed-in workspace even on a list tab", async ({ page }) => {
+  await stubAccount(page, { phrases: [{ id: "p", text: "private phrase", status: "learning_now" }] });
+  await page.route("**/api/practice-memory**", route => route.fulfill({ status: 401, json: { error: "unauthorized" } }));
+  await page.goto("/practice");
+  await expect(page.getByRole("alert")).toContainText(/Your account changed/);
+  await expect(page.getByRole("searchbox")).toHaveCount(0);
+  await expect(page.getByText("private phrase", { exact: true })).toHaveCount(0);
+});

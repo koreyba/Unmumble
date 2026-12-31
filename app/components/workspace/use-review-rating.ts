@@ -93,7 +93,7 @@ export function useReviewRating({
           whenLabel,
           movedToLearned,
         });
-      });
+      }, item.practice && board?.autoMoveToLearned && rating !== "again" ? "auto" : undefined);
     } catch (reason) {
       motion.clearPendingDepart();
       motion.prepareFlip();
@@ -189,15 +189,15 @@ export function useReviewRating({
     setUndoingId(phraseId);
     setLocalError("");
     try {
-      await save(undo.method, undo.body, t("repeat.historyError"), (_, nextBoard) => {
+      await save(undo.method, undo.body, t("repeat.historyError"), (_, nextBoard, recovered) => {
         motion.prepareRestore(phraseId);
         onBoardChange(nextBoard);
-        if (movedToLearned && findBoardItem(nextBoard, phraseId)) {
+        if (!recovered && movedToLearned && findBoardItem(nextBoard, phraseId)) {
           onPhraseChange(phraseId, { status: "learning_now", updated_at: nextBoard.evaluatedAt });
         }
         setRestoredId(phraseId);
         setLastOutcome(null);
-      });
+      }, movedToLearned ? "undo" : undefined);
     } catch (reason) {
       setLocalError(reason instanceof Error ? reason.message : t("repeat.historyError"));
     } finally {

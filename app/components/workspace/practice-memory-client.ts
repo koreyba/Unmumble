@@ -1,3 +1,4 @@
+import { REVIEW_ACCOUNT_HEADER } from "@/lib/vocabulary/review-request";
 import { parseTimeZone } from "@/lib/vocabulary/page-filters";
 
 export function getBrowserTimeZone(): string | undefined {
@@ -36,6 +37,13 @@ export async function requestPracticeJson<T>(
       : response.status === 401 || data?.code === "review_account_changed" ? "repeat.accountChanged"
       : data?.error || fallbackError;
     throw new PracticeRequestError(message, response.status);
+  }
+  if (url.startsWith("/api/phrases?")) {
+    const expected = new Headers(init?.headers).get(REVIEW_ACCOUNT_HEADER);
+    const { user } = data as { user?: { id: string } | null };
+    if (expected && user !== undefined && (!user || encodeURIComponent(user.id) !== expected)) {
+      throw new PracticeRequestError("repeat.accountChanged", 409);
+    }
   }
   return data;
 }

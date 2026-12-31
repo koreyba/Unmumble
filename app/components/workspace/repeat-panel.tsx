@@ -86,7 +86,7 @@ export function RepeatPanel({
   } = useReviewHistory({
     ...write, onOpen: () => setOpenHelpId(null), onDelete: rating.forgetEvent,
   });
-  const { recovery, save } = useReviewCommand(accountId, request, (fresh) => {
+  const { recovery, save } = useReviewCommand(accountId, request, onPhraseChange, (fresh) => {
     closeHistory();
     motion.clearPendingDepart();
     rating.unconfirmed(fresh);

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import type { PhraseChange } from "./review-action-types";
+import { readReviewPosition, type ReviewMove } from "./review-position";
 import type { TodayProgress } from "@/lib/progress/today";
 import { reviewAccountHeaders, REVIEW_REQUEST_HEADER } from "@/lib/vocabulary/review-request";
 import type { PracticeRating, ReviewBoard } from "@/lib/vocabulary/spaced-repetition";
@@ -27,6 +29,7 @@ type Recovery = { saved: boolean; retry?: () => void };
 export function useReviewCommand(
   accountId: string | undefined,
   request: typeof requestPracticeJson,
+  onPhraseChange: PhraseChange,
   onUnconfirmed: (board: ReviewBoard) => void,
 ) {
   const active = useRef<AbortController | null>(null);
@@ -35,9 +38,10 @@ export function useReviewCommand(
 
   async function save(
     method: "POST" | "PATCH" | "DELETE",
-    body: object,
+    body: { phraseId: string },
     error: string,
-    onSaved: (data: Reply, board: ReviewBoard) => void,
+    onSaved: (data: Reply, board: ReviewBoard, recovered?: boolean) => void,
+    move?: ReviewMove,
   ) {
     active.current?.abort();
     const controller = new AbortController();
@@ -77,18 +81,23 @@ export function useReviewCommand(
       const saved = Boolean(confirmed);
       setRecovery(current => current && { saved });
       let board: ReviewBoard;
+      let position;
       try {
-        board = await request<ReviewBoard>(
-          practiceMemoryUrl(getBrowserTimeZone()), { cache: "no-store", signal, headers }, error,
-        );
+        const init = { cache: "no-store", signal, headers } as const;
+        board = await request<ReviewBoard>(practiceMemoryUrl(getBrowserTimeZone()), init, error);
         if (!Array.isArray(board.dueToday)) throw new Error(error);
+        if (signal.aborted) return;
+        if (move === "undo" || !confirmed) {
+          position = await readReviewPosition(request, init, board, body.phraseId, move);
+        }
       } catch {
         if (!signal.aborted) setRecovery({ saved, retry: refresh });
         return;
       }
       if (signal.aborted) return;
       setRecovery(null);
-      if (confirmed) onSaved(confirmed, board);
+      if (position) onPhraseChange(body.phraseId, position);
+      if (confirmed) onSaved(confirmed, board, true);
       else onUnconfirmed(board);
     }
 

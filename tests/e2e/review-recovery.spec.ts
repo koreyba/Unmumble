@@ -199,3 +199,53 @@ test("a reply for another request cannot provide a board, Undo target or XP", as
   await expect(page.getByText(/\+1 XP/)).toHaveCount(0);
   expect(calls).toEqual(["POST", "GET"]);
 });
+
+for (const action of ["lost rating", "confirmed undo", "lost undo"]) {
+  test(action + " reconciles the moved card and its actual queue timestamp without reloading Practice", async ({ page }) => {
+    const learned = makeReviewBoard({ dueToday: [], problematic: [], upcoming: [] });
+    const mature = makeReviewBoard({ ...due, dueToday: [{
+      ...defaultDueItem, nextDays: { ...defaultDueItem.nextDays, good: 95 },
+    }] });
+    const undo = action !== "lost rating";
+    const methods: string[] = [];
+    let board = mature;
+    const row = await start(page, async route => {
+      if (route.request().method() === "GET") return route.fulfill({ json: board });
+      methods.push(route.request().method());
+      board = learned;
+      if (!undo) return route.abort("connectionreset");
+      return route.fulfill({ json: {
+        board, result: { movedToLearned: true, eventId: "e-1", practice: defaultDueItem.practice },
+      } });
+    });
+    const stamp = "2026-12-21T11:00:00.000Z";
+    let removed = "";
+    await page.route("**/api/phrases*", route => {
+      const req = route.request();
+      if (req.method() === "DELETE") {
+        removed = req.postDataJSON().previous.updated_at;
+        return route.fulfill({ json: {} });
+      }
+      methods.push(req.method() + " " + new URL(req.url()).search + " " + req.headers()["x-practice-account"]);
+      return route.fulfill({ json: { user: { id: "learner" }, phrases: [{
+        id: "p-due", status: undo ? "learning_now" : "learnt", updated_at: stamp,
+      }] } });
+    });
+    await page.route("**/api/practice-memory/history", route => {
+      methods.push(route.request().method());
+      board = mature;
+      return action === "lost undo" ? route.abort("connectionreset") : acknowledge(route, { deleted: true });
+    });
+    await row.getByRole("button", { name: "Show translation" }).click();
+    await row.getByRole("button", { name: /Good/ }).click();
+    if (undo) await page.getByRole("button", { name: "Undo" }).click();
+    if (action.includes("lost")) await expect(page.getByText(/Could not confirm/)).toBeVisible();
+    else await expect(row).toBeVisible();
+    expect(methods).toEqual(["POST", ...(undo ? ["DELETE"] : []), "GET ?id=p-due learner"]);
+    await page.getByRole("tab", { name: undo ? /Learning Now/ : /Learned/ }).click();
+    await expect(page.locator(".phrase-row__text")).toHaveText("run into");
+    await page.getByRole("button", { name: "Options" }).click();
+    await page.getByRole("button", { name: "Remove from Practice" }).click();
+    await expect.poll(() => removed, { timeout: 8000 }).toBe(stamp);
+  });
+}

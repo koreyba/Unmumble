@@ -1,4 +1,4 @@
-import type { Phrase, PhraseStatus } from "./model";
+import type { Phrase, PhraseStatus, RemovalSnapshot } from "./model";
 import type { PhraseEdit } from "./phrase-editor";
 
 export type PhraseMutationResponse = {
@@ -48,14 +48,14 @@ export async function editPhrase(accountFetch: typeof fetch, phrase: Phrase, edi
   return { id: data.id, context: data.context };
 }
 
-export async function deletePhrase(accountFetch: typeof fetch, phrase: Phrase, swiped: boolean, onConflict: () => void) {
-  const { text, translation, context, status, updated_at } = phrase;
+export async function deletePhrase(accountFetch: typeof fetch, phrase: RemovalSnapshot, swiped: boolean, onConflict: () => void) {
+  const { text, translation, context, status, updated_at, boardEvaluatedAt } = phrase;
   const response = await accountFetch(`/api/phrases?id=${encodeURIComponent(phrase.id)}`, {
     method: "DELETE",
     keepalive: swiped,
     ...(swiped && {
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ previous: { text, translation, context, status, updated_at } }),
+      body: JSON.stringify({ previous: { text, translation, context, status, updated_at, boardEvaluatedAt } }),
     }),
   });
   if (swiped && response.status === 409) onConflict();

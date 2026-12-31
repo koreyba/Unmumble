@@ -1,3 +1,4 @@
+import { reviewEvaluatedAt } from "./helpers/review";
 import { swipe } from "./helpers/swipe";
 import { expect, test, type Page } from "@playwright/test";
 import { stubAccount, stubPracticeSession } from "./helpers/account";
@@ -84,6 +85,7 @@ test("account deletes wait for Undo, then persist or restore a failed swipe", as
     if (req.method() === "GET") return route.fulfill({ json: { user, phrases: [phrase] } });
     expect(req.postDataJSON()).toEqual({ previous: {
       text: phrase.text, status: phrase.status, translation: phrase.translation, context: "", updated_at: phrase.updated_at,
+      boardEvaluatedAt: reviewEvaluatedAt,
     } });
     if (!firstDeleteAt) firstDeleteAt = Date.now();
     deletes.push(req.method() + " " + new URL(req.url()).searchParams.get("id"));

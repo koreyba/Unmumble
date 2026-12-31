@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { env } from "cloudflare:workers";
+import { recordPracticeReviews } from "@/lib/vocabulary/spaced-repetition";
 import { GET, PUT, DELETE } from "@/app/api/phrases/route";
 
 const db = env.DB;
@@ -40,6 +41,18 @@ beforeEach(async () => {
 });
 
 for (const id of ["swipe-custom", "swipe-preset"]) {
+  it("preserves a rating newer than the swiped board for " + id, async () => {
+    const previous = { ...await current(id), boardEvaluatedAt: "2026-12-31T12:00:00.000Z" };
+    const result = await recordPracticeReviews(db, user.subject, [{ phraseId: id, rating: "good" }],
+      new Date("2026-12-31T12:00:01.000Z"));
+    expect(result.results[0].ok).toBe(true);
+    expect((await DELETE(request("DELETE", id, { previous }))).status).toBe(409);
+    expect(await db.prepare("SELECT last_rating FROM phrase_practice_state WHERE user_id = ? AND phrase_id = ?")
+      .bind(user.subject, id).first("last_rating")).toBe("good");
+    const fresh = { ...previous, boardEvaluatedAt: "2026-12-31T12:00:02.000Z" };
+    expect((await DELETE(request("DELETE", id, { previous: fresh }))).status).toBe(200);
+  });
+
   it("preserves a concurrent translation edit during Undo for " + id, async () => {
     const previous = await current(id);
     const saved = await PUT(request("PUT", id, { id, text: previous.text, translation: "later edit", previous }));

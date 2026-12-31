@@ -1,18 +1,18 @@
-import { phraseDetail, type Phrase, type Surface } from "./model";
+import { phraseDetail, type Phrase, type RemovalSnapshot, type Surface } from "./model";
 import { useSwipeRemoval } from "./use-swipe-removal";
 import { practiceTimeBucket, type PracticeTimeBucket } from "@/lib/practice-time-groups";
 import type { WorkspaceData } from "./use-workspace-data";
 import type { usePracticeMotion } from "./use-practice-motion";
 import { deletePhrase } from "./phrase-commands";
 
-export function useWorkspaceRemoval(surface: Surface, focus: boolean, data: WorkspaceData, loadReviewBoard: () => Promise<void>) {
+export function useWorkspaceRemoval(surface: Surface, focus: boolean, data: WorkspaceData, loadReviewBoard: () => Promise<void>, boardEvaluatedAt?: string) {
   const { viewer, allPhrases, setPhrases, setBusyId, setError, setNotice, loadAccount, isCurrentAccount } = data;
-  const swipe = useSwipeRemoval(allPhrases, async batch => {
+  const swipe = useSwipeRemoval(allPhrases, boardEvaluatedAt, async batch => {
     await Promise.all(batch.map(phrase => removePhrase(phrase)));
   });
 
   // Swiped cards were already animated and hidden at the start of the Undo window.
-  async function removePhrase(phrase: Phrase, motion?: ReturnType<typeof usePracticeMotion>) {
+  async function removePhrase(phrase: RemovalSnapshot, motion?: ReturnType<typeof usePracticeMotion>) {
     const swiped = !motion;
     const removingRect = surface === "practice" && motion ? motion.findPracticeRowRect(phrase.id) : null;
     if (!swiped) {

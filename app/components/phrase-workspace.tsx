@@ -83,7 +83,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     else if (viewer) void loadReviewBoard();
   }
 
-  const removal = useWorkspaceRemoval(surface, focus, data, loadReviewBoard);
+  const removal = useWorkspaceRemoval(surface, focus, data, loadReviewBoard, reviewBoard?.evaluatedAt);
   const { phrases, pending } = removal;
   const notice = tour || pending.length ? "" : noticeText;
 

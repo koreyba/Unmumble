@@ -40,7 +40,7 @@ type WorkspaceProps = { surface: Surface; focus?: boolean; tour?: boolean };
 
 export function PhraseWorkspace({ surface, focus, tour: replay = false }: WorkspaceProps) {
   const { entry, exitTour } = useWorkspaceEntry(surface === "practice", replay);
-  return <WorkspaceContent key={entry?.tour ? "tour" : "list"} surface={surface} focus={entry?.tour || focus}
+  return <WorkspaceContent key={entry?.tour ? "tour" : entry?.user?.id ?? "list"} surface={surface} focus={entry?.tour || focus}
     sessionUser={entry?.user} tour={entry?.tour} onExitTour={exitTour} tourSaveFailed={entry?.saveFailed} />;
 }
 
@@ -52,7 +52,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
   const t = useTranslate();
   const preferences = useWorkspacePreferences(surface, tour);
   const { activeTab, reviewOpen, selectTab, restorePractice, phraseSort, collapsedByTab, expandTimeBuckets } = preferences;
-  const review = useReviewBoard();
+  const review = useReviewBoard(sessionUser?.id);
   const { reviewBoard, loadReviewBoard, setReviewBoard } = review;
   const data = useWorkspaceData({ surface, tour, sessionUser, loadReviewBoard, restorePractice, selectTab });
   const { allPhrases, catalogCards, pendingSaveItem, viewer, loading, returnTo, busyId, error, noticeText, setNotice } = data;

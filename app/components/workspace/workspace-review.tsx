@@ -36,7 +36,8 @@ export function WorkspaceReview({
   }
   return (
     <RepeatPanel
-      key={tour ? reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0 : undefined}
+      key={tour ? reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0 : viewer?.id}
+      accountId={tour ? undefined : viewer?.id}
       onReveal={tour ? () => setTourRevealed(true) : undefined}
       request={tour ? requestTourReview : requestReview}
       showProgress={!tour && Boolean(viewer)}
@@ -48,7 +49,8 @@ export function WorkspaceReview({
       onDepartGhost={launchRowGhost}
       onPhraseChange={applyReviewChange}
       onPrepareOpen={speech.stop}
-      onRetry={tour ? loadTourReview : loadReviewBoard}
+      onRetry={reviewError === "repeat.accountChanged"
+        ? () => window.location.reload() : tour ? loadTourReview : loadReviewBoard}
       onSpeak={speech.toggle}
       searchQuery={practiceSearch}
       speakingId={speech.speakingId}

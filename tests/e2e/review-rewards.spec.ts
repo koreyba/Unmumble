@@ -86,8 +86,8 @@ test("uncredited saves don't celebrate the same goal twice", async ({ page }) =>
   await expect(page.locator(".repeat-reward")).toHaveCount(0);
 });
 
-test("failed requests never advertise XP", async ({ page }) => {
+test("a server error leaves the save unconfirmed and never advertises XP", async ({ page }) => {
   await practice(page, null);
-  await expect(page.getByText("Save failed")).toBeVisible();
+  await expect(page.getByText(/Could not confirm/)).toBeVisible();
   await expect(page.locator(".repeat-reward")).toHaveCount(0);
 });

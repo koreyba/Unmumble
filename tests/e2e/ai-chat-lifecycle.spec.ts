@@ -3,6 +3,31 @@ import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
 
 test.use({ serviceWorkers: "block" });
 
+test("New Chat cannot interrupt the initial conversation load", async ({ page, isMobile }) => {
+  const first = chatDetail([]);
+  const created = { ...first, id: "created", title: "Another conversation" };
+  await mockAuthenticatedChat(page, () => first);
+  const held = Promise.withResolvers<void>();
+  await page.route("**/api/ai/chats", async route => {
+    if (route.request().method() === "POST") return route.fulfill({ json: { chat: created } });
+    await held.promise;
+    await route.fulfill({ json: { generationConfigured: true, chats: [first] } });
+  });
+  await page.goto("/chat?chat=chat-1");
+  const create = page.locator(".ai-chat-new");
+  try {
+    await expect(page.locator(".ai-chat-conversation-loading")).toBeAttached();
+    await expect(create).toBeDisabled({ timeout: 1500 });
+  } finally {
+    held.resolve();
+  }
+  await expect(page.getByLabel("Your practice request")).toBeEditable();
+  if (isMobile) await page.locator(".ai-chat-mobile-chats").click();
+  await create.click();
+  await expect(page).toHaveURL(/chat=created/);
+  await expect(page.getByLabel("Your practice request")).toBeEditable();
+});
+
 test("typing a draft does not reformat the entire sidebar", async ({ page }) => {
   const count = 40;
   const detail = chatDetail([]);

@@ -86,7 +86,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
         <Button
           block
           className="ai-chat-new"
-          disabled={readOnly}
+          disabled={readOnly || initialLoading}
           icon={<PlusIcon />}
           loading={creating}
           onClick={() => void createChat()}

@@ -1,7 +1,7 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { env } from "cloudflare:workers";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
-import { beforeAll, beforeEach, expect, it } from "vitest";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/progress/badges/route";
 import { achievementIds } from "@/lib/progress/milestones";
 import { specialBadgeIds, type SpecialCollection } from "@/lib/progress/special-badges";
@@ -83,4 +83,42 @@ it("does not consume undisplayable awards on an older client", async () => {
   await getProgress(env.DB, alice, "UTC", day, { claim: true });
   expect(await collect({ ...claim, supported: ["betaTester", "future"] })).toEqual({ grants: [], pending: [] });
   expect((await collect()).pending).toMatchObject([{ badgeId: "happyAnniversary", count: 1 }]);
+});
+
+it("keeps ordinary progress when automatic grants fail, retries once and fences a recreated account", async () => {
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO progress_listens (user_id, phrase_id) SELECT ?, id FROM phrases LIMIT 1").bind(alice),
+    env.DB.prepare("INSERT INTO progress_settings (user_id, goal, league_alias) VALUES (?, 10, 'PLAYER')").bind(alice),
+  ]);
+  const baseline = await getProgress(env.DB, alice, "UTC", day);
+  expect(baseline.personal).toMatchObject({ goal: 10, stars: 1, xp: 5 });
+  const visit = () => getProgress(env.DB, alice, "UTC", day, { claim: true });
+  await env.DB.prepare(`
+    CREATE TRIGGER reject_anniversary BEFORE INSERT ON special_badge_events
+    WHEN NEW.badge_id = 'happyAnniversary' BEGIN SELECT RAISE(ABORT, 'unavailable'); END
+  `).run();
+  const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    expect(await visit()).toEqual({ ...baseline, newStars: { listened: 1 } });
+    expect(warning).toHaveBeenCalledWith("Special badge reconciliation failed");
+    expect(await collect()).toEqual({ grants: [], pending: [] });
+  } finally {
+    warning.mockRestore();
+    await env.DB.prepare("DROP TRIGGER reject_anniversary").run();
+  }
+  expect(await visit()).toEqual(baseline);
+  expect(await visit()).toEqual(baseline);
+  const delivered = await collect();
+  expect(delivered.pending).toMatchObject([{ badgeId: "happyAnniversary", count: 1 }]);
+  expect(delivered.grants).toHaveLength(1);
+
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM users WHERE id = ?").bind(alice),
+    env.DB.prepare("INSERT INTO users (id, created_at, updated_at) VALUES (?, ?, 'x')").bind(alice, day.toISOString()),
+  ]);
+  expect(await visit()).toMatchObject({ personal: { stars: 0, xp: 0 }, league: null });
+  expect(await collect()).toEqual({ grants: [], pending: [] });
+  expect((await send(alice, {
+    action: "ack", leaseId: delivered.leaseId, grantId: delivered.pending[0].grantId,
+  })).status).toBe(409);
 });

@@ -1,19 +1,8 @@
 "use client";
 
 import { LockedFeature } from "@/app/components/subscription-panel";
-
 import { useTranslate } from "@/app/components/interface-language";
-import {
-  type ReactNode,
-  type UIEvent as ReactUIEvent,
-  useCallback,
-  useEffect,
-  useEffectEvent,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { ArrowDownIcon, MenuIcon, RetryIcon, SparkleIcon } from "@/app/components/ai-chat-icons";
 import { ChatSelectionActions } from "@/app/components/ai-chat-selection-actions";
 import { AiChatComposer } from "@/app/components/ai-chat-composer";
@@ -23,36 +12,12 @@ import { savedExercises } from "@/lib/ai-chat/exercise/history";
 import { ReportReply } from "@/app/components/report-reply";
 import { InteractiveEnglishText } from "@/app/components/interactive-english-text";
 import { Badge, Button, EmptyState, IconButton, Notice } from "@/app/components/ui";
-import {
-  useAiChatTurnController,
-  type AiChatRefreshOptions,
-} from "@/app/components/use-ai-chat-turn-controller";
-import {
-  aiChatUiMessageText,
-  type AiChatClientDetail,
-  type AiChatUiMetadata,
-} from "@/lib/ai-chat/client";
+import { useAiChatTurnController, type AiChatRefreshOptions } from "@/app/components/use-ai-chat-turn-controller";
+import { aiChatUiMessageText, type AiChatClientDetail, type AiChatUiMetadata } from "@/lib/ai-chat/client";
 import { aiChatApiError } from "@/lib/ai-chat/client-http";
-import { isSameChatSelection, type ChatTextSelection } from "@/lib/ai-chat/selection";
 import type { ChatDraft, UpdateDraft } from "@/lib/dictation/draft";
-
-function dockedSelection() {
-  return window.matchMedia("(max-width: 760px), (pointer: coarse)").matches;
-}
-
-// The toolbar takes space from the transcript when it opens or shows a translation.
-// Only move the log enough to keep the selected line and its native handles visible.
-function revealSelection(log: HTMLElement) {
-  const selection = window.getSelection();
-  const range = selection?.rangeCount && !selection.isCollapsed && log.contains(selection.anchorNode)
-    ? selection.getRangeAt(0)
-    : log.querySelector('[data-interactive-english-word][aria-expanded="true"]');
-  if (!range) return;
-  const rect = range.getBoundingClientRect();
-  const bounds = log.getBoundingClientRect();
-  const overflow = rect.bottom + 28 - bounds.bottom;
-  if (overflow > 0 && rect.top >= bounds.top) log.scrollTop += overflow;
-}
+import { useChatSelection } from "./ai-chat/use-chat-selection";
+import { useChatScroll } from "./ai-chat/use-chat-scroll";
 
 function generationStatusLabel(cancelling: boolean, status: string, waiting: boolean) {
   if (cancelling) return "Stopping…";
@@ -105,10 +70,10 @@ export function ChatConversation({
   sidebarOpen: boolean;
 }>) {
   const t = useTranslate();
-  const [selection, setSelection] = useState<ChatTextSelection | null>(null);
   const [following, setFollowing] = useState<"reply" | "bottom" | null>("reply");
   const messageList = useRef<HTMLDivElement>(null);
   const followLatest = useCallback(() => setFollowing("reply"), []);
+  const { selection, setSelection, chooseText, dismissSelection } = useChatSelection(messageList);
   const {
     cancelling,
     messages,
@@ -139,92 +104,15 @@ export function ChatConversation({
   const [chosen, setChosen] = useState<{ latest: string; id: string } | null>(null);
   const active = chosen?.latest === latestExercise ? chosen.id : latestExercise;
 
-  // Scrolling the page as well as the log can push the composer behind the keyboard.
-  function scrollToLatest(behavior: ScrollBehavior) {
-    const log = messageList.current;
-    if (log) log.scrollTo({ top: log.scrollHeight, behavior });
-  }
-
-  // Scrolling into the follow zone must not move an exercise out from under a pointer.
-  const followIncoming = useEffectEvent(() => {
-    // A docked toolbar needs to keep the selection in view, even near the bottom.
-    if (selection && dockedSelection()) return;
-    const log = messageList.current;
-    if (!following || !log) return;
-    const latest = log.lastElementChild;
-    if (following === "reply" && latest instanceof HTMLElement && latest.classList.contains("assistant")) {
-      // The browser clamps short answers to the bottom. Stop at the first line
-      // of a long reply, even if it arrives in one update or the keyboard opens.
-      log.scrollTop = latest.offsetTop - parseFloat(getComputedStyle(log).paddingTop);
-      if (log.scrollHeight - log.clientHeight - log.scrollTop > 1) setFollowing(null);
-    } else {
-      scrollToLatest("auto");
-    }
+  const { handleMessageScroll, jumpToBottom } = useChatScroll({
+    messages, status, selection, setSelection, messageList, following, setFollowing,
   });
-  useLayoutEffect(() => { followIncoming(); }, [messages, status]);
-
-  // A growing draft or the on-screen keyboard can shrink the log without a new message.
-  useEffect(() => {
-    const log = messageList.current;
-    if (!log) return;
-    const observer = new ResizeObserver(() => followIncoming());
-    observer.observe(log);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const dismiss = () => { if (!dockedSelection()) setSelection(null); };
-    window.addEventListener("resize", dismiss);
-    return () => window.removeEventListener("resize", dismiss);
-  }, []);
-
-  useEffect(() => {
-    const log = messageList.current;
-    if (!log || !selection || !dockedSelection()) return;
-    const observer = new ResizeObserver(() => revealSelection(log));
-    observer.observe(log);
-    return () => observer.disconnect();
-  }, [selection]);
-
-  function handleMessageScroll(event: ReactUIEvent<HTMLDivElement>) {
-    const element = event.currentTarget;
-    const atBottom = element.scrollHeight - element.scrollTop - element.clientHeight <= 1;
-    setFollowing(current => atBottom ? current ?? "bottom" : null);
-    if (selection && !dockedSelection()) setSelection(null);
-  }
-
-  function chooseText(
-    messageId: string,
-    text: string,
-    context: string,
-    anchor: ChatTextSelection["anchor"],
-    wordStart?: number,
-  ) {
-    const next = { messageId, text, context, anchor, wordStart };
-    setSelection((current) => {
-      if (!current || !isSameChatSelection(current, next)) return next;
-      const samePosition = current.wordStart === wordStart
-        && current.anchor.left === anchor.left && current.anchor.top === anchor.top;
-      return samePosition ? current : next;
-    });
-  }
-
-  function dismissSelection() {
-    const range = window.getSelection();
-    const message = range?.anchorNode?.parentElement?.closest<HTMLElement>("[data-chat-message-id]");
-    if (message && message.dataset.chatMessageId === selection?.messageId) range?.removeAllRanges();
-    setSelection(null);
-  }
 
   const jumpToLatest = !following && (
     <IconButton
       className="ai-chat-jump-latest"
       label={t("chat.jump")}
-      onClick={() => {
-        setFollowing("bottom");
-        const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        scrollToLatest(reduceMotion ? "auto" : "smooth");
-      }}
+      onClick={jumpToBottom}
       pill
     >
       <ArrowDownIcon />

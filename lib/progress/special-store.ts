@@ -147,7 +147,9 @@ export async function readSpecialCollection(
     grants.push(grant);
     if (claimed) pending.push({ ...grant, count });
   }
-  return { grants: grants.reverse(), pending, ...(pending.length ? { leaseId } : {}) };
+  // Show recent pins first, but celebrate each batch in the order it was earned.
+  grants.reverse();
+  return { grants, pending, ...(pending.length ? { leaseId } : {}) };
 }
 
 export async function acknowledgeSpecialBadge(

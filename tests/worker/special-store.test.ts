@@ -92,6 +92,7 @@ it.each(["bugHunter", "coCreator"] as const)("counts distinct %s contributions a
   await Promise.all([owner(grant), owner(grant), owner(command(badge))]);
   const result = await claim();
   expect(result.pending.map(g => g.count)).toEqual([1, 2]);
+  expect(result.grants.map(g => g.grantId)).toEqual([result.pending[1].grantId, result.pending[0].grantId]);
   const revoke = correction("revoke", result.pending[0].grantId);
   expect(await owner(revoke)).toBe("ok");
   expect(await owner(grant)).toBe("ok");

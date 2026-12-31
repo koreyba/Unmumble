@@ -38,9 +38,36 @@ export type ProgressResponse = {
 };
 
 const DAY = 86_400_000;
+const FOUR_DIGIT_YEAR_START = Date.UTC(1000, 0, 1);
+const FOUR_DIGIT_YEAR_END = Date.UTC(10_000, 0, 1);
 // Arithmetic on calendar labels, never elapsed time between reviews (DST).
 const dayNumber = (date: string) => Date.parse(date + "T00:00:00Z") / DAY;
 const dayLabel = (day: number) => new Date(day * DAY).toISOString().slice(0, 10);
+
+// A batch of reviews can share an instant. Reuse just the last conversion in
+// this ordered history, never a day from another account or time zone.
+function reviewDayReader(timeZone: string) {
+  let lastInstant: string | undefined;
+  let lastLabel: string | undefined;
+  let lastDay: number | null = null;
+  return (timestamp: string) => {
+    if (timestamp === lastInstant) return lastDay;
+    const instant = Date.parse(timestamp);
+    if (!Number.isFinite(instant)) return null;
+    lastInstant = timestamp;
+    // UTC calendar labels in YYYY-MM-DD have uniform days. Other zones need
+    // the local calendar for each instant, including transitions at midnight.
+    if (timeZone === "UTC" && instant >= FOUR_DIGIT_YEAR_START && instant < FOUR_DIGIT_YEAR_END) {
+      lastLabel = undefined;
+      lastDay = Math.floor(instant / DAY);
+    } else {
+      const label = localDateOf(timestamp, timeZone);
+      if (label !== lastLabel) lastDay = dayNumber(label);
+      lastLabel = label;
+    }
+    return lastDay;
+  };
+}
 
 function practiceStreak(days: Set<number>, today: number) {
   let lastDay = -Infinity;
@@ -92,10 +119,11 @@ export function buildProgress(
   let returns = 0;
   let previous = 0;
 
+  const reviewDay = reviewDayReader(timeZone);
   for (const { phraseId, practicedAt, rating } of events) {
-    if (practicedAt > asOf || !Number.isFinite(Date.parse(practicedAt))) continue;
-    const day = dayNumber(localDateOf(practicedAt, timeZone));
-    if (day > today) continue;
+    if (practicedAt > asOf) continue;
+    const day = reviewDay(practicedAt);
+    if (day === null || day > today) continue;
     const prior = lastSeen.get(phraseId);
     if (day === prior) continue;
     lastSeen.set(phraseId, day);

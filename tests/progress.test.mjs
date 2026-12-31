@@ -41,6 +41,24 @@ test("one point per local day and card, even for a miss, with honest recall on r
   assert.equal(snapshot(intro).recall, null);
 });
 
+test("repeated instants, offsets and invalid dates keep the first rating for each local return", () => {
+  const events = [
+    card("a", 26), card("b", 26), card("c", 26),
+    { ...card("a", 27), practicedAt: "2026-03-27T99:00:00.000Z" },
+    ...["a", "b", "c"].map(phraseId => ({
+      phraseId, practicedAt: "2026-03-28T23:45:00-03:00", rating: "hard",
+    })),
+    card("a", 29, "easy", "03:00"), card("future", 31),
+  ];
+  const utc = snapshot(events);
+  assert.equal(utc.practice, 6);
+  assert.deepEqual(utc.ratings, { again: 0, hard: 3, good: 0, easy: 0 });
+  assert.deepEqual(utc.week.map(d => d.points), [0, 0, 3, 0, 0, 3, 0]);
+  assert.deepEqual(snapshot(events, {}, "Etc/UTC"), utc);
+  const west = snapshot(events, {}, "America/New_York");
+  assert.deepEqual(west.week.map(d => d.points), [0, 0, 3, 0, 3, 0, 0]);
+});
+
 test("local day boundaries survive the spring DST transition and keep the comparison window disjoint", () => {
   const p = snapshot([
     card("a", 16), card("a", 23, "again", "23:01"), card("a", 24),

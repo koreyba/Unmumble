@@ -1,7 +1,9 @@
 import { isExerciseAnswer } from "../ai-chat/exercise/protocol.ts";
 import { matchVocabulary } from "./chat.ts";
 import { milestone } from "./milestones.ts";
-import { awardsQuery, chatVocabulary, chatWindow, isSharedDemo } from "./store.ts";
+import { awardsQuery } from "./award-claims.ts";
+import { chatVocabulary, chatWindow } from "./chat-window.ts";
+import { isSharedDemo } from "./settings.ts";
 
 type Turn = { id: string; clientMessageId: string; content: string; createdAt: string };
 

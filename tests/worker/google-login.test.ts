@@ -1,0 +1,246 @@
+/// <reference types="@cloudflare/vitest-plugin/types" />
+import { env } from "cloudflare:workers";
+import { applyD1Migrations, createExecutionContext, type D1Migration } from "cloudflare:test";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { APP_SESSION_COOKIE, appSessionCookie, hashAppSessionToken, issueAppSession } from "@/lib/app-session";
+import { ensureUser } from "@/lib/auth";
+import { d1AppSessionStore } from "@/lib/d1-app-sessions";
+import { resolveGoogleAccount } from "@/lib/google-account";
+import worker from "../../worker/index";
+
+vi.mock("vinext/server/app-router-entry", () => ({ default: { fetch: () => new Response("app") } }));
+
+const origin = "https://unmumble.online";
+const accessDomain = "test-team.cloudflareaccess.com";
+const primary = {
+  ...env, ACCESS_TEAM_DOMAIN: accessDomain, ACCESS_AUD: "old-app",
+  GOOGLE_AUTH_ORIGIN: origin, GOOGLE_AUTH_MODE: "primary",
+  GOOGLE_CLIENT_ID: "test.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "test-client-secret",
+} as unknown as Env & { GOOGLE_CLIENT_ID: string; GOOGLE_AUTH_MODE?: string; GOOGLE_AUTH_ORIGIN: string; GOOGLE_CLIENT_SECRET: string };
+const pilot = { ...primary, GOOGLE_AUTH_MODE: undefined };
+const email = "learner@example.test";
+const account = { subject: "existing", name: "Original", email };
+const other = { subject: "other", name: "Other", email: "other@example.test" };
+const profile = { sub: "123", email, name: "Learner" };
+const { DB: db } = env;
+const callback = "/auth/google/callback";
+let keys: Awaited<ReturnType<typeof generateKeyPair>>;
+let params: URLSearchParams;
+let claims: Record<string, unknown>;
+let exchange: ReturnType<typeof vi.fn<(request: Request) => Promise<Response>>>;
+const exchanges = new Set<string>();
+
+function send(path: string, init?: RequestInit, bindings: Env = primary) {
+  return worker.fetch(new Request(new URL(path, origin), init), bindings, createExecutionContext());
+}
+
+function cookie(response: Response, prefix = "__Host-unmumble_google") {
+  return response.headers.getSetCookie().find(c => c.startsWith(prefix + "="))!.split(";")[0];
+}
+
+async function start(path = "/login", bindings: Env = primary) {
+  const response = await send(path, undefined, bindings);
+  expect(response.status).toBe(303);
+  const target = new URL(response.headers.get("Location")!);
+  expect(target.origin + target.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+  params = target.searchParams;
+  return response;
+}
+
+function finish(flow: Response, browser = "", code = "one") {
+  const headers = { Cookie: [browser, cookie(flow)].filter(Boolean).join("; "), "Accept-Language": "ru" };
+  return send(callback + "?state=" + params.get("state") + "&code=" + code, { headers });
+}
+
+async function session(requestCookie: string) {
+  const response = await send("/api/session", { headers: { Cookie: requestCookie } });
+  return (await response.json<{ user: { id: string; email: string } | null }>()).user;
+}
+
+async function previous(user = account) {
+  await ensureUser(user);
+  const issued = await issueAppSession(new Request(origin), user, d1AppSessionStore(db));
+  return appSessionCookie(issued.token).split(";")[0];
+}
+
+async function assertion(user = account) {
+  return new SignJWT({ email: user.email, given_name: user.name }).setSubject(user.subject)
+    .setProtectedHeader({ alg: "RS256", kid: "access" }).setAudience("old-app")
+    .setIssuer("https://" + accessDomain).setExpirationTime("5m").sign(keys.privateKey);
+}
+
+beforeAll(async () => {
+  keys = await generateKeyPair("RS256");
+  await applyD1Migrations(db, (env as Env & { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS);
+});
+
+beforeEach(async () => {
+  await db.prepare("DELETE FROM users").run();
+  const key = await exportJWK(keys.publicKey);
+  exchanges.clear();
+  claims = {};
+  exchange = vi.fn(async (request: Request) => {
+    const body = await request.clone().formData();
+    const code = String(body.get("code"));
+    if (exchanges.has(code)) return Response.json({}, { status: 400 });
+    exchanges.add(code);
+    const token = await new SignJWT({
+      ...profile, email_verified: true, given_name: "Learn", nonce: params.get("nonce"),
+      aud: primary.GOOGLE_CLIENT_ID, iss: "https://accounts.google.com", exp: Math.floor(Date.now() / 1000) + 3600, ...claims,
+    }).setProtectedHeader({ alg: "RS256", kid: "google" }).setIssuedAt().sign(keys.privateKey);
+    return Response.json({ id_token: token });
+  });
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (request.url === "https://www.googleapis.com/oauth2/v3/certs") return Response.json({ keys: [{ ...key, kid: "google" }] });
+    if (request.url === "https://" + accessDomain + "/cdn-cgi/access/certs") return Response.json({ keys: [{ ...key, kid: "access" }] });
+    if (request.url === "https://oauth2.googleapis.com/token") return exchange(request);
+    throw new Error("Unexpected request");
+  });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+it("gates the pilot on exact HTTPS origin while keeping Access login available", async () => {
+  expect((await send("/login", undefined, pilot)).status).toBe(401);
+  expect((await send("/auth/google/start", undefined, env)).status).toBe(404);
+  expect((await send("https://other.example/auth/google/start")).status).toBe(404);
+  expect((await send("http://unmumble.online/auth/google/start")).status).toBe(404);
+  expect((await send("/auth/google/start", { method: "POST" })).status).toBe(405);
+  const stage = "https://version-abc.example.workers.dev";
+  const config = { ...pilot, GOOGLE_AUTH_ORIGIN: stage };
+  await start(stage + "/auth/google/start", config);
+  expect(params.get("redirect_uri")).toBe(stage + callback);
+  expect((await send("/auth/google/start", undefined, config)).status).toBe(404);
+  const old = await send("/login", { headers: { "Cf-Access-Jwt-Assertion": await assertion() } }, pilot);
+  expect((await session(cookie(old, APP_SESSION_COOKIE)))?.id).toBe(account.subject);
+});
+
+it("uses OAuth code + S256, validates the Google identity, keeps credentials server-side and rotates sessions", async () => {
+  const flow = await start("/login?returnTo=" + encodeURIComponent("/oauth/authorize?state=mcp-test"));
+  expect(params.get("response_type")).toBe("code");
+  expect(params.get("scope")).toBe("openid email profile");
+  expect(params.get("redirect_uri")).toBe(origin + callback);
+  expect(params.get("prompt")).toBe("select_account");
+  expect(params.get("code_challenge_method")).toBe("S256");
+  expect(params.get("nonce")).not.toBe(params.get("state"));
+  expect(params.toString()).not.toContain("mcp-test");
+  expect(params.toString()).not.toContain(primary.GOOGLE_CLIENT_SECRET);
+  expect(flow.headers.get("Set-Cookie")).toContain("Path=/; HttpOnly; Secure; SameSite=Lax");
+  const result = await finish(flow);
+  expect(result.status).toBe(303);
+  expect(result.headers.get("Location")).toBe(origin + "/oauth/authorize?state=mcp-test&signedIn=1");
+  expect(result.headers.get("Cache-Control")).toContain("no-store");
+  expect(result.headers.get("Referrer-Policy")).toBe("no-referrer");
+  expect(cookie(result)).toBe("__Host-unmumble_google=");
+  const request = exchange.mock.calls[0][0] as Request;
+  expect(request.method).toBe("POST");
+  expect(request.redirect).toBe("manual");
+  const body = await request.clone().formData();
+  expect(body.get("client_secret")).toBe(primary.GOOGLE_CLIENT_SECRET);
+  expect(body.get("redirect_uri")).toBe(origin + callback);
+  expect(await hashAppSessionToken(String(body.get("code_verifier")))).toBe(params.get("code_challenge"));
+  const browser = cookie(result, APP_SESSION_COOKIE);
+  const user = await session(browser);
+  expect(user?.id).toMatch(/^google:/);
+  expect(user).not.toHaveProperty("google_sub");
+  expect((await finish(flow)).status).toBe(401);
+  claims = { email: "renamed@example.test" };
+  const again = await finish(await start("/login?returnTo=//invalid.example"), browser, "two");
+  expect(again.headers.get("Location")).toBe(origin + "/library?signedIn=1");
+  expect(await session(browser)).toBeNull();
+  expect(await session(cookie(again, APP_SESSION_COOKIE))).toMatchObject({ id: user!.id, email: claims.email });
+});
+
+it("rejects mismatched, missing or tampered flow state and cancellation before contacting Google", async () => {
+  const flow = await start();
+  const valid = cookie(flow);
+  const headers = { Cookie: valid };
+  const state = params.get("state");
+  for (const search of ["?code=one", "?state=stale&code=one", "?state=" + state + "&error=access_denied",
+    "?state=" + state + "&state=two&code=one", "?state=" + state + "&code=one&code=two"]) {
+    expect((await send(callback + search, { headers })).status).toBe(400);
+  }
+  for (const value of ["", valid + "invalid"]) {
+    expect((await send(callback + "?state=" + state + "&code=one", { headers: { Cookie: value } })).status).toBe(400);
+  }
+  expect(exchange).not.toHaveBeenCalled();
+});
+
+it("refuses untrusted ID claims and never stores a user for a failed sign-in", async () => {
+  for (const change of [{ nonce: "different" }, { aud: "other" }, { azp: "other" }, { iss: "https://other.example" },
+    { exp: 1 }, { email_verified: false }, { email_verified: "true" }, { email: "" }, { sub: "" }]) {
+    claims = change;
+    const result = await finish(await start(), "", crypto.randomUUID());
+    expect(result.status).toBe(401);
+    expect(result.headers.get("Set-Cookie")).not.toContain(APP_SESSION_COOKIE);
+  }
+  expect(await db.prepare("SELECT count(*) AS n FROM users").first("n")).toBe(0);
+});
+
+it("keeps the existing id, progress and other active devices when linking a signed-in learner", async () => {
+  const original = await previous();
+  const device = await previous();
+  await db.prepare("UPDATE users SET preferred_name = 'Sunny' WHERE id = ?").bind(account.subject).run();
+  claims = { email: email.toUpperCase() };
+  const result = await finish(await start("/auth/google/start", pilot), original);
+  expect((await session(cookie(result, APP_SESSION_COOKIE)))?.id).toBe(account.subject);
+  expect(await session(original)).toBeNull();
+  expect((await session(device))?.id).toBe(account.subject);
+  const row = await db.prepare("SELECT google_sub,preferred_name FROM users WHERE id = ?").bind(account.subject).first();
+  expect(row).toEqual({ google_sub: profile.sub, preferred_name: "Sunny" });
+  const unrelated = await send("/login", { headers: { "Cf-Access-Jwt-Assertion": await assertion(other) } }, pilot);
+  expect(unrelated.status).toBe(303);
+  const linked = await send("/login", { headers: { "Cf-Access-Jwt-Assertion": await assertion() } }, pilot);
+  expect(linked.headers.get("Location")).toBe(origin + "/auth/google/start");
+  expect(linked.headers.has("Set-Cookie")).toBe(false);
+  claims = { sub: "other" };
+  expect((await finish(await start(), device, "two")).status).toBe(409);
+  expect((await session(device))?.id).toBe(account.subject);
+});
+
+it("requires proof of the old profile even when Google verifies the email, and consumes that proof once", async () => {
+  await ensureUser(account);
+  const different = await previous(other);
+  const result = await finish(await start(), different);
+  expect(result.status).toBe(200);
+  expect(await result.text()).toContain("Подтвердить профиль");
+  const confirm = (token: string) => send("/auth/google/legacy", {
+    headers: { "Cf-Access-Jwt-Assertion": token, Cookie: cookie(result) },
+  });
+  expect((await confirm("")).status).toBe(401);
+  expect((await confirm(await assertion(other))).status).toBe(409);
+  expect((await confirm(await assertion({ ...other, email }))).status).toBe(409);
+  expect(await db.prepare("SELECT google_sub FROM users WHERE id=?").bind(account.subject).first("google_sub")).toBeNull();
+  const done = await confirm(await assertion());
+  expect(done.status).toBe(303);
+  expect((await session(cookie(done, APP_SESSION_COOKIE)))?.id).toBe(account.subject);
+  expect((await confirm(await assertion())).status).toBe(409);
+  expect((await send("/auth/google/legacy")).status).toBe(400);
+});
+
+it("prevents email merges, ambiguous matches and concurrent duplicate registrations", async () => {
+  const request = new Request(origin);
+  const attempts = await Promise.all([profile, { ...profile, sub: "other" }].map(p => resolveGoogleAccount(db, request, p, "en")));
+  expect(attempts.filter(result => "user" in result)).toHaveLength(1);
+  expect(await ensureUser(account)).toBeNull();
+  expect(await db.prepare("SELECT count(*) AS n FROM users").first("n")).toBe(1);
+  await db.prepare("DELETE FROM users").run();
+  const old = await previous();
+  await ensureUser({ ...other, email });
+  expect((await finish(await start(), old)).status).toBe(409);
+  expect(await db.prepare("SELECT count(*) AS n FROM users WHERE google_sub IS NOT NULL").first("n")).toBe(0);
+});
+
+it("switches the mobile browser through Google directly without a team-wide Access logout", async () => {
+  const browser = await previous();
+  const path = "/mobile/connect?challenge=" + "a".repeat(43) + "&state=" + "b".repeat(43);
+  const page = await send(path, { headers: { Cookie: browser } });
+  expect(await page.text()).not.toContain("Cloudflare Access");
+  const change = await send(path, { method: "POST", headers: { Cookie: browser, Origin: origin },
+    body: new URLSearchParams({ account: account.subject, intent: "switch" }) });
+  const location = new URL(change.headers.get("Location")!);
+  expect(location.pathname).toBe("/login");
+  const result = await finish(await start(location.href), browser);
+  expect(result.headers.get("Location")).toBe(origin + path + "&switched=1&signedIn=1");
+});

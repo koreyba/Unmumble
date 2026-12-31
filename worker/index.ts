@@ -20,6 +20,8 @@ import { guestLoginRedirect, isPublicGuestRequest } from "@/lib/guest-access";
 import { isMcpPath, serveMcp } from "@/lib/mcp/oauth";
 import { isMissingPageRequest, pageNotFoundResponse } from "@/lib/page-not-found";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context";
+import { clearGoogleCookie, googleConfig, type GoogleBindings } from "@/lib/google-oidc";
+import { googleLogin } from "./google-login";
 import { mobileLogin } from "./mobile-login";
 import { demoAccess } from "./demo-access";
 import { deleteAccount } from "./delete-account";
@@ -118,6 +120,7 @@ const worker = {
     const requestUrl = new URL(request.url);
     env = billingForRequest(env, requestUrl);
     const pathname = requestUrl.pathname;
+    const google = googleConfig(env as Env & GoogleBindings, requestUrl);
     if (pathname.startsWith(assetPath)) return speechModel(request);
     if (pathname === "/api/demo-access") {
       try {
@@ -128,7 +131,7 @@ const worker = {
     }
     if (pathname === "/mobile/connect" || pathname === "/api/mobile/exchange") {
       try {
-        return await mobileLogin(request, env.DB);
+        return await mobileLogin(request, env.DB, google?.primary);
       } catch {
         return sessionUnavailableResponse();
       }
@@ -147,29 +150,49 @@ const worker = {
     if (pathname === "/api/logout" && request.method === "POST") {
       try {
         await revokeAppSession(request, sessionStore);
-        return responseWithCookies({ signedOut: true }, clearAppSessionCookies());
+        return responseWithCookies({ signedOut: true }, [...clearAppSessionCookies(), clearGoogleCookie]);
       } catch (error) {
         console.warn("Application session revocation failed:", error instanceof Error ? error.message : "unknown error");
         return sessionUnavailableResponse();
       }
     }
 
-    if (pathname === "/login") {
-      const identity = await verifyAccessIdentity(request, env);
-      if (!identity) return unauthorizedResponse();
+    if (pathname === "/login" || pathname === "/auth/google/start"
+      || pathname === "/auth/google/callback" || pathname === "/auth/google/legacy") {
       try {
-        await ensureUser(identity, browserNative(request.headers.get("Accept-Language") ?? ""));
+        let identity, location;
+        const direct = pathname !== "/login" || google?.primary;
+        if (direct) {
+          if (!google) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+          const result = await googleLogin(request, env.DB, google, () => verifyAccessIdentity(request, env));
+          if (result instanceof Response) return result;
+          ({ identity, location } = result);
+        } else {
+          identity = await verifyAccessIdentity(request, env);
+          if (!identity) return unauthorizedResponse();
+          const saved = await ensureUser(identity, browserNative(request.headers.get("Accept-Language") ?? ""));
+          if (!saved) {
+            // An account created during a pilot must still prove its Google sub.
+            if (!google) return unauthorizedResponse();
+            requestUrl.pathname = "/auth/google/start";
+            return new Response(null, { status: 303, headers: { "Cache-Control": "no-store", Location: requestUrl.href } });
+          }
+          location = guestLoginRedirect(request).toString();
+        }
         await migrateLegacyOwnerData(identity);
         const issued = await issueAppSession(request, identity, sessionStore);
         const responseHeaders = new Headers({
           "Cache-Control": "no-store",
-          Location: guestLoginRedirect(request).toString(),
+          "Referrer-Policy": "no-referrer",
+          Location: location,
         });
+        if (direct) responseHeaders.append("Set-Cookie", clearGoogleCookie);
         responseHeaders.append("Set-Cookie", appSessionCookie(issued.token));
         responseHeaders.append("Set-Cookie", clearLegacySignedOutCookie());
         return new Response(null, { status: 303, headers: responseHeaders });
-      } catch (error) {
-        console.warn("Application session creation failed:", error instanceof Error ? error.message : "unknown error");
+      } catch {
+        // Provider errors can contain identifiers and protocol parameters.
+        console.warn("Application session creation failed.");
         return sessionUnavailableResponse();
       }
     }

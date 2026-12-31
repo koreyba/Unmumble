@@ -18,7 +18,7 @@ function invalid(status = 400) {
 
 // The system browser keeps its own session. The app receives only a short-lived
 // authorization code, bound to the initiating device's S256 verifier.
-export async function mobileLogin(request: Request, db: D1Database) {
+export async function mobileLogin(request: Request, db: D1Database, directGoogle = false) {
   const url = new URL(request.url);
   const sessions = d1AppSessionStore(db);
   if (url.pathname === "/api/mobile/exchange") return exchange(request, db);
@@ -38,7 +38,7 @@ export async function mobileLogin(request: Request, db: D1Database) {
   const redirect = (to: URL) => new Response(null, { status: 303, headers: { ...headers, Location: to.href } });
   if (request.method === "GET") {
     if (!user) return redirect(signIn(false));
-    const page = mobileApproval(user, request.headers.get("Accept-Language") || "", url.searchParams.get("switched") === "1");
+    const page = mobileApproval(user, request.headers.get("Accept-Language") || "", url.searchParams.get("switched") === "1", directGoogle);
     return new Response(page, {
       headers: { ...headers, "Referrer-Policy": "same-origin", "Content-Type": "text/html; charset=utf-8" },
     });
@@ -50,8 +50,8 @@ export async function mobileLogin(request: Request, db: D1Database) {
   // Another tab may have changed profiles since this approval screen was drawn.
   if (form.get("account") !== user.subject) return redirect(url);
   if (form.get("intent") === "switch") {
-    // Only the explicit switch button resets Access. The website session
-    // rotates in /login once Cloudflare has verified the newly selected user.
+    // The direct flow always offers Google’s account chooser.
+    if (directGoogle) return redirect(signIn(true));
     const logout = new URL("/cdn-cgi/access/logout", url);
     logout.searchParams.set("returnTo", signIn(true).href);
     return redirect(logout);

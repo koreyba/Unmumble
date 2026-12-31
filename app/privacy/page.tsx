@@ -32,9 +32,11 @@ export default function PrivacyPage() {
             network requests.
           </li>
           <li>
-            <strong>Sign-in.</strong> When you sign in with Google through Cloudflare Access, we
-            receive an account identifier, email address and any supplied display and given names. We use them to
-            create or find your account and keep different learners’ records separate. We use a
+            <strong>Sign-in.</strong> When you sign in with Google, we receive an account identifier,
+            email address and any supplied display and given names. We use them to create or find
+            your account and keep different learners’ records separate. During the transition
+            to direct Google sign-in, Cloudflare Access may still handle sign-in or ask you to
+            confirm your previous profile. We keep the link to your existing progress. We use a
             session cookie on the website. On Android the system browser handles sign-in and the
             app receives its own session. We never receive your Google password.
           </li>

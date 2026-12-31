@@ -19,6 +19,7 @@ import { useComposerSize } from "./ai-chat/use-composer-size";
 type AiChatComposerProps = Readonly<{
   cancelling: boolean;
   chatId: string;
+  hasExercise: boolean;
   dictationProvider: string | null;
   dictationLanguage?: string;
   draft: ChatDraft;
@@ -38,6 +39,7 @@ type AiChatComposerProps = Readonly<{
 export function AiChatComposer({
   cancelling,
   chatId,
+  hasExercise,
   dictationProvider,
   dictationLanguage,
   draft: currentDraft,
@@ -122,6 +124,7 @@ export function AiChatComposer({
         <form className="ai-chat-composer" onSubmit={submit}>
           {!expanded && controls}
           <ExercisePicker
+            hasExercise={hasExercise}
             disabled={dictating || turnBusy || !generationConfigured}
             draft={draft}
             insert={value => {

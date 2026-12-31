@@ -379,3 +379,32 @@ it("makes a model that keeps calling tools answer", async () => {
 it("waits longer for a tool than add_phrases waits for translations", () => {
   expect(AI_CHAT_GENERATION_TIMEOUT.toolMs).toBeGreaterThanOrEqual(TRANSLATION_BUDGET_MS + 5_000);
 });
+
+it("reads the resolved last exercise only for a revision and ends tool access before interpreting its data", async () => {
+  const block = (value: unknown) => "Try it.\n```unmumble-v1\n" + JSON.stringify(value) + "\n```";
+  const item = {prompt:"The ___ was intense.", answer:"glare"};
+  const task = {template:"gap-input",items:[item]};
+  script([block({template:"flashcards", items:[{prompt:"earlier",answer:"раньше"}]})]);
+  await send("previous");
+  script([block(task)]);
+  await send("new");
+  script([block({restyle:{radius:5}})]);
+  await send("style");
+  const revised = block({...task,theme:{radius:5},fields:[{type:"scale", label:"Confidence"}]});
+  const edit = script([[{toolName:"read_last_exercise",input:{}}], revised]);
+  const result = await send("edit", {content:"Add a confidence rating to the same question."});
+  expect(result.answer).toMatchObject({status:"complete", content:revised});
+  expect(result.calls).toEqual([]);
+  const [before, after] = edit.doStreamCalls;
+  expect(before.tools?.some(t => t.name === "read_last_exercise")).toBe(true);
+  expect(JSON.stringify(before.prompt.slice(1))).not.toContain("intense");
+  expect(JSON.stringify(after.prompt.at(-1))).not.toContain("earlier");
+  const last = after.prompt.at(-1);
+  if (last?.role !== "tool" || last.content[0]?.type !== "tool-result") throw new Error("Missing read");
+  const output = last.content[0].output;
+  expect(output).toMatchObject({type:"json",value:{ok:true}});
+  if (output.type !== "json") throw new Error("Missing JSON");
+  expect(JSON.parse((output.value as {source:string}).source)).toEqual({...task,theme:{radius:5}});
+  expect(after.tools ?? []).toHaveLength(0);
+  expect(result.body).not.toContain("read_last_exercise");
+});

@@ -265,8 +265,64 @@
   .exercise-template .exercise-sentence :is(input,select) { min-width: min(76px, 100%); }
   .exercise-sentence .ui-input { width: 5.5em; }
   .exercise-check .ui-button { --ui-pad-x: 10px; }
-  .exercise-options .ui-chip { flex: 1; min-width: 0; padding-inline: 5px; }
+  .exercise-options .ui-chip { flex: 1 1 65px; min-width: 0; padding-inline: 5px; }
   .exercise-matching .exercise-target.ui-button { --ui-pad-x: 5px; --ui-font-size: var(--exercise-size, 14px); }
   .exercise-pair span { font-size: var(--exercise-size, 15px); }
   .exercise-matching .exercise-rows li { padding-block: 4px; }
 }
+
+.exercise-activity :is(h3, h4) {
+  font-size: var(--exercise-size, 17px);
+  font-weight: 650;
+  letter-spacing: -.025em;
+  line-height: 1.35;
+  margin: 14px 0 8px;
+}
+.exercise-activity h3 { font-size: 19px; }
+.exercise-section + .exercise-section {
+  margin-top: 20px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border);
+}
+.exercise-field { margin: 14px 0 0; padding: 0; border: 0; min-width: 0; }
+.exercise-field legend {
+  max-width: 100%;
+  margin-bottom: 7px;
+  padding: 0;
+  font-size: var(--exercise-size, 15px);
+  font-weight: 600;
+}
+.exercise-field output { display: block; font-size: 14px; margin-top: 5px; }
+.exercise-field-options, .exercise-field-input, .exercise-attempts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.exercise-field-input .ui-input { width: 100%; flex: 1 1 10em; min-width: 0; }
+.exercise-field-options .ui-chip { min-width: min(3em, 100%); }
+.exercise-field-options[data-type=scale] .ui-chip {
+  flex: 0 1 44px;
+  min-width: 36px;
+  padding-inline: 5px;
+  font-variant-numeric: tabular-nums;
+}
+.exercise-field-options .ui-chip[aria-pressed=true]:not([data-mark]) {
+  background: var(--exercise-tint);
+  color: var(--exercise-accent);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.exercise-attempts { margin-top: 8px; justify-content: space-between; }
+.exercise-reveal, .exercise-note {
+  font-size: var(--exercise-size, 15px);
+  line-height: 1.5;
+  margin: 10px 0 0;
+}
+.exercise-note {
+  border-inline-start: 3px solid var(--exercise-accent);
+  background: var(--exercise-tint);
+  border-radius: var(--radius-xs);
+  padding: 9px 12px;
+}
+.exercise-reveal summary { cursor: pointer; color: var(--exercise-accent); padding: 5px 0; font-weight: 550; }
+.exercise-reveal div { padding: 4px 0; }

@@ -584,3 +584,143 @@ test("the builder animates the moved word only when motion is enabled", async ({
   await piece.click();
   await expect(tray).toHaveAttribute("data-motion","false");
 });
+
+test("a saved glare template tolerates extra metadata and still scores every answer", async ({page}) => {
+  const items = Array.from({length:6}, (_, i) => ({prompt:"The ___ was intense. " + i,answer:"glare"}));
+  await load(page,[message(block(JSON.stringify({template:"gap-input",items,answer:"Exercise notes"})))]);
+  const card = page.locator(".chat-exercise");
+  await expect(card.getByRole("textbox")).toHaveCount(6);
+  await expect(card).not.toContainText("Exercise notes");
+  for (const field of await card.getByRole("textbox").all()) await field.fill("glare");
+  await expect(card.getByText("6 of 6 correct")).toBeVisible();
+  await expect(card.getByRole("alert")).toHaveCount(0);
+});
+
+test("extended questions reveal hints on checked misses, reset independently and review visible fields only", async ({page}) => {
+  const task = {template:"gap-input", maxAttempts:3, fields:[{type:"scale", label:"Confidence"}], items:[
+    {prompt:"She ___ at him yesterday.",answer:"glared",fields:[
+      {type:"reveal", label:"Translation",text:"Вчера она сердито посмотрела на него."},
+      {type:"text",when:"wrong",text:"Look at the time marker."},
+      {type:"input",when:"wrong",label:"Why?"},
+      {type:"text",when:3,text:"Add d to glare."},
+      {type:"text",when:"correct",text:"Past simple."},
+    ]},
+    {prompt:"There was a ___ on the glass.",answer:"glare"},
+  ]};
+  await load(page,[message(block(JSON.stringify(task)))]);
+  const card = page.locator(".chat-exercise");
+  const row = card.getByRole("listitem").first();
+  const field = row.getByRole("textbox").first();
+  const translation = row.getByText("Вчера она сердито посмотрела на него.");
+  await expect(translation).toBeHidden();
+  await row.getByText("Translation").click();
+  await expect(translation).toBeVisible();
+  await card.getByRole("listitem").last().getByRole("textbox").fill("glare");
+  await row.getByRole("button",{name:"4",exact:true}).click();
+  await field.fill("glare");
+  await expect(row.getByText("0 of 3 attempts used")).toBeVisible();
+  await field.press("Enter");
+  await expect(row.getByText("Look at the time marker.")).toBeVisible();
+  await field.press("Enter");
+  await expect(row.getByText("1 of 3 attempts used")).toBeVisible();
+  await row.getByLabel("Why?").fill("a guess");
+  await card.getByRole("button",{name:"Review answers"}).click();
+  await expect(card.locator(".exercise-answer div")).toHaveText("1. She ___ at him yesterday. → glare\n1. Why? → a guess\n2. There was a ___ on the glass. → glare");
+  await field.fill("glaring");
+  await expect(card.locator(".exercise-answer")).toHaveCount(0);
+  await expect(row.getByLabel("Why?")).toHaveCount(0);
+  await row.getByRole("button",{name:"Check answer"}).click();
+  await expect(row.getByText("Add d to glare.")).toHaveCount(0);
+  await field.fill("glares");
+  await field.press("Enter");
+  await expect(row.getByText("Add d to glare.")).toBeVisible();
+  await expect(field).toBeDisabled();
+  await row.getByRole("button",{name:"Retry this item"}).click();
+  await expect(field).toHaveValue("");
+  await expect(row.getByText("Add d to glare.")).toHaveCount(0);
+  await field.fill("glared");
+  await expect(row.getByText("Past simple.")).toBeVisible();
+  await expect(card.getByText("2 of 2 correct")).toBeVisible();
+  await card.getByRole("button",{name:"Review answers"}).click();
+  await expect(card.locator(".exercise-answer div")).not.toContainText("a guess");
+});
+
+test("mixes a flashcard, standalone controls and a gap in one saved activity without a worker", async ({page}) => {
+  await page.setViewportSize({width:320,height:710});
+  await page.addInitScript(() => { Object.defineProperty(window,"Worker",{value:undefined}); });
+  const task = {title:"Light and looks",sections:[
+    {template:"flashcards",items:[{prompt:"glare",answer:"слепящий свет"}]},
+    {title:"Your turn",fields:[
+      {type:"text",text:"<strong>Plain text</strong>"},
+      {type:"choice",label:"Which is stronger?",options:["look","glare"],answer:"glare"},
+      {type:"input",label:"Use it in a sentence."},
+      {type:"scale",label:"Confidence",max:5},
+    ]},
+    {template:"gap-buttons", items:[gap]},
+  ]};
+  await load(page,[message(block(JSON.stringify(task)))]);
+  const card = page.locator(".chat-exercise");
+  await expect(card.getByText("Light and looks")).toBeVisible();
+  const sections = card.locator(".exercise-section");
+  await expect(sections).toHaveCount(3);
+  await sections.first().getByRole("button").click();
+  await expect(sections.first().getByRole("button")).toHaveAttribute("aria-pressed","true");
+  const form = sections.nth(1);
+  await expect(form.locator(".exercise-note")).toHaveText("<strong>Plain text</strong>");
+  await expect(form.locator(".exercise-note strong")).toHaveCount(0);
+  await form.getByRole("button",{name:"look",exact:true}).click();
+  await expect(form.getByText("Try again.")).toBeVisible();
+  await form.getByRole("button",{name:"glare",exact:true}).click();
+  await expect(form.getByText("Correct")).toBeVisible();
+  await form.getByRole("textbox").fill("She glared.");
+  await form.getByRole("button",{name:"4"}).click();
+  await form.getByRole("button",{name:"Review answers"}).click();
+  await expect(form.locator(".exercise-answer div")).toHaveText("1. Which is stronger? → glare\n2. Use it in a sentence. → She glared.");
+  await form.getByRole("textbox").fill("He glared.");
+  await expect(form.locator(".exercise-answer")).toHaveCount(0);
+  await sections.last().getByRole("button",{name:"do",exact:true}).click();
+  await expect(sections.last().getByText("1 of 1 correct")).toBeVisible();
+  expect(await card.evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true);
+  await card.getByRole("button",{name:"Restart"}).click();
+  await expect(form.getByRole("textbox")).toHaveValue("");
+  await expect(sections.first().getByRole("button")).toHaveAttribute("aria-pressed","false");
+  await expect(form.getByRole("button",{name:"4"})).toHaveAttribute("aria-pressed","false");
+});
+
+test("the picker offers ideas and editable changes without sending the draft", async ({page}) => {
+  await load(page,[template("gap-buttons",[gap])]);
+  const draft = page.locator(".ai-chat-composer textarea");
+  await draft.fill("Add hints after two tries.");
+  const open = page.getByRole("button",{name:"Exercises",exact:true});
+  await open.click();
+  await page.getByRole("button",{name:"Change the last exercise"}).click();
+  await expect(draft).toHaveValue(/Keep the last exercise[\s\S]*Add hints after two tries\./);
+  await open.click();
+  await page.getByRole("button",{name:"Suggest an exercise"}).click();
+  await expect(draft).toHaveValue(/^Suggest a few interactive exercises[\s\S]*Add hints after two tries\./);
+  await expect(page.locator(".ai-chat-message.user")).toHaveCount(0);
+});
+
+test("a learner can use named details and keyed fields without a template", async ({page}) => {
+  const task = {sections:[
+    {fields:{"Pronunciation":"/ɡleə/","Unusual usage":"a glare of publicity"}},
+    {fields:[{type:"input",label:"Past of go",answer:"went"},
+      {type:"text",text:"Irregular verb.",when:"wrong"},
+      {type:"text",text:"Great!",when:"correct"}]},
+  ]};
+  await load(page,[message(block(JSON.stringify(task)))]);
+  const card = page.locator(".chat-exercise");
+  await expect(card.getByText("a glare of publicity")).toBeHidden();
+  await card.getByText("Unusual usage").click();
+  await expect(card.getByText("a glare of publicity")).toBeVisible();
+  const field = card.getByLabel("Past of go");
+  await field.fill("goed");
+  await field.press("Enter");
+  await expect(card.getByText("Irregular verb.")).toBeVisible();
+  await field.fill("went");
+  await card.getByRole("button",{name:"Check answer"}).click();
+  await expect(card.getByText("Irregular verb.")).toHaveCount(0);
+  await expect(card.getByText("Great!")).toBeVisible();
+  await card.getByRole("button",{name:"Review answers"}).click();
+  await expect(card.locator(".exercise-answer div")).toHaveText("1. Past of go → went");
+});

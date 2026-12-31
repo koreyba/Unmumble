@@ -8,8 +8,8 @@ export function GapInput({ rows }: TemplateProps) {
   const t = useTranslate();
   return (
     <GapList rows={rows}
-      renderField={({item, value, mark, answer, index}) => (
-        <TextInput aria-label={`${index+1}. ${item.prompt}`} invalid={mark === "no"}
+      renderField={({item, value, mark, answer, locked, index}) => (
+        <TextInput disabled={locked} aria-label={`${index+1}. ${item.prompt}`} invalid={mark === "no"}
           autoCapitalize="none" autoComplete="off" autoCorrect="off" spellCheck={false}
           maxLength={TEMPLATE_LIMITS.word} data-mark={mark} value={value}
           onChange={event => answer(event.target.value, false)}
@@ -21,10 +21,10 @@ export function GapInput({ rows }: TemplateProps) {
           }}
         />
       )}
-      renderBelow={({item, value, mark, answer}) => (
+      renderBelow={({item, value, mark, answer, locked}) => (
         <div className="exercise-check">
           <Button size="sm" variant="soft" icon={<CheckIcon size={15} />}
-            disabled={!value.trim() || mark === "yes"} onClick={() => answer(value)}>
+            disabled={locked || !value.trim() || mark === "yes"} onClick={() => answer(value)}>
             {t("exercise.check")}
           </Button>
           {"hint" in item && item.hint && <small dir="auto">{item.hint}</small>}

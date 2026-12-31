@@ -8,6 +8,7 @@ import { ChatSelectionActions } from "@/app/components/ai-chat-selection-actions
 import { AiChatComposer } from "@/app/components/ai-chat-composer";
 import { ChatExercise } from "./chat-exercise";
 import { isExerciseAnswer, readExercise } from "@/lib/ai-chat/exercise/protocol";
+import { AI_CHAT_LIMITS } from "@/lib/ai-chat/contracts";
 import { savedExercises } from "@/lib/ai-chat/exercise/history";
 import { ReportReply } from "@/app/components/report-reply";
 import { InteractiveEnglishText } from "@/app/components/interactive-english-text";
@@ -215,7 +216,7 @@ export function ChatConversation({
                     onSubmit={answer => void sendDraft({ messageId: message.id, answer })}
                   />
                 )}
-                {exercise && !exercise.source && <p role="alert">{t("exercise.error")}</p>}
+                {exercise && !exercise.source && <p role="alert">{t("exercise.formatError")}</p>}
                 {message.role === "assistant" && content && (!turnBusy || message !== messages.at(-1)) && (
                   <ReportReply chatId={chat.id} messageId={message.id} />
                 )}
@@ -267,6 +268,7 @@ export function ChatConversation({
       </Notice> : <AiChatComposer
         cancelling={cancelling}
         chatId={chat.id}
+        hasExercise={chat.messages.slice(-AI_CHAT_LIMITS.historyMessages).some(row => row.id === latestExercise)}
         dictationProvider={dictationProvider}
         dictationLanguage={dictationLanguage}
         draft={draft}

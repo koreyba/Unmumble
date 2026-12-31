@@ -50,6 +50,24 @@ it("pages through equal instants without reading all card details or losing the 
   expect(cursor).toBeNull();
   expect(batches).toHaveLength(4);
   expect(batches.flat().every(size => size <= options.limit + 1)).toBe(true);
+
+  // UTF-16 sorts a surrogate pair before U+E000 while SQLite's UTF-8 order is the reverse.
+  const wide = ["😀", "\ue000"];
+  for (const id of wide) {
+    await db.batch([
+      db.prepare(`INSERT INTO phrases (id,text,pattern,translation,source_type,created_at,updated_at)
+        VALUES (?,?,?,'wide','preset','x','x')`).bind(id, id, id),
+      db.prepare("INSERT INTO phrase_progress (user_id,phrase_id,status,created_at,updated_at) VALUES (?,?,'learnt','x','x')")
+        .bind(owner, id),
+    ]);
+  }
+  await recordPracticeReviews(db, owner, wide.map(phraseId => ({ phraseId, rating: "good" })), now);
+  const learned = { ...options, category: "learned" as const, limit: 1 };
+  const first = await getUpcomingReviews(db, owner, learned);
+  expect(first.cards.map(item => item.phraseId)).toEqual([wide[0]]);
+  const last = await getUpcomingReviews(db, owner, { ...learned, cursor: first.nextCursor! });
+  expect(last.cards.map(item => item.phraseId)).toEqual([wide[1]]);
+  expect(last.hasMore).toBe(false);
 });
 
 it("ranks a late Day-1 miss before limiting candidates, counting all categories", async () => {

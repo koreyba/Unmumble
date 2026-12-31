@@ -106,13 +106,16 @@ test("Learned requires a longer swipe and Undo preserves translations and saved 
 
 test("account deletes wait for Undo, then persist or restore a failed swipe", async ({ page, isMobile }) => {
   const user = { id: "learner", email: "practice@example.com", name: "Learner" };
-  const phrase = { id: "word", text: "saved word", status: "learnt", sourceType: "custom", translation: "слово" };
+  const phrase = { id: "word", text: "saved word", status: "learnt", sourceType: "custom", translation: "слово", context: "", updated_at: "2026-01-01T12:00:00.000Z" };
   const deletes: string[] = [];
   let firstDeleteAt = 0;
   await page.route("**/api/session", route => route.fulfill({ json: { user } }));
   await page.route("**/api/phrases*", route => {
     const req = route.request();
     if (req.method() === "GET") return route.fulfill({ json: { user, phrases: [phrase] } });
+    expect(req.postDataJSON()).toEqual({ previous: {
+      text: phrase.text, status: phrase.status, translation: phrase.translation, context: "", updated_at: phrase.updated_at,
+    } });
     if (!firstDeleteAt) firstDeleteAt = Date.now();
     deletes.push(req.method() + " " + new URL(req.url()).searchParams.get("id"));
     if (deletes.length === 1) return route.fulfill({ status: 500, json: { error: "Delete failed" } });

@@ -95,3 +95,59 @@ it("searches a whole email as a substring, including display names and accounts 
   const result = await listAccounts(env, "SOMEONE@example.org", 0);
   expect(result.users.map(member => member.id)).toEqual(["A", "B", "C", "D"]);
 });
+
+it("keeps plan precedence and counts an attempt once across several billing sources", async () => {
+  await db.batch([
+    profile("member"),
+    db.prepare("INSERT INTO access_gifts(user_id, plan) VALUES ('member','chrome')"),
+    db.prepare(`INSERT INTO billing_sources(provider, external_id, user_id, revision, plan, status, period_end) VALUES
+      ('old', 'a', 'member', 1, 'pro', 'revoked', ?1),
+      ('new', 'b', 'member', 1, 'core', 'canceling', ?1),
+      ('mock', 'c', 'member', 1, 'pro', 'active', ?1)`).bind(Date.parse(next)),
+  ]);
+  await addAiAttempt("only", "member", first, 0.125);
+  const aiMonth = { usd: 0.125, reported: 1, attempts: 1 };
+  expect((await listAccounts({ DB: db }, "", 0)).users).toMatchObject([
+    { id: "member", plan: "core", source: "canceling", aiMonth },
+  ]);
+  expect((await listAccounts({ DB: db, BILLING_MOCK: "local" }, "", 0)).users).toMatchObject([
+    { id: "member", plan: "pro", source: "active", aiMonth },
+  ]);
+});
+
+it("reads the page, plans and month in one batch without reading attempts from later pages", async () => {
+  await db.batch(Array.from({ length: 60 }, (_, i) => profile(String(i).padStart(2, "0"))));
+  await addAiAttempt("visible", "00", first, 1);
+  let prepared = 0;
+  const batches: D1Result[][] = [];
+  const observed = {
+    prepare(sql: string) {
+      prepared++;
+      return db.prepare(sql);
+    },
+    async batch(input: D1PreparedStatement[]) {
+      const result = await db.batch(input);
+      batches.push(result);
+      return result;
+    },
+  } as D1Database;
+
+  async function firstPage() {
+    prepared = 0;
+    batches.length = 0;
+    const { users, total } = await listAccounts({ DB: observed }, "", 0);
+    expect(total).toBe(60);
+    expect(users[0].aiMonth).toEqual({ usd: 1, reported: 1, attempts: 1 });
+    expect(batches).toHaveLength(1);
+    expect(prepared).toBe(2);
+    expect(batches[0]).toHaveLength(2);
+    expect(batches[0].reduce((total, { meta }) => total + meta.rows_written, 0)).toBe(0);
+    return batches[0].reduce((total, { meta }) => total + meta.rows_read, 0);
+  }
+
+  // Keep the same next key after the last visible account for both index probes.
+  await addAiAttempt("other", "59", first, 5);
+  const baseline = await firstPage();
+  for (let i = 0; i < 10; i++) await addAiAttempt("extra-" + i, "59", first, 5);
+  expect(await firstPage()).toBe(baseline);
+});

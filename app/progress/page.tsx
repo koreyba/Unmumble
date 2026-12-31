@@ -9,6 +9,7 @@ import { Button, ButtonLink, Notice, Skeleton } from "@/app/components/ui";
 import { signInHref } from "@/lib/client-session";
 import { Achievements, DailyGoal, Experience, Streak } from "./rewards";
 import { ChatChallenge, Leaderboard, ReviewStats } from "./stats";
+import { SpecialBadges } from "./special-badges";
 import { useProgress } from "./use-progress";
 import { Spark } from "./art";
 import "./progress.css";
@@ -16,7 +17,7 @@ import "./motion.css";
 
 export default function ProgressPage() {
   const t = useTranslate();
-  const { snapshot, saving, save, error, refresh } = useProgress();
+  const { snapshot, saving, save, error, refresh, visit } = useProgress();
   const warning = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (error) warning.current?.scrollIntoView({ block: "nearest" });
@@ -46,10 +47,12 @@ export default function ProgressPage() {
           </section>
         ) : !snapshot ? error === "load" ? retry : <Skeleton style={{ width: "100%", height: 224 }} /> : (
           <div className="progress-grid" key={snapshot.accountId}>
-            <DailyGoal feedback={snapshot.feedback} personal={snapshot.personal} saving={saving} onChange={snapshot.readOnly ? undefined : goal => save({ goal })} />
-            {error === "goal" && retry}
-            <Streak personal={snapshot.personal} newDay={snapshot.feedback?.newDay} />
-            <Achievements personal={snapshot.personal} newStars={snapshot.newStars} />
+            <SpecialBadges accountId={snapshot.readOnly ? undefined : snapshot.accountId} visit={visit}>
+              <DailyGoal feedback={snapshot.feedback} personal={snapshot.personal} saving={saving} onChange={snapshot.readOnly ? undefined : goal => save({ goal })} />
+              {error === "goal" && retry}
+              <Streak personal={snapshot.personal} newDay={snapshot.feedback?.newDay} />
+              <Achievements personal={snapshot.personal} newStars={snapshot.newStars} />
+            </SpecialBadges>
             <ReviewStats personal={snapshot.personal} />
             <ChatChallenge chat={snapshot.personal.chat} messages={snapshot.personal.messages} />
             {!snapshot.readOnly && (

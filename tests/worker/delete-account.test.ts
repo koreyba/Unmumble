@@ -70,6 +70,8 @@ async function seed(id: string) {
   const run = (sql: string) => env.DB.prepare(sql).bind(id);
   await env.DB.batch([
     run("INSERT INTO phrases (id,text,pattern,source_type,owner_id,created_at,updated_at) VALUES (?1,?1,'x','custom',?1,'x','x')"),
+    run(`INSERT INTO special_badge_events (event_id,user_id,badge_id,event_type,created_at,count_after,occurrence)
+      VALUES (?1,?1,'explorer','badge.awarded.v1','x',1,'once')`),
     run("INSERT INTO phrase_progress (user_id,phrase_id,created_at,updated_at) VALUES (?1,'common','x','x')"),
     run("INSERT INTO phrase_examples (id,user_id,phrase_id,provider,external_id,query,created_at) VALUES (?1,?1,'common','youtube','id','abc','x')"),
     run("INSERT INTO phrase_meanings (id,user_id,phrase_id,translation,normalized_translation,created_at,updated_at) VALUES (?1,?1,'common','A','a','x','x')"),
@@ -120,7 +122,7 @@ it("erases private data and every session while preserving shared material and o
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
   expect(await response.json()).toEqual({ deleted: true });
-  for (const table of ["app_sessions", "phrase_progress", "phrase_examples", "phrase_meanings",
+  for (const table of ["app_sessions", "special_badge_events", "phrase_progress", "phrase_examples", "phrase_meanings",
     "phrase_practice_state", "phrase_practice_events", "integration_secrets", "saved_videos", "ai_chats",
     "ai_chat_assistant_attempts", "ai_chat_tool_calls", "ai_chat_tool_mutation_receipts", "ai_chat_vocabulary_write_proposals"]) {
     const { results } = await env.DB.prepare("SELECT DISTINCT user_id FROM " + table).all();

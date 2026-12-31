@@ -59,6 +59,7 @@ async function requestProgress(accountId: string, signal: AbortSignal, change?: 
 
 export function useProgress() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>();
+  const [visit, setVisit] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<"load" | "goal" | "league">();
   const active = useRef<AbortController | null>(null);
@@ -90,6 +91,7 @@ export function useProgress() {
         session.id.startsWith("demo:") ? undefined : { claim: true });
       if (!controller.signal.aborted) {
         setSnapshot(next);
+        setVisit(value => value + 1);
         setError(undefined);
       }
     } catch {
@@ -163,5 +165,5 @@ export function useProgress() {
     }
   }
 
-  return { snapshot, saving, save, error, refresh };
+  return { snapshot, saving, save, error, refresh, visit };
 }

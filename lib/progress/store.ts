@@ -1,6 +1,8 @@
 import { ANSWER_PREFIX } from "../ai-chat/exercise/protocol.ts";
 import { localDateOf, localDayBoundsIso } from "../vocabulary/page-filters.ts";
 import { chatPractice, type ChatMessage } from "./chat.ts";
+import { eligibleSpecialBadges } from "./special-eligibility.ts";
+import { grantAutomaticBadges } from "./special-store.ts";
 import { legacySlots } from "./milestones.ts";
 import { buildProgress, DEFAULT_GOAL, type AchievementId, type Activity, type ProgressEvent, type ProgressResponse } from "./model.ts";
 
@@ -199,6 +201,17 @@ export async function getProgress(
   if (change && "claim" in change && !isSharedDemo(userId) && typeof createdAt === "string") {
     const upgrades = personal.badges.filter(({ id, stars }) => stars > (earned[id] ?? 0));
     newStars = await claimAwards(db, userId, createdAt, upgrades);
+    // Reuse the authoritative snapshot, including retained stars. The collection
+    // request only handles delivery, so it never scans the practice history again.
+    const eligible = eligibleSpecialBadges(personal, createdAt, now, timeZone);
+    if (eligible.length) {
+      try {
+        await grantAutomaticBadges(db, userId, eligible, now, createdAt);
+      } catch {
+        // The next claim retries. A badge outage must not block ordinary Progress.
+        console.warn("Special badge reconciliation failed");
+      }
+    }
   }
   return {
     personal,

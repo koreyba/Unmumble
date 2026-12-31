@@ -14,7 +14,8 @@ description: Verified agent-tool contracts and remaining end-to-end gates
 
 ## Interactive exercise coverage
 
-- The template tests validate the six authoring examples, varying item counts, alternatives, ambiguous options, invalid data and bounded answer previews.
+- The template tests validate the six starting points, mixed sections, named disclosures, conditional fields, variable choices and bounded answer previews. The glare regression covers extra answer metadata.
+- Browser tests cover editable suggestions and revisions, custom questions, delayed hints, attempts and restart. The worker suite checks that the latest resolved source is available on demand for revisions and that reading it closes tool access.
 - Long flashcard fields and joined sentences cover the 180-character boundary. The 320px browser test checks both faces, wrapping and a complete sentence preview. The worker tests check that feedback and retries omit authoring and tool instructions while keeping the untrusted submission boundary.
 - Flashcards cover single cards, decks, flip animation, reduced motion, accessibility, restart, long text and custom styles.
 - Browser tests cover editable requests, direct validation, keyboard and pointer matching, touch emulation, changing groups, restarting and preserving drafts on desktop and mobile Chromium.
@@ -170,7 +171,7 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   cover auto-grow, full-screen dialog, focus trap/restoration, Escape, shared draft,
   and desktop/mobile layouts.
 - [x] Prompt tests import `lib/ai-chat/prompts/vocabulary-practice.ts`, assert ID
-  `unmumble.vocabulary-practice`/version `20`, learner-led/change/review rules,
+  `unmumble.vocabulary-practice`/version `23`, learner-led/change/review rules,
   English-learning scope with vocabulary-operation exceptions, same-turn fresh reads
   for current/latest claims, bounded continuation, and prompt ID/version on allowlisted
   lifecycle events. Teaching rules appear once in ordinary practice and are

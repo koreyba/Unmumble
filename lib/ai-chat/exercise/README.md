@@ -4,13 +4,53 @@ The shared web and mobile chat can display one interactive attachment at the end
 
 ## Message lifecycle
 
-1. The tutor writes a short task in ordinary Markdown, then a single final code fence with the language name `unmumble-v1`. Its body is a template JSON object or a custom HTML fragment up to 12,000 UTF-16 code units. The existing text stream and database preserve it verbatim. For JSON templates only, any follow-up paragraph outside the single fence joins the task text. Ordinary HTML and HTML code samples still use the standard Markdown policy.
+1. The tutor writes a short task in ordinary Markdown, then a single final code fence with the language name `unmumble-v1`. Its body is a JSON activity or a custom HTML fragment up to 12,000 UTF-16 code units. The existing text stream and database preserve it verbatim. For JSON templates only, any follow-up paragraph outside the single fence joins the task text. Ordinary HTML and HTML code samples still use the standard Markdown policy.
 2. `history.ts` indexes only complete assistant messages from the saved chat. User messages, vocabulary openings, live deltas and failed attempts cannot start an exercise. The existing list preview drops fenced code. Older clients may show source code.
 3. `chat-exercise.tsx` activates a single exercise, defaulting to the newest. Built-in templates use local React state. Only custom HTML starts a worker. Restart, switching exercises, leaving the conversation, or reloading discards inputs and runtime state. A saved exercise can be reopened. An explicitly submitted answer and the tutor's reply stay in chat history.
 4. `exercise.worker.ts` parses the fragment and evaluates the script in a separate QuickJS WebAssembly instance. `browser.ts` creates elements in a contained shadow tree and applies changes. Only button clicks dispatch an action. Changes to a field invalidate an outstanding answer preview.
 5. The learner reviews the exact proposed text outside the generated surface and chooses whether to send it. The chat preserves any existing draft. The feedback turn carries an `exercise-v1:<source message id>:<uuid>` client message ID across retries. The server uses the saved turn, locates the task in the same owner's recent canonical history and passes untrusted data to the tutor with an empty tool set. If the task is outside that window, the submitted text must carry enough context by itself. A prefix can only reduce permissions. It supplies no authorization.
 
-## Adding a template
+## Composing an exercise
+
+A learner can ask for ideas, start from any of the six editable requests, describe an activity from scratch or revise the last one. Use the existing JSON controls for common interactions. Custom HTML and isolated JavaScript remain available for other behavior.
+
+A single block can contain one template, an ordered group of fields, or a flat list of both. Each section owns its progress, paging and review. For example, combine a gap question with a separate reflection.
+
+```json
+{
+  "sections": [
+    {
+      "template": "gap-input",
+      "maxAttempts": 3,
+      "items": [{
+        "prompt": "She ___ at him yesterday.",
+        "answer": "glared",
+        "fields": [
+          {"type": "reveal", "label": "Перевод", "text": "Вчера она сердито посмотрела на него."},
+          {"type": "text", "when": "wrong", "text": "Обрати внимание на yesterday."},
+          {"type": "text", "when": 3, "text": "Добавь d к glare."}
+        ]
+      }]
+    },
+    {
+      "title": "Your turn",
+      "fields": [
+        {"type": "input", "label": "Write your own example."},
+        {"type": "scale", "label": "Confidence", "max": 5}
+      ]
+    }
+  ]
+}
+```
+
+- A template's `fields` repeat under each item. Item-specific fields follow them. For simple disclosures use `"fields":{"Pronunciation":"/ɡleə/","Meaning":"a strong, unpleasant light"}`. Each label opens its text on demand.
+- Use `text`, `reveal`, `input`, `choice` or `scale` in display order. Inputs and choices support an optional answer for local checking. Choices use 2–10 distinct options. Scales stay local. Labels allow 180 characters, text 600 and short answers 96. See [field definitions](templates/fields.ts).
+- `when` defaults to always. Use `wrong`, `correct`, `checked` or a positive miss count. The condition tracks the parent question for graded templates, or the preceding keyed control in a free layout. A gap's optional `maxAttempts` locks that row after the given number of misses. Retrying resets just that row.
+- The review contains the visible questions and learner responses on the current page of the selected section. Changing a response closes its preview. The validator budgets for the longest possible replies and limits previews to 1,500 characters.
+- Unknown metadata such as an extra top-level `answer` is discarded. Only declared fields enter the renderer. Invalid keys used for grading, malformed controls, unsupported templates and embedded programs are rejected. A format error has its own message.
+- The six templates and composed example in [the catalog](templates/catalog.ts) demonstrate the contract to the model. New combinations of existing controls need no code change.
+
+## Adding a built-in interaction
 
 The composer menu inserts an editable request before the existing draft. A learner can also describe the exercise in chat. The model generates the content for the selected format. For example, the following is a complete template body.
 
@@ -19,7 +59,7 @@ The composer menu inserts an editable request before the existing draft. A learn
 ```
 
 1. Register a stable ID in [the shared contract](templates/contract.ts) and add a description and valid example to [the server catalog](templates/catalog.ts). The menu imports just the IDs. The validator and tutor share field limits from the contract.
-2. Register a strict item schema in [the data model](templates/model.ts). Template names are checked against own keys. Invalid JSON objects and arrays fail closed. Render model values as text, never as markup, props, styles or action names.
+2. Register an item schema that validates required data and strips unknown metadata in [the data model](templates/model.ts). Template names are checked against own keys. Invalid JSON objects and arrays fail closed. Render model values as text, never as markup, props, styles or action names.
 3. Add a component in [chat-exercises](../../../app/components/chat-exercises/) and register it in [session.tsx](../../../app/components/chat-exercises/session.tsx). The session owns numbering, progress, pagination and explicit feedback previews. The three gap formats share `gap-list.tsx`. Call `row.answer(value, false)` while typing to defer negative feedback until the learner checks.
 4. Add `exercise.<id>` and `exercise.ask.<id>` to every locale. Update prompt provenance, template examples, unit tests and desktop and mobile browser tests.
 
@@ -27,7 +67,9 @@ Item counts come from the payload. Matching uses groups of at most five pairs wi
 
 The visible preview and saved submission keep the numbered text. For template feedback the server labels each submitted row as `question` and `learnerAnswer` so the tutor can tell the given meaning from the English response. The labels come from the preview alone. Custom activities, missing source messages and ambiguous separators keep their original text as `answer`. All fields are untrusted.
 
-The tutor sees only the task text from past activities. History omits source, keys and old placeholder labels. When blocks have been removed, a short reminder after the current request tells the tutor to include the full block for new interactive tasks. It stays out of feedback turns and the saved conversation. The saved chat still contains the original activity for reopening and restyling.
+Ordinary chat history includes only the task text from past activities. History omits source, keys and old placeholder labels. When blocks have been removed, a short reminder after the current request tells the tutor to include the full block for new interactive tasks. It stays out of feedback turns and the saved conversation. The saved chat still contains the original activity for reopening and restyling.
+
+On an ordinary turn, `read_last_exercise` lets the model request the most recent saved source for a revision. It takes no identifiers, resolves style updates within the owner's recent canonical history (up to 40 messages), counts toward the call limit and returns untrusted data once. The result stays out of persistent tool traces and the UI stream. Further tools are unavailable for that reply. The tutor emits a complete new attachment, preserving the original in chat. Feedback turns never receive this tool.
 
 ### Flashcards
 

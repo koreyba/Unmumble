@@ -3,6 +3,7 @@ import { AI_CHAT_MAX_TOOL_CALLS_PER_TURN, AI_CHAT_MAX_TOOL_STEPS, TOOL_REJECTED 
 
 type AiChatGenerationToolPart = {
   type?: unknown;
+  toolName?: unknown;
   output?: unknown;
   error?: unknown;
   /** Set by the AI SDK when the call never ran: unknown tool or input that fails its schema. */
@@ -74,6 +75,7 @@ export function prepareAiChatToolStep({ stepNumber, steps }: {
   if (
     stepNumber >= AI_CHAT_MAX_TOOL_STEPS
     || providerToolCallCount(steps) >= AI_CHAT_MAX_TOOL_CALLS_PER_TURN
+    || steps.some(step => toolParts(step).some(part => part.toolName === "read_last_exercise"))
   ) {
     return { activeTools: [], toolChoice: "none" as const };
   }

@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { templateIds, TEMPLATE_LIMITS } from "../lib/ai-chat/exercise/templates/contract.ts";
-import { templates } from "../lib/ai-chat/exercise/templates/catalog.ts";
-import { savedExercises } from "../lib/ai-chat/exercise/history.ts";
+import { compositionExample, templates } from "../lib/ai-chat/exercise/templates/catalog.ts";
+import { fieldAnswers, setFieldValue, shownFields } from "../lib/ai-chat/exercise/templates/fields.ts";
+import { latestExerciseSource, savedExercises } from "../lib/ai-chat/exercise/history.ts";
 import { EXERCISE_INSTRUCTIONS, feedbackRequest, pastExerciseMessage } from "../lib/ai-chat/exercise/instructions.ts";
 import { MAX_ANSWER, MAX_SOURCE, readExercise } from "../lib/ai-chat/exercise/protocol.ts";
-import { correct, exercisePages, parseTemplate, responseText, reviewText } from "../lib/ai-chat/exercise/templates/model.ts";
+import { correct, exercisePages, parseActivity, parseTemplate, responseText, reviewText } from "../lib/ai-chat/exercise/templates/model.ts";
 
 test("the model examples and short or long variations pass the real attachment boundary", () => {
   for (const template of templateIds) {
@@ -142,7 +143,7 @@ test("reject malformed templates, ambiguous options and undeclared instructions"
     {}, null, [], { ...valid, script:"bad" }, { ...valid, template:"__proto__" },
     { ...valid, template:"constructor" }, { ...valid, items:[] }, { ...valid, items:["hello"] },
     ...[{answer:"unknown"}, {prompt:"No gap"}, {prompt:"___ ___"}, {options:["do","do","take"]},
-      {options:["do","Do ","take"]}, {options:["do","make"]}, {options:["a","b","c","do"]},
+      {options:["do","Do ","take"]}, {options:["do"]}, {options:["do", ...Array.from({length:10}, (_,i) => String(i))]},
       {prompt:"x".repeat(181)+"___"}, {onclick:"bad"}].map(extra => ({...valid,items:[{...gap,...extra}]})),
   ]) assert.equal(parseTemplate(JSON.stringify(value)), null);
   assert.equal(parseTemplate("{"), null);
@@ -211,4 +212,91 @@ test("build-sentence keeps repeated chunks, valid alternate orders and final pun
       {accept:[["I","I","I","know"]]},{hint:"x".repeat(121)},{html:"<script>"}]) {
     assert.equal(parse([{...twice,...extra}]),null);
   }
+});
+
+test("the saved glare exercise survives an unused top-level answer and inert item metadata", () => {
+  const items = Array.from({length:6}, (_, i) => ({prompt:"The ___ was intense. " + i, answer:"glare"}));
+  const source = JSON.stringify({template:"gap-input", answer:"Six sentences about glare.",
+    items:items.map(item => ({...item, topic:"light"}))});
+  const task = parseTemplate(source);
+  assert.deepEqual(task, {template:"gap-input", items});
+  assert.ok(task.items.every(item => correct(item, "GLARE")));
+});
+
+test("the full mixed authoring example is runnable and retains the template controls", () => {
+  const source = JSON.stringify(compositionExample);
+  assert.ok(EXERCISE_INSTRUCTIONS.includes("```unmumble-v1\n" + source + "\n```"));
+  assert.deepEqual(parseActivity(source), compositionExample);
+  for (const template of ["gap-select", "gap-buttons"]) {
+    for (const count of [2,3,4,10]) {
+      const options = Array.from({length:count}, (_,i) => String(i));
+      const data = {template,items:[{prompt:"Use ___.", answer:"1", options}]};
+      assert.deepEqual(parseActivity(JSON.stringify(data)).sections,[data]);
+    }
+  }
+});
+
+test("only explicit field types render, and styles, keys and review sizes remain bounded", () => {
+  const parse = fields => parseActivity(JSON.stringify({fields}));
+  const field = {type:"input",label:"Why?",answer:"secret"};
+  assert.deepEqual(parse([{...field,metadata:true}]).sections[0].fields,[field]);
+  for (const bad of [
+    {...field,type:"iframe"}, {...field,onClick:"go()"}, {...field,answer:9}, {type:"scale",label:"Rate",max:20},
+    {...field,type:"choice",options:["yes","no"]}, {...field,type:"choice",options:["secret","Secret"]},
+    {type:"reveal",text:"missing label"},
+  ]) assert.equal(parse([bad]), null);
+  assert.equal(parse(Array(20).fill(field)),null);
+  for (const invalid of [{sections:[]}, {sections:[{sections:[{fields:[field]}]}]},
+    {sections:[{fields:[field]}],items:[]}, {template:"missing",fields:[field]}]) {
+    assert.equal(parseActivity(JSON.stringify(invalid)), null);
+  }
+  const task = parseTemplate(JSON.stringify({template:"gap-input",
+    fields:[field, field], items:Array(20).fill({prompt:"I ___ a break.",answer:"take"})}));
+  for (const page of exercisePages(task)) {
+    const answers = task.items.map(() => "a".repeat(TEMPLATE_LIMITS.word));
+    const text = reviewText(task.items,page,answers);
+    const extras = page.map(i => [1,2].map(() => (i+1) + ". Why? → " + answers[i]).join("\n"));
+    assert.ok([text,...extras].join("\n").length <= MAX_ANSWER);
+  }
+});
+
+test("free layouts can respond to a previous field without leaking hidden values, scales or keys", () => {
+  const fields = [{type:"input",label:"Past of go",answer:"went"},{type:"input",label:"Why?",when:"wrong"},
+    {type:"text",text:"Irregular verb.",when:2},{type:"scale",label:"Confidence",max:5}];
+  const values = {};
+  const check = (v, submit=true) => {values[0] = setFieldValue(values[0],fields[0],v,submit);};
+  check("go",false);
+  assert.equal(values[0].misses,0);
+  check("go");
+  check("go");
+  assert.equal(values[0].misses,1);
+  values[1] = setFieldValue(undefined,fields[1],"guess",false);
+  values[3] = setFieldValue(undefined,fields[3],"5",true);
+  assert.deepEqual(fieldAnswers(fields,values),["Past of go → go","Why? → guess"]);
+  check("goed");
+  assert.equal(shownFields(fields,values).length,4);
+  check("Went");
+  assert.deepEqual(fieldAnswers(fields,values),["Past of go → Went"]);
+});
+
+test("revision context resolves only saved assistant activities and keeps the original unmodified", () => {
+  const msg = (id, task) => ({id, role:"assistant",clientMessageId:id,
+    content:"Task\n```unmumble-v1\n" + JSON.stringify(task) + "\n```"});
+  const base = msg("a",compositionExample);
+  const history = [base,msg("b",{restyle:{radius:8}}),{...msg("c",{}),role:"user"},msg("opening:s",{})];
+  assert.deepEqual(JSON.parse(latestExerciseSource(history)),{...compositionExample,theme:{radius:8}});
+  assert.equal(latestExerciseSource([base]),JSON.stringify(compositionExample));
+  assert.equal(latestExerciseSource(history.slice(2)),undefined);
+});
+
+test("custom named disclosures are explicit, bounded and do not display stray keys or active attributes", () => {
+  const item = {prompt:"A ___ of light.",answer:"glare",fields:{"Word family":"glaring",IPA:"/ɡleə/"}};
+  const source = JSON.stringify({template:"gap-input",items:[item],answer:"never shown"});
+  const section = parseActivity(source).sections[0];
+  assert.deepEqual(section.items[0].fields,[
+    {type:"reveal",label:"Word family",text:"glaring"}, {type:"reveal",label:"IPA",text:"/ɡleə/"},
+  ]);
+  assert.equal(Object.hasOwn(section,"answer"),false);
+  assert.equal(parseActivity(JSON.stringify({fields:{"bad":"x".repeat(601)}})),null);
+  assert.equal(parseActivity(JSON.stringify({fields:{onClick:"click"}})),null);
 });

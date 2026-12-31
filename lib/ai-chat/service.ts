@@ -24,6 +24,7 @@ import {
 } from "./observability.ts";
 import { createAiChatTools } from "./tools.ts";
 import { exerciseSourceId, isExerciseAnswer, readExercise } from "./exercise/protocol.ts";
+import { latestExerciseSource } from "./exercise/history.ts";
 import { feedbackRequest, pastExerciseMessage } from "./exercise/instructions.ts";
 import {
   createAiChatToolExecutor,
@@ -228,7 +229,6 @@ export async function prepareAiChatGeneration(
     const sourceId = exerciseSourceId(turn.user.clientMessageId);
     const original = sourceId && history.find(item => item.role === "assistant" && item.id === sourceId);
     const task = original ? readExercise(original.content) : undefined;
-    const tools = feedback ? {} : dependencies.createTools(sharedTools, executor, input.timeZone);
     let omittedExercises = false;
     const messages = history.map(({ role, content, clientMessageId }) => {
       if (role === "assistant" && clientMessageId?.startsWith("opening:")) {
@@ -238,6 +238,9 @@ export async function prepareAiChatGeneration(
       if (role === "assistant" && text !== content) omittedExercises = true;
       return { role, content: text };
     });
+    const tools = feedback ? {} : dependencies.createTools(
+      sharedTools, executor, input.timeZone, omittedExercises ? latestExerciseSource(history) : undefined,
+    );
     const prompt = dependencies.buildPrompt({
       exerciseFeedback: feedback,
       omittedExercises,

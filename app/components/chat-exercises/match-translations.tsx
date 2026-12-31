@@ -31,7 +31,10 @@ export function MatchTranslations({ rows }: TemplateProps) {
     if (!row || row.mark === "yes" || used[chip]) return;
     resetChoice();
     if (correct(row.item, bank[chip].word)) row.answer(answerKey(row.item));
-    else setMiss(position);
+    else {
+      row.miss();
+      setMiss(position);
+    }
   }
 
   function hit(root: HTMLDivElement, event: PointerEvent) {
@@ -56,7 +59,7 @@ export function MatchTranslations({ rows }: TemplateProps) {
   return (
     <div className="exercise-matching" ref={root}>
       <ol className="exercise-rows" start={rows[0].index + 1}>
-        {rows.map(({index, item, mark, value}, i) => (
+        {rows.map(({index, item, mark, value, extras}, i) => (
           <li key={index} data-drop-row={i}>
             <div className="exercise-pair">
               <span lang="en">{item.prompt}</span>
@@ -71,6 +74,7 @@ export function MatchTranslations({ rows }: TemplateProps) {
                 {targetLabel(value, i)}
               </Button>
             </div>
+            {extras}
           </li>
         ))}
       </ol>

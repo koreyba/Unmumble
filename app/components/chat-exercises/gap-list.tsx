@@ -18,10 +18,11 @@ export function GapList({ rows, renderField, renderBelow }: TemplateProps & {
               <span className="exercise-sentence" lang="en">{before}{renderField(row)}{after}</span>
               <output data-mark={row.mark}>
                 {row.mark === "yes" && <><CheckIcon size={15} />{t("exercise.correct")}</>}
-                {row.mark === "no" && t("exercise.retry")}
+                {row.mark === "no" && !row.locked && t("exercise.retry")}
               </output>
             </div>
             {renderBelow?.(row)}
+            {row.extras}
           </li>
         );
       })}

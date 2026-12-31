@@ -37,13 +37,13 @@ it("includes cards due later the same local day using strict midnight cutoffs an
 
   // In Europe/Zagreb, tz-later-today and tz-problem-today are due today; exact midnight (again -> problematic) & 00:30 tomorrow (good -> upcoming) stay out.
   const zagrebBoard = await getReviewBoard(db, userId, morning, "Europe/Zagreb");
-  expect(zagrebBoard.dueToday.map(i => i.phraseId).sort()).toEqual(["tz-later-today", "tz-problem-today"]);
+  expect(zagrebBoard.dueToday.map(i => i.phraseId).sort((a, b) => a.localeCompare(b))).toEqual(["tz-later-today", "tz-problem-today"]);
   expect(zagrebBoard.problematic.map(i => i.phraseId)).toEqual(["tz-midnight"]);
   expect(zagrebBoard.upcoming.map(i => i.phraseId)).toEqual(["tz-early"]);
 
   // In UTC, tz-midnight (23:00Z) and tz-early (23:30Z) are still Dec 23 so all four are due today.
   const utcBoard = await getReviewBoard(db, userId, morning, "UTC");
-  expect(utcBoard.dueToday.map(i => i.phraseId).sort()).toEqual([
+  expect(utcBoard.dueToday.map(i => i.phraseId).sort((a, b) => a.localeCompare(b))).toEqual([
     "tz-early", "tz-later-today", "tz-midnight", "tz-problem-today",
   ]);
 
@@ -58,7 +58,7 @@ it("includes cards due later the same local day using strict midnight cutoffs an
   await recordPracticeReviews(db, userId, [{ phraseId: "tz-problem-today", rating: "again" }], morning);
   const afterMorning = await getReviewBoard(db, userId, morning, "Europe/Zagreb");
   expect(afterMorning.dueToday.map(i => i.phraseId)).toEqual(["tz-later-today"]);
-  expect(afterMorning.problematic.map(i => i.phraseId).sort()).toEqual(["tz-midnight", "tz-problem-today"]);
+  expect(afterMorning.problematic.map(i => i.phraseId).sort((a, b) => a.localeCompare(b))).toEqual(["tz-midnight", "tz-problem-today"]);
 
   // Extreme offsets: Pacific/Kiritimati (UTC+14) and Etc/GMT+12 (UTC-12).
   expect(startOfNextLocalDayIso("Pacific/Kiritimati", new Date("2026-12-23T12:00:00.000Z"))).toBe("2026-12-24T10:00:00.000Z");
@@ -71,7 +71,7 @@ it("includes cards due later the same local day using strict midnight cutoffs an
   const rightBeforeCutoff = await getReviewCandidates(db, userId, { includeNew: false, now: oneMsBeforeMidnight, timeZone: "Europe/Zagreb" });
   expect(rightBeforeCutoff.candidates.map(c => c.phraseId)).toEqual(["tz-later-today"]);
   const utcCandidates = await getReviewCandidates(db, userId, { includeNew: false, now: morning, timeZone: "UTC" });
-  expect(utcCandidates.candidates.map(c => c.phraseId).sort()).toEqual(["tz-early", "tz-later-today", "tz-midnight"]);
+  expect(utcCandidates.candidates.map(c => c.phraseId).sort((a, b) => a.localeCompare(b))).toEqual(["tz-early", "tz-later-today", "tz-midnight"]);
 
   // Fall-back 25h DST day (America/New_York 2026-11-01): rating 'again' at 00:30 EDT (+24h = 23:30 EST same day)
   // leaves Review today immediately because last_practiced_at is already in the current local day,

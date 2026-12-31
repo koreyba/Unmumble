@@ -14,6 +14,7 @@ import {
   Switch,
 } from "@/app/components/ui";
 import type { TodayProgress } from "@/lib/progress/today";
+import { reviewAccountHeaders } from "@/lib/vocabulary/review-request";
 import { LEARNED_INTERVAL_DAYS } from "@/lib/vocabulary/contracts";
 import type {
   PracticeHistoryEntry,
@@ -38,12 +39,11 @@ import { RepeatHistorySheet } from "./repeat-history-sheet";
 import { RepeatRow } from "./repeat-row";
 import type { SpeakablePhrase } from "./use-phrase-speech";
 import { type DepartGhostHandler, useRepeatMotion } from "./use-repeat-motion";
+import { type EventSnapshot, useReviewCommand } from "./use-review-command";
 import { UNDO_MS } from "./use-swipe-removal";
 
 const RESTORE_FLASH_MS = 720;
 const UNPRACTICED_PAGE_SIZE = 10;
-
-type EventSnapshot = { rating: PracticeRating; errorContext: string };
 
 type RecentOutcome = {
   key: number;
@@ -71,9 +71,9 @@ type PendingMove = {
 function undoRequest({ phraseId, eventId, debounced, previousEvent, nextEvent, movedToLearned }: RecentOutcome) {
   const timeZone = getBrowserTimeZone();
   const target = { phraseId, eventId, ...(timeZone ? { timeZone } : {}) };
-  if (!debounced) return { method: "DELETE", body: target };
+  if (!debounced) return { method: "DELETE" as const, body: target };
   if (!previousEvent || !nextEvent) return null;
-  return { method: "PATCH", body: { ...target, ...previousEvent, expected: nextEvent, undoMove: movedToLearned } };
+  return { method: "PATCH" as const, body: { ...target, ...previousEvent, expected: nextEvent, undoMove: movedToLearned } };
 }
 
 function outcomeMessage(t: ReturnType<typeof useTranslate>, outcome: RecentOutcome) {
@@ -102,6 +102,7 @@ function ReviewReward({ today, goal }: TodayProgress) {
 }
 
 export function RepeatPanel({
+  accountId,
   board,
   loading,
   error,
@@ -119,6 +120,7 @@ export function RepeatPanel({
   showProgress = false,
   speakingId = null,
 }: Readonly<{
+  accountId?: string;
   board: ReviewBoard | null;
   loading: boolean;
   error: string;
@@ -201,6 +203,14 @@ export function RepeatPanel({
     onDepartGhost,
   );
 
+  const { recovery, save } = useReviewCommand(accountId, request, (fresh) => {
+    closeHistory();
+    motion.clearPendingDepart();
+    setLastOutcome(null);
+    onBoardChange(fresh);
+    setLocalError(t("repeat.unconfirmed"));
+  });
+
   useEffect(() => {
     if (!lastOutcome || undoingId) return;
     const timer = window.setTimeout(() => setLastOutcome(null), UNDO_MS);
@@ -226,6 +236,17 @@ export function RepeatPanel({
         tone="danger"
       >
         {error}
+      </Notice>
+    );
+  }
+
+  if (recovery) {
+    return (
+      <Notice
+        action={<Button disabled={!recovery.retry} onClick={recovery.retry} size="sm" variant="ghost">{t("repeat.retry")}</Button>}
+        tone="warning"
+      >
+        {recovery.saved ? t("repeat.savedRefresh") : t("repeat.unconfirmed")} {t("repeat.loadError")}
       </Notice>
     );
   }
@@ -291,62 +312,42 @@ export function RepeatPanel({
 
     try {
       const timeZone = getBrowserTimeZone();
-      const data = await request<{
-        result?: {
-          debounced?: boolean;
-          eventId?: string;
-          previousEvent?: EventSnapshot;
-          nextEvent?: EventSnapshot;
-          practice?: { nextReviewAt: string; lastPracticedAt?: string };
-          movedToLearned?: boolean;
-        };
-        board?: ReviewBoard;
-        progress?: TodayProgress;
-      }>(
-        "/api/practice-memory",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phraseId: item.phraseId, rating, ...(timeZone ? { timeZone } : {}) }),
-        },
-        t("repeat.saveError"),
-      );
-      if (!data.board) throw new Error(t("repeat.saveError"));
-      const nextBoard = data.board;
-      motion.prepareFlip();
-      setPendingMove(null);
-      onBoardChange(nextBoard);
-      const movedToLearned = Boolean(data.result?.movedToLearned);
-      if (movedToLearned) {
-        onPhraseChange(item.phraseId, {
-          status: "learnt",
-          updated_at: data.result?.practice?.lastPracticedAt ?? nowIso,
+      const body = { phraseId: item.phraseId, rating, ...(timeZone ? { timeZone } : {}) };
+      await save("POST", body, t("repeat.saveError"), (data, nextBoard) => {
+        motion.prepareFlip();
+        onBoardChange(nextBoard);
+        const movedToLearned = Boolean(data.result?.movedToLearned);
+        if (movedToLearned) {
+          onPhraseChange(item.phraseId, {
+            status: "learnt",
+            updated_at: data.result?.practice?.lastPracticedAt ?? nowIso,
+          });
+        }
+        const nextIsDue = nextBoard.dueToday.some((entry) => entry.phraseId === item.phraseId);
+        const rawWhen = data.result?.practice?.nextReviewAt
+          ? formatDue(t, data.result.practice.nextReviewAt, nextBoard.evaluatedAt, timeZone ?? "UTC", nextIsDue ? 0 : 1)
+          : t("practice.time.today");
+        const whenLabel = rawWhen ? rawWhen.charAt(0).toLocaleLowerCase() + rawWhen.slice(1) : rawWhen;
+        outcomeKeyRef.current += 1;
+        setLastOutcome({
+          key: outcomeKeyRef.current,
+          phraseId: item.phraseId,
+          text: item.text,
+          eventId: data.result?.eventId,
+          previousEvent: data.result?.debounced ? data.result?.previousEvent : undefined,
+          nextEvent: data.result?.debounced ? data.result?.nextEvent : undefined,
+          debounced: Boolean(data.result?.debounced),
+          progress: showProgress && !preview && !data.result?.debounced ? data.progress : undefined,
+          whenLabel,
+          movedToLearned,
         });
-      }
-      const nextIsDue = nextBoard.dueToday.some((entry) => entry.phraseId === item.phraseId);
-      const rawWhen = data.result?.practice?.nextReviewAt
-        ? formatDue(t, data.result.practice.nextReviewAt, nextBoard.evaluatedAt, timeZone ?? "UTC", nextIsDue ? 0 : 1)
-        : t("practice.time.today");
-      const whenLabel = rawWhen ? rawWhen.charAt(0).toLocaleLowerCase() + rawWhen.slice(1) : rawWhen;
-      outcomeKeyRef.current += 1;
-      setLastOutcome({
-        key: outcomeKeyRef.current,
-        phraseId: item.phraseId,
-        text: item.text,
-        eventId: data.result?.eventId,
-        previousEvent: data.result?.debounced ? data.result?.previousEvent : undefined,
-        nextEvent: data.result?.debounced ? data.result?.nextEvent : undefined,
-        debounced: Boolean(data.result?.debounced),
-        progress: showProgress && !preview && !data.result?.debounced ? data.progress : undefined,
-        whenLabel,
-        movedToLearned,
       });
     } catch (reason) {
       motion.clearPendingDepart();
       motion.prepareFlip();
-      setPendingMove(null);
       setLocalError(reason instanceof Error ? reason.message : t("repeat.saveError"));
     } finally {
+      setPendingMove(null);
       mutatingRef.current = false;
       setBusyId(null);
     }
@@ -439,7 +440,7 @@ export function RepeatPanel({
         "/api/practice-memory/settings",
         {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...(accountId && reviewAccountHeaders(accountId)) },
           body: JSON.stringify({ autoMoveToLearned }),
         },
         t("repeat.autoMoveError"),
@@ -466,23 +467,15 @@ export function RepeatPanel({
     setUndoingId(phraseId);
     setLocalError("");
     try {
-      const data = await request<{ board?: ReviewBoard }>(
-        "/api/practice-memory/history",
-        {
-          method: undo.method,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(undo.body),
-        },
-        t("repeat.historyError"),
-      );
-      if (!data.board) throw new Error(t("repeat.historyError"));
-      motion.prepareRestore(phraseId);
-      onBoardChange(data.board);
-      if (movedToLearned && findBoardItem(data.board, phraseId)) {
-        onPhraseChange(phraseId, { status: "learning_now", updated_at: data.board.evaluatedAt });
-      }
-      setRestoredId(phraseId);
-      setLastOutcome(null);
+      await save(undo.method, undo.body, t("repeat.historyError"), (_, nextBoard) => {
+        motion.prepareRestore(phraseId);
+        onBoardChange(nextBoard);
+        if (movedToLearned && findBoardItem(nextBoard, phraseId)) {
+          onPhraseChange(phraseId, { status: "learning_now", updated_at: nextBoard.evaluatedAt });
+        }
+        setRestoredId(phraseId);
+        setLastOutcome(null);
+      });
     } catch (reason) {
       setLocalError(reason instanceof Error ? reason.message : t("repeat.historyError"));
     } finally {
@@ -504,7 +497,7 @@ export function RepeatPanel({
     try {
       const data = await request<{ entries?: PracticeHistoryEntry[] }>(
         `/api/practice-memory/history?phraseId=${encodeURIComponent(item.phraseId)}&limit=20`,
-        { signal: controller.signal },
+        { signal: controller.signal, headers: accountId ? reviewAccountHeaders(accountId) : undefined },
         t("repeat.historyError"),
       );
       if (!data.entries) throw new Error(t("repeat.historyError"));
@@ -528,24 +521,17 @@ export function RepeatPanel({
     setHistoryError("");
     try {
       const timeZone = getBrowserTimeZone();
-      const data = await request<{ board?: ReviewBoard }>(
-        "/api/practice-memory/history",
-        {
-          method: "DELETE",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ phraseId: activePhraseId, eventId, ...(timeZone ? { timeZone } : {}) }),
-        },
-        t("repeat.historyError"),
-      );
-      if (!data.board) throw new Error(t("repeat.historyError"));
-      motion.prepareFlip();
-      onBoardChange(data.board);
-      if (lastOutcome?.eventId === eventId) setLastOutcome(null);
-      if (seq === historySeqRef.current) {
-        const nextEntries = historyEntries.filter((entry) => entry.eventId !== eventId);
-        setHistoryEntries(nextEntries);
-        if (nextEntries.length === 0) closeHistory();
-      }
+      const body = { phraseId: activePhraseId, eventId, ...(timeZone ? { timeZone } : {}) };
+      await save("DELETE", body, t("repeat.historyError"), (_, nextBoard) => {
+        motion.prepareFlip();
+        onBoardChange(nextBoard);
+        if (lastOutcome?.eventId === eventId) setLastOutcome(null);
+        if (seq === historySeqRef.current) {
+          const nextEntries = historyEntries.filter((entry) => entry.eventId !== eventId);
+          setHistoryEntries(nextEntries);
+          if (nextEntries.length === 0) closeHistory();
+        }
+      });
     } catch (reason) {
       if (seq === historySeqRef.current) {
         setHistoryError(reason instanceof Error ? reason.message : t("repeat.historyError"));

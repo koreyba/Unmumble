@@ -1,7 +1,7 @@
-import { parseVideoTime } from "../video-time.ts";
+import { exampleFields, videoFields } from "./media-fields.ts";
 import type { GuestCustomPhrase, GuestLibraryState, GuestPhraseStatus, GuestSavedExample, GuestSavedVideo } from "./model.ts";
 import {
-  isProvider, isStatus, isYouTubeVideoId, metadata, nowIso, object, text, videoAccent, videoLanguage,
+  isStatus, nowIso, object, text,
   MAX_CUSTOM_PHRASES, MAX_SAVED_EXAMPLES, MAX_SAVED_VIDEOS, MAX_STATUSES,
 } from "./fields.ts";
 
@@ -18,6 +18,10 @@ export function createGuestLibrary(): GuestLibraryState {
     savedExamples: [],
     savedVideos: [],
   };
+}
+
+function storedTime(value: unknown) {
+  return nowIso(typeof value === "string" ? value : undefined);
 }
 
 export function normalizeGuestLibrary(value: unknown): GuestLibraryState {
@@ -53,8 +57,8 @@ export function normalizeGuestLibrary(value: unknown): GuestLibraryState {
       context: text(item.context, 1_000),
       translation: text(item.translation, 1_000),
       status: isStatus(item.status) ? item.status : "to_learn",
-      createdAt: nowIso(typeof item.createdAt === "string" ? item.createdAt : undefined),
-      updatedAt: nowIso(typeof item.updatedAt === "string" ? item.updatedAt : undefined),
+      createdAt: storedTime(item.createdAt),
+      updatedAt: storedTime(item.updatedAt),
     });
   }
 
@@ -62,49 +66,20 @@ export function normalizeGuestLibrary(value: unknown): GuestLibraryState {
   const rawExamples = Array.isArray(input.savedExamples) ? input.savedExamples : [];
   for (const candidate of rawExamples.slice(0, MAX_SAVED_EXAMPLES)) {
     const item = object(candidate);
-    const phraseId = text(item.phraseId, 120);
-    const provider = item.provider;
-    const externalId = text(item.externalId, 120);
-    const query = text(item.query, 240);
-    const exampleId = text(item.id, 160);
-    if (!phraseId || !isProvider(provider) || !externalId || !query || !exampleId) continue;
-    savedExamples.push({
-      id: exampleId,
-      phraseId,
-      provider,
-      externalId,
-      query,
-      caption: text(item.caption, 1_000),
-      accent: text(item.accent, 20),
-      metadata: metadata(item.metadata),
-      createdAt: nowIso(typeof item.createdAt === "string" ? item.createdAt : undefined),
-    });
+    const id = text(item.id, 160);
+    const fields = exampleFields(item);
+    if (!id || !fields) continue;
+    savedExamples.push({ id, ...fields, createdAt: storedTime(item.createdAt) });
   }
 
   const savedVideos: GuestSavedVideo[] = [];
   const rawVideos = Array.isArray(input.savedVideos) ? input.savedVideos : [];
   for (const candidate of rawVideos.slice(0, MAX_SAVED_VIDEOS)) {
     const item = object(candidate);
-    const videoId = text(item.videoId, 20);
-    const savedVideoId = text(item.id, 160);
-    const originQuery = text(item.originQuery, 240);
-    const restoreQuery = text(item.restoreQuery, 240);
-    const restoreAnchorTime = parseVideoTime(item.restoreAnchorTime);
-    if (!savedVideoId || !isYouTubeVideoId(videoId) || !originQuery || !restoreQuery
-        || restoreAnchorTime === null) continue;
-    savedVideos.push({
-      id: savedVideoId,
-      videoId,
-      originPhraseId: text(item.originPhraseId, 120),
-      originQuery,
-      restoreQuery,
-      restoreAnchorTime,
-      originCaption: text(item.originCaption, 1_000),
-      language: videoLanguage(),
-      accent: videoAccent(item.accent),
-      createdAt: nowIso(typeof item.createdAt === "string" ? item.createdAt : undefined),
-      updatedAt: nowIso(typeof item.updatedAt === "string" ? item.updatedAt : undefined),
-    });
+    const id = text(item.id, 160);
+    const fields = videoFields(item);
+    if (!id || !fields) continue;
+    savedVideos.push({ id, ...fields, createdAt: storedTime(item.createdAt), updatedAt: storedTime(item.updatedAt) });
   }
 
   return { version: 2, statuses, statusUpdatedAt, catalogTranslations, customPhrases, savedExamples, savedVideos };

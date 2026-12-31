@@ -5,7 +5,7 @@ import "../styles/library-focus.css";
 import "../styles/repeat.css";
 import { LockedFeature } from "@/app/components/subscription-panel";
 import { useTranslate } from "@/app/components/interface-language";
-import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { PracticePhraseGrid } from "@/app/components/practice-phrase-grid";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
@@ -18,7 +18,6 @@ import {
   buildTrainerHref,
   phraseDetail,
   practiceTabs,
-  TOUR_WORD_ID,
   type Phrase,
   type PhraseStatus,
 } from "@/app/components/workspace/model";
@@ -35,12 +34,10 @@ import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
 import { GuestPreview } from "@/app/components/guest-preview";
 import { saveReturnTo } from "@/lib/pending-save";
 import { getBrowserTimeZone } from "@/app/components/workspace/practice-memory-client";
-import { type DropPosition, usePracticeDrag } from "@/app/components/workspace/use-practice-drag";
 import { usePracticeMotion } from "@/app/components/workspace/use-practice-motion";
 import { UNDO_MS } from "@/app/components/workspace/use-swipe-removal";
 import { PRACTICE_FORMATS } from "@/lib/catalog/connected-speech-catalog";
 import type { AccountSessionUser } from "@/lib/client-session";
-import { practiceTimeBucket } from "@/lib/practice-time-groups";
 import { resultCount } from "./workspace/practice-selectors";
 import { useWorkspaceData } from "./workspace/use-workspace-data";
 import { useReviewBoard } from "./workspace/use-review-board";
@@ -51,6 +48,7 @@ import { useWorkspaceRemoval, removalActions } from "./workspace/use-workspace-r
 import { usePhraseEditor } from "./workspace/use-phrase-editor";
 import { useWorkspaceFilters } from "./workspace/use-workspace-filters";
 import { WorkspaceFilterButton, WorkspaceFilterSheet } from "./workspace/workspace-filters";
+import { useWorkspaceGestures } from "./workspace/use-workspace-gestures";
 
 type WorkspaceProps = { surface: "library" | "practice"; focus?: boolean; tour?: boolean };
 
@@ -78,7 +76,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
   } = review;
   const data = useWorkspaceData({ surface, tour, sessionUser, loadReviewBoard, restorePractice, selectTab });
   const {
-    allPhrases, setPhrases, catalogCards, pendingSaveItem, viewer, loading, returnTo,
+    allPhrases, catalogCards, pendingSaveItem, viewer, loading, returnTo,
     busyId, error, noticeText, setNotice,
   } = data;
   const demo = useTourReview(tour, allPhrases, review);
@@ -124,12 +122,12 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
   const motion = usePracticeMotion(practiceSectionRef, timeGroups.grouped, [visible, phraseSort, collapsedByTab]);
   const {
     landedPhraseId, restoredPhraseIds, pulseTabId, pulseBucketId, flyPill, deleteGhosts,
-    captureFlipSnapshot, launchRowGhost, launchFlyToTarget, flashTab,
+    captureFlipSnapshot, launchRowGhost,
   } = motion;
   const moves = useCardMoves({
     surface, focus, data, phrases, visible, motion, phraseSort, expandTimeBuckets, loadReviewBoard,
   });
-  const { reorderInTimeBucket, changeStatus, applyReviewChange, recentlyAdded, undoAdded } = moves;
+  const { changeStatus, applyReviewChange, recentlyAdded, undoAdded } = moves;
   const { handleUndoRemoval, scheduleRemoval, removeNow } = removalActions(
     removal, motion, data, timeGroups.grouped, expandTimeBuckets,
   );
@@ -138,18 +136,6 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     data, filters, tour, phrases, pending, selectPracticeTab, handleUndoRemoval, loadReviewBoard,
   });
   const { editor, setEditor, addCustom, saveCustom, saveEdit } = editing;
-
-  function resolveRowInsertIndex(
-    bucketItems: readonly Phrase[],
-    draggedId: string,
-    targetPhraseId: string,
-    position: DropPosition,
-  ): number {
-    const siblings = bucketItems.filter((item) => item.id !== draggedId);
-    const targetIndex = siblings.findIndex((item) => item.id === targetPhraseId);
-    if (targetIndex === -1) return -1;
-    return position === "before" ? targetIndex : targetIndex + 1;
-  }
 
   const tourStep = tour && !loading ? currentTourStep({
     tab: reviewOpen ? "review" : activeTab,
@@ -169,52 +155,11 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     />
   );
 
-  const { drag, swipe, handlers, previewRef } = usePracticeDrag(visible, (phrase, action, origin) => {
-    if (busyId) return;
-    if (tour) {
-      if (!direction || phrase.id !== TOUR_WORD_ID || action.kind !== "tab" || origin?.swipeX === undefined) return;
-      launchFlyToTarget(phrase.text, `[data-practice-tab="${action.status}"]`, origin);
-      flashTab(action.status, 150);
-      setPhrases(items => items.map(item => item.id === phrase.id ? { ...item, status: action.status } : item));
-      setReviewBoard(null);
-      if (direction === "left") {
-        setRestored(true);
-        selectPracticeTab(action.status);
-      }
-      return;
-    }
-    if (action.kind === "remove") {
-      scheduleRemoval(phrase, origin?.swipeX ?? 0);
-    } else if (action.kind === "tab") {
-      void changeStatus(phrase.id, action.status, phrase, origin);
-    } else if (action.kind === "row") {
-      const bucketItems = visible.filter((item) => practiceTimeBucket(item) === action.bucket);
-      const insertIndex = resolveRowInsertIndex(bucketItems, phrase.id, action.phraseId, action.position);
-      if (insertIndex === -1) return;
-      void reorderInTimeBucket(phrase, action.bucket, insertIndex, origin);
-    } else {
-      const siblingsCount = visible.filter((item) => item.id !== phrase.id && practiceTimeBucket(item) === action.bucket).length;
-      const insertIndex = phraseSort === "added_asc" ? siblingsCount : 0;
-      void reorderInTimeBucket(phrase, action.bucket, insertIndex, origin);
-    }
-  }, canGroupByTime, direction);
-
-  const dragShifts = useMemo(() => {
-    const shifts = new Map<string, number>();
-    const rowTarget = drag?.target;
-    if (!drag || rowTarget?.kind !== "row" || rowTarget.bucket !== drag.bucket) return shifts;
-    const bucketItems = visible.filter((item) => practiceTimeBucket(item) === drag.bucket);
-    const fromIdx = bucketItems.findIndex((item) => item.id === drag.phrase.id);
-    if (fromIdx === -1) return shifts;
-    const toIdx = resolveRowInsertIndex(bucketItems, drag.phrase.id, rowTarget.phraseId, rowTarget.position);
-    if (toIdx === -1) return shifts;
-    if (toIdx < fromIdx) {
-      for (let i = toIdx; i < fromIdx; i += 1) shifts.set(bucketItems[i].id, drag.rowHeight);
-    } else if (toIdx > fromIdx) {
-      for (let i = fromIdx + 1; i <= toIdx; i += 1) shifts.set(bucketItems[i].id, -drag.rowHeight);
-    }
-    return shifts;
-  }, [drag, visible]);
+  const gestures = useWorkspaceGestures({
+    tour, direction, data, visible, canGroupByTime, phraseSort, motion, moves,
+    scheduleRemoval, selectPracticeTab, setRestored, setReviewBoard,
+  });
+  const { drag, swipe, handlers, previewRef, dragShifts } = gestures;
 
   function openPhrase(phrase: Phrase) {
     speech.stop();

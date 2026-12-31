@@ -1,11 +1,7 @@
-import { vocabularyCategoryFromStatus, type VocabularyStatus } from "./contracts.ts";
-import { activeFields, personalMeaningJoin } from "./card-projection.ts";
-import { calendarDaysBetween, localDateOf, localDayBoundsIso } from "./page-filters.ts";
 import {
   advancePracticeState,
   clampLimit,
   cleanErrorContext,
-  compareBinary,
   estimateRetrievability,
   hasReachedLearned,
   isFirstLearningState,
@@ -19,20 +15,14 @@ import {
   replayPracticeEvents,
   type PracticeEventRow,
   type PracticeRating,
-  type PracticeScheduleStatus,
   type PracticeStateRow,
   type PracticeSummary,
 } from "./fsrs-engine.ts";
-import {
-  buildReviewBoard,
-  compareDueItems,
-  isDueToday,
-  isSamePracticeSession,
-  type PracticeReviewCategory,
-  type ReviewBoard,
-  type ReviewCard,
-} from "./review-board.ts";
+import { isSamePracticeSession } from "./review-board.ts";
 
+export { getReviewCandidates } from "./review-candidates.ts";
+export { getReviewBoard } from "./review-queue.ts";
+export { getUpcomingReviews, type UpcomingReviewCursor } from "./upcoming-reviews.ts";
 export type { ReviewBoard, ReviewBoardItem, ReviewNewItem } from "./review-board.ts";
 
 export {
@@ -53,44 +43,13 @@ export {
 };
 
 const MAX_CONCURRENCY_RETRIES = 2;
-const DEFAULT_UPCOMING_DAYS = 7;
 const ACTIVE_STATUS_SQL = "'to_learn', 'learning_now', 'learnt', 'learned'";
-
-type PracticeCandidateReason = "recent_again" | "due" | "due_learned" | "new";
-
-const REVIEW_STATUSES: Record<PracticeReviewCategory, readonly VocabularyStatus[]> = {
-  learning: ["learning_now"],
-  learned: ["learnt", "learned"],
-};
 
 export type PracticeHistoryEntry = {
   eventId: string;
   rating: PracticeRating;
   errorContext: string;
   practicedAt: string;
-};
-
-export type UpcomingReviewCursor = {
-  nextReviewAt: string;
-  phraseId: string;
-};
-
-type UpcomingReviewDay = {
-  day: number;
-  date: string;
-  total: number;
-  learning: number;
-  learned: number;
-};
-
-type UpcomingReviewCard = {
-  phraseId: string;
-  text: string;
-  category: PracticeReviewCategory;
-  translation: string;
-  date: string;
-  nextReviewAt: string;
-  lastRating: PracticeRating;
 };
 
 export type PracticeHistoryCursor = {
@@ -116,17 +75,6 @@ type PracticeLogEntryResult = {
   practice?: PracticeSummary;
   movedToLearned?: true;
   error?: string;
-};
-
-type ReviewCandidate = {
-  phraseId: string;
-  text: string;
-  sourceType: "preset" | "custom";
-  category: PracticeReviewCategory;
-  translation: string;
-  context: string;
-  reason: PracticeCandidateReason;
-  practice: PracticeSummary | null;
 };
 
 function eventSnapshot(events: readonly PracticeEventRow[]): string {
@@ -351,88 +299,6 @@ function updateEventStatement(
   `).bind(rating, errorContext, eventId, userId, phraseId, userId, phraseId, userId, phraseId, snapshot);
 }
 
-function practicedRowsQuery(
-  db: D1Database,
-  userId: string,
-  statuses: readonly string[],
-  bounds?: { dueBefore: string; practicedBefore?: string },
-) {
-  const placeholders = statuses.map(() => "?").join(", ");
-  return db.prepare(`
-    SELECT p.id AS phrase_id, p.text, p.source_type, progress.status,
-           ${activeFields},
-           state.practice_count, state.again_count, state.hard_count, state.good_count, state.easy_count,
-           state.last_error_context, state.last_rating, state.last_practiced_at, state.next_review_at,
-           state.fsrs_state, state.fsrs_stability, state.fsrs_difficulty, state.fsrs_reps,
-           state.fsrs_lapses, state.fsrs_scheduled_days, state.fsrs_learning_step,
-           state.fsrs_schedule_status, state.updated_at AS state_updated_at
-    FROM phrase_practice_state AS state
-    JOIN phrase_progress AS progress
-      ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
-    JOIN phrases AS p ON p.id = progress.phrase_id
-    ${personalMeaningJoin}
-    WHERE state.user_id = ?
-      ${bounds ? "AND state.next_review_at < ?" : ""}
-      ${bounds?.practicedBefore ? "AND state.last_practiced_at < ?" : ""}
-      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
-      AND progress.status IN (${placeholders})
-  `).bind(
-    userId,
-    userId,
-    ...(bounds ? [bounds.dueBefore] : []),
-    ...(bounds?.practicedBefore ? [bounds.practicedBefore] : []),
-    ...statuses,
-  );
-}
-
-function unpracticedCountQuery(db: D1Database, userId: string, statuses: readonly string[]) {
-  const placeholders = statuses.map(() => "?").join(", ");
-  return db.prepare(`
-    SELECT COUNT(*) AS n
-    FROM phrase_progress AS progress
-    JOIN phrases AS p ON p.id = progress.phrase_id
-    WHERE progress.user_id = ?
-      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
-      AND progress.status IN (${placeholders})
-      AND NOT EXISTS (
-        SELECT 1 FROM phrase_practice_state AS state
-        WHERE state.user_id = progress.user_id AND state.phrase_id = progress.phrase_id
-      )
-  `).bind(userId, ...statuses);
-}
-
-const UNPRACTICED_ORDER_SQL = {
-  oldest: "julianday(progress.updated_at) ASC, p.id ASC",
-  // The most recently moved cards first, so a word just added is at the top.
-  board: "julianday(progress.updated_at) DESC, p.id ASC",
-} as const;
-
-function unpracticedRowsQuery(
-  db: D1Database,
-  userId: string,
-  statuses: readonly string[],
-  order: keyof typeof UNPRACTICED_ORDER_SQL,
-  limit = -1, // SQLite reads a negative LIMIT as "no limit".
-) {
-  const placeholders = statuses.map(() => "?").join(", ");
-  return db.prepare(`
-    SELECT p.id AS phrase_id, p.text, p.source_type, progress.status,
-           ${activeFields}
-    FROM phrase_progress AS progress
-    JOIN phrases AS p ON p.id = progress.phrase_id
-    ${personalMeaningJoin}
-    WHERE progress.user_id = ?
-      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
-      AND progress.status IN (${placeholders})
-      AND NOT EXISTS (
-        SELECT 1 FROM phrase_practice_state AS state
-        WHERE state.user_id = progress.user_id AND state.phrase_id = progress.phrase_id
-      )
-    ORDER BY ${UNPRACTICED_ORDER_SQL[order]}
-    LIMIT ?
-  `).bind(userId, userId, ...statuses, limit);
-}
-
 export async function recordPracticeReviews(
   db: D1Database,
   userId: string,
@@ -577,324 +443,6 @@ export async function recordPracticeReviews(
   }
 
   return { recorded, updated, failed, results };
-}
-
-type CandidateRow = {
-  phrase_id: string;
-  text: string;
-  source_type: "preset" | "custom";
-  status: VocabularyStatus;
-  translation: string;
-  context: string;
-  practice_count: number | null;
-  again_count: number | null;
-  hard_count: number | null;
-  good_count: number | null;
-  easy_count: number | null;
-  last_error_context: string | null;
-  last_rating: PracticeRating | null;
-  last_practiced_at: string | null;
-  next_review_at: string | null;
-  fsrs_state: number | null;
-  fsrs_stability: number | null;
-  fsrs_difficulty: number | null;
-  fsrs_reps: number | null;
-  fsrs_lapses: number | null;
-  fsrs_scheduled_days: number | null;
-  fsrs_learning_step: number | null;
-  fsrs_schedule_status: PracticeScheduleStatus | null;
-  state_updated_at: string | null;
-};
-
-function rowToState(row: CandidateRow): PracticeStateRow {
-  if (
-    row.practice_count === null
-    || row.again_count === null
-    || row.hard_count === null
-    || row.good_count === null
-    || row.easy_count === null
-    || row.last_error_context === null
-    || row.last_rating === null
-    || row.last_practiced_at === null
-    || row.next_review_at === null
-    || row.fsrs_state === null
-    || row.fsrs_stability === null
-    || row.fsrs_difficulty === null
-    || row.fsrs_reps === null
-    || row.fsrs_lapses === null
-    || row.fsrs_scheduled_days === null
-    || row.fsrs_learning_step === null
-    || row.fsrs_schedule_status === null
-    || row.state_updated_at === null
-  ) {
-    throw new Error(`Corrupt phrase_practice_state row for ${row.phrase_id}.`);
-  }
-  return {
-    practice_count: row.practice_count,
-    again_count: row.again_count,
-    hard_count: row.hard_count,
-    good_count: row.good_count,
-    easy_count: row.easy_count,
-    last_error_context: row.last_error_context,
-    last_rating: row.last_rating,
-    last_practiced_at: row.last_practiced_at,
-    next_review_at: row.next_review_at,
-    fsrs_state: row.fsrs_state,
-    fsrs_stability: row.fsrs_stability,
-    fsrs_difficulty: row.fsrs_difficulty,
-    fsrs_reps: row.fsrs_reps,
-    fsrs_lapses: row.fsrs_lapses,
-    fsrs_scheduled_days: row.fsrs_scheduled_days,
-    fsrs_learning_step: row.fsrs_learning_step,
-    fsrs_schedule_status: row.fsrs_schedule_status,
-    updated_at: row.state_updated_at,
-  };
-}
-
-function rowToCard(row: CandidateRow): ReviewCard {
-  return {
-    phraseId: row.phrase_id,
-    text: row.text,
-    sourceType: row.source_type,
-    status: row.status,
-    translation: row.translation,
-    context: row.context,
-  };
-}
-
-function projectCandidate(
-  row: CandidateRow,
-  category: PracticeReviewCategory,
-  reason: PracticeCandidateReason,
-  practice: PracticeSummary | null,
-): ReviewCandidate {
-  return {
-    phraseId: row.phrase_id,
-    text: row.text,
-    sourceType: row.source_type,
-    category,
-    translation: row.translation,
-    context: row.context,
-    reason,
-    practice,
-  };
-}
-
-export async function getReviewCandidates(
-  db: D1Database,
-  userId: string,
-  options: {
-    limit?: number;
-    category?: PracticeReviewCategory;
-    includeLearned?: boolean;
-    includeNew?: boolean;
-    now?: Date;
-    timeZone?: string;
-  } = {},
-): Promise<{
-  evaluatedAt: string;
-  candidates: ReviewCandidate[];
-  counts: { dueLearning: number; dueLearned: number; newLearning: number; newLearned?: number };
-}> {
-  const {
-    category,
-    includeLearned = false,
-    includeNew = true,
-    now = new Date(),
-    timeZone = "UTC",
-  } = options;
-  const limit = clampLimit(options.limit);
-  const nowIso = now.toISOString();
-  const dueWindow = localDayBoundsIso(timeZone, now);
-  // Never include to_learn or removed (pick) cards in review recommendations.
-  const dueStatuses = category === "learning"
-    ? ["learning_now"]
-    : category === "learned"
-      ? ["learnt", "learned"]
-      : includeLearned
-        ? ["learning_now", "learnt", "learned"]
-        : ["learning_now"];
-  const newStatuses = category === "learned" ? ["learnt", "learned"] : ["learning_now"];
-
-  // Query 1 drives from phrase_practice_state using idx_phrase_practice_state_user_due.
-  const dueQuery = practicedRowsQuery(db, userId, dueStatuses, {
-    dueBefore: dueWindow.endIso,
-    practicedBefore: dueWindow.startIso,
-  });
-  // Query 2 fetches only unpracticed cards for the eligible bucket (never unpracticed learned in mixed mode).
-  const newCountQuery = unpracticedCountQuery(db, userId, newStatuses);
-
-  const newRowsQuery = unpracticedRowsQuery(db, userId, newStatuses, "oldest", limit);
-
-  const [dueResult, newCountResult, newRowsResult] = includeNew
-    ? await db.batch([dueQuery, newCountQuery, newRowsQuery])
-    : await db.batch([dueQuery, newCountQuery]);
-
-  const dueLearning: Array<{ candidate: ReviewCandidate; phraseId: string; practice: PracticeSummary; firstLearning: boolean }> = [];
-  const dueLearned: Array<{ candidate: ReviewCandidate; phraseId: string; practice: PracticeSummary; firstLearning: boolean }> = [];
-
-  for (const row of dueResult.results as CandidateRow[]) {
-    const mappedCategory = vocabularyCategoryFromStatus(row.status);
-    if (mappedCategory === "to_learn") continue;
-    const state = rowToState(row);
-    const summary = presentPracticeSummary(state, now);
-    const firstLearning = isFirstLearningState(state);
-    if (mappedCategory === "learning") {
-      dueLearning.push({
-        candidate: projectCandidate(row, "learning", state.last_rating === "again" ? "recent_again" : "due", summary),
-        phraseId: row.phrase_id,
-        practice: summary,
-        firstLearning,
-      });
-    } else {
-      dueLearned.push({
-        candidate: projectCandidate(row, "learned", "due_learned", summary),
-        phraseId: row.phrase_id,
-        practice: summary,
-        firstLearning,
-      });
-    }
-  }
-
-  dueLearning.sort(compareDueItems);
-  dueLearned.sort(compareDueItems);
-
-  const newTotal = Number((newCountResult.results[0] as { n: number } | undefined)?.n ?? 0);
-  const newCandidates: ReviewCandidate[] = includeNew && newRowsResult
-    ? (newRowsResult.results as CandidateRow[]).map(row =>
-      projectCandidate(row, category === "learned" ? "learned" : "learning", "new", null))
-    : [];
-
-  return {
-    evaluatedAt: nowIso,
-    candidates: [
-      ...dueLearning.map(entry => entry.candidate),
-      ...dueLearned.map(entry => entry.candidate),
-      ...newCandidates,
-    ].slice(0, limit),
-    counts: {
-      dueLearning: dueLearning.length,
-      dueLearned: dueLearned.length,
-      newLearning: category === "learned" ? 0 : newTotal,
-      ...(category === "learned" ? { newLearned: newTotal } : {}),
-    },
-  };
-}
-
-export async function getReviewBoard(
-  db: D1Database,
-  userId: string,
-  now: Date = new Date(),
-  timeZone = "UTC",
-): Promise<ReviewBoard> {
-  // Only Learning Now is in review. A Learned card keeps its history and rejoins when moved back.
-  const reviewStatuses = ["learning_now"] as const;
-  const [practicedResult, unpracticedResult, settingsResult] = await db.batch([
-    practicedRowsQuery(db, userId, reviewStatuses),
-    unpracticedRowsQuery(db, userId, reviewStatuses, "board"),
-    db.prepare("SELECT auto_move_to_learned AS enabled FROM users WHERE id = ?").bind(userId),
-  ]);
-  const settings = settingsResult.results[0] as { enabled: number } | undefined;
-
-  return buildReviewBoard({
-    practiced: (practicedResult.results as CandidateRow[]).map(row => ({ card: rowToCard(row), state: rowToState(row) })),
-    unpracticed: (unpracticedResult.results as CandidateRow[]).map(rowToCard),
-    autoMoveToLearned: settings?.enabled === 1,
-    now,
-    timeZone,
-  });
-}
-
-/**
- * Lists practiced cards of one category (learning by default, because learned
- * cards are out of review) by the local day they become due, from `fromDay` to
- * `toDay` inclusive (1 is tomorrow). Cards already due today are only counted,
- * because getReviewCandidates returns them.
- */
-export async function getUpcomingReviews(
-  db: D1Database,
-  userId: string,
-  options: {
-    fromDay?: number;
-    toDay?: number;
-    category?: PracticeReviewCategory;
-    limit?: number;
-    cursor?: UpcomingReviewCursor;
-    now?: Date;
-    timeZone?: string;
-  } = {},
-): Promise<{
-  evaluatedAt: string;
-  timeZone: string;
-  dueToday: number;
-  days: UpcomingReviewDay[];
-  cards: UpcomingReviewCard[];
-  nextCursor: UpcomingReviewCursor | null;
-  hasMore: boolean;
-}> {
-  const {
-    fromDay = 1,
-    toDay = fromDay + DEFAULT_UPCOMING_DAYS - 1,
-    category = "learning",
-    cursor,
-    now = new Date(),
-    timeZone = "UTC",
-  } = options;
-  const limit = clampLimit(options.limit, PRACTICE_READ_LIMIT);
-  const today = localDayBoundsIso(timeZone, now);
-  const { results } = await practicedRowsQuery(db, userId, REVIEW_STATUSES[category], {
-    dueBefore: localDayBoundsIso(timeZone, now, toDay).endIso,
-  }).all<CandidateRow>();
-
-  let dueToday = 0;
-  const days = new Map<number, UpcomingReviewDay>();
-  const upcoming: UpcomingReviewCard[] = [];
-
-  for (const row of results) {
-    const mappedCategory = vocabularyCategoryFromStatus(row.status);
-    if (mappedCategory === "to_learn") continue;
-    const state = rowToState(row);
-    if (isDueToday(state, today)) {
-      dueToday += 1;
-      continue;
-    }
-    // A card practiced today can fall due before midnight on a 25h day. It is next offered tomorrow.
-    const dueAt = state.next_review_at < today.endIso ? today.endIso : state.next_review_at;
-    const day = calendarDaysBetween(now.getTime(), Date.parse(dueAt), timeZone);
-    if (day < fromDay) continue;
-    const date = localDateOf(dueAt, timeZone);
-    const summary = days.get(day) ?? { day, date, total: 0, learning: 0, learned: 0 };
-    summary.total += 1;
-    summary[mappedCategory] += 1;
-    days.set(day, summary);
-    upcoming.push({
-      phraseId: row.phrase_id,
-      text: row.text,
-      category: mappedCategory,
-      translation: row.translation,
-      date,
-      nextReviewAt: state.next_review_at,
-      lastRating: state.last_rating,
-    });
-  }
-
-  const compareCards = (a: UpcomingReviewCursor, b: UpcomingReviewCursor) =>
-    compareBinary(a.nextReviewAt, b.nextReviewAt) || compareBinary(a.phraseId, b.phraseId);
-  upcoming.sort(compareCards);
-  const remaining = cursor ? upcoming.filter(card => compareCards(card, cursor) > 0) : upcoming;
-  const cards = remaining.slice(0, limit);
-  const hasMore = remaining.length > cards.length;
-  const last = cards.at(-1);
-
-  return {
-    evaluatedAt: now.toISOString(),
-    timeZone,
-    dueToday,
-    days: [...days.values()].sort((a, b) => a.day - b.day),
-    cards,
-    nextCursor: hasMore && last ? { nextReviewAt: last.nextReviewAt, phraseId: last.phraseId } : null,
-    hasMore,
-  };
 }
 
 export async function listPracticeHistory(

@@ -15,6 +15,15 @@ export function practiceMemoryUrl(timeZone?: string): string {
     : "/api/practice-memory";
 }
 
+export class PracticeRequestError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export async function requestPracticeJson<T>(
   url: string,
   init: RequestInit | undefined,
@@ -23,8 +32,10 @@ export async function requestPracticeJson<T>(
   const response = await fetch(url, init);
   const data = await response.json().catch(() => null) as (T & { error?: string; code?: string }) | null;
   if (!response.ok || !data) {
-    if (data?.code === "plan_required") throw new Error("billing.studyLocked");
-    throw new Error(data?.error || fallbackError);
+    const message = data?.code === "plan_required" ? "billing.studyLocked"
+      : response.status === 401 || data?.code === "review_account_changed" ? "repeat.accountChanged"
+      : data?.error || fallbackError;
+    throw new PracticeRequestError(message, response.status);
   }
   return data;
 }

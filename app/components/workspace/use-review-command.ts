@@ -1,0 +1,99 @@
+import { useEffect, useRef, useState } from "react";
+import type { TodayProgress } from "@/lib/progress/today";
+import { reviewAccountHeaders, REVIEW_REQUEST_HEADER } from "@/lib/vocabulary/review-request";
+import type { PracticeRating, ReviewBoard } from "@/lib/vocabulary/spaced-repetition";
+import { getBrowserTimeZone, practiceMemoryUrl, PracticeRequestError, type requestPracticeJson } from "./practice-memory-client";
+
+export type EventSnapshot = { rating: PracticeRating; errorContext: string };
+
+type Reply = {
+  receipt?: { requestId: string };
+  refreshBoard?: boolean;
+  board?: ReviewBoard;
+  progress?: TodayProgress;
+  result?: {
+    debounced?: boolean;
+    eventId?: string;
+    previousEvent?: EventSnapshot;
+    nextEvent?: EventSnapshot;
+    practice?: { nextReviewAt: string; lastPracticedAt?: string };
+    movedToLearned?: boolean;
+  };
+};
+
+type Recovery = { saved: boolean; retry?: () => void };
+
+/** A lost reply can mean the write committed. Only a GET may run again. */
+export function useReviewCommand(
+  accountId: string | undefined,
+  request: typeof requestPracticeJson,
+  onUnconfirmed: (board: ReviewBoard) => void,
+) {
+  const active = useRef<AbortController | null>(null);
+  const [recovery, setRecovery] = useState<Recovery | null>(null);
+  useEffect(() => () => active.current?.abort(), [accountId]);
+
+  async function save(
+    method: "POST" | "PATCH" | "DELETE",
+    body: object,
+    error: string,
+    onSaved: (data: Reply, board: ReviewBoard) => void,
+  ) {
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
+    const { signal } = controller;
+    const requestId = accountId ? crypto.randomUUID() : undefined;
+    const headers = accountId ? reviewAccountHeaders(accountId) : {};
+    const path = method === "POST" ? "/api/practice-memory" : "/api/practice-memory/history";
+    let reply: Reply | undefined;
+    try {
+      reply = await request<Reply>(path, {
+        method, signal,
+        headers: {
+          ...headers, "Content-Type": "application/json",
+          ...(requestId ? { [REVIEW_REQUEST_HEADER]: requestId } : {}),
+        },
+        body: JSON.stringify(body),
+      }, error);
+    } catch (reason) {
+      if (signal.aborted) return;
+      const rejected = reason instanceof PracticeRequestError
+        && reason.status >= 400 && reason.status < 500 && reason.status !== 408;
+      if (!accountId || rejected) throw reason;
+    }
+    if (signal.aborted) return;
+
+    // Guest, tour and pre-upgrade servers return the full board without an acknowledgement.
+    const matching = reply?.receipt?.requestId === requestId;
+    if (reply?.board && Array.isArray(reply.board.dueToday) && (!reply.receipt || matching)) {
+      return onSaved(reply, reply.board);
+    }
+    if (!accountId) throw new Error(error);
+    const confirmed = matching && reply?.refreshBoard ? reply : undefined;
+
+    async function refresh() {
+      if (signal.aborted) return;
+      const saved = Boolean(confirmed);
+      setRecovery(current => current && { saved });
+      let board: ReviewBoard;
+      try {
+        board = await request<ReviewBoard>(
+          practiceMemoryUrl(getBrowserTimeZone()), { cache: "no-store", signal, headers }, error,
+        );
+        if (!Array.isArray(board.dueToday)) throw new Error(error);
+      } catch {
+        if (!signal.aborted) setRecovery({ saved, retry: refresh });
+        return;
+      }
+      if (signal.aborted) return;
+      setRecovery(null);
+      if (confirmed) onSaved(confirmed, board);
+      else onUnconfirmed(board);
+    }
+
+    await refresh();
+  }
+
+  return { recovery, save };
+}

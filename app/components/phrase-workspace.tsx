@@ -43,6 +43,7 @@ import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
 import { GuestPreview } from "@/app/components/guest-preview";
 import { finishPendingSave, pendingSave, requestPhraseSave, saveReturnTo, type PendingSave } from "@/lib/pending-save";
 import { getBrowserTimeZone, practiceMemoryUrl, requestPracticeJson } from "@/app/components/workspace/practice-memory-client";
+import { reviewAccountHeaders } from "@/lib/vocabulary/review-request";
 import type { ReviewBoard } from "@/lib/vocabulary/spaced-repetition";
 import { type DropOrigin, type DropPosition, usePracticeDrag } from "@/app/components/workspace/use-practice-drag";
 import { rowFlyOrigin, usePracticeMotion } from "@/app/components/workspace/use-practice-motion";
@@ -105,7 +106,7 @@ type WorkspaceProps = { surface: "library" | "practice"; focus?: boolean; tour?:
 
 export function PhraseWorkspace({ surface, focus, tour: replay = false }: WorkspaceProps) {
   const { entry, exitTour } = useWorkspaceEntry(surface === "practice", replay);
-  return <WorkspaceContent key={entry?.tour ? "tour" : "list"} surface={surface} focus={entry?.tour || focus}
+  return <WorkspaceContent key={entry?.tour ? "tour" : entry?.user?.id ?? "list"} surface={surface} focus={entry?.tour || focus}
     sessionUser={entry?.user} tour={entry?.tour} onExitTour={exitTour} tourSaveFailed={entry?.saveFailed} />;
 }
 
@@ -199,6 +200,18 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     });
   }
 
+  const clearUnavailableReview = useCallback((reason: unknown) => {
+    if (!(reason instanceof Error)
+      || (reason.message !== "billing.studyLocked" && reason.message !== "repeat.accountChanged")) return false;
+    boardRequestSeqRef.current += 1;
+    boardAbortRef.current?.abort();
+    boardLoadingRef.current = false;
+    setReviewLoading(false);
+    setReviewBoard(null);
+    setReviewError(reason.message);
+    return true;
+  }, []);
+
   const loadReviewBoard = useCallback(async () => {
     boardAbortRef.current?.abort();
     const controller = new AbortController();
@@ -210,7 +223,10 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     try {
       const data = await requestPracticeJson<ReviewBoard>(
         practiceMemoryUrl(getBrowserTimeZone()),
-        { cache: "no-store", signal: controller.signal },
+        {
+          cache: "no-store", signal: controller.signal,
+          headers: sessionUser?.id ? reviewAccountHeaders(sessionUser.id) : undefined,
+        },
         "repeat.loadError",
       );
       if (!Array.isArray(data.dueToday)) {
@@ -220,35 +236,23 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     } catch (reason) {
       if (reason instanceof Error && reason.name === "AbortError") return;
       if (seq !== boardRequestSeqRef.current) return;
-      if (reason instanceof Error && reason.message === "billing.studyLocked") {
-        setReviewBoard(null);
-        setReviewError("billing.studyLocked");
-        return;
-      }
-      setReviewError("repeat.loadError");
+      if (!clearUnavailableReview(reason)) setReviewError("repeat.loadError");
     } finally {
       if (seq === boardRequestSeqRef.current) {
         boardLoadingRef.current = false;
         setReviewLoading(false);
       }
     }
-  }, []);
+  }, [clearUnavailableReview, sessionUser?.id]);
 
   const requestReview = useCallback(async <T,>(...args: Parameters<typeof requestPracticeJson>) => {
     try {
       return await requestPracticeJson<T>(...args);
     } catch (reason) {
-      if (reason instanceof Error && reason.message === "billing.studyLocked") {
-        boardRequestSeqRef.current += 1;
-        boardAbortRef.current?.abort();
-        boardLoadingRef.current = false;
-        setReviewLoading(false);
-        setReviewBoard(null);
-        setReviewError("billing.studyLocked");
-      }
+      if (!args[1]?.signal?.aborted) clearUnavailableReview(reason);
       throw reason;
     }
-  }, []);
+  }, [clearUnavailableReview]);
 
   const handleReviewBoardChange = useCallback((next: ReviewBoard) => {
     boardRequestSeqRef.current += 1;
@@ -1438,7 +1442,8 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
                 )}
                 {reviewOpen && reviewError !== "billing.studyLocked" && (
                   <RepeatPanel
-                    key={tour ? reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0 : undefined}
+                    key={tour ? reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0 : viewer?.id}
+                    accountId={tour ? undefined : viewer?.id}
                     onReveal={tour ? () => setTourRevealed(true) : undefined}
                     request={tour ? requestTourReview : requestReview}
                     showProgress={!tour && Boolean(viewer)}
@@ -1450,7 +1455,8 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
                     onDepartGhost={launchRowGhost}
                     onPhraseChange={applyReviewChange}
                     onPrepareOpen={speech.stop}
-                    onRetry={tour ? loadTourReview : loadReviewBoard}
+                    onRetry={reviewError === "repeat.accountChanged"
+                      ? () => window.location.reload() : tour ? loadTourReview : loadReviewBoard}
                     onSpeak={speech.toggle}
                     searchQuery={practiceSearch}
                     speakingId={speech.speakingId}

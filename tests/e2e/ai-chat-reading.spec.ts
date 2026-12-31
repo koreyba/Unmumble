@@ -66,8 +66,11 @@ test("a growing reply keeps its beginning visible and respects manual reading an
   await expect(reply.locator("p")).toHaveCount(33);
   await expect(start).toBeInViewport({ ratio: 1 });
   await expect(jump).toBeVisible();
-  await expect.poll(async () => (await jump.boundingBox())!.y - (await log.boundingBox())!.y
-    - (await log.boundingBox())!.height).toBeGreaterThanOrEqual(-1);
+  await expect.poll(async () => {
+    const messages = (await log.boundingBox())!;
+    const button = (await jump.boundingBox())!;
+    return messages.y + messages.height - button.y - button.height;
+  }).toBeGreaterThanOrEqual(0);
   const position = await log.evaluate(el => el.scrollTop += 170);
   await expect(start).not.toBeInViewport();
   await stream.delta(last);
@@ -129,7 +132,7 @@ test("a saved long answer opens at the beginning even with no previous messages"
   expect((await paragraphs.last().boundingBox())!.y).toBeCloseTo(lastTop, 0);
 });
 
-test("the jump button stays centered above the composer as the draft grows", async ({ page, isMobile }) => {
+test("the jump button floats over the full-height log as the draft grows", async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 320, height: 680 });
   const detail = chatDetail([chatMessage({
     id: "reply", role: "assistant", sequence: 1, status: "complete",
@@ -141,17 +144,24 @@ test("the jump button stays centered above the composer as the draft grows", asy
   } }));
   await page.goto("/chat?view=focus&chat=chat-1");
   const composer = page.locator(".ai-chat-composer");
+  const region = page.locator(".ai-chat-composer-region");
+  const log = page.getByRole("log");
+  const reservedSpace = async () => {
+    const messages = (await log.boundingBox())!;
+    return (await region.boundingBox())!.y - (messages.y + messages.height);
+  };
   const jump = page.getByRole("button", { name: "Jump to latest" });
   const language = page.getByRole("button", { name: /Dictation language/ });
   for (const text of ["", "One\nTwo\nThree\nFour"]) {
     await composer.locator("textarea").fill(text);
     await expect(jump).toBeInViewport({ ratio: 1 });
     await expect(language).toBeInViewport({ ratio: 1 });
+    await expect.poll(reservedSpace).toBeCloseTo(0, 0);
     await expect.poll(async () => {
       const box = (await jump.boundingBox())!;
       const form = (await composer.boundingBox())!;
-      const log = (await page.getByRole("log").boundingBox())!;
-      return box.y >= log.y + log.height - 1 && box.y + box.height < form.y
+      const messages = (await log.boundingBox())!;
+      return box.y >= messages.y && box.y + box.height <= messages.y + messages.height
         && Math.abs(box.x + box.width / 2 - form.x - form.width / 2) <= 1;
     }).toBe(true);
   }
@@ -161,7 +171,8 @@ test("the jump button stays centered above the composer as the draft grows", asy
   expect(left.x + left.width).toBeLessThanOrEqual((await language.boundingBox())!.x);
   await jump.click();
   await expect(jump).toBeHidden();
-  await expect(page.getByRole("log").locator("p").last()).toBeInViewport({ ratio: 1 });
+  await expect.poll(reservedSpace).toBeCloseTo(0, 0);
+  await expect(log.locator("p").last()).toBeInViewport({ ratio: 1 });
   await expect(composer.locator("textarea")).toHaveValue("One\nTwo\nThree\nFour");
 });
 

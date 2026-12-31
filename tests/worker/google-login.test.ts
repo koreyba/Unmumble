@@ -28,6 +28,7 @@ const callback = "/auth/google/callback";
 let keys: Awaited<ReturnType<typeof generateKeyPair>>;
 let params: URLSearchParams;
 let claims: Record<string, unknown>;
+let accessProfile: { user_uuid: string; email: string; idp: { type: string } };
 let exchange: ReturnType<typeof vi.fn<(request: Request) => Promise<Response>>>;
 const exchanges = new Set<string>();
 
@@ -64,9 +65,9 @@ async function previous(user = account) {
   return appSessionCookie(issued.token).split(";")[0];
 }
 
-async function assertion(user = account) {
+async function assertion(user = account, audience = "old-app") {
   return new SignJWT({ email: user.email, given_name: user.name }).setSubject(user.subject)
-    .setProtectedHeader({ alg: "RS256", kid: "access" }).setAudience("old-app")
+    .setProtectedHeader({ alg: "RS256", kid: "access" }).setAudience(audience)
     .setIssuer("https://" + accessDomain).setExpirationTime("5m").sign(keys.privateKey);
 }
 
@@ -80,6 +81,7 @@ beforeEach(async () => {
   const key = await exportJWK(keys.publicKey);
   exchanges.clear();
   claims = {};
+  accessProfile = { user_uuid: account.subject, email, idp: { type: "google" } };
   exchange = vi.fn(async (request: Request) => {
     const body = await request.clone().formData();
     const code = String(body.get("code"));
@@ -95,6 +97,7 @@ beforeEach(async () => {
     const request = new Request(input, init);
     if (request.url === "https://www.googleapis.com/oauth2/v3/certs") return Response.json({ keys: [{ ...key, kid: "google" }] });
     if (request.url === "https://" + accessDomain + "/cdn-cgi/access/certs") return Response.json({ keys: [{ ...key, kid: "access" }] });
+    if (request.url === "https://" + accessDomain + "/cdn-cgi/access/get-identity") return Response.json(accessProfile);
     if (request.url === "https://oauth2.googleapis.com/token") return exchange(request);
     throw new Error("Unexpected request");
   });
@@ -243,4 +246,48 @@ it("switches the mobile browser through Google directly without a team-wide Acce
   expect(location.pathname).toBe("/login");
   const result = await finish(await start(location.href), browser);
   expect(result.headers.get("Location")).toBe(origin + path + "&switched=1&signedIn=1");
+});
+
+it("limits read-only Access compatibility to linked original profiles on protected branch previews", async () => {
+  const audience = "85d7b3fcc999788239cf6f922a2bcf6b63be99dd2e05df2af5e66e7645bea1a4";
+  const config = { ...pilot, GOOGLE_AUTH_ORIGIN: undefined, ACCESS_AUD: audience } as Env;
+  const branch = "https://feature-another-unmumble-preview.koreybadenis.workers.dev";
+  const stage = "https://unmumble-preview.koreybadenis.workers.dev";
+  const signIn = async (target: string, user = account, aud = audience, bindings = config) =>
+    send(target + "/login", { headers: { "Cf-Access-Jwt-Assertion": await assertion(user, aud) } }, bindings);
+
+  const prior = await previous();
+  const linked = await finish(await start(), prior);
+  expect(linked.status).toBe(303);
+  const rows = () => db.prepare("SELECT * FROM users ORDER BY id").all();
+  const before = (await rows()).results;
+  expect(before[0].google_sub).toBe(profile.sub);
+  const response = await signIn(branch, { ...account, name: "Changed in Access" });
+  expect(response.status).toBe(303);
+  const current = await send(branch + "/api/session", { headers: { Cookie: cookie(response, APP_SESSION_COOKIE) } }, config);
+  expect(await current.json()).toMatchObject({ user: { id: account.subject, name: account.name } });
+
+  for (const target of [origin, stage, "http://" + branch.slice(8), branch + ".other.test", "https://unknown.workers.dev"]) {
+    expect((await signIn(target)).status, target).toBe(401);
+  }
+  expect((await signIn(branch, account, "wrong-app")).status).toBe(401);
+  expect((await signIn(branch, account, "old-app", pilot)).status).toBe(401);
+  for (const user of [{ ...other, email }, { ...account, email: other.email }]) {
+    accessProfile = { user_uuid: user.subject, email: user.email, idp: { type: "google" } };
+    expect((await signIn(branch, user)).status).toBe(401);
+  }
+  for (const change of [{ idp: { type: "onetimepin" } }, { user_uuid: "different" }, { email: "wrong@example.test" }]) {
+    accessProfile = { user_uuid: account.subject, email, idp: { type: "google" }, ...change };
+    expect((await signIn(branch)).status).toBe(401);
+  }
+  expect((await rows()).results).toEqual(before);
+
+  const unlinked = await signIn(branch, other);
+  expect(unlinked.status).toBe(303);
+  expect((await session(cookie(unlinked, APP_SESSION_COOKIE)))?.id).toBe(other.subject);
+  claims = { sub: "new", email: "fresh@example.test" };
+  const created = await finish(await start(), "", "new");
+  const user = (await session(cookie(created, APP_SESSION_COOKIE)))!;
+  accessProfile = { user_uuid: user.id, email: user.email, idp: { type: "google" } };
+  expect((await signIn(branch, { ...account, subject: user.id, email: user.email })).status).toBe(401);
 });

@@ -40,6 +40,14 @@ public on that host. Anyone allowed by the Google client can sign in or
 register. The existing `/login` path uses Access and directs linked accounts
 to Google to prove the same Google subject.
 
+Other Access-protected branch previews share stage D1 and have no registered
+Google callback. A branch can resume an already-linked original Access profile
+only with the dedicated preview audience, exact user ID and email, and a
+matching Google identity confirmed by Access. This leaves the profile and
+Google link unchanged. New Google-only profiles, stable stage and production
+are excluded. If the preview Access application or Worker name changes,
+update the explicit audience and host check in `lib/access-session.ts`.
+
 Test the version preview, stable stage (also the stage mobile host) and then
 production independently. Each successful test writes a real profile or link
 to that environment's D1 database. Test on a dedicated profile first.

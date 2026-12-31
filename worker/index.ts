@@ -5,7 +5,7 @@ import { access } from "@/lib/subscriptions/access";
 import handler from "vinext/server/app-router-entry";
 import { createRemoteJWKSet } from "jose";
 import { scheduleBackfill } from "./schedule-backfill";
-import { accessTokenFromRequest, optionalSessionResponse, verifyAccessJwtIdentity } from "@/lib/access-session";
+import { accessTokenFromRequest, isProtectedBranchPreview, optionalSessionResponse, verifyAccessJwtIdentity } from "@/lib/access-session";
 import {
   appSessionCookie,
   clearAppSessionCookies,
@@ -75,12 +75,22 @@ async function verifyAccessIdentity(request: Request, env: Env) {
   if (!token || !config) return null;
 
   try {
-    return await verifyAccessJwtIdentity(token, {
+    let profile: ReturnType<typeof accessProfile> | undefined;
+    const getIdentity = () => profile ??= accessProfile(config.issuer, token);
+    const identity = await verifyAccessJwtIdentity(token, {
       issuer: config.issuer,
       audiences: config.audiences,
       getKey: jwksFor(config.teamDomain),
-      getIdentity: () => accessProfile(config.issuer, token),
+      getIdentity,
     });
+    return {
+      identity,
+      async viaGoogle() {
+        const details = await getIdentity().catch(() => undefined);
+        return details?.idp?.type === "google" && details.user_uuid === identity.subject
+          && !!identity.email && details.email?.toLowerCase() === identity.email;
+      },
+    };
   } catch (error) {
     console.warn("Access login identity verification failed:", error instanceof Error ? error.message : "unknown error");
     return null;
@@ -161,25 +171,40 @@ const worker = {
       || pathname === "/auth/google/callback" || pathname === "/auth/google/legacy") {
       try {
         let identity, location;
+        let linkedPreview = false;
         const direct = pathname !== "/login" || google?.primary;
         if (direct) {
           if (!google) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
-          const result = await googleLogin(request, env.DB, google, () => verifyAccessIdentity(request, env));
+          const result = await googleLogin(request, env.DB, google,
+            async () => (await verifyAccessIdentity(request, env))?.identity ?? null);
           if (result instanceof Response) return result;
           ({ identity, location } = result);
         } else {
-          identity = await verifyAccessIdentity(request, env);
-          if (!identity) return unauthorizedResponse();
+          const accessLogin = await verifyAccessIdentity(request, env);
+          if (!accessLogin) return unauthorizedResponse();
+          identity = accessLogin.identity;
           const saved = await ensureUser(identity, browserNative(request.headers.get("Accept-Language") ?? ""));
-          if (!saved) {
+          if (!saved && google) {
             // An account created during a pilot must still prove its Google sub.
-            if (!google) return unauthorizedResponse();
             requestUrl.pathname = "/auth/google/start";
             return new Response(null, { status: 303, headers: { "Cache-Control": "no-store", Location: requestUrl.href } });
           }
+          if (!saved) {
+            // Other branch previews share stage D1 but have no registered
+            // Google redirect. Read only the original, already-linked profile.
+            if (!isProtectedBranchPreview(requestUrl, env.ACCESS_AUD) || !await accessLogin.viaGoogle()) {
+              return unauthorizedResponse();
+            }
+            const existing = await env.DB.prepare(`
+              SELECT id FROM users WHERE id = ? AND email = ? AND google_sub IS NOT NULL
+              AND id NOT LIKE 'google:%' AND id NOT LIKE 'demo:%' AND id NOT LIKE 'legacy:%'
+            `).bind(identity.subject, identity.email).first();
+            if (!existing) return unauthorizedResponse();
+            linkedPreview = true;
+          }
           location = guestLoginRedirect(request).toString();
         }
-        await migrateLegacyOwnerData(identity);
+        if (!linkedPreview) await migrateLegacyOwnerData(identity);
         const issued = await issueAppSession(request, identity, sessionStore);
         const responseHeaders = new Headers({
           "Cache-Control": "no-store",

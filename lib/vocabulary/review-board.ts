@@ -89,6 +89,16 @@ export function buildReviewBoard({ practiced, unpracticed, autoMoveToLearned, no
   const problematic: ReviewBoardItem[] = [];
   const upcoming: ReviewBoardItem[] = [];
 
+  // Every first learning card is previewed from the same fresh FSRS state.
+  // Cache only within this board and give each caller its own values.
+  let initialDays: ReviewBoardItem["nextDays"];
+  function preview(state: PracticeStateRow, firstLearning: boolean) {
+    if (!firstLearning) return previewNextReviewDays(state, now);
+    if (isSamePracticeSession(state.last_practiced_at, now)) return { again: 1, hard: 1, good: 1, easy: 1 };
+    initialDays ??= previewNextReviewDays(state, now);
+    return { ...initialDays };
+  }
+
   for (const { card: { status, ...card }, state } of practiced) {
     const category = vocabularyCategoryFromStatus(status);
     if (category === "to_learn") continue;
@@ -99,9 +109,7 @@ export function buildReviewBoard({ practiced, unpracticed, autoMoveToLearned, no
       ...card,
       category,
       problematic: isProblematic,
-      nextDays: firstLearning && isSamePracticeSession(state.last_practiced_at, now)
-        ? { again: 1, hard: 1, good: 1, easy: 1 }
-        : previewNextReviewDays(state, now),
+      nextDays: preview(state, firstLearning),
       practice,
     };
     if (isDueToday(state, dueWindow)) {

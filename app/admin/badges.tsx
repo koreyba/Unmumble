@@ -70,7 +70,7 @@ function AwardSheet({ change, profile, badge, count, close }: Readonly<{
           defaultValue={change.action === "grant" ? t("special.admin.manual") : ""} />
       </Field>
       {retry && <Notice tone="danger">{t("special.admin.retry")}</Notice>}
-      <div className="ui-sheet__actions">
+      <div className="ui-sheet__actions member-award-actions">
         <Button onClick={cancel} disabled={busy}>{t("chat.cancel")}</Button>
         <Button loading={busy} type="submit" variant={revoke ? "danger" : "primary"}>
           {t(retry ? "repeat.retry" : "billing.apply")}

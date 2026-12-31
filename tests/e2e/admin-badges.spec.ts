@@ -18,7 +18,12 @@ test.beforeAll(async () => {
     stdin: { resolveDir: process.cwd(), loader: "tsx", contents: `
       import { createRoot } from "react-dom/client";
       import Admin from "./app/admin/page";
-      createRoot(document.getElementById("root")).render(<Admin />);
+      import { InterfaceLanguageProvider } from "./app/components/interface-language";
+      import fr from "./locales/fr.json";
+      const lang = document.documentElement.lang;
+      createRoot(document.getElementById("root")).render(
+        <InterfaceLanguageProvider lang={lang} catalog={lang === "fr" ? fr : null}><Admin /></InterfaceLanguageProvider>
+      );
     ` },
     bundle: true, write: false, outdir: "memory", jsx: "automatic",
     define: { "process.env": "{}", "process.env.NODE_ENV": '"production"' },
@@ -27,9 +32,9 @@ test.beforeAll(async () => {
   css = bundle.outputFiles.find(file => file.path.endsWith(".css"))?.text;
 });
 
-async function openDirectory(page: Page) {
+async function openDirectory(page: Page, lang = "en") {
   await page.route("**/directory-fixture", route => route.fulfill({ contentType: "text/html",
-    body: `<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
+    body: `<!doctype html><html lang="${lang}"><meta name="viewport" content="width=device-width, initial-scale=1">
       <link rel="stylesheet" href="/app/globals.css?direct"><div id="root"></div>`,
   }));
   await page.goto("/directory-fixture");
@@ -224,4 +229,18 @@ test("owner browses counted holders, refreshes a conflicting award and returns t
   await expect(filter).toHaveValue("bugHunter");
   await expect(page.getByText("2 / 2")).toBeVisible();
   await expect(page.getByRole("link", { name: /student@example.org/ }).getByText("2", { exact: true })).toBeVisible();
+});
+
+test("long translated confirmation labels fit the sheet at 320px", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route("**/api/admin/badges", route => route.fulfill({ json: { grants: [] } }));
+  await openDirectory(page, "fr");
+  await page.getByRole("link", { name: /student@example.org/ }).click();
+  await page.getByRole("button", { name: "Ajouter un badge" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Bêta-testeur" }).click();
+  const button = dialog.getByRole("button", { name: "Confirmer la modification" });
+  await expect(button).toBeVisible();
+  expect(await button.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await dialog.locator(".ui-sheet__body").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });

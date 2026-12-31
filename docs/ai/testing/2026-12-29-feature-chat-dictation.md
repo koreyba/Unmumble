@@ -6,7 +6,23 @@ description: Optional microphone input with editable transcripts and server-sele
 
 # AI Chat dictation
 
-> Historical design for the hosted Whisper provider. See the [current TinyASR flow](../../../README.md#ai-chat-dictation) and [deployment guide](../deployment/2026-12-29-feature-chat-dictation.md) for on-device dictation.
+## On-device dictation
+
+The [TinyASR tests](../../../tests/e2e/ai-chat-tinyasr.spec.ts) exercise both
+editors with a controlled decoder. They check the three-minute cutoff, final
+words after a partial transcript, cancellation, rejected sends and the
+4,000-character limit. The [reading tests](../../../tests/e2e/ai-chat-reading.spec.ts)
+check the jump button above single-line and multiline drafts. The
+[preview test](../../../tests/preview/tinyasr.spec.ts) loads the actual models.
+
+On 31 December 2026 a Chromium run of the packaged mobile UI used synthetic
+Russian speech with TinyASR in Auto mode and a test chat. The three-minute
+cutoff left 1,960 characters including the final phrase in the editor with
+no message request. **Stop and send** on the next recording submitted one
+text message including the existing draft. This run used a simulated audio
+input and did not test native microphone permissions.
+
+The following sections describe the historical hosted Whisper provider.
 
 ## Test Coverage Goals
 

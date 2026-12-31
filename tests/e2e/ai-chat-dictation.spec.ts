@@ -51,9 +51,10 @@ test("appends speech to an editable draft without sending, then discards a cance
     return route.fulfill({ json: { text: "Привет, world!" } });
   });
   const { field, mic, stop, cancel } = await open(page);
+  await expect(mic).toHaveAccessibleName("Dictate (up to 30 s)");
   await field.fill("Draft");
   await mic.click();
-  await expect(page.getByText(/0:0[1-9]/)).toBeVisible();
+  await expect(page.locator(".ai-chat-dictation time")).toHaveText(/0:0[1-9] \/ 0:30/);
   await stop.click();
   await expect(field).toHaveValue("Draft Привет, world!");
   await expectReleased(page);
@@ -234,6 +235,8 @@ test("keyboard focus stays inside the expanded editor during dictation", async (
   await expect(cancel).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(stop).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(dialog.getByRole("button", { name: "Stop and send" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeVisible();
   await expect(mic).toBeFocused();

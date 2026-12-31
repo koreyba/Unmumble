@@ -28,9 +28,10 @@ application bundle.
    switch languages after five seconds, switch back and compare the live draft
    with the text after Stop. Check first-use progress, cancel, retry and an
    edited draft. Confirm there is no audio POST.
-3. Check microphone permissions, release on backgrounding and the 30-second
-   limit on both [native builds](../../../mobile/README.md). An OTA alone
-   cannot add microphone permission to an older native shell.
+3. Check microphone permissions, release on backgrounding and the three-minute
+   cutoff on both [native builds](../../../mobile/README.md). Confirm that **Stop**
+   and the cutoff leave a draft, while **Stop and send** submits the final text once.
+   An OTA alone cannot add microphone permission to an older native shell.
 
 ## Rollback Plan
 

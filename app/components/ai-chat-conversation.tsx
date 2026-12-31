@@ -108,17 +108,6 @@ export function ChatConversation({
     messages, status, selection, setSelection, messageList, following, setFollowing,
   });
 
-  const jumpToLatest = !following && (
-    <IconButton
-      className="ai-chat-jump-latest"
-      label={t("chat.jump")}
-      onClick={jumpToBottom}
-      pill
-    >
-      <ArrowDownIcon />
-    </IconButton>
-  );
-
   return (
     <section className="ai-chat-conversation" aria-label={t("chat.conversation", { title: chat.title })}>
       <header className="ai-chat-conversation-header">
@@ -244,6 +233,11 @@ export function ChatConversation({
             </article>
           )}
         </div>
+        {!following && (
+          <IconButton className="ai-chat-jump-latest" label={t("chat.jump")} onClick={jumpToBottom} pill>
+            <ArrowDownIcon />
+          </IconButton>
+        )}
       </div>
 
       {selection && (
@@ -254,14 +248,11 @@ export function ChatConversation({
         />
       )}
 
-      {readOnly ? <Notice action={turnBusy ? (
-        <>
-          {jumpToLatest}
-          <Button size="sm" disabled={cancelling} onClick={stopPendingTurn}>
-            {t(cancelling ? "chat.stoppingResponse" : "chat.stop")}
-          </Button>
-        </>
-      ) : jumpToLatest}>
+      {readOnly ? <Notice action={turnBusy && (
+        <Button size="sm" disabled={cancelling} onClick={stopPendingTurn}>
+          {t(cancelling ? "chat.stoppingResponse" : "chat.stop")}
+        </Button>
+      )}>
         <LockedFeature visible={subscriptionsVisible} message="billing.chatLocked" />
         {turnControlError && <span>{t(turnControlError)}</span>}
       </Notice> : <AiChatComposer
@@ -271,7 +262,6 @@ export function ChatConversation({
         dictationLanguage={dictationLanguage}
         draft={draft}
         generationConfigured={generationConfigured}
-        jumpToLatest={jumpToLatest}
         onDraftChange={updateDraft}
         onExpand={() => setSelection(null)}
         onRetryRecoverable={() => void retryRecoverableOutbound()}

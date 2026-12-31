@@ -221,7 +221,7 @@ compiles the same entry directly into `mobile/www`.
 
 ## AI Chat dictation
 
-TinyASR v10 transcribes up to 30 seconds locally. Auto detects English or the
+TinyASR v10 transcribes up to three minutes locally. Auto detects English or the
 account's Native language. With Russian or Ukrainian selected, Auto also
 checks for switches to and from English during dictation. TinyASR v10 takes
 one language per session. The app starts a new session when it detects
@@ -236,8 +236,9 @@ packs. Edit the draft or tap the progress ring to cancel the download.
 When ready, tap the microphone to start. Once all cached files pass
 verification, later taps open the microphone while TinyASR loads into memory.
 The browser queues the first audio frames until the recognizer is ready.
-Stop releases the microphone immediately. Only Send submits the edited
-message. Audio stays on the device. Admin voice usage
+**Finish dictation** and the three-minute cutoff leave the final text in the editor.
+**Stop and send** waits for the final words and submits them together with any
+existing draft as one message. Audio stays on the device. Admin voice usage
 covers historical hosted transcriptions only.
 
 Run `npm run preview:dictation` for a loopback demo with a simulated account,

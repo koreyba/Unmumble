@@ -269,7 +269,18 @@
 
 /* ───────────── Messages ───────────── */
 
-.ai-chat-log { display: grid; min-height: 0; }
+/* Reserve the jump row so showing or hiding it cannot move an answer under a tap. */
+.ai-chat-log {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) var(--control-md);
+  row-gap: 6px;
+  min-height: 0;
+}
+
+.ai-chat-jump-latest {
+  justify-self: center;
+  animation: ai-chat-pop var(--duration-base) var(--ease-out) both;
+}
 
 .ai-chat-messages {
   position: relative;
@@ -278,7 +289,7 @@
   min-height: 0;
   flex-direction: column;
   gap: 16px;
-  padding: 26px max(20px, calc((100% - var(--ai-chat-column)) / 2)) 30px;
+  padding: 26px max(20px, calc((100% - var(--ai-chat-column)) / 2)) 4px;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-color: var(--color-scrollbar) transparent;
@@ -387,13 +398,6 @@
 
 .ai-chat-message-failure { margin-top: 4px; }
 
-/* Keep the transcript height stable as the jump control appears and disappears. */
-.ai-chat-composer > .ai-chat-jump-latest {
-  grid-column: 3;
-  justify-self: center;
-  animation: ai-chat-pop var(--duration-base) var(--ease-out) both;
-}
-
 /* ───────────── Composer ───────────── */
 
 .ai-chat-composer-region {
@@ -408,7 +412,7 @@
 
 .ai-chat-composer {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: end;
   column-gap: 2px;
   padding: 6px;
@@ -781,7 +785,7 @@ body:has(.ai-chat-workspace) .feedback-trigger {
 
   .ai-chat-generation-status::before { background: var(--ui-badge-fg); }
 
-  .ai-chat-messages { gap: 14px; padding: 18px 12px 24px; }
+  .ai-chat-messages { gap: 14px; padding: 18px 12px 4px; }
   .ai-chat-message { padding: 12px 14px 13px; font-size: 16px; }
   .ai-chat-message.user { max-width: 90%; }
   .ai-chat-composer-region { padding: 10px 66px 10px 10px; transition: padding-right var(--duration-base) var(--ease-out); }

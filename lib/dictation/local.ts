@@ -1,10 +1,11 @@
-import { MAX_SAMPLES, MAX_SECONDS, SAMPLE_RATE } from "./audio.ts";
+import { SAMPLE_RATE } from "./audio.ts";
 
 import captureSource from "./capture.js?raw";
 import workerSource from "./recognize.js?raw";
 import { assetPath, speechPlan, type SpeechMode } from "./catalog";
 
 export type { SpeechMode };
+export const LOCAL_MAX_SECONDS = 3 * 60;
 export type LocalSpeech = { native: string; mode: SpeechMode };
 export type ModelProgress = { loaded: number; total: number };
 
@@ -89,7 +90,7 @@ export async function dictateLocally(settings: LocalSpeech, signal: AbortSignal,
         forwardAudio();
         context.createMediaStreamSource(mic).connect(input);
         input.connect(context.destination);
-        timeout(MAX_SECONDS * 1000, finish);
+        timeout(LOCAL_MAX_SECONDS * 1000, finish);
         events.onReady(finish);
       }
       engine.onerror = fail;
@@ -127,7 +128,7 @@ export async function dictateLocally(settings: LocalSpeech, signal: AbortSignal,
         .then(() => {
           if (closed || signal.aborted) return;
           const root = new URL(assetPath, import.meta.env.MOBILE_CHANNEL || location.href).href;
-          engine.postMessage({ ...speechPlan(settings.native, settings.mode), root, maxSamples: MAX_SAMPLES });
+          engine.postMessage({ ...speechPlan(settings.native, settings.mode), root, maxSamples: SAMPLE_RATE * LOCAL_MAX_SECONDS });
         })
         .catch(reject);
     });

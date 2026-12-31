@@ -106,3 +106,19 @@ test("every list can save a new phrase into To Learn without reloading", async (
     await expect(search).toHaveValue("");
   }
 });
+
+test("an account switch during startup cannot expose another user's list or start Review", async ({ page }) => {
+  await stubAccount(page);
+  const reviewRequests: string[] = [];
+  page.on("request", request => {
+    if (request.url().includes("/api/practice-memory")) reviewRequests.push(request.url());
+  });
+  await page.route("**/api/phrases", route => route.fulfill({ json: {
+    user: { id: "another" },
+    phrases: [{ id: "private", status: "learning_now", text: "private words", sourceType: "custom" }],
+  } }));
+  await page.goto("/practice");
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(page.getByText("private words")).toHaveCount(0);
+  expect(reviewRequests).toEqual([]);
+});

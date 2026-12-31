@@ -1,6 +1,6 @@
 import { useTranslate } from "@/app/components/interface-language";
 import { useMemo } from "react";
-import { type Phrase } from "./model";
+import type { Phrase } from "./model";
 import { filterPracticePhrases } from "@/lib/practice-list";
 import { groupPracticePhrasesByTime } from "@/lib/practice-time-groups";
 import { countMechanisms, countSources, groupCatalog, listCounts, sortedList } from "./practice-selectors";

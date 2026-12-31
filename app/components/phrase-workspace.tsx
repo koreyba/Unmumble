@@ -57,42 +57,28 @@ import { practiceReorder } from "./workspace/reorder";
 import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
 import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
 import { GuestPreview } from "@/app/components/guest-preview";
-import { finishPendingSave, pendingSave, requestPhraseSave, saveReturnTo, type PendingSave } from "@/lib/pending-save";
-import {
-  getBrowserTimeZone,
-  practiceMemoryUrl,
-  requestPracticeJson,
-} from "@/app/components/workspace/practice-memory-client";
-import type { ReviewBoard } from "@/lib/vocabulary/spaced-repetition";
+import { requestPhraseSave, saveReturnTo } from "@/lib/pending-save";
+import { getBrowserTimeZone } from "@/app/components/workspace/practice-memory-client";
 import { type DropOrigin, type DropPosition, usePracticeDrag } from "@/app/components/workspace/use-practice-drag";
 import { rowFlyOrigin, usePracticeMotion } from "@/app/components/workspace/use-practice-motion";
 import { UNDO_MS, useSwipeRemoval } from "@/app/components/workspace/use-swipe-removal";
-import { readMigratedStorage, writeMigratedStorage } from "@/lib/browser-storage";
-import type { CatalogAnalysis } from "@/lib/catalog/catalog-api";
-import { mergeGuestCatalog } from "@/lib/catalog/guest-catalog";
 import {
-  LEGACY_PRESET_PHRASES,
   PRACTICE_FORMATS,
   type ConnectedSpeechMechanism,
   type PracticeFormat,
 } from "@/lib/catalog/connected-speech-catalog";
 import type { AccountSessionUser } from "@/lib/client-session";
-import { createGuestLibrary } from "@/lib/guest-library";
 import { filterPracticePhrases } from "@/lib/practice-list";
-import {
-  isPracticeTimeBucket,
-  planPracticeTimeReorder,
-  practiceTimeBucket,
-  type PracticeTimeBucket,
-} from "@/lib/practice-time-groups";
+import { planPracticeTimeReorder, practiceTimeBucket, type PracticeTimeBucket } from "@/lib/practice-time-groups";
 import { normalizeVocabularyTarget } from "@/lib/vocabulary/contracts";
 import { translationKey, translationMatch } from "@/lib/vocabulary/card-match";
 import { resultCount } from "./workspace/practice-selectors";
 import { usePracticeLists } from "./workspace/use-practice-lists";
+import { useWorkspaceData } from "./workspace/use-workspace-data";
+import { useReviewBoard } from "./workspace/use-review-board";
+import { useTourReview } from "./workspace/use-tour-review";
+import { useWorkspacePreferences } from "./workspace/use-workspace-preferences";
 
-type PhrasesResponse = { phrases: Phrase[]; user?: Viewer; error?: string };
-type CatalogCard = { id: string; text: string; sourceType: "catalog"; analysis: CatalogAnalysis };
-type CatalogResponse = { cards?: CatalogCard[]; error?: string };
 type PhraseMutationResponse = {
   id?: string;
   status?: PhraseStatus;
@@ -104,13 +90,6 @@ type PhraseMutationResponse = {
   created?: boolean;
   translationPending?: boolean;
 };
-type Viewer = AccountSessionUser;
-
-const PHRASE_SORT_STORAGE_KEY = "unmumble-library-sort-v1";
-const PRACTICE_TAB_STORAGE_KEY = "unmumble-practice-tab-v1";
-const PRACTICE_COLLAPSED_STORAGE_KEY = "unmumble-practice-collapsed-buckets-v1";
-const LEGACY_PHRASE_SORT_STORAGE_KEYS = ["listen-to-learn-library-sort-v1"] as const;
-
 function showResults(t: Translate, count: number, cards: boolean) {
   if (cards) return t(count === 1 ? "library.showCard" : "library.showCards", { count });
   return t(count === 1 ? "library.showPhrase" : "library.showPhrases", { count });
@@ -130,26 +109,25 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
   tourSaveFailed?: boolean;
 }) {
   const t = useTranslate();
-  const returnTo = `/${surface}`;
-  const defaultSort = surface === "library" ? "recommended" : "added_desc";
-  const [allPhrases, setPhrases] = useState<Phrase[]>([]);
-  const [catalogCards, setCatalogCards] = useState<CatalogCard[]>([]);
-  const [pendingSaveItem, setPendingSaveItem] = useState<PendingSave | null>(null);
-  const [activeTab, setActiveTab] = useState<PhraseStatus>(
-    tour ? "to_learn" : surface === "practice" ? "learning_now" : "pick",
-  );
-  const [reviewOpen, setReviewOpen] = useState(false);
-  const [reviewBoard, setReviewBoard] = useState<ReviewBoard | null>(null);
-  const [reviewLoading, setReviewLoading] = useState(false);
-  const [reviewError, setReviewError] = useState("");
-  const [loading, setLoading] = useState(!tour);
+  const preferences = useWorkspacePreferences(surface, tour);
+  const {
+    activeTab, reviewOpen, selectTab, tabResolved, restorePractice, defaultSort, phraseSort, setPhraseSort,
+    collapsedByTab, collapsedBuckets, toggleTimeBucket, expandTimeBuckets,
+  } = preferences;
+  const review = useReviewBoard();
+  const {
+    reviewBoard, reviewError, reviewLoading, handleReviewBoardChange, loadReviewBoard,
+    patchReviewBoard, requestReview, setReviewBoard,
+  } = review;
+  const data = useWorkspaceData({ surface, tour, sessionUser, loadReviewBoard, restorePractice, selectTab });
+  const {
+    allPhrases, setPhrases, catalogCards, pendingSaveItem, viewer, loading, loadAccount, returnTo,
+    busyId, setBusyId, error, setError, noticeText, setNotice,
+  } = data;
+  const demo = useTourReview(tour, allPhrases, review);
+  const { tourRevealed, setTourRevealed, loadTourReview, onTourBoardChange, requestTourReview } = demo;
   const [restored, setRestored] = useState(false);
-  const [tourRevealed, setTourRevealed] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [error, setError] = useState("");
-  const [noticeText, setNotice] = useState("");
   const [customText, setCustomText] = useState("");
-  const [phraseSort, setPhraseSort] = useState<PhraseSort>(defaultSort);
   const [activeFormat, setActiveFormat] = useState<PracticeFormat>("atom");
   const [selectedMechanisms, setSelectedMechanisms] = useState<Set<ConnectedSpeechMechanism>>(new Set());
   const [openHelpKey, setOpenHelpKey] = useState<string | null>(null);
@@ -160,184 +138,16 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [openMenuPhraseId, setOpenMenuPhraseId] = useState<string | null>(null);
   const [editor, setEditor] = useState<{ phrase: Phrase; adding?: boolean } | null>(null);
-  const [collapsedByTab, setCollapsedByTab] = useState<Partial<Record<PhraseStatus, PracticeTimeBucket[]>>>({});
   const practiceSectionRef = useRef<HTMLElement | null>(null);
-  const boardRequestSeqRef = useRef(0);
-  const boardLoadingRef = useRef(false);
-  const boardAbortRef = useRef<AbortController | null>(null);
-  const phraseSortReady = useRef(false);
-  const [tabResolved, setTabResolved] = useState(tour || surface !== "practice");
-
-  // A fresh in-memory scheduler for each tour, even when the learner is signed in.
-  const tourReview = useRef<Promise<import("@/lib/guest-review").GuestReview> | null>(null);
-  function getTourReview() {
-    tourReview.current ??= import("@/lib/guest-review").then(({ createGuestReview }) =>
-      createGuestReview(null, new Date(), { includeExamples: false, autoMoveToLearned: false }));
-    return tourReview.current;
-  }
-
-  async function loadTourReview() {
-    try {
-      const review = await getTourReview();
-      handleReviewBoardChange(review.board(allPhrases, getBrowserTimeZone()));
-    } catch {
-      tourReview.current = null;
-      setReviewError("repeat.loadError");
-    }
-  }
-
-  function persistCollapsedByTab(next: Partial<Record<PhraseStatus, PracticeTimeBucket[]>>) {
-    setCollapsedByTab(next);
-    if (tour) return;
-    try {
-      window.localStorage.setItem(PRACTICE_COLLAPSED_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Browser storage is optional; collapse state still works in memory.
-    }
-  }
-
-  function toggleTimeBucket(bucket: PracticeTimeBucket) {
-    const current = collapsedByTab[activeTab] ?? [];
-    const nextForTab = current.includes(bucket)
-      ? current.filter((item) => item !== bucket)
-      : [...current, bucket];
-    persistCollapsedByTab({ ...collapsedByTab, [activeTab]: nextForTab });
-  }
-
-  function expandTimeBuckets(buckets: Iterable<PracticeTimeBucket>) {
-    const toExpand = new Set(buckets);
-    const current = collapsedByTab[activeTab] ?? [];
-    if (!current.some((bucket) => toExpand.has(bucket))) return;
-    persistCollapsedByTab({
-      ...collapsedByTab,
-      [activeTab]: current.filter((bucket) => !toExpand.has(bucket)),
-    });
-  }
-
-  const loadReviewBoard = useCallback(async () => {
-    boardAbortRef.current?.abort();
-    const controller = new AbortController();
-    boardAbortRef.current = controller;
-    const seq = ++boardRequestSeqRef.current;
-    boardLoadingRef.current = true;
-    setReviewLoading(true);
-    setReviewError("");
-    try {
-      const data = await requestPracticeJson<ReviewBoard>(
-        practiceMemoryUrl(getBrowserTimeZone()),
-        { cache: "no-store", signal: controller.signal },
-        "repeat.loadError",
-      );
-      if (!Array.isArray(data.dueToday)) {
-        throw new Error("repeat.loadError");
-      }
-      if (seq === boardRequestSeqRef.current) setReviewBoard(data);
-    } catch (reason) {
-      if (reason instanceof Error && reason.name === "AbortError") return;
-      if (seq !== boardRequestSeqRef.current) return;
-      if (reason instanceof Error && reason.message === "billing.studyLocked") {
-        setReviewBoard(null);
-        setReviewError("billing.studyLocked");
-        return;
-      }
-      setReviewError("repeat.loadError");
-    } finally {
-      if (seq === boardRequestSeqRef.current) {
-        boardLoadingRef.current = false;
-        setReviewLoading(false);
-      }
-    }
-  }, []);
-
-  const requestReview = useCallback(async <T,>(...args: Parameters<typeof requestPracticeJson>) => {
-    try {
-      return await requestPracticeJson<T>(...args);
-    } catch (reason) {
-      if (reason instanceof Error && reason.message === "billing.studyLocked") {
-        boardRequestSeqRef.current += 1;
-        boardAbortRef.current?.abort();
-        boardLoadingRef.current = false;
-        setReviewLoading(false);
-        setReviewBoard(null);
-        setReviewError("billing.studyLocked");
-      }
-      throw reason;
-    }
-  }, []);
-
-  const handleReviewBoardChange = useCallback((next: ReviewBoard) => {
-    boardRequestSeqRef.current += 1;
-    boardAbortRef.current?.abort();
-    boardLoadingRef.current = false;
-    setReviewBoard(next);
-    setReviewError("");
-    setReviewLoading(false);
-  }, []);
-
-  const patchReviewBoard = useCallback((patch: (current: ReviewBoard) => ReviewBoard) => {
-    setReviewBoard((current) => current && patch(current));
-    // A load that started before this change may not include it, so ask again.
-    if (boardLoadingRef.current) void loadReviewBoard();
-  }, [loadReviewBoard]);
-
-  useEffect(() => () => boardAbortRef.current?.abort(), []);
 
   function selectPracticeTab(nextTab: PhraseStatus | "review") {
-    if (nextTab === "review") {
-      setReviewOpen(true);
-      setNotice("");
-      setTabResolved(true);
-      if (tour) void loadTourReview();
-      else if (viewer) void loadReviewBoard();
-    } else {
-      setReviewOpen(false);
-      setActiveTab(nextTab);
-      setTabResolved(true);
-    }
-    if (tour) return;
-    try {
-      window.sessionStorage.setItem(PRACTICE_TAB_STORAGE_KEY, nextTab);
-    } catch {
-      // The selection still works in memory when browser storage is disabled.
-    }
+    selectTab(nextTab);
+    if (nextTab !== "review") return;
+    setNotice("");
+    if (tour) void loadTourReview();
+    else if (viewer) void loadReviewBoard();
   }
 
-  useEffect(() => {
-    if (tour) return;
-    const timer = window.setTimeout(() => {
-      try {
-        const stored = readMigratedStorage(
-          window.localStorage,
-          PHRASE_SORT_STORAGE_KEY,
-          LEGACY_PHRASE_SORT_STORAGE_KEYS,
-        );
-        const storedSortOptions = surface === "library" ? catalogSortOptions : practiceSortOptions;
-        if (storedSortOptions.some((option) => option.value === stored)) {
-          setPhraseSort(stored as PhraseSort);
-        }
-      } catch {
-        // Browser storage is optional; the default remains usable.
-      } finally {
-        phraseSortReady.current = true;
-      }
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [surface, tour]);
-
-  useEffect(() => {
-    if (!phraseSortReady.current) return;
-    try {
-      writeMigratedStorage(
-        window.localStorage,
-        PHRASE_SORT_STORAGE_KEY,
-        LEGACY_PHRASE_SORT_STORAGE_KEYS,
-        phraseSort,
-      );
-    } catch {
-      // Browser storage is optional; the current selection still applies.
-    }
-  }, [phraseSort]);
-  const [viewer, setViewer] = useState<Viewer | null>(tour ? sessionUser ?? null : null);
   const speech = usePhraseSpeech(surface === "practice" ? (reviewOpen ? "review" : activeTab) : activeFormat, reportListen);
 
   async function reportListen(phraseId: string) {
@@ -352,136 +162,6 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     } catch { /* Pronunciation still works offline. */ }
   }
 
-  const requestTourReview: typeof requestPracticeJson = async <T,>(url: string, init: RequestInit | undefined, fallbackError: string) => {
-    const now = tour && reviewBoard ? new Date(reviewBoard.evaluatedAt) : undefined;
-    const reply = (await getTourReview()).handle(url, init, allPhrases, now);
-    if (!reply) throw new Error(fallbackError);
-    return reply.data as T;
-  };
-
-  // Only the demo jumps ahead. Each new round uses the real Review controls.
-  async function onTourBoardChange(board: ReviewBoard) {
-    const item = board.upcoming[0] ?? board.problematic[0];
-    if (!item) return handleReviewBoardChange(board);
-    const review = await getTourReview();
-    // Advance across a calendar day even on a 25-hour daylight-saving transition.
-    const due = new Date(Math.max(Date.parse(board.evaluatedAt) + 25 * 60 * 60 * 1000,
-      Date.parse(item.practice.nextReviewAt)));
-    setTourRevealed(false);
-    handleReviewBoardChange(review.board(allPhrases, getBrowserTimeZone(), due));
-  }
-
-  const loadGuestCatalog = useCallback(async () => {
-    const next = createGuestLibrary();
-    try {
-      const response = await fetch("/api/catalog");
-      const data = await response.json() as CatalogResponse;
-      if (!response.ok || !Array.isArray(data.cards)) {
-        throw new Error(data.error || "Could not load the connected-speech catalog.");
-      }
-      setCatalogCards(data.cards);
-      setPhrases(mergeGuestCatalog(next, data.cards, LEGACY_PRESET_PHRASES));
-    } catch (reason) {
-      setPhrases(mergeGuestCatalog(next, [], LEGACY_PRESET_PHRASES));
-      setError(reason instanceof Error ? reason.message : "Could not load the connected-speech catalog.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const loadAccount = useCallback(async (sessionUser: AccountSessionUser) => {
-    setViewer(sessionUser);
-    setLoading(true);
-    try {
-      const response = await fetch("/api/phrases", { cache: "no-store" });
-      const data = await response.json() as PhrasesResponse;
-      if (!response.ok || !Array.isArray(data.phrases)) {
-        throw new Error(data.error || "account session unavailable");
-      }
-      setViewer(data.user || sessionUser);
-      setPhrases(data.phrases);
-      if (surface === "practice") void loadReviewBoard();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not load account phrases.");
-    } finally {
-      setLoading(false);
-    }
-  }, [loadReviewBoard, surface]);
-
-
-  useEffect(() => {
-    if (tour || sessionUser === undefined) return;
-    const timer = window.setTimeout(async () => {
-      if (surface === "practice") {
-        try {
-          // Progress links open a specific tab without overwriting the learner's preference.
-          const tab = new URLSearchParams(location.search).get("tab");
-          const stored = tab === "review" || practiceTabs.some(({ id }) => id === tab)
-            ? tab : window.sessionStorage.getItem(PRACTICE_TAB_STORAGE_KEY);
-          if (stored === "review") {
-            setReviewOpen(true);
-          } else {
-            const previous = practiceTabs.find(({ id }) => id === stored);
-            if (previous) setActiveTab(previous.id);
-          }
-        } catch {
-          // A new visit starts on Learning Now, even when that queue is empty.
-        }
-        try {
-          const rawCollapsed = window.localStorage.getItem(PRACTICE_COLLAPSED_STORAGE_KEY);
-          if (rawCollapsed) {
-            const parsed = JSON.parse(rawCollapsed) as Record<string, unknown>;
-            if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-              const sanitized: Partial<Record<PhraseStatus, PracticeTimeBucket[]>> = {};
-              for (const { id } of practiceTabs) {
-                const list = parsed[id];
-                if (Array.isArray(list)) {
-                  const valid = Array.from(new Set(list.filter(isPracticeTimeBucket)));
-                  if (valid.length > 0) sanitized[id] = valid;
-                }
-              }
-              setCollapsedByTab(sanitized);
-            }
-          }
-        } catch {
-          // Ignore unreadable collapse preferences.
-        }
-        setTabResolved(true);
-      }
-
-      const { save, unavailable } = surface === "practice"
-        ? pendingSave("/practice", Boolean(sessionUser))
-        : { save: null, unavailable: false };
-      if (!sessionUser) {
-        if (surface === "library") void loadGuestCatalog();
-        else {
-          setPendingSaveItem(save);
-          setLoading(false);
-        }
-        return;
-      }
-      if (unavailable) setError("preview.saveUnavailable");
-      if (new URLSearchParams(window.location.search).has("signedIn")) {
-        window.history.replaceState(null, "", returnTo);
-      }
-      if (save) {
-        try {
-          const { status, exampleFailed, notice: savedNotice } = await finishPendingSave(save);
-          const tab = practiceTabs.find(({ id }) => id === status)?.id ?? "to_learn";
-          setActiveTab(tab);
-          setReviewOpen(false);
-          if (exampleFailed) setError("trainer.updateError");
-          else if (savedNotice) setNotice(savedNotice);
-          try { window.sessionStorage.setItem(PRACTICE_TAB_STORAGE_KEY, tab); } catch { /* Optional. */ }
-        } catch {
-          setError("practice.saveError");
-        }
-      }
-      void loadAccount(sessionUser);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [loadAccount, loadGuestCatalog, returnTo, surface, tour, sessionUser]);
-
   const { phrases, pending, queueRemoval, undoRemoval } = useSwipeRemoval(allPhrases, async batch => {
     await Promise.all(batch.map(phrase => removePhrase(phrase, true)));
   });
@@ -491,11 +171,6 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     phrases, focus, practiceSearch, activeFormat, activeTab, catalogSearch, phraseSort, practiceSources, selectedMechanisms, surface,
   });
   const { counts, formatCounts, mechanismCounts, practiceSourceCounts, visible, libraryGroups, canGroupByTime, timeGroups } = lists;
-
-  const collapsedBuckets = useMemo(
-    () => new Set<PracticeTimeBucket>(collapsedByTab[activeTab] ?? []),
-    [activeTab, collapsedByTab],
-  );
 
   const {
     landedPhraseId,
@@ -980,7 +655,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), focus ? 3000 : 7000);
     return () => window.clearTimeout(timer);
-  }, [focus, notice]);
+  }, [focus, notice, setNotice]);
 
   const sortOptions = surface === "library" ? catalogSortOptions : practiceSortOptions;
   const activeFiltersCount = surface === "library"

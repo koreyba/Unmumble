@@ -93,7 +93,7 @@ export function useReviewRating({
           whenLabel,
           movedToLearned,
         });
-      }, item.practice && board?.autoMoveToLearned && rating !== "again" ? "auto" : undefined);
+      }, item.practice && rating !== "again" ? "auto" : undefined);
     } catch (reason) {
       motion.clearPendingDepart();
       motion.prepareFlip();

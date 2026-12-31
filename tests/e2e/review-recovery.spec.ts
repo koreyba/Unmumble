@@ -200,13 +200,13 @@ test("a reply for another request cannot provide a board, Undo target or XP", as
   expect(calls).toEqual(["POST", "GET"]);
 });
 
-for (const action of ["lost rating", "confirmed undo", "lost undo"]) {
+for (const action of ["lost rating", "lost rating after enabling auto-move elsewhere", "confirmed undo", "lost undo"]) {
   test(action + " reconciles the moved card and its actual queue timestamp without reloading Practice", async ({ page }) => {
     const learned = makeReviewBoard({ dueToday: [], problematic: [], upcoming: [] });
-    const mature = makeReviewBoard({ ...due, dueToday: [{
+    const mature = makeReviewBoard({ ...due, autoMoveToLearned: !action.includes("elsewhere"), dueToday: [{
       ...defaultDueItem, nextDays: { ...defaultDueItem.nextDays, good: 95 },
     }] });
-    const undo = action !== "lost rating";
+    const undo = action.includes("undo");
     const methods: string[] = [];
     let board = mature;
     const row = await start(page, async route => {

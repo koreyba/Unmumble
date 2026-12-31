@@ -266,6 +266,18 @@ test("navigating a dropdown never grades until confirmed, including a one-attemp
   await card.getByRole("button",{name:"Retry this item"}).click();
   await expect(first).toBeEnabled();
   await expect(first).toHaveText("Choose");
+  await first.press("ArrowUp");
+  await expect(menu.locator("[data-active]")).toHaveText("take");
+  const option = menu.getByRole("option", {name:"do"});
+  await option.focus();
+  await expect(option).toBeFocused();
+  await option.press("Escape");
+  await expect(first).toBeFocused();
+  await expect(first).toHaveText("Choose");
+  await first.click();
+  await option.press("Enter");
+  await expect(first).toHaveText("do");
+  await expect(first).toBeFocused();
 });
 
 test("long lists stay inside the phone viewport and scroll to the keyboard choice", async ({page,isMobile}) => {

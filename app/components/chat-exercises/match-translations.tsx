@@ -68,7 +68,7 @@ export function MatchTranslations({ rows }: TemplateProps) {
                 onKeyDown={handleKey}
                 aria-label={`${item.prompt} — ${value || t("exercise.match-translations")}`}
                 aria-pressed={target === i} data-over={lift?.over === i || undefined}
-                data-mark={miss === i ? "no" : value ? mark : undefined} onClick={() => {
+                data-mark={value || miss === i ? mark : undefined} onClick={() => {
                   if (selected !== null) place(selected, i);
                   else { setMiss(null); setTarget(target === i ? null : i); }
                 }}>

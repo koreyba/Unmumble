@@ -20,6 +20,18 @@ function positionMenu(trigger: HTMLElement, menu: HTMLElement) {
   menu.style.left = Math.max(edge, Math.min(box.left, window.innerWidth - menu.offsetWidth - edge)) + "px";
 }
 
+function cursorForKey(key: string, active: number | null, selected: number, last: number) {
+  switch (key) {
+    case "Home": return 0;
+    case "End": return last;
+    case "ArrowDown": return active === null ? Math.max(0, selected) : Math.min(active + 1, last);
+    case "ArrowUp":
+      if (active !== null) return Math.max(active - 1, 0);
+      return selected < 0 ? last : selected;
+    default: return null;
+  }
+}
+
 function WordSelect({ row, options }: Readonly<{ row: Question; options: string[] }>) {
   const t = useTranslate();
   const { item, index, value, mark, locked, answer } = row;
@@ -81,35 +93,39 @@ function WordSelect({ row, options }: Readonly<{ row: Question; options: string[
     answer(options[i]);
   }
 
+  function typeAhead(key: string, time: number) {
+    const prefix = time - search.current.time < 650 ? search.current.text : "";
+    const text = prefix + key.toLowerCase();
+    search.current = {text, time};
+    const match = options.findIndex(option => option.toLowerCase().startsWith(text));
+    if (match >= 0) setActive(match);
+  }
+
   // Navigating the list must not spend an attempt.
-  function navigate(event: KeyboardEvent<HTMLButtonElement>) {
+  function navigate(event: KeyboardEvent<HTMLElement>) {
     if (event.ctrlKey || event.metaKey || event.nativeEvent.isComposing) return;
-    const last = options.length - 1;
+    const next = cursorForKey(event.key, active, selected, options.length - 1);
+    if (next !== null) {
+      event.preventDefault();
+      setActive(next);
+      return;
+    }
     switch (event.key) {
       case "Tab": setActive(null); return;
       case "Escape":
         if (!open) return;
         event.stopPropagation();
+        trigger.current?.focus({ preventScroll: true });
         setActive(null);
         break;
-      case "ArrowDown": setActive(open ? Math.min(active + 1, last) : Math.max(0, selected)); break;
-      case "ArrowUp": setActive(open ? Math.max(active - 1, 0) : selected < 0 ? last : selected); break;
-      case "Home": setActive(0); break;
-      case "End": setActive(last); break;
       case "Enter":
       case " ":
         if (!open) return; // Native button activation opens the menu.
         choose(active);
         break;
-      default: {
+      default:
         if (event.key.length !== 1 || event.altKey) return;
-        const now = event.timeStamp;
-        const prefix = now - search.current.time < 650 ? search.current.text : "";
-        const text = prefix + event.key.toLowerCase();
-        search.current = {text, time: now};
-        const match = options.findIndex(option => option.toLowerCase().startsWith(text));
-        if (match >= 0) setActive(match);
-      }
+        typeAhead(event.key, event.timeStamp);
     }
     event.preventDefault();
   }
@@ -131,16 +147,18 @@ function WordSelect({ row, options }: Readonly<{ row: Question; options: string[
         onClick={() => setActive(open ? null : Math.max(0, selected))} onKeyDown={navigate}>
         <span dir="auto">{value || placeholder}</span><ChevronRightIcon size={16} />
       </button>
-      {open && <span ref={list} popover="manual" id={id} role="listbox" aria-label={label}
+      {open && <span ref={list} popover="manual" id={id} role="listbox" tabIndex={-1} aria-label={label}
+        onKeyDown={navigate}
         className="exercise-select-list" onMouseDown={event => event.preventDefault()}>
         {options.map((option, i) => (
-          <span key={option} role="option" aria-selected={selected === i} id={id + "-" + i}
+          <button key={option} type="button" role="option" tabIndex={-1}
+            aria-selected={selected === i} id={id + "-" + i} onFocus={() => setActive(i)}
             data-active={active === i || undefined} onPointerMove={event => {
               if (event.pointerType === "mouse" && (event.movementX || event.movementY)) setActive(i);
             }} onClick={() => choose(i)}>
             <span dir="auto">{option}</span>
             {selected === i && <CheckIcon size={16} />}
-          </span>
+          </button>
         ))}
       </span>}
     </>

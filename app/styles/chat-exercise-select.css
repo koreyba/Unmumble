@@ -36,6 +36,12 @@
 }
 .exercise-select-list [role=option] {
   display: flex;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
   gap: 16px;
   align-items: center;
   justify-content: space-between;

@@ -1,17 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
-
-const learner = { id: "learner", email: "learner@example.com" };
-const languages = [{ code: "de", name: "German" }, { code: "uk", name: "Ukrainian" }];
-const shared = { provider: "deepl", label: "DeepL", configured: true, source: "default" };
-
-async function signedIn(page: Page) {
-  await page.route("**/api/session", route => route.fulfill({ json: { user: learner } }));
-  await page.route("**/api/integrations", route => route.fulfill({ json: { integrations: [shared] } }));
-  await page.route("**/api/settings/native-language", route => route.fulfill({
-    json: { nativeLanguage: "uk", languages },
-  }));
-  await page.route("**/api/settings/name", route => route.fulfill({ json: { accountId: learner.id, name: "Anna" } }));
-}
+import { expect, test } from "@playwright/test";
+import { languages, learner, signedIn } from "./helpers/settings";
 
 test("the learner edits or clears the AI name in Account, including after a failed save", async ({ page, isMobile }) => {
   await signedIn(page);

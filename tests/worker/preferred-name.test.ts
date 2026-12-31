@@ -1,10 +1,16 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { env } from "cloudflare:workers";
-import { applyD1Migrations, type D1Migration } from "cloudflare:test";
-import { beforeAll, beforeEach, expect, it } from "vitest";
+import { applyD1Migrations, createExecutionContext, type D1Migration } from "cloudflare:test";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { ensureUser } from "@/lib/auth";
 import * as route from "../../app/api/settings/name/route";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext, type AuthenticatedUser } from "@/lib/user-context";
+import worker from "../../worker/index";
+
+vi.mock("vinext/server/app-router-entry", () => ({ default: { fetch: () => new Response("app") } }));
+
+afterEach(() => { vi.unstubAllGlobals(); });
 
 const origin = "https://unmumble.test";
 const alice = { subject: "name-alice", name: "Chen Lan", givenName: "Lan", email: "alice@example.test" };
@@ -35,6 +41,39 @@ async function read(user: AuthenticatedUser) {
   expect(response.status).toBe(200);
   return response.json();
 }
+
+it("fills an existing account on /login without ctx.access using only the verified Access assertion", async () => {
+  const user = { subject: "email-only", name: "", email: "student@example.test" };
+  await ensureUser(user);
+  const domain = "team.cloudflareaccess.com";
+  const issuer = "https://" + domain;
+  const bindings = { ...env, ACCESS_TEAM_DOMAIN: domain, ACCESS_AUD: "app" };
+  const { publicKey, privateKey } = await generateKeyPair("RS256");
+  const key = { ...await exportJWK(publicKey), kid: "access", alg: "RS256" };
+  const assertion = (aud: string) => new SignJWT({ email: user.email })
+    .setProtectedHeader({ alg: "RS256", kid: key.kid }).setIssuer(issuer).setAudience(aud)
+    .setSubject(user.subject).setExpirationTime("5m").sign(privateKey);
+  const profile = vi.fn<(request: Request) => Response>(() => Response.json({ email: user.email, name: "Maria Jones" }));
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init);
+    if (request.url === issuer + "/cdn-cgi/access/certs") return Response.json({ keys: [key] });
+    return profile(request);
+  });
+  const login = (token: string) => worker.fetch(new Request(origin + "/login", {
+    headers: { "Cf-Access-Jwt-Assertion": token, Cookie: "unrelated=private; CF_Authorization=ignored" },
+  }), bindings as Env, createExecutionContext());
+
+  expect((await login(await assertion("other-app"))).status).toBe(401);
+  expect(profile).not.toHaveBeenCalled();
+  const token = await assertion("app");
+  expect((await login(token)).status).toBe(303);
+  expect(profile).toHaveBeenCalledTimes(1);
+  const [lookup] = profile.mock.calls[0];
+  expect(lookup.url).toBe(issuer + "/cdn-cgi/access/get-identity");
+  expect(lookup.redirect).toBe("manual");
+  expect(lookup.headers.get("cookie")).toBe("CF_Authorization=" + token);
+  expect(await read(user)).toMatchObject({ name: "Maria" });
+});
 
 it("prefers the Google given name, then the first display word, never an email", async () => {
   expect(await read(alice)).toEqual({ accountId: alice.subject, name: "Lan" });

@@ -107,7 +107,22 @@ function jwksFor(teamDomain: string) {
   return jwks;
 }
 
-async function verifyAccessIdentity(request: Request, env: Env, access?: CloudflareAccessContext) {
+// Workers with Static Assets don't receive ctx.access. Ask the configured
+// Access issuer for the profile using only the verified application JWT.
+async function accessProfile(issuer: string, verifiedToken: string) {
+  const response = await fetch(issuer + "/cdn-cgi/access/get-identity", {
+    headers: { Cookie: "CF_Authorization=" + verifiedToken, Accept: "application/json" },
+    redirect: "manual",
+    signal: AbortSignal.timeout(2000),
+  });
+  if (!response.ok) {
+    console.warn("Access profile lookup returned HTTP", response.status);
+    return undefined;
+  }
+  return response.json<CloudflareAccessIdentity>();
+}
+
+async function verifyAccessIdentity(request: Request, env: Env) {
   const token = accessTokenFromRequest(request);
   const config = accessConfiguration(env);
   if (!token || !config) return null;
@@ -117,7 +132,7 @@ async function verifyAccessIdentity(request: Request, env: Env, access?: Cloudfl
       issuer: config.issuer,
       audiences: config.audiences,
       getKey: jwksFor(config.teamDomain),
-      getIdentity: access?.getIdentity.bind(access),
+      getIdentity: () => accessProfile(config.issuer, token),
     });
   } catch (error) {
     console.warn("Access login identity verification failed:", error instanceof Error ? error.message : "unknown error");
@@ -231,7 +246,7 @@ const worker = {
     }
 
     if (pathname === "/login") {
-      const identity = await verifyAccessIdentity(request, env, ctx.access);
+      const identity = await verifyAccessIdentity(request, env);
       if (!identity) return unauthorizedResponse();
       try {
         await ensureUser(identity, browserNative(request.headers.get("Accept-Language") ?? ""));

@@ -43,10 +43,16 @@ export async function verifyAccessJwtIdentity(
   // Access sometimes omits Google profile fields from the application JWT.
   // Only enrich the verified account, and let sign-in succeed without a name.
   if (!givenName && email && configuration.getIdentity) {
-    const profile = await configuration.getIdentity().catch(() => undefined);
-    if (profile?.email?.toLowerCase() === email) {
+    const profile = await configuration.getIdentity().catch(() => {
+      console.warn("Access profile lookup failed.");
+      return undefined;
+    });
+    if (typeof profile?.email === "string" && profile.email.toLowerCase() === email) {
       givenName = profileClaim(profile, "given_name");
-      name ||= profileClaim(profile, "name");
+      if (!name || name.includes("@")) name = profileClaim(profile, "name") || name;
+      if (!givenName && !name) console.warn("Access profile has no name.");
+    } else if (profile) {
+      console.warn("Access profile email missing or mismatched.");
     }
   }
   return {

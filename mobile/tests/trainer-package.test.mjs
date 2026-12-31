@@ -37,3 +37,28 @@ test("mobile runtime precedes language setup and media stays blocked before star
     previous = index;
   }
 });
+
+test("mobile slots tolerate attribute changes and reject missing, repeated or late hooks", async () => {
+  const { mobileTrainer } = await import("../scripts/trainer-document.mjs");
+  const source = readFileSync(new URL("../../public/trainer.html", import.meta.url), "utf8");
+  const varied = source.replace('src="/trainer-labels.js"', 'data-other="true" src="/trainer-labels.js"');
+  assert.equal(mobileTrainer(varied), html);
+  for (const slot of ["viewport", "manifest", "feedback-style", "runtime", "feedback-script", "media", "startup"]) {
+    const marker = "<!-- mobile:" + slot + " -->";
+    assert.throws(() => mobileTrainer(source.replace(marker, "")), /slot/);
+    assert.throws(() => mobileTrainer(source + marker), /slot/);
+  }
+  const startup = "<!-- mobile:startup -->";
+  assert.throws(() => mobileTrainer(startup + source.replace(startup, "")), /order/);
+});
+
+test("mobile packaging checks local linked resources, including paths with cache keys", async () => {
+  const { trainerAssets } = await import("../scripts/trainer-document.mjs");
+  const missing = html.replace("/favicon.svg?v=9", "/missing.svg?v=2");
+  assert.ok(trainerAssets(missing).has("missing.svg"));
+  for (const path of ["https://example.org/icon.svg", "//example.org/icon.svg", "/../other"]) {
+    assert.throws(() => trainerAssets(html.replace("/favicon.svg", path)), /local/);
+  }
+  assert.throws(() => trainerAssets(html + '<script src="/trainer-core.js"></script>'), /trainer-core/);
+  assert.throws(() => trainerAssets(html.replace("/trainer-core.js", "/other.js")), /trainer-core/);
+});

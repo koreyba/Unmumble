@@ -73,3 +73,9 @@ export async function findTurn(db: D1Database, userId: string, chatId: string, c
   `).bind(userId, chatId, user.id, assistant.id).first<AttemptRow>();
   return { user, assistant, attempt: attemptRow ? mapAttempt(attemptRow) : null };
 }
+
+export async function requireTurn(db: D1Database, userId: string, chatId: string, clientMessageId: string) {
+  const turn = await findTurn(db, userId, chatId, clientMessageId);
+  if (!turn) repositoryError("not_found", "Turn not found.");
+  return turn;
+}

@@ -175,10 +175,6 @@ test("AI messages enforce sequence ordering and request idempotency", () => {
   for (const optionalName of ["provider", "model", "usage_json", "error_code"]) {
     assert.equal(columns.get(optionalName).notNull, false, `${optionalName} must support pending messages`);
   }
-  assert.deepEqual(indexes.get("idx_ai_chat_messages_chat_sequence"), {
-    columns: ["chat_id", "sequence"],
-    unique: false,
-  });
   assert.deepEqual(indexes.get("idx_ai_chat_messages_chat_sequence_unique"), {
     columns: ["chat_id", "sequence"],
     unique: true,

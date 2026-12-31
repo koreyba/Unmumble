@@ -66,7 +66,8 @@ for (const view of ["default", "compact"]) {
       expect(form.x - (add.x + add.width)).toBeCloseTo(12);
       expect(form.width).toBeGreaterThan(276);
       await expect(page.locator(".site-navigation .theme-toggle")).toBeVisible();
-      await expect(page.locator(".site-navigation #loginLink")).toBeVisible();
+      await expect(page.locator(".site-navigation #trainerProgress")).toBeVisible();
+      await expect(page.locator(".site-navigation #loginLink")).toBeHidden();
       const links = nav.getByRole("link");
       await expect(links).toHaveText(["Library", "Practice", "AI Chat", "Videos", "Settings"]);
       const top = await page.locator(".viewer-header").boundingBox();

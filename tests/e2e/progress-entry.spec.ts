@@ -32,10 +32,10 @@ test("only signed-in users see the Progress shortcut, with room for all header c
     const controls = await page.locator(".site-account > *").evaluateAll(items =>
       items.map(item => item.getBoundingClientRect()));
     const left = (await page.locator(isMobile ? ".site-beta-badge" : ".site-primary-links").boundingBox())!;
+    expect(controls).toHaveLength(2);
     expect(controls[0].left).toBeGreaterThan(left.x + left.width);
     expect(controls[1].left).toBeGreaterThanOrEqual(controls[0].right);
     expect(controls[1].width).toBeGreaterThanOrEqual(44);
-    expect(controls[2].left).toBeGreaterThanOrEqual(controls[1].right);
-    expect(controls[2].right).toBeLessThanOrEqual(width);
+    expect(controls[1].right).toBeLessThanOrEqual(width);
   }
 });

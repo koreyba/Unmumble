@@ -76,51 +76,10 @@
   i:nth-of-type(3) { right: 6%; bottom: 18%; width: 19px; }
   i:nth-of-type(4) { right: 3%; top: 21%; width: 11px; }
 }
-.medal-levels {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  position: relative;
-  isolation: isolate;
+.medal-details .medal-levels {
   margin: 22px auto 16px;
-  max-width: 300px;
-  &::before, &::after {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    top: 16px;
-    left: 0;
-    right: 18px;
-    height: 5px;
-    border-radius: 6px;
-    background: var(--hairline);
-  }
-  &::after {
-    background: var(--reward-gold);
-    transform-origin: left;
-    transform: scaleX(var(--earned));
-  }
-  span {
-    display: grid;
-    justify-items: center;
-    justify-self: end;
-    gap: 6px;
-    color: var(--muted);
-    font-size: 14px;
-    font-weight: 600;
-  }
-  svg {
-    display: block;
-    box-sizing: border-box;
-    width: 37px;
-    height: 37px;
-    border-radius: 50%;
-    padding: 8px;
-    background: color-mix(in srgb, var(--ink) 8%, var(--paper));
-  }
-  [data-earned="true"] {
-    color: var(--ink);
-    svg { background: var(--reward-gold); color: var(--reward-paper); }
-  }
+  max-width: 360px;
+  @media (max-width: 359px) { font-size: 12px; --stop: 28px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .medal-showcase {
@@ -129,7 +88,6 @@
     i { animation: medal-sparkle 650ms 140ms var(--ease-out) backwards; }
     i:nth-of-type(even) { animation-delay: 270ms; }
   }
-  .medal-levels::after { transition: transform 500ms var(--ease-out); }
 }
 @keyframes medal-open {
   from { transform: perspective(420px) rotateY(-100deg) rotateZ(-14deg) scale(.6); }

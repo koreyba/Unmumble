@@ -595,10 +595,12 @@ export const progressAwards = sqliteTable("progress_awards", {
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   track: text("track").notNull(),
   stars: integer("stars").notNull(),
+  level: integer("level").notNull().default(0),
 }, table => [
   primaryKey({ columns: [table.userId, table.track] }),
   check("award_track", sql`${table.track} IN ('saved', 'reviews', 'learned', 'listened', 'videos', 'words')`),
   check("award_stars", sql`${table.stars} IN (1, 2, 3)`),
+  check("award_level", sql`typeof(${table.level}) = 'integer' AND ${table.level} >= 0`),
   check("award_personal", sql`${table.userId} NOT GLOB 'demo:*'`),
 ]);
 
@@ -709,3 +711,17 @@ export const aiReplySlots = sqliteTable("ai_reply_slots", {
   index("idx_reply_slots_period").on(table.userId, table.period),
   uniqueIndex("idx_reply_slot_attempt").on(table.attemptId),
 ]);
+
+export const progressChatStart = sqliteTable("progress_chat_start", {
+  userId: text("user_id").primaryKey().notNull().references(() => users.id, { onDelete: "cascade" }),
+  priorUses: integer("prior_uses").notNull(),
+}, table => [
+  check("chat_start_uses", sql`${table.priorUses} >= 0`),
+  check("chat_start_personal", sql`${table.userId} NOT GLOB 'demo:*'`),
+]);
+
+export const progressChatWords = sqliteTable("progress_chat_words", {
+  userId: text("user_id").notNull().references(() => progressChatStart.userId, { onDelete: "cascade" }),
+  day: text("day").notNull(),
+  fingerprint: text("fingerprint").notNull(),
+}, table => [primaryKey({ columns: [table.userId, table.day, table.fingerprint] })]);

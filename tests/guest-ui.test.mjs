@@ -51,24 +51,10 @@ test("React learning surfaces use optional session discovery instead of a local 
     assert.doesNotMatch(source, />Log out</);
     assert.match(source, /SignedInSiteAccount/);
   }
-  assert.match(account, /aria-label=\{t\("nav\.signOut"\)\}/);
+  assert.match(account, /href="\/progress"/);
 });
 
-test("every account surface routes sign out through the branded app flow", async () => {
-  const sources = await Promise.all([
-    readWorkspaceSource(),
-    readFile(new URL("../app/videos/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/integrations/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../public/trainer.html", import.meta.url), "utf8"),
-    readFile(new URL("../app/components/signed-in-site-account.tsx", import.meta.url), "utf8"),
-  ]);
-
-  for (const source of sources) assert.doesNotMatch(source, /href\s*=\s*["']\/cdn-cgi\/access\/logout/);
-  assert.match(sources[4], /SIGN_OUT_HREF/);
-  assert.match(sources[3], /link\.href = "\/logout"/);
-});
-
-test("the account email belongs to Settings and both navigation variants use an accessible exit icon", async () => {
+test("only Settings shows the account email and links to the app sign-out flow", async () => {
   const [workspace, videos, settings, trainer, account] = await Promise.all([
     readWorkspaceSource(),
     readFile(new URL("../app/videos/page.tsx", import.meta.url), "utf8"),
@@ -77,11 +63,15 @@ test("the account email belongs to Settings and both navigation variants use an 
     readFile(new URL("../app/components/signed-in-site-account.tsx", import.meta.url), "utf8"),
   ]);
   for (const source of [workspace, videos, settings]) assert.match(source, /<SignedInSiteAccount \/>/);
+  for (const source of [workspace, videos, trainer, account]) {
+    assert.doesNotMatch(source, /SIGN_OUT_HREF|\/logout|nav\.signOut/);
+  }
   assert.match(settings, /\{session\.email\}/);
-  assert.doesNotMatch(account, /\.email|>Sign out</);
-  assert.match(account, /aria-label=\{t\("nav\.signOut"\)\}/);
-  assert.doesNotMatch(trainer, /accountEmail|sessionUser\.email|textContent = "Sign out"/);
-  assert.match(trainer, /setAttribute\("aria-label", uiText\("Sign out"\)\)/);
+  assert.match(settings, /href=\{SIGN_OUT_HREF\}/);
+  assert.match(settings, /t\("nav\.signOut"\)/);
+  assert.doesNotMatch(settings, /\/cdn-cgi\/access\/logout/);
+  assert.doesNotMatch(account, /\.email/);
+  assert.doesNotMatch(trainer, /accountEmail|sessionUser\.email/);
 });
 
 test("Settings stays guest after logout until the learner explicitly signs in", async () => {

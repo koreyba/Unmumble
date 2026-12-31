@@ -1,24 +1,19 @@
 import { localDateOf } from "../vocabulary/page-filters.ts";
+import { achievement, achievementIds, milestone, type AchievementId } from "./milestones.ts";
+
+export type { AchievementId } from "./milestones.ts";
 
 export const GOALS = [5, 10, 20] as const;
 export const DEFAULT_GOAL = GOALS[0];
 export const WEEK_BONUS = 10;
 export const STAR_BONUS = 5;
-export const MILESTONES = {
-  saved: [1, 25, 100],
-  reviews: [1, 25, 100],
-  learned: [1, 10, 50],
-  listened: [1, 10, 50],
-  videos: [1, 5, 20],
-  words: [1, 3, 10],
-} as const;
-export type AchievementId = keyof typeof MILESTONES;
 
 export type ProgressEvent = { phraseId: string; practicedAt: string; rating: string };
 export type Activity = {
   additionalPracticeDays?: Iterable<string>;
   awards?: Record<string, number>;
   chat?: { words: number; withVoice: number };
+  wordUses?: number;
   saved: number;
   waiting: number;
   ready: number;
@@ -60,14 +55,10 @@ function practiceStreak(days: Set<number>, today: number) {
 }
 
 // Counts are live, but an earned star survives content deletion and a new chat window.
-function achievements({ saved, learned, chat, listened, videos, awards }: Activity, returns: number) {
-  const counts = { saved, reviews: returns, learned, listened, videos, words: chat?.words ?? 0 };
-  return (Object.keys(MILESTONES) as AchievementId[]).map(id => {
-    const count = counts[id];
-    const targets = MILESTONES[id];
-    const stars = Math.max(awards?.[id] ?? 0, targets.filter(target => target <= count).length);
-    return { id, count, stars, next: targets[stars] ?? null };
-  });
+function achievements({ saved, learned, chat, listened, videos, awards, wordUses }: Activity, returns: number) {
+  const words = Math.max(wordUses ?? chat?.words ?? 0, milestone("words", awards?.words ?? 0));
+  const counts = { saved, reviews: returns, learned, listened, videos, words };
+  return achievementIds.map(id => achievement(id, counts[id], awards?.[id]));
 }
 
 export type PersonalProgress = ReturnType<typeof buildProgress>;

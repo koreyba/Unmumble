@@ -54,14 +54,19 @@ function* matches(root: Branch, content: string) {
   }
 }
 
-export function chatPractice(cards: { text: string }[], messages: ChatMessage[]) {
+export function matchVocabulary(cards: { text: string }[]) {
   const saved = vocabulary(cards);
+  return (content: string) => matches(saved, content);
+}
+
+export function chatPractice(cards: { text: string }[], messages: ChatMessage[]) {
+  const match = matchVocabulary(cards);
   const used = new Set<string>();
   const withVoice = new Set<string>();
   for (const { content, clientMessageId } of messages) {
     // Voice can be mixed with typing. The marker applies to the whole message.
     const voice = clientMessageId.startsWith(SPOKEN_PREFIX) || clientMessageId.startsWith(DICTATION_PREFIX);
-    for (const term of matches(saved, content)) {
+    for (const term of match(content)) {
       used.add(term);
       if (voice) withVoice.add(term);
     }

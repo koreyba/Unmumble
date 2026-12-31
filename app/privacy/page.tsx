@@ -49,9 +49,11 @@ export default function PrivacyPage() {
             <strong>Progress.</strong> We save your daily goal, earned stars, the days you listen,
             and which phrases and saved videos you play. Your practice streak uses these days,
             your card reviews and messages you send. We count words and phrases from your
-            vocabulary in your recent chat messages. Sent messages can carry a marker when they
-            include dictated text. This does not store audio. Earned stars stay on your account
-            when you remove individual items or chats.
+            vocabulary in your recent chat messages. For achievements, we count each saved
+            expression once per UTC day. We use daily hashes to avoid counting duplicates and
+            combine older days into a total as you continue chatting. The total and earned stars
+            stay on your account when you remove individual items or chats. Sent messages can
+            carry a marker when they include dictated text. This does not store audio.
           </li>
           <li>
             <strong>Optional leaderboard.</strong> If you join, other participants can see a random

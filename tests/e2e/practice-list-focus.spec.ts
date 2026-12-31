@@ -77,7 +77,13 @@ for (const signedIn of [false, true]) {
     await page.locator(signedIn ? ".practice-start" : ".guest-preview__login").waitFor();
     await page.goto("/trainer?phrase=a+couple+of&phraseId=fixture-atom-2&play=1&from=practice");
     await expect(page.locator("h1")).toHaveText("a couple of");
-    await expect(page.locator("#loginLink")).toHaveAttribute("href", signedIn ? /logout/ : /returnTo=/);
+    const login = page.locator("#loginLink");
+    if (signedIn) {
+      await expect(login).toHaveAttribute("hidden", "");
+    } else {
+      await expect(login).toHaveAttribute("href", /\/login\?returnTo=.*a%2Bcouple%2Bof/);
+      await expect(login).not.toHaveAttribute("hidden", "");
+    }
     await expect(page.locator("#addViewerPhraseBtn")).toBeHidden();
     const search = page.getByRole("searchbox");
     if (isMobile) await page.getByRole("button", { name: "Search", exact: true }).tap();

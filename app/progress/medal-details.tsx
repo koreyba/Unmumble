@@ -1,8 +1,9 @@
-import { useEffect, type CSSProperties } from "react";
+import { useEffect } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { BottomSheet, ButtonLink, ChevronRightIcon, CloseIcon, IconButton } from "@/app/components/ui";
-import { MILESTONES, STAR_BONUS, type PersonalProgress } from "@/lib/progress/model";
-import { Medal, Spark } from "./art";
+import { STAR_BONUS, type PersonalProgress } from "@/lib/progress/model";
+import { Medal } from "./art";
+import { MilestonePath } from "./milestone-path";
 import "./medal-details.css";
 
 const destinations = {
@@ -26,10 +27,6 @@ export function MedalDetails({ personal, index, onChange, onClose }: {
   const next = (index + 1) % badges.length;
   const { id, stars, count, next: target } = badges[index];
   const [href, label] = destinations[id];
-  const thresholds = MILESTONES[id];
-  const last = thresholds[stars - 1] ?? 0;
-  const fraction = target ? Math.max(0, (count - last) / (target - last)) : 0;
-  const progress = (stars + fraction) / thresholds.length;
   const title = t("progress." + id);
 
   useEffect(() => {
@@ -67,17 +64,9 @@ export function MedalDetails({ personal, index, onChange, onClose }: {
               </div>
             ))}
           </div>
-          <div className="medal-levels" style={{ "--earned": progress } as CSSProperties}
-            role="img" aria-label={t("progress.stars", { count: stars }) + " · " + thresholds.join(", ")}>
-            {thresholds.map((threshold, i) => (
-              <span key={threshold} data-earned={stars > i}>
-                <Spark filled={stars > i} />
-                {threshold}
-              </span>
-            ))}
-          </div>
-          <strong>{target ? t("progress.toNext", { count: target - count }) : t("progress.allStars")}</strong>
-          <span className="medal-value">{`${stars * STAR_BONUS} / ${thresholds.length * STAR_BONUS} XP`}</span>
+          <MilestonePath badge={badges[index]} />
+          <strong>{t("progress.toNext", { count: target - count })}</strong>
+          <span className="medal-value">{t("progress.starTotal", { count: stars, xp: stars * STAR_BONUS })}</span>
         </div>
         <ButtonLink native variant="primary" pill block href={href}>{t(label)} <ChevronRightIcon size={16} /></ButtonLink>
       </section>

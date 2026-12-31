@@ -45,6 +45,32 @@ test("language controls stay together and the account and guides remain reachabl
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
+test("Account keeps sign out away from deletion and returns to the guest header", async ({ page, isMobile }) => {
+  await signedIn(page);
+  if (isMobile) await page.setViewportSize({ width: 320, height: 640 });
+  const calls: string[] = [];
+  await page.route("**/api/logout", route => {
+    calls.push(route.request().method());
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("/settings");
+  const account = page.getByRole("region", { name: "Account", exact: true });
+  const signOut = account.getByRole("link", { name: "Sign out", exact: true });
+  await expect(signOut).toHaveAttribute("href", "/logout");
+  await expect(signOut).toHaveText("Sign out");
+  const exit = (await signOut.boundingBox())!;
+  const deletion = (await account.getByRole("link", { name: "Delete account" }).boundingBox())!;
+  expect(exit.height).toBeGreaterThanOrEqual(44);
+  expect(deletion.y - (exit.y + exit.height)).toBeGreaterThan(100);
+  expect(calls).toEqual([]);
+
+  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await signOut.click();
+  await expect(page).toHaveURL("/");
+  await expect(page.locator(".site-account").getByRole("link", { name: "Sign in with Google" })).toBeVisible();
+  expect(calls).toEqual(["POST"]);
+});
+
 test("guest settings keep sign-in, demo and privacy available without loading private preferences", async ({ page }) => {
   const requests: string[] = [];
   await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
@@ -56,6 +82,8 @@ test("guest settings keep sign-in, demo and privacy available without loading pr
   await page.goto("/integrations");
   const guest = page.getByRole("region", { name: "Guest account" });
   await expect(guest.getByRole("link", { name: "Sign in with Google" })).toHaveAttribute("href", "/login?returnTo=%2Fsettings");
+  await expect(page.locator(".site-account").getByRole("link", { name: "Sign in with Google" })).toBeVisible();
+  await expect(page.locator("a[href='/logout']")).toHaveCount(0);
   await expect(guest.getByRole("link", { name: "Privacy policy" })).toHaveAttribute("href", "/privacy");
   await expect(page.getByRole("combobox", { name: "Interface language" })).toBeEnabled();
   await expect(page.getByRole("combobox", { name: "Native Language" })).toHaveCount(0);

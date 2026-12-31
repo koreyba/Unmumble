@@ -110,7 +110,7 @@ test("the public homepage uses the full design with the short opening", async ({
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
-test("only Settings shows the account email and the exit icon keeps its accessible name", async ({ page, isMobile }) => {
+test("only the Settings account panel shows the email and sign-out action", async ({ page, isMobile }) => {
   const email = "learner.with.a.long.address.for.layout.testing@example.com";
   const user = { id: "learner", email, name: "Learner" };
   await page.route("**/api/session", route => route.fulfill({ json: { user } }));
@@ -122,15 +122,12 @@ test("only Settings shows the account email and the exit icon keeps its accessib
   for (const path of ["/", "/settings", "/trainer?phrase=did+you"]) {
     await page.goto(path);
     if (isMobile && path.startsWith("/trainer")) await page.getByRole("button", { name: "Practice settings" }).click();
-    const exit = page.getByRole("link", { name: "Sign out", exact: true });
-    await expect(exit).toBeVisible();
-    await expect(exit).toHaveAttribute("href", "/logout");
-    await expect(exit).toHaveText("");
-    await expect(exit.locator("svg")).toBeVisible();
     const progress = page.locator(".site-account").getByRole("link", { name: "Progress" });
     await expect(progress).toBeVisible();
     await expect(progress).toHaveAttribute("href", "/progress");
     await expect(page.locator(".site-account")).not.toContainText(email);
+    await expect(page.locator(".site-account a[href='/logout']")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Sign out", exact: true })).toHaveCount(path === "/settings" ? 1 : 0);
     await expect(page.getByText(email, { exact: true })).toHaveCount(path === "/settings" ? 1 : 0);
     if (path === "/settings") {
       await expect(page.getByRole("region", { name: "Account", exact: true })).toContainText(email);

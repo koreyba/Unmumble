@@ -1,6 +1,7 @@
 import { ANSWER_PREFIX } from "../ai-chat/exercise/protocol.ts";
 import { localDateOf, localDayBoundsIso } from "../vocabulary/page-filters.ts";
 import { chatPractice, type ChatMessage } from "./chat.ts";
+import { legacySlots } from "./milestones.ts";
 import { buildProgress, DEFAULT_GOAL, type AchievementId, type Activity, type ProgressEvent, type ProgressResponse } from "./model.ts";
 
 export type ProgressChange = { goal: number } | { joined: boolean } | { claim: true };
@@ -81,27 +82,32 @@ const SENT_MESSAGES = `
 `;
 const FREE_CHAT = `${SENT_MESSAGES} AND m.client_message_id NOT GLOB ?2`;
 
-function chatQueries(db: D1Database, userId: string) {
-  const exercises = ANSWER_PREFIX + "*";
-  return [
-    // Restrict the window before reading message bodies. Retries reuse their user message.
-    db.prepare(`
-      SELECT content, client_message_id AS clientMessageId FROM ai_chat_messages
-      WHERE rowid IN (
-        SELECT m.rowid ${FREE_CHAT}
-        ORDER BY m.created_at DESC, m.chat_id, m.sequence DESC LIMIT 50
-      )
-    `).bind(userId, exercises),
-    db.prepare(`
-      SELECT p.text FROM phrase_progress progress JOIN phrases p ON p.id = progress.phrase_id
-      WHERE ${SAVED_CARDS} AND (p.source_type = 'preset' OR p.owner_id = ?1)
-        AND EXISTS (SELECT 1 ${FREE_CHAT})
-    `).bind(userId, exercises),
-  ];
+// The initial carry uses the same window as the challenge, right before the first tracked turn.
+export function chatWindow(db: D1Database, userId: string) {
+  // Restrict the window before reading message bodies. Retries reuse their user message.
+  return db.prepare(`
+    SELECT content, client_message_id AS clientMessageId, created_at AS sentAt FROM ai_chat_messages
+    WHERE rowid IN (
+      SELECT m.rowid ${FREE_CHAT}
+      ORDER BY m.created_at DESC, m.chat_id, m.sequence DESC LIMIT 50
+    )
+  `).bind(userId, ANSWER_PREFIX + "*");
 }
 
-function awardsQuery(db: D1Database, userId: string) {
-  return db.prepare("SELECT track, stars FROM progress_awards WHERE user_id = ?").bind(userId);
+export function chatVocabulary(db: D1Database, userId: string, sending = false) {
+  return db.prepare(`
+    SELECT p.text FROM phrase_progress progress JOIN phrases p ON p.id = progress.phrase_id
+    WHERE ${SAVED_CARDS} AND (p.source_type = 'preset' OR p.owner_id = ?1)
+      AND (?3 OR EXISTS (SELECT 1 ${FREE_CHAT}))
+  `).bind(userId, ANSWER_PREFIX + "*", Number(sending));
+}
+
+// Every track gained a milestone before the former third star. Keep that star
+// worth four levels even if an older Worker grants it during a rolling deploy.
+const AWARD_LEVEL = "max(level, CASE stars WHEN 3 THEN 4 ELSE stars END)";
+
+export function awardsQuery(db: D1Database, userId: string) {
+  return db.prepare(`SELECT track, ${AWARD_LEVEL} AS stars FROM progress_awards WHERE user_id = ?`).bind(userId);
 }
 
 async function claimAwards(
@@ -115,13 +121,13 @@ async function claimAwards(
   // Read the baseline in the same transaction and only announce actual writes.
   const [before, ...writes] = await db.batch<{ track: AchievementId; stars: number }>([
     awardsQuery(db, userId),
-    ...upgrades.map(({ id, stars }) => db.prepare(`
-      INSERT INTO progress_awards (user_id, track, stars)
-      SELECT id, ?, ? FROM users WHERE id = ? AND created_at = ?
-      ON CONFLICT(user_id, track) DO UPDATE SET stars = excluded.stars
-      WHERE excluded.stars > progress_awards.stars
-      RETURNING track, stars
-    `).bind(id, stars, userId, createdAt)),
+    ...upgrades.map(({ id, stars: level }) => db.prepare(`
+      INSERT INTO progress_awards (user_id, track, stars, level)
+      SELECT id, ?, ?, ? FROM users WHERE id = ? AND created_at = ?
+      ON CONFLICT(user_id, track) DO UPDATE SET stars = excluded.stars, level = excluded.level
+      WHERE excluded.level > ${AWARD_LEVEL}
+      RETURNING track, level AS stars
+    `).bind(id, legacySlots(level), level, userId, createdAt)),
   ]);
   const prior = new Map(before.results.map(row => [row.track, row.stars]));
   const granted = writes.flatMap(write => write.results);
@@ -162,13 +168,16 @@ export async function getProgress(
          WHERE s.user_id = ?1 AND s.next_review_at >= ?3 AND s.next_review_at < ?4
            AND p.status = 'learning_now') AS tomorrow,
         (SELECT count(*) FROM progress_listens WHERE user_id = ?1) AS listened,
+        (SELECT prior_uses + (SELECT count(*) FROM progress_chat_words WHERE user_id = ?1)
+         FROM progress_chat_start WHERE user_id = ?1) AS wordUses,
         (SELECT count(*) FROM saved_videos WHERE user_id = ?1 AND first_played_at IS NOT NULL) AS videos
       FROM phrase_progress progress WHERE ${SAVED_CARDS}
     `).bind(userId, startIso, endIso, tomorrowEnd),
     db.prepare("SELECT day FROM progress_playback_days WHERE user_id = ?").bind(userId),
     // The full streak needs only message timestamps. The vocabulary challenge reads at most 50 bodies.
     db.prepare(`SELECT m.created_at AS sentAt ${SENT_MESSAGES}`).bind(userId),
-    ...chatQueries(db, userId),
+    chatWindow(db, userId),
+    chatVocabulary(db, userId),
   ]);
   const goal = Number(settings.results[0]?.goal ?? DEFAULT_GOAL);
   const rows = peers.results as LeagueRow[];

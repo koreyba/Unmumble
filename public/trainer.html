@@ -5043,13 +5043,8 @@
       const link = el.loginLink;
       if (!link) return;
       document.getElementById("trainerProgress").hidden = !isAuthenticated || tourMode;
-      if (isAuthenticated) {
-        link.href = "/logout";
-        link.className = "site-signout ui-button ui-button--icon ui-button--ghost ui-button--quiet-danger";
-        link.setAttribute("aria-label", uiText("Sign out"));
-        link.title = uiText("Sign out");
-        link.innerHTML = '<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m5-13 5 5-5 5M9 12h11"/></svg>';
-      } else {
+      link.hidden = isAuthenticated;
+      if (!isAuthenticated) {
         link.href = "/login?returnTo=" + encodeURIComponent(location.pathname + location.search);
       }
     }

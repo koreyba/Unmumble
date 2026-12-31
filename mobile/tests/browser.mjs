@@ -213,6 +213,29 @@ test("the packaged app renders its routes without a remote website", async t => 
   await page.locator("#loginLink").waitFor({ state: "attached" });
 });
 
+test("the packaged app signs out from Account and restores the guest header", async t => {
+  const page = await packagedPhone(t, "ru-RU");
+  await page.setViewportSize({ width: 320, height: 640 });
+  const calls = [];
+  await page.route("**/api/session", route => route.fulfill({
+    json: { user: calls.length ? null : { id: "reader", email: "reader@example.com" } },
+  }));
+  await page.route("**/api/logout", route => {
+    calls.push(route.request().method());
+    return route.fulfill({ json: {} });
+  });
+  await page.goto("https://localhost/settings");
+  const account = page.getByRole("region", { name: "Аккаунт", exact: true });
+  const exit = account.getByRole("link", { name: "Выйти" });
+  await exit.waitFor();
+  assert.equal(await page.locator(".site-account a[href='/logout']").count(), 0);
+  assert.deepEqual(calls, []);
+  await exit.tap();
+  await page.waitForURL("https://localhost/");
+  await page.locator(".site-account a[href^='/login']").waitFor();
+  assert.deepEqual(calls, ["POST"]);
+});
+
 test("the packaged trainer and library link to Progress on a narrow phone", async t => {
   const page = await packagedPhone(t, "ru-RU");
   await page.setViewportSize({ width: 320, height: 740 });
@@ -229,6 +252,8 @@ test("the packaged trainer and library link to Progress on a narrow phone", asyn
   const trainerLink = page.locator("#trainerProgress");
   await trainerLink.waitFor();
   assert.equal(await trainerLink.getAttribute("href"), "/progress");
+  assert.ok(await page.locator("#loginLink").isHidden());
+  assert.equal(await page.locator("a[href='/logout']").count(), 0);
   await page.goto("https://localhost/library");
   await page.getByRole("link", { name: "Прогресс" }).tap();
   await page.getByRole("progressbar").waitFor();

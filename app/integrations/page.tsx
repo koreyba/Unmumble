@@ -17,6 +17,7 @@ import {
 } from "@/app/components/ui";
 import {
   accountSession,
+  SIGN_OUT_HREF,
   signInHref,
   type AccountSessionUser,
 } from "@/lib/client-session";
@@ -54,6 +55,18 @@ function SettingsTools({ signedIn }: Readonly<{ signedIn: boolean }>) {
   );
 }
 
+function SignOutLink() {
+  const t = useTranslate();
+  return (
+    <ButtonLink native href={SIGN_OUT_HREF} size="sm" pill className="settings-signout">
+      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5m5-13 5 5-5 5M9 12h11" />
+      </svg>
+      {t("nav.signOut")}
+    </ButtonLink>
+  );
+}
+
 function SettingsLayout({ session, children }: Readonly<{ session: AccountSessionUser | null; children?: ReactNode }>) {
   const t = useTranslate();
   return (
@@ -74,7 +87,10 @@ function SettingsLayout({ session, children }: Readonly<{ session: AccountSessio
             <Card as="section" className="settings-account" aria-labelledby={session ? "account-heading" : "guest-account"}>
               {session ? (
                 <>
-                  <h2 id="account-heading"><ProfileIcon />{t("settings.account")}</h2>
+                  <div className="settings-account-heading">
+                    <h2 id="account-heading"><ProfileIcon />{t("settings.account")}</h2>
+                    <SignOutLink />
+                  </div>
                   <p className="settings-email">{session.email}</p>
                   {session.id.startsWith("demo:play-") && <Notice>{t("demo.shared")}</Notice>}
                   <a className="settings-progress" href="/progress">
@@ -436,6 +452,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
           <h1>{t("nav.settings")}</h1>
           <p className="settings-email">{session.email}</p>
           <p>{t("settings.services")}</p>
+          <SignOutLink />
         </header>
 
         <div className="page-notices">{keyFeedback}</div>

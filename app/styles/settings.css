@@ -211,6 +211,18 @@ body:has(.site-navigation[data-focus]) .page-shell.preferences {
   /* Account */
   .settings-account { padding-bottom: calc(var(--inset) - 10px); }
   .settings-account > .ui-button, .settings-progress { margin-top: 16px; }
+  .settings-account-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .settings-signout { --ui-height: 44px; --ui-pad-x: 12px; }
+  @media (max-width: 359px) {
+    .settings-signout { --ui-pad-x: 9px; gap: 4px; }
+  }
   .settings-email { hyphens: none; color: var(--ink); font-size: 15px; }
   .settings-progress, .legal-links a, .settings-guide {
     display: flex;

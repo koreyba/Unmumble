@@ -1,3 +1,4 @@
+import { expectReleased } from "./helpers/microphone";
 import { expect, test, type Page } from "@playwright/test";
 import { chatDetail, mockAuthenticatedChat } from "./helpers/chat";
 
@@ -33,11 +34,6 @@ async function open(page: Page, mode: "tone" | "pending" | "denied" | "old" | "d
     stop: page.getByRole("button", { name: "Finish dictation" }),
     cancel: page.getByRole("button", { name: "Cancel dictation" }),
   };
-}
-
-async function expectReleased(page: Page) {
-  await expect.poll(() => page.evaluate(() =>
-    (window as Window & { testStream?: MediaStream }).testStream?.active)).toBe(false);
 }
 
 test("appends speech to an editable draft without sending, then discards a cancelled clip", async ({ page }) => {

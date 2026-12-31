@@ -1,34 +1,7 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { center, drag as dragToTarget } from "./helpers/practice-drag";
+import { expect, test } from "@playwright/test";
 import { makeReviewBoard } from "./helpers/review";
 import { stubAccount } from "./helpers/account";
-
-async function center(locator: Locator) {
-  await expect(locator).toBeInViewport();
-  const box = (await locator.boundingBox())!;
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-async function dragToTarget(page: Page, touch: boolean, text: string, destination: Locator) {
-  const row = page.locator(".phrase-row--practice").filter({ hasText: text });
-  const start = await center(row.locator(touch ? ".phrase-row__grip" : ".phrase-row__text"));
-  const end = await center(destination);
-  const preview = page.locator(".practice-drag-preview");
-  if (touch) {
-    const session = await page.context().newCDPSession(page);
-    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
-    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
-    await expect(preview).toHaveText(text);
-    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await session.detach();
-  } else {
-    await page.mouse.move(start.x, start.y);
-    await page.mouse.down();
-    await page.mouse.move(end.x, end.y, { steps: 6 });
-    await expect(preview).toHaveText(text);
-    await page.mouse.up();
-  }
-  await expect(preview).toBeHidden();
-}
 
 function daysAgoIso(days: number) {
   const now = new Date();

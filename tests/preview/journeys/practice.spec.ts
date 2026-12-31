@@ -23,7 +23,8 @@ test("Practice → Review credits one day, Undo survives reload and allows a new
 
   const add = page.getByRole("button", { name: `Add to review: ${phrase}` });
   const rate = () => write(page, "POST", "/api/practice-memory", () => add.click());
-  const { result, board } = await rate();
+  const { result, board, progress: credit } = await rate();
+  expect(credit).toMatchObject({ today: 1, credited: true });
   expect(result).toMatchObject({
     ok: true, phraseId: added.id, debounced: false,
     practice: { lastRating: "good", practiceCount: 1 },

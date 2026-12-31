@@ -65,7 +65,9 @@ test("a cleared catalog meaning survives removal and re-add without affecting an
     expect(await practice(page, preset)).toMatchObject({ id: preset, translation, status: "learning_now" });
     const board = await (await page.request.get("/api/practice-memory")).json();
     expect(board.unpracticed).toMatchObject([{ phraseId: preset, text, translation }]);
-    expect(await readCard(db, user.id, preset)).toMatchObject({ phraseId: preset, text, translation });
+    expect(await readCard(db, user.id, preset)).toMatchObject({
+      phraseId: preset, text, translation, activeMeaningId: translation ? expect.any(String) : null,
+    });
   };
   await checkSelected("скажи ему");
   await page.getByRole("tab", { name: /Learning Now/ }).click();

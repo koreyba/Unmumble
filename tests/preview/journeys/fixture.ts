@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
+import { newLearner } from "./learner";
 import { startWorker } from "./worker";
 
 // Avoid a local midnight while checking today's point and tomorrow's first review.
@@ -20,12 +21,7 @@ export const test = base.extend<{ app: Awaited<ReturnType<typeof startWorker>> }
   timezoneId: timeZone,
   context: async ({ context, app }, provide) => {
     await context.route(url => url.origin !== app.origin, route => route.abort());
-    const login = await context.request.post("/api/demo-access", {
-      headers: { Origin: app.origin }, data: { access: app.access },
-    });
-    expect(login.ok()).toBe(true);
-    await app.db.prepare("UPDATE users SET practice_tour='skipped', trainer_tour='skipped' WHERE email=?")
-      .bind("play-demo@unmumble.invalid").run();
+    await newLearner(app, context, "alice");
 
     // A Playwright route.fulfill() has no socket to the local Worker.
     const sockets: Promise<string | null>[] = [];

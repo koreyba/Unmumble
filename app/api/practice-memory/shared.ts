@@ -1,7 +1,7 @@
-import { practiceRequest } from "@/lib/vocabulary/review-request";
+import { practiceRequest, wantsReviewSnapshot } from "@/lib/vocabulary/review-request";
 import { hasSameOrigin } from "@/lib/ai-chat/contracts";
 import { parseTimeZone } from "@/lib/vocabulary/page-filters";
-import { cleanErrorContext, PRACTICE_RATINGS, type PracticeRating } from "@/lib/vocabulary/spaced-repetition";
+import { cleanErrorContext, getReviewBoard, getReviewSnapshot, PRACTICE_RATINGS, type PracticeRating } from "@/lib/vocabulary/spaced-repetition";
 
 export const MAX_RAW_ERROR_CONTEXT_LENGTH = 1000;
 const MAX_ID_LENGTH = 120;
@@ -44,13 +44,18 @@ export function readTimeZone(
   return parseTimeZone(raw);
 }
 
-/** Older clients send neither header. A new client must never reconcile another account's board. */
-export async function reviewRequest(request: Request, subject: string) {
+export type ReviewClient = {
+  requestId: string | null;
+  readBoard: typeof getReviewBoard | typeof getReviewSnapshot;
+};
+
+/** Keep the full board for existing clients. Negotiate the format after checking the account. */
+export async function reviewRequest(request: Request, subject: string): Promise<ReviewClient | Response> {
   const client = await practiceRequest(request, subject);
   if (client instanceof Response) return client;
   const { requestId } = client;
   if (requestId !== null && !readBoundedId(requestId)) {
     return privateJson({ error: "Invalid review request ID." }, 400);
   }
-  return { requestId };
+  return { requestId, readBoard: wantsReviewSnapshot(request) ? getReviewSnapshot : getReviewBoard };
 }

@@ -249,3 +249,27 @@ for (const action of ["lost rating", "lost rating after enabling auto-move elsew
     await expect.poll(() => removed, { timeout: 8000 }).toBe(stamp);
   });
 }
+
+test("an unreadable queue keeps the receipt and falls back to one full board without replaying the rating", async ({ page }) => {
+  const requests: string[] = [];
+  const row = await start(page, async route => {
+    const req = route.request();
+    const format = req.headers()["x-practice-board"];
+    requests.push(req.method() + ":" + (format || "full"));
+    if (req.method() === "GET" && !format) {
+      return route.fulfill({ json: requests.length === 2 ? due : rated });
+    }
+    const broken = { format: "queue-v1", practiced: [null] };
+    if (req.method() === "GET") return route.fulfill({ json: broken });
+    return route.fulfill({ json: {
+      receipt: { requestId: req.headers()["x-practice-request"] },
+      result: { ok: true, eventId: "e-1", practice: defaultDueItem.practice },
+      progress: { today: 1, goal: 5, credited: true },
+      board: broken,
+    } });
+  });
+  await row.getByRole("button", { name: "Show translation" }).click();
+  await row.getByRole("button", { name: /Good/ }).click();
+  await expect(page.getByText("+1 XP · 1/5")).toBeVisible();
+  expect(requests).toEqual(["GET:queue-v1", "GET:full", "POST:queue-v1", "GET:full"]);
+});

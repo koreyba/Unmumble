@@ -53,6 +53,8 @@ export type PracticeStateRow = {
   updated_at: string;
 };
 
+export type ReviewState = Omit<PracticeStateRow, "updated_at" | "fsrs_learning_step">;
+
 export type PracticeSummary = {
   practiceCount: number;
   successCount: number;
@@ -256,7 +258,7 @@ export function replayPracticeEvents(
   return stateFromCard(card, counts, ordered.length, last.rating, lastErrorContext, last.practiced_at, updatedAt);
 }
 
-function toFsrsCard(previous: PracticeStateRow) {
+function toFsrsCard(previous: ReviewState) {
   return {
     stability: previous.fsrs_stability,
     difficulty: previous.fsrs_difficulty,
@@ -271,7 +273,7 @@ function toFsrsCard(previous: PracticeStateRow) {
 }
 
 export function previewNextReviewDays(
-  previous: PracticeStateRow,
+  previous: ReviewState,
   now: Date = new Date(),
 ): Record<PracticeRating, number> {
   const card = isFirstLearningState(previous) ? scheduler.newCard({ now }) : toFsrsCard(previous);
@@ -332,7 +334,7 @@ export function estimateRetrievability(
 }
 
 export function presentPracticeSummary(
-  state: PracticeStateRow,
+  state: ReviewState,
   now: Date = new Date(),
 ): PracticeSummary {
   const retrievability = estimateRetrievability(state, now) ?? 0;

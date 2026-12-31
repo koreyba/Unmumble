@@ -77,7 +77,7 @@ export async function DELETE(request: Request) {
     if (!deleted) {
       return privateJson({ error: "Practice event not found." }, 404);
     }
-    const board = await boardAfterCommit(db, user.subject, now, timeZone.value, client.requestId);
+    const board = await boardAfterCommit(db, user.subject, now, timeZone.value, client);
     return privateJson({ ...deleted, ...board });
   } catch (error) {
     console.error("Practice history DELETE failed:", error);
@@ -135,7 +135,7 @@ export async function PATCH(request: Request) {
         restored.reason === "conflict" ? 409 : 404,
       );
     }
-    const board = await boardAfterCommit(db, user.subject, now, timeZone.value, client.requestId);
+    const board = await boardAfterCommit(db, user.subject, now, timeZone.value, client);
     return privateJson({ restored: true, phraseId: restored.phraseId, eventId: restored.eventId, practice: restored.practice, ...board });
   } catch (error) {
     console.error("Practice history PATCH failed:", error);

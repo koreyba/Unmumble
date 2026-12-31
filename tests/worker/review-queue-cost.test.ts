@@ -1,7 +1,8 @@
 import { env } from "cloudflare:workers";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { expect, it } from "vitest";
-import { getReviewBoard, recordPracticeReviews } from "@/lib/vocabulary/spaced-repetition";
+import { boardFromSnapshot } from "@/lib/vocabulary/review-snapshot";
+import { getReviewBoard, getReviewSnapshot, recordPracticeReviews } from "@/lib/vocabulary/spaced-repetition";
 
 it("reloads the learner's queue once, without traversing review history or other accounts", async () => {
   const db = env.DB;
@@ -48,10 +49,13 @@ it("reloads the learner's queue once, without traversing review history or other
     },
   } as D1Database;
 
-  const board = await getReviewBoard(observed, "queue", now);
+  const original = await getReviewBoard(observed, "queue", now);
+  const snapshot = await getReviewSnapshot(observed, "queue", now, "UTC");
+  const board = boardFromSnapshot(snapshot);
+  expect(board).toEqual(original);
   expect(board.unpracticed.map(item => item.phraseId)).toEqual(["a03", "a01", "a02"]);
   expect(board.upcoming.map(item => item.phraseId)).toEqual(["a04"]);
-  expect(calls).toEqual([2]);
-  expect(details.filter(step => step.startsWith("SEARCH progress "))).toHaveLength(1);
+  expect(calls).toEqual([2, 2]);
+  expect(details.filter(step => step.startsWith("SEARCH progress "))).toHaveLength(2);
   expect(details.join("\n")).not.toMatch(/SCAN |phrase_practice_events/u);
 });

@@ -3,6 +3,18 @@
 export const REVIEW_REQUEST_HEADER = "X-Practice-Request";
 export const REVIEW_ACCOUNT_HEADER = "X-Practice-Account";
 
+export const REVIEW_QUEUE_FORMAT = "queue-v1";
+const boardHeader = "X-Practice-Board";
+const boardParam = "practiceBoard";
+
+export function reviewBoardHeaders(accountId: string) {
+  return { ...reviewAccountHeaders(accountId), [boardHeader]: REVIEW_QUEUE_FORMAT };
+}
+
+export function wantsReviewSnapshot(request: Request) {
+  return (request.headers.get(boardHeader) ?? new URL(request.url).searchParams.get(boardParam)) === REVIEW_QUEUE_FORMAT;
+}
+
 export function reviewAccountHeaders(accountId: string) {
   return { [REVIEW_ACCOUNT_HEADER]: encodeURIComponent(accountId) };
 }
@@ -23,6 +35,7 @@ export async function bindMobilePracticeRequest(url: URL, headers: Headers) {
   const account = headers.get(REVIEW_ACCOUNT_HEADER);
   if (account === null) return;
   url.searchParams.set(ownerParam, await ownerMarker(account, crypto.randomUUID()));
+  if (headers.get(boardHeader) === REVIEW_QUEUE_FORMAT) url.searchParams.set(boardParam, REVIEW_QUEUE_FORMAT);
   const requestId = headers.get(REVIEW_REQUEST_HEADER);
   if (requestId !== null) url.searchParams.set(requestParam, requestId);
 }

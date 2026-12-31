@@ -1,5 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test, timeZone, write } from "./fixture";
+import { recordPracticeReviews } from "../../../lib/vocabulary/log-reviews";
+import { boardFromSnapshot } from "../../../lib/vocabulary/review-snapshot";
 import { loseReply } from "./lost-reply";
 
 const phrase = "lean on each other";
@@ -35,7 +37,9 @@ test("Practice → Review credits one day, Undo survives reload and allows a new
     ok: true, phraseId: added.id, debounced: false,
     practice: { lastRating: "good", practiceCount: 1 },
   });
-  expect(board.upcoming).toMatchObject([{ phraseId: added.id }]);
+  expect(board.format).toBe("queue-v1");
+  expect(boardFromSnapshot(board).upcoming).toMatchObject([{ phraseId: added.id }]);
+  await expect(add).toHaveCount(0);
 
   // Read the real Progress endpoint before the three-second Undo toast expires.
   const earned = await progress(page);
@@ -75,4 +79,28 @@ test("Review recovers from a lost POST over the real local Worker and credits a 
   const saved = await app.db.prepare("SELECT id, rating FROM phrase_practice_events WHERE phrase_id = ?").bind(added.id).all();
   expect(saved.results).toMatchObject([{ rating: "good" }]);
   expect(await progress(page)).toMatchObject({ practice: 1, practicedToday: true, streak: 1, tomorrow: 1 });
+});
+
+test("Review shows all four intervals on reveal without a second trip to the Worker", async ({ app, page }) => {
+  const prior = new Date(Date.now() - 2 * 86_400_000);
+  await app.db.prepare(`INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
+    VALUES ('learner-alice', 'a01', 'learning_now', ?1, ?1)`).bind(prior.toISOString()).run();
+  const first = await recordPracticeReviews(app.db, "learner-alice", [{ phraseId: "a01", rating: "good" }], prior);
+  expect(first.recorded).toBe(1);
+
+  const requests: string[] = [];
+  page.on("request", r => {
+    if (new URL(r.url()).pathname === "/api/practice-memory") requests.push(r.method());
+  });
+  const load = page.waitForResponse(r => new URL(r.url()).pathname === "/api/practice-memory");
+  await page.goto("/practice?tab=review");
+  expect(await (await load).json()).toMatchObject({ format: "queue-v1" });
+  const row = page.locator(".repeat-row[data-phrase-id='a01']");
+  await row.getByRole("button", { name: "Show translation" }).click();
+  await expect(row.locator(".repeat-rating-btn__days")).toHaveText(["1 d", "2 d", "3 d", "8 d"]);
+  expect(requests).toEqual(["GET"]);
+  const { result } = await write(page, "POST", "/api/practice-memory", () =>
+    row.getByRole("button", { name: /Good/ }).click());
+  expect(result.practice).toMatchObject({ practiceCount: 2, lastRating: "good" });
+  expect(requests).toEqual(["GET", "POST"]);
 });

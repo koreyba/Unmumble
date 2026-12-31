@@ -2,7 +2,8 @@ import { reviewAccountHeaders } from "@/lib/vocabulary/review-request";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PhraseChange } from "./review-action-types";
 import { readReviewPosition, type ReviewMove } from "./review-position";
-import { getBrowserTimeZone, practiceMemoryUrl, requestPracticeJson } from "./practice-memory-client";
+import { readReviewBoard } from "./review-board-client";
+import { requestPracticeJson } from "./practice-memory-client";
 import type { ReviewBoard } from "@/lib/vocabulary/spaced-repetition";
 
 export function useReviewBoard(accountId: string | undefined, onAccountChange: () => void) {
@@ -43,10 +44,7 @@ export function useReviewBoard(accountId: string | undefined, onAccountChange: (
         cache: "no-store", signal: controller.signal,
         headers: accountId ? reviewAccountHeaders(accountId) : undefined,
       } as const;
-      const data = await requestPracticeJson<ReviewBoard>(practiceMemoryUrl(getBrowserTimeZone()), init, "repeat.loadError");
-      if (!Array.isArray(data.dueToday)) {
-        throw new Error("repeat.loadError");
-      }
+      const data = await readReviewBoard(init, accountId);
       if (seq !== boardRequestSeqRef.current) return;
       const card = pendingMove.current;
       if (card) {

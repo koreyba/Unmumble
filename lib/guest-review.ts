@@ -1,3 +1,4 @@
+import { localDayBoundsIso } from "./vocabulary/page-filters.ts";
 import { REVIEW_EXAMPLES } from "./review-examples.ts";
 import type { BrowserStorage } from "./browser-storage.ts";
 import type { WorkspacePhrase } from "./catalog/guest-catalog.ts";
@@ -160,7 +161,7 @@ export function createGuestReview(
         unpracticed: own.filter((card) => !eventsOf(card.phraseId).length),
         autoMoveToLearned,
         now,
-        timeZone,
+        today: localDayBoundsIso(timeZone, now),
       }),
       ...(activeExamples.length ? { exampleIds: activeExamples.map(({ id }) => id) } : {}),
     };

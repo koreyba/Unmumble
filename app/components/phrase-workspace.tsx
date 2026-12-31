@@ -38,6 +38,7 @@ import { PracticeEmpty } from "@/app/components/workspace/practice-empty";
 import { PracticeForm } from "@/app/components/workspace/practice-form";
 import { currentTourStep, PracticeTour, swipeDirection, tourEntry } from "@/app/components/workspace/practice-tour";
 import { useWorkspaceEntry } from "@/app/components/workspace/practice-onboarding";
+import { practiceReorder } from "./workspace/reorder";
 import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
 import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
 import { GuestPreview } from "@/app/components/guest-preview";
@@ -729,40 +730,13 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     flashLanded(phrase.id, bucket);
     setBusyId(phrase.id);
     setError("");
-    const updateById = new Map(updates.map((item) => [item.id, item.updated_at]));
-    const previousById = new Map(
-      allPhrases
-        .filter((item) => updateById.has(item.id))
-        .map((item) => [item.id, item]),
-    );
-    setPhrases((current) => current.map((item) => {
-      const nextUpdatedAt = updateById.get(item.id);
-      return nextUpdatedAt ? { ...item, updated_at: nextUpdatedAt } : item;
-    }));
+    const move = practiceReorder(allPhrases, updates);
+    setPhrases(move.apply);
     try {
-      const body = updates.length === 1
-        ? { id: updates[0].id, status: phrase.status, updated_at: updates[0].updated_at }
-        : { reorders: updates.map((item) => ({ id: item.id, status: phrase.status, updated_at: item.updated_at })) };
-      const response = await fetch("/api/phrases", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const data = await response.json() as PhraseMutationResponse & {
-        reorders?: Array<{ id: string; updated_at: string }>;
-      };
-      if (!response.ok) throw new Error(data.error || "Could not update the phrase status.");
-      const confirmed = new Map<string, string>(
-        Array.isArray(data.reorders)
-          ? data.reorders.map((item) => [item.id, item.updated_at])
-          : [[updates[0].id, data.updated_at || updates[0].updated_at]],
-      );
-      setPhrases((currentPhrases) => currentPhrases.map((item) => {
-        const confirmedTime = confirmed.get(item.id);
-        return confirmedTime ? { ...item, updated_at: confirmedTime } : item;
-      }));
+      const confirm = await move.save(() => { if (viewer) void loadAccount(viewer); });
+      setPhrases(confirm);
     } catch (reason) {
-      setPhrases((current) => current.map((item) => previousById.get(item.id) ?? item));
+      setPhrases(move.rollback);
       setError(reason instanceof Error ? reason.message : "Could not update the phrase status.");
     } finally {
       setBusyId(null);
@@ -863,7 +837,16 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
       setError("");
     }
     try {
-      const response = await fetch(`/api/phrases?id=${encodeURIComponent(phrase.id)}`, { method: "DELETE", keepalive: swiped });
+      const { text, translation, context, status, updated_at } = phrase;
+      const response = await fetch(`/api/phrases?id=${encodeURIComponent(phrase.id)}`, {
+        method: "DELETE",
+        keepalive: swiped,
+        ...(swiped && {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ previous: { text, translation, context, status, updated_at } }),
+        }),
+      });
+      if (swiped && response.status === 409 && viewer) void loadAccount(viewer);
       const data = await response.json() as PhraseMutationResponse;
       if (!response.ok) throw new Error(data.error || "Could not remove the phrase.");
       if (surface === "practice" && !swiped) {

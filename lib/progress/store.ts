@@ -1,6 +1,7 @@
 import { ANSWER_PREFIX } from "../ai-chat/exercise/protocol.ts";
 import { preferredName, type NameFields } from "../preferred-name.ts";
-import { localDateOf, localDayBoundsIso } from "../vocabulary/page-filters.ts";
+import { localDateOf } from "../vocabulary/page-filters.ts";
+import { activityQuery, SAVED_CARDS } from "./activity-query.ts";
 import { chatPractice, type ChatMessage } from "./chat.ts";
 import { eligibleSpecialBadges } from "./special-eligibility.ts";
 import { grantAutomaticBadges } from "./special-store.ts";
@@ -97,7 +98,6 @@ function leagueQuery(db: D1Database, userId: string, now: Date) {
   `).bind(userId, start.toISOString(), now.toISOString());
 }
 
-const SAVED_CARDS = "progress.user_id = ?1 AND progress.status IN ('to_learn', 'learning_now', 'learnt', 'learned')";
 const SENT_MESSAGES = `
   FROM ai_chats c JOIN ai_chat_messages m ON m.chat_id = c.id
   WHERE c.user_id = ?1 AND m.role = 'user' AND m.status = 'complete'
@@ -163,8 +163,6 @@ export async function getProgress(
   now: Date,
   change?: ProgressChange,
 ): Promise<ProgressResponse> {
-  const { startIso, endIso } = localDayBoundsIso(timeZone, now);
-  const tomorrowEnd = localDayBoundsIso(timeZone, now, 1).endIso;
   // A single snapshot includes any settings change, corrections and undo.
   const [settings, history, peers, awards, totals, playback, sent, messages, words] = await db.batch<Record<string, unknown>>([
     settingsQuery(db, userId, change),
@@ -176,25 +174,7 @@ export async function getProgress(
     `).bind(userId, now.toISOString()),
     leagueQuery(db, userId, now),
     awardsQuery(db, userId),
-    db.prepare(`
-      SELECT count(*) AS saved, count(*) FILTER (WHERE status IN ('learnt', 'learned')) AS learned,
-        count(*) FILTER (WHERE status = 'to_learn') AS waiting,
-        -- Mirror Review's isDueToday and include introductions. Never prompt for early reviews.
-        count(*) FILTER (WHERE status = 'learning_now' AND NOT EXISTS (
-          SELECT 1 FROM phrase_practice_state s
-          WHERE s.user_id = ?1 AND s.phrase_id = progress.phrase_id
-            AND (s.last_practiced_at >= ?2 OR s.next_review_at >= ?3)
-        )) AS ready,
-        (SELECT count(*) FROM phrase_practice_state s
-         JOIN phrase_progress p ON p.user_id = s.user_id AND p.phrase_id = s.phrase_id
-         WHERE s.user_id = ?1 AND s.next_review_at >= ?3 AND s.next_review_at < ?4
-           AND p.status = 'learning_now') AS tomorrow,
-        (SELECT count(*) FROM progress_listens WHERE user_id = ?1) AS listened,
-        (SELECT prior_uses + (SELECT count(*) FROM progress_chat_words WHERE user_id = ?1)
-         FROM progress_chat_start WHERE user_id = ?1) AS wordUses,
-        (SELECT count(*) FROM saved_videos WHERE user_id = ?1 AND first_played_at IS NOT NULL) AS videos
-      FROM phrase_progress progress WHERE ${SAVED_CARDS}
-    `).bind(userId, startIso, endIso, tomorrowEnd),
+    activityQuery(db, userId, timeZone, now),
     db.prepare("SELECT day FROM progress_playback_days WHERE user_id = ?").bind(userId),
     // The full streak needs only message timestamps. The vocabulary challenge reads at most 50 bodies.
     db.prepare(`SELECT m.created_at AS sentAt ${SENT_MESSAGES}`).bind(userId),

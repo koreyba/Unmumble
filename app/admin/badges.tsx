@@ -106,6 +106,17 @@ function AwardHistory({ history, change }: Readonly<{
   </ol>;
 }
 
+export function BadgeOptions({ counts, current, pick }: Readonly<{
+  counts?: ReadonlyMap<SpecialBadgeId, number>; current?: SpecialBadgeId; pick: (id: SpecialBadgeId) => void;
+}>) {
+  return <div className="special-gallery member-picker">
+    {specialBadgeIds.map(id => (
+      <BadgeTile picker key={id} id={id} count={counts?.get(id) ?? 0}
+        current={current === id || undefined} onClick={() => pick(id)} />
+    ))}
+  </div>;
+}
+
 function BadgeControls({ profile, grants, initialBadge, panel, show, close, updating }: Readonly<{
   profile: Profile; grants: OwnerGrant[]; initialBadge?: SpecialBadgeId;
   panel?: Panel; show: (panel: Panel) => void; close: (outcome: Outcome) => void; updating: boolean;
@@ -136,13 +147,11 @@ function BadgeControls({ profile, grants, initialBadge, panel, show, close, upda
     </Button>
     {owned.length > 0 && <div className="special-gallery member-collection" aria-busy={updating}>
       {owned.map(([id, count]) => (
-        <BadgeTile showHint key={id} id={id} count={count} disabled={updating} onClick={event => open(event, { badge: id })} />
+        <BadgeTile key={id} id={id} count={count} disabled={updating} onClick={event => open(event, { badge: id })} />
       ))}
     </div>}
     {panel === "picker" && <BadgeSheet title={t("special.admin.add")} close={cancel}>
-      <div className="special-gallery member-picker">
-        {specialBadgeIds.map(id => <BadgeTile picker showHint key={id} id={id} count={counts.get(id) ?? 0} onClick={() => pick(id)} />)}
-      </div>
+      <BadgeOptions counts={counts} pick={pick} />
     </BadgeSheet>}
     {selected && !selected.change && <BadgeSheet title={t("special." + selected.badge)} close={cancel}>
       <div className="access-stack">

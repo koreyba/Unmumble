@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { build } from "esbuild";
 import { specialBadgeIds } from "../../lib/progress/special-badges";
+import en from "../../locales/en.json" with { type: "json" };
 
 const target = { id: "student", createdAt: "2026-02-01T10:00:00Z" };
 const profile = { ...target, name: "Student", email: "student@example.org" };
@@ -163,6 +164,7 @@ test("admin badges explain how to earn them in the collection and picker", async
   const panel = page.getByRole("region", { name: "Special badges" });
   const beta = panel.getByRole("button", { name: "Beta Tester · Earned" });
   const hint = "Help test the beta version of Unmumble.";
+  await expect(beta.getByText(hint)).toBeVisible();
   await beta.hover();
   await expect(beta).toHaveAttribute("title", hint);
   await expect(beta).toHaveAccessibleDescription(hint);
@@ -172,6 +174,12 @@ test("admin badges explain how to earn them in the collection and picker", async
   await page.keyboard.press("Escape");
 
   await panel.getByRole("button", { name: "Add badge" }).click();
+  for (const id of specialBadgeIds) {
+    const tile = dialog.locator(`button[data-badge="${id}"]`);
+    const condition = en[`special.hint.${id}`];
+    await expect(tile.getByText(condition, { exact: true })).toBeVisible();
+    await expect(tile).toHaveAccessibleDescription(condition);
+  }
   const owned = dialog.getByRole("button", { name: "Beta Tester · Earned" });
   await expect(owned).toBeDisabled();
   await owned.hover();
@@ -238,8 +246,13 @@ test("owner browses counted holders, refreshes a conflicting award and returns t
     return route.fulfill({ status: 409 });
   });
   await openDirectory(page);
-  const filter = page.getByRole("combobox", { name: "Filter by badge" });
-  await filter.selectOption("bugHunter");
+  const filter = page.getByRole("button", { name: "Filter by badge" });
+  await filter.click();
+  const picker = page.getByRole("dialog", { name: "Filter by badge" });
+  const bug = picker.getByRole("button", { name: "Bug Hunter" });
+  await expect(bug.getByText(en["special.hint.bugHunter"])).toBeVisible();
+  await bug.click();
+  await expect(page.getByText(en["special.hint.bugHunter"])).toBeVisible();
   await page.getByRole("button", { name: "Next" }).click();
   await page.getByRole("link", { name: /student@example.org/ }).click();
   const tile = page.getByRole("region", { name: "Special badges" }).locator('button[data-badge="bugHunter"]');
@@ -252,9 +265,18 @@ test("owner browses counted holders, refreshes a conflicting award and returns t
   await expect(page.getByText(/Latest report/)).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Users" }).click();
-  await expect(filter).toHaveValue("bugHunter");
+  await expect(filter).toContainText("Bug Hunter");
+  await expect(page.getByText(en["special.hint.bugHunter"])).toBeVisible();
   await expect(page.getByText("2 / 2")).toBeVisible();
   await expect(page.getByRole("link", { name: /student@example.org/ }).getByText("2", { exact: true })).toBeVisible();
+  await filter.click();
+  await expect(bug).toHaveAttribute("aria-current", "true");
+  await bug.click();
+  await expect(page.getByText("2 / 2")).toBeVisible();
+  await filter.click();
+  await picker.getByRole("button", { name: "All users" }).click();
+  await expect(page.getByRole("searchbox")).toBeVisible();
+  await expect(page.getByText(en["special.hint.bugHunter"])).toHaveCount(0);
 });
 
 test("long translated confirmation labels fit the sheet at 320px", async ({ page }) => {
@@ -267,6 +289,10 @@ test("long translated confirmation labels fit the sheet at 320px", async ({ page
   const beta = dialog.getByRole("button", { name: "Bêta-testeur" });
   const hint = "Aidez à tester la version bêta d’Unmumble.";
   await expect(beta).toHaveAttribute("title", hint);
+  await expect(beta.getByText(hint)).toBeVisible();
+  expect(await dialog.locator(".ui-sheet__body").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await dialog.locator("button[data-badge]").evaluateAll(tiles =>
+    tiles.every(tile => tile.scrollWidth <= tile.clientWidth && tile.scrollHeight <= tile.clientHeight))).toBe(true);
   await beta.click();
   await expect(dialog.getByText(hint)).toBeVisible();
   const button = dialog.getByRole("button", { name: "Confirmer la modification" });

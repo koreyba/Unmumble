@@ -1,3 +1,5 @@
+import type { VocabularyStatus } from "./contracts.ts";
+
 // The single-meaning views use phrases AS p and phrase_progress AS progress.
 // Bind the learner ID at the join, even for a catalog card without progress.
 // NULL follows the default meaning. An explicit empty selection must not fall
@@ -43,3 +45,15 @@ export const allSavedFields = `
   phrases.id AS phrase_id, phrases.text, phrases.translation, phrases.context,
   phrases.source_type, phrases.owner_id, progress.status,
   progress.created_at AS added_at, progress.updated_at`;
+
+export type VocabularyEntryRow = {
+  phrase_id: string;
+  text: string;
+  translation: string;
+  context: string;
+  source_type: "preset" | "custom";
+  owner_id: string | null;
+  status: VocabularyStatus;
+  added_at: string;
+  updated_at: string;
+};

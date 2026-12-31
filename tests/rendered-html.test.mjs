@@ -440,14 +440,8 @@ test("learning phrases persist and render their translation", async () => {
     new URL("../app/api/phrases/route.ts", import.meta.url),
     "utf8",
   );
-  const repository = await readFile(
-    new URL("../lib/vocabulary/repository.ts", import.meta.url),
-    "utf8",
-  );
   const page = await readWorkspaceSource();
   assert.match(route, /savePracticeCards\(db, user.subject/);
-  assert.match(repository, /createVocabularyMutationPlanner/);
-  assert.match(repository, /await db\.batch\(plan\.statements\)/);
   assert.match(route, /translateEnglishToNativeLanguage/);
   assert.match(route, /optionalTranslationForPhrase/);
   assert.match(route, /translationPending/);

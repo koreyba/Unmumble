@@ -11,12 +11,13 @@ test("vocabulary persistence is a reusable domain boundary, not an AI-chat repos
   assert.equal(typeof repositoryModule.createVocabularyRepository, "function");
   assert.equal(typeof repositoryModule.VocabularyRepositoryError, "function");
 
-  const source = await readFile(
-    new URL("../lib/vocabulary/repository.ts", import.meta.url),
-    "utf8",
-  );
-  assert.doesNotMatch(source, /lib\/ai-chat|\.\.\/ai-chat|\.\.\/ai-chat/);
-  assert.doesNotMatch(source, /ai_chats|ai_chat_messages|OpenRouter|streamText/);
+  const domain = new URL("../lib/vocabulary/", import.meta.url);
+  const readers = ["card-projection.ts", "saved-entries.ts", "saved-meanings.ts", "saved-pages.ts"];
+  for (const name of ["repository.ts", "repository-commands.ts", "repository-validation.ts", ...readers]) {
+    const source = await readFile(new URL(name, domain), "utf8");
+    assert.doesNotMatch(source, /lib\/ai-chat|\.\.\/ai-chat|ai_chats|ai_chat_messages|OpenRouter|streamText/, name);
+    if (readers.includes(name)) assert.doesNotMatch(source, /\b(?:INSERT|UPDATE|DELETE)\b/iu, name);
+  }
 });
 
 test("vocabulary target keys match SQLite NOCASE instead of overclaiming Unicode folding", () => {

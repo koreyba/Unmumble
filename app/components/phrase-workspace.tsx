@@ -4,54 +4,31 @@ import "../styles/workspace.css";
 import "../styles/library-focus.css";
 import "../styles/repeat.css";
 import { LockedFeature } from "@/app/components/subscription-panel";
-import { type Translate, useTranslate } from "@/app/components/interface-language";
-import { type CSSProperties, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslate } from "@/app/components/interface-language";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { PracticePhraseGrid } from "@/app/components/practice-phrase-grid";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { SiteNavigation } from "@/app/components/site-navigation";
-import {
-  BottomSheet,
-  Button,
-  ButtonLink,
-  ChipButton,
-  CloseIcon,
-  EmptyState,
-  Field,
-  ListSkeleton,
-  Notice,
-  PlayIcon,
-  SelectInput,
-} from "@/app/components/ui";
+import { Button, ButtonLink, ChipButton, CloseIcon, EmptyState, ListSkeleton, Notice, PlayIcon } from "@/app/components/ui";
 import { CatalogGroup } from "@/app/components/workspace/catalog-group";
-import {
-  FilterPanel,
-  FocusFilterButton,
-  FocusSortButton,
-  MechanismHelp,
-  MobileFilterButton,
-  mechanismChips,
-} from "@/app/components/workspace/filter-panel";
+import { FilterPanel, FocusSortButton, MechanismHelp, mechanismChips } from "@/app/components/workspace/filter-panel";
 import { LibraryToolbar } from "@/app/components/workspace/library-toolbar";
 import {
   buildTrainerHref,
-  catalogSortOptions,
   phraseDetail,
-  practiceSortOptions,
   practiceTabs,
   TOUR_WORD_ID,
   type Phrase,
-  type PhraseSort,
   type PhraseStatus,
-  type PracticeSource,
 } from "@/app/components/workspace/model";
 import { PhraseOptionsSheet } from "@/app/components/workspace/phrase-options-sheet";
-import { PhraseEditor, type PhraseEdit } from "@/app/components/workspace/phrase-editor";
+import { PhraseEditor } from "@/app/components/workspace/phrase-editor";
 import { usePhraseSpeech } from "@/app/components/workspace/use-phrase-speech";
 import { PhraseRow } from "@/app/components/workspace/phrase-row";
 import { PracticeEmpty } from "@/app/components/workspace/practice-empty";
 import { PracticeForm } from "@/app/components/workspace/practice-form";
-import { currentTourStep, PracticeTour, swipeDirection, tourEntry } from "@/app/components/workspace/practice-tour";
+import { currentTourStep, PracticeTour, swipeDirection } from "@/app/components/workspace/practice-tour";
 import { useWorkspaceEntry } from "@/app/components/workspace/practice-onboarding";
 import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
 import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
@@ -61,30 +38,19 @@ import { getBrowserTimeZone } from "@/app/components/workspace/practice-memory-c
 import { type DropPosition, usePracticeDrag } from "@/app/components/workspace/use-practice-drag";
 import { usePracticeMotion } from "@/app/components/workspace/use-practice-motion";
 import { UNDO_MS } from "@/app/components/workspace/use-swipe-removal";
-import {
-  PRACTICE_FORMATS,
-  type ConnectedSpeechMechanism,
-  type PracticeFormat,
-} from "@/lib/catalog/connected-speech-catalog";
+import { PRACTICE_FORMATS } from "@/lib/catalog/connected-speech-catalog";
 import type { AccountSessionUser } from "@/lib/client-session";
-import { filterPracticePhrases } from "@/lib/practice-list";
 import { practiceTimeBucket } from "@/lib/practice-time-groups";
-import { normalizeVocabularyTarget } from "@/lib/vocabulary/contracts";
-import { translationKey, translationMatch } from "@/lib/vocabulary/card-match";
 import { resultCount } from "./workspace/practice-selectors";
-import { usePracticeLists } from "./workspace/use-practice-lists";
 import { useWorkspaceData } from "./workspace/use-workspace-data";
 import { useReviewBoard } from "./workspace/use-review-board";
 import { useTourReview } from "./workspace/use-tour-review";
 import { useWorkspacePreferences } from "./workspace/use-workspace-preferences";
 import { useCardMoves } from "./workspace/use-card-moves";
 import { useWorkspaceRemoval, removalActions } from "./workspace/use-workspace-removal";
-import { addPhrase, editPhrase } from "./workspace/phrase-commands";
-
-function showResults(t: Translate, count: number, cards: boolean) {
-  if (cards) return t(count === 1 ? "library.showCard" : "library.showCards", { count });
-  return t(count === 1 ? "library.showPhrase" : "library.showPhrases", { count });
-}
+import { usePhraseEditor } from "./workspace/use-phrase-editor";
+import { useWorkspaceFilters } from "./workspace/use-workspace-filters";
+import { WorkspaceFilterButton, WorkspaceFilterSheet } from "./workspace/workspace-filters";
 
 type WorkspaceProps = { surface: "library" | "practice"; focus?: boolean; tour?: boolean };
 
@@ -102,7 +68,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
   const t = useTranslate();
   const preferences = useWorkspacePreferences(surface, tour);
   const {
-    activeTab, reviewOpen, selectTab, tabResolved, restorePractice, defaultSort, phraseSort, setPhraseSort,
+    activeTab, reviewOpen, selectTab, tabResolved, restorePractice, phraseSort, setPhraseSort,
     collapsedByTab, collapsedBuckets, toggleTimeBucket, expandTimeBuckets,
   } = preferences;
   const review = useReviewBoard();
@@ -112,22 +78,13 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
   } = review;
   const data = useWorkspaceData({ surface, tour, sessionUser, loadReviewBoard, restorePractice, selectTab });
   const {
-    isCurrentAccount, allPhrases, setPhrases, catalogCards, pendingSaveItem, viewer, loading, loadAccount, returnTo,
-    busyId, setBusyId, error, setError, noticeText, setNotice,
+    allPhrases, setPhrases, catalogCards, pendingSaveItem, viewer, loading, returnTo,
+    busyId, error, noticeText, setNotice,
   } = data;
   const demo = useTourReview(tour, allPhrases, review);
   const { tourRevealed, setTourRevealed, loadTourReview, onTourBoardChange, requestTourReview } = demo;
   const [restored, setRestored] = useState(false);
-  const [customText, setCustomText] = useState("");
-  const [activeFormat, setActiveFormat] = useState<PracticeFormat>("atom");
-  const [selectedMechanisms, setSelectedMechanisms] = useState<Set<ConnectedSpeechMechanism>>(new Set());
-  const [openHelpKey, setOpenHelpKey] = useState<string | null>(null);
-  const [practiceSources, setPracticeSources] = useState<Set<PracticeSource>>(new Set(["catalog", "custom"]));
-  const [catalogSearch, setCatalogSearch] = useState("");
-  const [practiceSearch, setPracticeSearch] = useState("");
-  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [openMenuPhraseId, setOpenMenuPhraseId] = useState<string | null>(null);
-  const [editor, setEditor] = useState<{ phrase: Phrase; adding?: boolean } | null>(null);
   const practiceSectionRef = useRef<HTMLElement | null>(null);
 
   function selectPracticeTab(nextTab: PhraseStatus | "review") {
@@ -138,6 +95,18 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     else if (viewer) void loadReviewBoard();
   }
 
+  const removal = useWorkspaceRemoval(surface, focus, data, loadReviewBoard);
+  const { phrases, pending } = removal;
+  const notice = tour || pending.length ? "" : noticeText;
+
+  const filters = useWorkspaceFilters({ surface, focus, preferences, phrases, catalogCards });
+  const {
+    lists, activeFormat, setActiveFormat, selectedMechanisms, toggleMechanism,
+    openHelpKey, setOpenHelpKey, getMechanismExample, filterPanelProps,
+    practiceSources, setPracticeSources, catalogSearch, setCatalogSearch,
+    practiceSearch, setPracticeSearch, resetFilters, sortOptions, practiceFiltered,
+  } = filters;
+  const { counts, formatCounts, visible, libraryGroups, canGroupByTime, timeGroups } = lists;
   const speech = usePhraseSpeech(surface === "practice" ? (reviewOpen ? "review" : activeTab) : activeFormat, reportListen);
 
   async function reportListen(phraseId: string) {
@@ -152,15 +121,6 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     } catch { /* Pronunciation still works offline. */ }
   }
 
-  const removal = useWorkspaceRemoval(surface, focus, data, loadReviewBoard);
-  const { phrases, pending } = removal;
-  const notice = tour || pending.length ? "" : noticeText;
-
-  const lists = usePracticeLists({
-    phrases, focus, practiceSearch, activeFormat, activeTab, catalogSearch, phraseSort, practiceSources, selectedMechanisms, surface,
-  });
-  const { counts, formatCounts, mechanismCounts, practiceSourceCounts, visible, libraryGroups, canGroupByTime, timeGroups } = lists;
-
   const motion = usePracticeMotion(practiceSectionRef, timeGroups.grouped, [visible, phraseSort, collapsedByTab]);
   const {
     landedPhraseId, restoredPhraseIds, pulseTabId, pulseBucketId, flyPill, deleteGhosts,
@@ -173,6 +133,11 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
   const { handleUndoRemoval, scheduleRemoval, removeNow } = removalActions(
     removal, motion, data, timeGroups.grouped, expandTimeBuckets,
   );
+
+  const editing = usePhraseEditor({
+    data, filters, tour, phrases, pending, selectPracticeTab, handleUndoRemoval, loadReviewBoard,
+  });
+  const { editor, setEditor, addCustom, saveCustom, saveEdit } = editing;
 
   function resolveRowInsertIndex(
     bucketItems: readonly Phrase[],
@@ -251,149 +216,6 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     return shifts;
   }, [drag, visible]);
 
-  function showSavedPhrase(nextStatus: PhraseStatus) {
-    setCustomText("");
-    setPracticeSearch("");
-    selectPracticeTab(nextStatus);
-    window.scrollTo(0, 0);
-    if (focus) {
-      setPracticeSources(new Set(["catalog", "custom"]));
-      setSelectedMechanisms(new Set());
-    }
-  }
-
-  async function addCustom(event: FormEvent) {
-    event.preventDefault();
-    const text = (customText || practiceSearch).normalize("NFC").trim().replace(/\s+/gu, " ");
-    if (!text || (focus && (busyId || loading))) return;
-    if (tour) {
-      setPhrases([tourEntry(text)]);
-      showSavedPhrase("to_learn");
-      return;
-    }
-    if (!viewer) return;
-    const target = normalizeVocabularyTarget(text);
-    const saved = phrases.find(item => item.status !== "pick" && normalizeVocabularyTarget(item.text) === target);
-    if (saved) {
-      setEditor({ phrase: saved, adding: true });
-      return;
-    }
-    await saveCustom({ text, translation: "" });
-  }
-
-  async function saveCustom({ text, translation }: PhraseEdit) {
-    const target = normalizeVocabularyTarget(text);
-    const justRemoved = pending.find(phrase => normalizeVocabularyTarget(phrase.text) === target
-      && (!translation || translationMatch(translation, phrase.translation) === "saved"));
-    if (justRemoved) {
-      handleUndoRemoval(justRemoved);
-      showSavedPhrase(justRemoved.status);
-      return;
-    }
-    setBusyId("new");
-    setError("");
-    setNotice("");
-    try {
-      const data = await addPhrase({ text, translation });
-      if (!isCurrentAccount()) return;
-      const nextStatus = data.status || "to_learn";
-      showSavedPhrase(nextStatus);
-      const previous = allPhrases.find(phrase => phrase.id === data.id);
-      if (data.created === false && data.id) {
-        const filled = previous && !previous.translation && data.translation;
-        if (filled) setNotice("practice.saved");
-        else if (data.translationPending) setNotice("practice.duplicatePending");
-        else setNotice(focus ? "practice.alreadySaved" : "practice.duplicate");
-        if (!previous && viewer) {
-          // A plugin or another tab may have saved this card since Practice loaded.
-          await loadAccount(viewer);
-          return;
-        }
-      } else if (focus) {
-        setNotice(data.translationPending ? "practice.pending" : "practice.saved");
-      } else {
-        setNotice(data.translationPending ? "practice.savedPending" : "practice.savedTranslation");
-      }
-      if (previous) {
-        setPhrases((currentPhrases) => currentPhrases.map((phrase) => phrase.id === data.id
-          ? {
-              ...phrase,
-              status: nextStatus,
-              translation: data.translation ?? phrase.translation,
-              context: data.context ?? phrase.context,
-              updated_at: data.updated_at || phrase.updated_at,
-            }
-          : phrase));
-        return;
-      }
-      const nextPhrase: Phrase = {
-        id: data.id || `custom-${Date.now()}`,
-        text,
-        pattern: text,
-        ipa: "",
-        translation: data.translation || "",
-        context: data.context || "",
-        source_type: "custom",
-        sourceType: "custom",
-        catalog_order: null,
-        status: nextStatus,
-        created_at: data.created_at || new Date().toISOString(),
-        updated_at: data.updated_at || new Date().toISOString(),
-        analysis: null,
-      };
-      setPhrases(current => current.some(phrase => phrase.id === nextPhrase.id) ? current : [...current, nextPhrase]);
-    } catch (reason) {
-      if (translation) throw new Error("practice.saveError");
-      setError(reason instanceof Error ? reason.message : "Could not add the phrase.");
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function saveEdit(phrase: Phrase, edit: PhraseEdit) {
-    const current = phrases.find((item) => item.id === phrase.id);
-    if (!current || current.text !== phrase.text || current.translation !== phrase.translation
-        || current.status !== phrase.status || current.updated_at !== phrase.updated_at) {
-      throw new Error("phrase.editConflict");
-    }
-    const renamed = edit.text !== phrase.text;
-    const personalCopy = renamed && phrase.sourceType !== "custom";
-    const target = normalizeVocabularyTarget(edit.text);
-    const key = translationKey(edit.translation);
-    if (phrases.some(item => item.id !== phrase.id && item.status !== "pick"
-        && normalizeVocabularyTarget(item.text) === target && translationKey(item.translation) === key)) {
-      throw new Error("practice.duplicate");
-    }
-
-    const edited: Phrase = { ...phrase, ...edit };
-    if (tour) {
-      setPhrases([edited]);
-      return;
-    }
-    if (renamed) {
-      edited.sourceType = edited.source_type = "custom";
-      edited.analysis = null;
-      edited.pattern = edit.text;
-      edited.ipa = "";
-      edited.catalog_order = null;
-    }
-    const data = await editPhrase(phrase, edit);
-    if (!isCurrentAccount()) return;
-    edited.id = data.id;
-    if (typeof data.context === "string") edited.context = data.context;
-    setPhrases((items) => items.flatMap((item): Phrase[] => {
-      if (item.id !== phrase.id) return [item];
-      return personalCopy ? [{ ...item, status: "pick", translation: "" }, edited] : [edited];
-    }));
-    if (surface === "practice" && personalCopy) void loadReviewBoard();
-    if (personalCopy) {
-      if (!practiceSources.has("custom")) setPracticeSources(new Set(["custom", "catalog"]));
-      setSelectedMechanisms(new Set());
-    }
-    if (practiceSearch.trim() && !filterPracticePhrases([edited], practiceSearch).length) setPracticeSearch("");
-    setNotice("practice.saved");
-  }
-
   function openPhrase(phrase: Phrase) {
     speech.stop();
     if (tour) return;
@@ -401,88 +223,11 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     window.location.assign(buildTrainerHref(phrase.id, phrase.text, surface === "practice"));
   }
 
-  function toggleMechanism(mech: ConnectedSpeechMechanism) {
-    setSelectedMechanisms((prev) => {
-      const next = new Set(prev);
-      if (next.has(mech)) next.delete(mech);
-      else next.add(mech);
-      return next;
-    });
-  }
-
-  function togglePracticeSource(src: PracticeSource) {
-    setPracticeSources((prev) => {
-      const next = new Set(prev);
-      if (next.has(src)) {
-        if (next.size > 1) next.delete(src);
-      } else {
-        next.add(src);
-      }
-      return next;
-    });
-  }
-
-  function closeFilters() {
-    setMobileFilterOpen(false);
-    setOpenHelpKey(null);
-  }
-
-  function resetFilters() {
-    if (surface === "library") {
-      if (!focus) setActiveFormat("atom");
-      setCatalogSearch("");
-      setSelectedMechanisms(new Set());
-    } else {
-      setPracticeSources(new Set(["catalog", "custom"]));
-      setSelectedMechanisms(new Set());
-      setPracticeSearch("");
-      setCustomText("");
-    }
-    setOpenHelpKey(null);
-  }
-
   useEffect(() => {
     if (!notice) return;
     const timer = window.setTimeout(() => setNotice(""), focus ? 3000 : 7000);
     return () => window.clearTimeout(timer);
   }, [focus, notice, setNotice]);
-
-  const sortOptions = surface === "library" ? catalogSortOptions : practiceSortOptions;
-  const activeFiltersCount = surface === "library"
-    ? (1 + selectedMechanisms.size)
-    : (selectedMechanisms.size + (practiceSources.size < 2 ? 1 : 0));
-
-  const getMechanismExample = useCallback((mech: ConnectedSpeechMechanism) => {
-    const card = catalogCards.find((c) => c.analysis.mechanisms.includes(mech))
-      || phrases.find((p) => p.analysis?.mechanisms.includes(mech));
-    return card ? `${card.text} → ${card.analysis?.ipa || ""}` : "";
-  }, [catalogCards, phrases]);
-
-  const filterPanelProps = (variant: "sidebar" | "sheet") => ({
-    surface,
-    variant,
-    formatInToolbar: focus && surface === "library",
-    activeFormat,
-    formatCounts,
-    onFormatChange: setActiveFormat,
-    practiceSources,
-    practiceSourceCounts,
-    onToggleSource: togglePracticeSource,
-    selectedMechanisms,
-    mechanismCounts,
-    allMechanismsCount: formatCounts[activeFormat] || 0,
-    onToggleMechanism: toggleMechanism,
-    onClearMechanisms: () => setSelectedMechanisms(new Set()),
-    openHelpKey,
-    onHelpChange: setOpenHelpKey,
-    mechanismExample: getMechanismExample,
-    onReset: focus ? () => {
-      setSelectedMechanisms(new Set());
-      if (surface === "practice") setPracticeSources(new Set(["catalog", "custom"]));
-      setPhraseSort(defaultSort);
-      setOpenHelpKey(null);
-    } : resetFilters,
-  });
 
   const renderRow = (phrase: Phrase) => (
     <PhraseRow
@@ -508,16 +253,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     />
   );
 
-  const practiceFiltered = surface === "practice" && activeFiltersCount > 0;
-  const filterButton = focus ? (
-    <FocusFilterButton
-      filtered={practiceFiltered || selectedMechanisms.size > 0 || (surface === "library" && phraseSort !== defaultSort)}
-      includeSort={surface === "library"}
-      onClick={() => setMobileFilterOpen(true)}
-    />
-  ) : (
-    <MobileFilterButton activeCount={activeFiltersCount} onClick={() => setMobileFilterOpen(true)} />
-  );
+  const filterButton = <WorkspaceFilterButton filters={filters} />;
   const practiceSortButton = focus && surface === "practice" ? (
     <FocusSortButton
       onClick={() => {
@@ -874,31 +610,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
           </section>
         </div>
 
-        <BottomSheet
-          footer={(
-            <Button block onClick={closeFilters} size="lg" variant="primary">
-              {showResults(t, visible.length, surface === "library" && !focus)}
-            </Button>
-          )}
-          label={t("library.filters")}
-          onClose={closeFilters}
-          open={mobileFilterOpen}
-        >
-          <FilterPanel {...filterPanelProps("sheet")} />
-          {(surface === "library" || !focus) && (
-            <Field htmlFor="filter-sheet-sort" label={t("library.sort")}>
-              <SelectInput
-                id="filter-sheet-sort"
-                onChange={(event) => setPhraseSort(event.target.value as PhraseSort)}
-                value={phraseSort}
-              >
-                {sortOptions.map((option) => (
-                  <option key={option.value} value={option.value}>{t(option.label)}</option>
-                ))}
-              </SelectInput>
-            </Field>
-          )}
-        </BottomSheet>
+        <WorkspaceFilterSheet filters={filters} preferences={preferences} />
 
         {!editor && renderTour(setPracticeSearch)}
         <PhraseOptionsSheet

@@ -1,4 +1,4 @@
-import { REVIEW_QUEUE_FORMAT, reviewBoardHeaders } from "@/lib/vocabulary/review-request";
+import { REVIEW_COUNT_FORMAT, REVIEW_QUEUE_FORMAT, reviewBoardHeaders, type ReviewCount } from "@/lib/vocabulary/review-request";
 import type { ReviewSnapshot } from "@/lib/vocabulary/review-snapshot";
 import type { ReviewBoard } from "@/lib/vocabulary/review-board";
 import { getBrowserTimeZone, practiceMemoryUrl, requestPracticeJson } from "./practice-memory-client";
@@ -10,6 +10,21 @@ async function decode(board: BoardResponse): Promise<ReviewBoard> {
   if (!("format" in board) || board.format !== REVIEW_QUEUE_FORMAT) throw new Error("repeat.loadError");
   const { boardFromSnapshot } = await import("@/lib/vocabulary/review-snapshot");
   return boardFromSnapshot(board);
+}
+
+export async function readReviewCount(init: RequestInit, accountId: string): Promise<ReviewCount> {
+  const url = practiceMemoryUrl(getBrowserTimeZone());
+  const data = await requestPracticeJson<ReviewCount | ReviewBoard>(url, {
+    ...init, headers: reviewBoardHeaders(accountId, REVIEW_COUNT_FORMAT),
+  }, "repeat.loadError");
+  // A pre-upgrade server ignores the header and returns the original board.
+  if ("dueToday" in data && Array.isArray(data.dueToday)) {
+    return { format: REVIEW_COUNT_FORMAT, dueCount: data.dueToday.length, evaluatedAt: data.evaluatedAt };
+  }
+  if ("format" in data && data.format === REVIEW_COUNT_FORMAT && Number.isSafeInteger(data.dueCount) && data.dueCount >= 0) {
+    return data;
+  }
+  throw new Error("repeat.loadError");
 }
 
 export async function readReviewBoard(init: RequestInit, accountId?: string) {

@@ -133,6 +133,20 @@ it("echoes an opted-in request ID and leaves recovery to a GET without replaying
   expect(await (await send("GET", undefined, alice, account)).json()).toMatchObject({ unpracticed: [{ phraseId }] });
 });
 
+it("returns only the account's due count and evaluation time to other Practice tabs", async () => {
+  const headers = { "X-Practice-Account": alice, "X-Practice-Board": "count-v1" };
+  const now = new Date("2026-10-25T10:00:00Z");
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(now);
+  const badge = async () => (await send("GET", undefined, alice, headers)).json();
+  expect(await badge()).toEqual({ format: "count-v1", evaluatedAt: now.toISOString(), dueCount: 0 });
+  await practice.recordPracticeReviews(db, alice, [{ phraseId, rating: "good" }], new Date("2026-10-24T11:00:00Z"));
+  expect(await badge()).toMatchObject({ dueCount: 1 });
+  expect((await send("GET", undefined, bob, headers)).status).toBe(409);
+  expect(await (await send("POST", { rating: "good" }, alice, headers)).json()).toHaveProperty("board.dueToday");
+  expect(await badge()).toMatchObject({ dueCount: 0 });
+});
+
 it("only sends the new queue format on request, including edits and Undo", async () => {
   const account = { "X-Practice-Account": alice };
   const headers = { ...account, "X-Practice-Board": "queue-v1" };
@@ -191,11 +205,13 @@ it("carries Review receipts and account checks through the mobile path/body brid
   };
   expect(await (await mobile(url, rating)).json()).toMatchObject({ receipt: { requestId }, board: { format: "queue-v1" } });
   expect((await mobile(url + "?timeZone=UTC", { headers })).status).toBe(200);
+  const badge = await mobile(url, { headers: { ...headers, "X-Practice-Board": "count-v1" } });
+  expect(await badge.json()).toMatchObject({ format: "count-v1", dueCount: 0 });
   subject = bob;
   expect((await mobile(url + "?timeZone=UTC", { headers })).status).toBe(409);
   expect((await mobile(url, rating)).status).toBe(409);
   expect(await events(bob)).toEqual([]);
-  expect(seen).toHaveLength(4);
+  expect(seen).toHaveLength(5);
   expect(seen.every(path => !path.includes(alice) && !path.includes("..") && path.startsWith(url))).toBe(true);
-  expect(seen[1]).not.toBe(seen[2]);
+  expect(seen[1]).not.toBe(seen[3]);
 });

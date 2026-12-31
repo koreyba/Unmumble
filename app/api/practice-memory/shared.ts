@@ -1,7 +1,9 @@
-import { practiceRequest, wantsReviewSnapshot } from "@/lib/vocabulary/review-request";
+import { practiceRequest, REVIEW_COUNT_FORMAT, REVIEW_QUEUE_FORMAT, reviewResponseFormat } from "@/lib/vocabulary/review-request";
 import { hasSameOrigin } from "@/lib/ai-chat/contracts";
 import { parseTimeZone } from "@/lib/vocabulary/page-filters";
-import { cleanErrorContext, getReviewBoard, getReviewSnapshot, PRACTICE_RATINGS, type PracticeRating } from "@/lib/vocabulary/spaced-repetition";
+import {
+  cleanErrorContext, getReviewBoard, getReviewCount, getReviewSnapshot, PRACTICE_RATINGS, type PracticeRating,
+} from "@/lib/vocabulary/spaced-repetition";
 
 export const MAX_RAW_ERROR_CONTEXT_LENGTH = 1000;
 const MAX_ID_LENGTH = 120;
@@ -46,7 +48,7 @@ export function readTimeZone(
 
 export type ReviewClient = {
   requestId: string | null;
-  readBoard: typeof getReviewBoard | typeof getReviewSnapshot;
+  readBoard: typeof getReviewBoard | typeof getReviewCount | typeof getReviewSnapshot;
 };
 
 /** Keep the full board for existing clients. Negotiate the format after checking the account. */
@@ -57,5 +59,7 @@ export async function reviewRequest(request: Request, subject: string): Promise<
   if (requestId !== null && !readBoundedId(requestId)) {
     return privateJson({ error: "Invalid review request ID." }, 400);
   }
-  return { requestId, readBoard: wantsReviewSnapshot(request) ? getReviewSnapshot : getReviewBoard };
+  const format = reviewResponseFormat(request);
+  if (request.method === "GET" && format === REVIEW_COUNT_FORMAT) return { requestId, readBoard: getReviewCount };
+  return { requestId, readBoard: format === REVIEW_QUEUE_FORMAT ? getReviewSnapshot : getReviewBoard };
 }

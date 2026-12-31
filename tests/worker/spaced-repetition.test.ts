@@ -21,6 +21,7 @@ import "./spaced-repetition/rollback";
 import "./spaced-repetition/integrity";
 import "./spaced-repetition/board";
 import "./spaced-repetition/snapshot";
+import "./spaced-repetition/snapshot-contract";
 import "./spaced-repetition/undo";
 import "./spaced-repetition/auto-learned";
 

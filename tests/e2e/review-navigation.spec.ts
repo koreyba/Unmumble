@@ -53,3 +53,32 @@ for (const method of ["POST", "DELETE", "PATCH"]) {
     expect(writes).toBe(1);
   });
 }
+
+test("opening Review while the badge is loading keeps the newer board", async ({ page }) => {
+  await stubAccount(page, { phrases: [{ id: "p-due", text: "run into", status: "learning_now" }] });
+  const start = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const loads: string[] = [];
+  await page.route("**/api/practice-memory**", async route => {
+    const format = route.request().headers()["x-practice-board"];
+    loads.push(format);
+    if (format === "count-v1") {
+      start.resolve();
+      await release.promise;
+      return route.fulfill({ json: { format, evaluatedAt: "2026-12-01T10:00:00.000Z", dueCount: 0 } });
+    }
+    return route.fulfill({ json: makeReviewBoard({ problematic: [], upcoming: [] }) });
+  });
+  await page.goto("/practice?tab=learning_now");
+  await start.promise;
+  const tab = page.getByRole("tab", { name: /Review/ });
+  try {
+    await tab.click();
+    await expect(tab).toContainText("1");
+  } finally {
+    release.resolve();
+  }
+  await page.locator(".repeat-due [data-phrase-id='p-due']").getByRole("button", { name: "Show translation" }).click();
+  await expect(page.locator(".repeat-due .repeat-rating-btn")).toHaveCount(4);
+  expect(loads).toEqual(["count-v1", "queue-v1"]);
+});

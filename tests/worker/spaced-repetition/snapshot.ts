@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import * as fsrs from "@/lib/vocabulary/fsrs-engine";
 import { recordPracticeReviews } from "@/lib/vocabulary/log-reviews";
-import { getReviewBoard, getReviewSnapshot } from "@/lib/vocabulary/review-queue";
+import { getReviewBoard, getReviewCount, getReviewSnapshot } from "@/lib/vocabulary/review-queue";
 import { boardFromSnapshot } from "@/lib/vocabulary/review-snapshot";
 import { scheduleKeys } from "@/lib/vocabulary/review-rows";
 import { seedBoard } from "./board-fixture";
@@ -23,7 +23,8 @@ it("round-trips every section and projects only revealed cards at the original e
   const preview = vi.spyOn(fsrs, "previewNextReviewDays");
   try {
     const json = JSON.stringify(await getReviewSnapshot(db, user, now, zone));
-    expect(json.length).toBeLessThan(JSON.stringify(expected).length * 0.6);
+    const utf8 = new TextEncoder();
+    expect(utf8.encode(json).byteLength).toBeLessThan(utf8.encode(JSON.stringify(expected)).byteLength * 0.6);
     expect(json).not.toContain("hidden");
     const board = boardFromSnapshot(JSON.parse(json));
     expect(preview).not.toHaveBeenCalled();
@@ -47,6 +48,9 @@ it("keeps a card reviewed on the 25-hour day out of today's queue and observes e
   const read = async () => boardFromSnapshot(await getReviewSnapshot(db, "alice", now, zone));
   const board = await read();
   expect(board.upcoming[0].phraseId).toBe("c-learn-1");
+  expect((await getReviewCount(db, "alice", now, zone)).dueCount).toBe(0);
+  const tomorrow = new Date("2026-10-25T23:00:00Z");
+  expect((await getReviewCount(db, "alice", tomorrow, zone)).dueCount).toBe(1);
   expect(board).toEqual(await getReviewBoard(db, "alice", now, zone));
   await db.prepare("DELETE FROM phrase_progress WHERE user_id = 'alice' AND phrase_id = 'c-learn-2'").run();
   expect(board.unpracticed.some(item => item.phraseId === "c-learn-2")).toBe(true);

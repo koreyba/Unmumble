@@ -4,15 +4,19 @@ export const REVIEW_REQUEST_HEADER = "X-Practice-Request";
 export const REVIEW_ACCOUNT_HEADER = "X-Practice-Account";
 
 export const REVIEW_QUEUE_FORMAT = "queue-v1";
+export const REVIEW_COUNT_FORMAT = "count-v1";
+export type ReviewCount = { format: typeof REVIEW_COUNT_FORMAT; evaluatedAt: string; dueCount: number };
 const boardHeader = "X-Practice-Board";
 const boardParam = "practiceBoard";
 
-export function reviewBoardHeaders(accountId: string) {
-  return { ...reviewAccountHeaders(accountId), [boardHeader]: REVIEW_QUEUE_FORMAT };
+export function reviewBoardHeaders(
+  accountId: string, format: typeof REVIEW_QUEUE_FORMAT | typeof REVIEW_COUNT_FORMAT = REVIEW_QUEUE_FORMAT,
+) {
+  return { ...reviewAccountHeaders(accountId), [boardHeader]: format };
 }
 
-export function wantsReviewSnapshot(request: Request) {
-  return (request.headers.get(boardHeader) ?? new URL(request.url).searchParams.get(boardParam)) === REVIEW_QUEUE_FORMAT;
+export function reviewResponseFormat(request: Request) {
+  return request.headers.get(boardHeader) ?? new URL(request.url).searchParams.get(boardParam);
 }
 
 export function reviewAccountHeaders(accountId: string) {
@@ -35,7 +39,8 @@ export async function bindMobilePracticeRequest(url: URL, headers: Headers) {
   const account = headers.get(REVIEW_ACCOUNT_HEADER);
   if (account === null) return;
   url.searchParams.set(ownerParam, await ownerMarker(account, crypto.randomUUID()));
-  if (headers.get(boardHeader) === REVIEW_QUEUE_FORMAT) url.searchParams.set(boardParam, REVIEW_QUEUE_FORMAT);
+  const format = headers.get(boardHeader);
+  if (format === REVIEW_QUEUE_FORMAT || format === REVIEW_COUNT_FORMAT) url.searchParams.set(boardParam, format);
   const requestId = headers.get(REVIEW_REQUEST_HEADER);
   if (requestId !== null) url.searchParams.set(requestParam, requestId);
 }

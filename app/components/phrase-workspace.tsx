@@ -65,7 +65,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
   const t = useTranslate();
   const preferences = useWorkspacePreferences(surface, tour);
   const { activeTab, reviewOpen, selectTab, restorePractice, phraseSort, collapsedByTab, expandTimeBuckets } = preferences;
-  const review = useReviewBoard(sessionUser?.id, onAccountChange);
+  const review = useReviewBoard(sessionUser?.id, onAccountChange, reviewOpen);
   const { reviewBoard, loadReviewBoard, setReviewBoard } = review;
   const data = useWorkspaceData({ surface, tour, sessionUser, loadReviewBoard, restorePractice, selectTab, onAccountChange });
   const { allPhrases, catalogCards, pendingSaveItem, viewer, loading, returnTo, busyId, error, noticeText, setNotice } = data;
@@ -80,10 +80,10 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     if (nextTab !== "review") return;
     setNotice("");
     if (tour) void loadTourReview();
-    else if (viewer) void loadReviewBoard();
+    else if (viewer && !loading) void loadReviewBoard("open");
   }
 
-  const removal = useWorkspaceRemoval(surface, focus, data, loadReviewBoard, reviewBoard?.evaluatedAt);
+  const removal = useWorkspaceRemoval(surface, focus, data, loadReviewBoard, review.evaluatedAt);
   const { phrases, pending } = removal;
   const notice = tour || pending.length ? "" : noticeText;
 
@@ -234,7 +234,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
               <PracticeView
                 filters={filters} preferences={preferences} gestures={gestures} motion={motion}
                 tour={tour} loading={loading} busyId={busyId} addCustom={addCustom}
-                selectPracticeTab={selectPracticeTab} renderRow={renderRow} reviewCount={reviewBoard?.dueToday.length}
+                selectPracticeTab={selectPracticeTab} renderRow={renderRow} reviewCount={review.reviewCount}
               >
                 <WorkspaceReview
                   review={review} demo={demo} speech={speech} tour={tour} sessionUser={sessionUser}

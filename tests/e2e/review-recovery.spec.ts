@@ -259,7 +259,14 @@ test("an unreadable queue keeps the receipt and falls back to one full board wit
     if (req.method() === "GET" && !format) {
       return route.fulfill({ json: requests.length === 2 ? due : rated });
     }
-    const broken = { format: "queue-v1", practiced: [null] };
+    const broken = {
+      format: "queue-v1", evaluatedAt: "2026-12-31T12:00:00.000Z",
+      today: { startIso: "2026-12-31T00:00:00.000Z", endIso: "2027-01-01T00:00:00.000Z" },
+      autoMoveToLearned: false, unpracticed: [],
+      practiced: [[["p-due", "run into", "custom", "встретить", "We ran into them."], JSON.stringify([
+        2, 0, 0, 2, 0, "", "good", "2026-12-29T10:00:00.000Z", "2026-12-31X", 2, 2, 0, 2, "review",
+      ]), 3.2, 4.5]],
+    };
     if (req.method() === "GET") return route.fulfill({ json: broken });
     return route.fulfill({ json: {
       receipt: { requestId: req.headers()["x-practice-request"] },

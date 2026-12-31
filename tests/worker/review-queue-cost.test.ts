@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { expect, it } from "vitest";
+import { reviewCountQuery } from "@/lib/vocabulary/review-queries";
 import { boardFromSnapshot } from "@/lib/vocabulary/review-snapshot";
 import { getReviewBoard, getReviewSnapshot, recordPracticeReviews } from "@/lib/vocabulary/spaced-repetition";
 
@@ -58,4 +59,15 @@ it("reloads the learner's queue once, without traversing review history or other
   expect(calls).toEqual([2, 2]);
   expect(details.filter(step => step.startsWith("SEARCH progress "))).toHaveLength(2);
   expect(details.join("\n")).not.toMatch(/SCAN |phrase_practice_events/u);
+
+  // The inactive Review tab needs one indexed scalar, even with another large account.
+  const count = reviewCountQuery(observed, "queue", snapshot.today);
+  const plan = await plans.get(count)!.all<{ detail: string }>();
+  const steps = plan.results.map(row => row.detail).join("\n");
+  expect(steps).toContain("idx_phrase_practice_state_user_due");
+  expect(steps).not.toMatch(/SCAN |phrase_practice_events|phrase_meanings/u);
+  const result = await count.all<{ n: number }>();
+  expect(result.results).toEqual([{ n: board.dueToday.length }]);
+  expect(result.meta.rows_written).toBe(0);
+  expect(result.meta.rows_read).toBeLessThanOrEqual(4);
 });

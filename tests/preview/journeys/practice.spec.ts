@@ -81,13 +81,16 @@ test("Review recovers from a lost POST over the real local Worker and credits a 
   expect(await progress(page)).toMatchObject({ practice: 1, practicedToday: true, streak: 1, tomorrow: 1 });
 });
 
-test("Review shows all four intervals on reveal without a second trip to the Worker", async ({ app, page }) => {
+async function seedDueCard(db: D1Database) {
   const prior = new Date(Date.now() - 2 * 86_400_000);
-  await app.db.prepare(`INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
+  await db.prepare(`INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
     VALUES ('learner-alice', 'a01', 'learning_now', ?1, ?1)`).bind(prior.toISOString()).run();
-  const first = await recordPracticeReviews(app.db, "learner-alice", [{ phraseId: "a01", rating: "good" }], prior);
+  const first = await recordPracticeReviews(db, "learner-alice", [{ phraseId: "a01", rating: "good" }], prior);
   expect(first.recorded).toBe(1);
+}
 
+test("Review shows all four intervals on reveal without a second trip to the Worker", async ({ app, page }) => {
+  await seedDueCard(app.db);
   const requests: string[] = [];
   page.on("request", r => {
     if (new URL(r.url()).pathname === "/api/practice-memory") requests.push(r.method());
@@ -103,4 +106,23 @@ test("Review shows all four intervals on reveal without a second trip to the Wor
     row.getByRole("button", { name: /Good/ }).click());
   expect(result.practice).toMatchObject({ practiceCount: 2, lastRating: "good" });
   expect(requests).toEqual(["GET", "POST"]);
+});
+
+test("Learning Now loads just the due count and entering Review fetches the queue once", async ({ app, page }) => {
+  await seedDueCard(app.db);
+  const modules: string[] = [];
+  const loads: string[] = [];
+  page.on("request", r => {
+    const path = new URL(r.url()).pathname;
+    if (/\/review-(?:board|snapshot)-.*\.js$/.test(path)) modules.push(path);
+    if (path === "/api/practice-memory") loads.push(r.headers()["x-practice-board"]);
+  });
+  await page.goto("/practice?tab=learning_now");
+  const tab = page.getByRole("tab", { name: /^Review\s*1/ });
+  await expect(tab).toBeVisible();
+  expect(modules).toEqual([]);
+  expect(loads).toEqual(["count-v1"]);
+  await tab.click();
+  await expect(page.locator(".repeat-row[data-phrase-id='a01']")).toBeVisible();
+  expect(loads).toEqual(["count-v1", "queue-v1"]);
 });

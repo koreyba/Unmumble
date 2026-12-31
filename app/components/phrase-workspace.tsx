@@ -833,7 +833,16 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
       setError("");
     }
     try {
-      const response = await fetch(`/api/phrases?id=${encodeURIComponent(phrase.id)}`, { method: "DELETE", keepalive: swiped });
+      const { text, translation, context, status, updated_at } = phrase;
+      const response = await fetch(`/api/phrases?id=${encodeURIComponent(phrase.id)}`, {
+        method: "DELETE",
+        keepalive: swiped,
+        ...(swiped && {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ previous: { text, translation, context, status, updated_at } }),
+        }),
+      });
+      if (swiped && response.status === 409 && viewer) void loadAccount(viewer);
       const data = await response.json() as PhraseMutationResponse;
       if (!response.ok) throw new Error(data.error || "Could not remove the phrase.");
       if (surface === "practice" && !swiped) {

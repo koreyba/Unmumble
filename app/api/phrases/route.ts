@@ -10,6 +10,7 @@ import { cardGroupGuard, editPracticePhrase, personalMeaningJoin, practiceContex
 import { readPracticeCards, savePracticeCards } from "@/lib/vocabulary/practice-cards";
 import { findCard, storageKey } from "@/lib/vocabulary/card-match";
 import { DeepLError, translateEnglishToNativeLanguage } from "@/lib/deepl";
+import { isSwipedCard, removeSwipedCard } from "@/lib/vocabulary/swipe-removal";
 import { cleanText, parseClientUpdatedAt, practiceStatuses } from "@/lib/vocabulary/practice-input";
 import { parsePracticeMoves, reorderPracticeCards } from "@/lib/vocabulary/practice-order";
 
@@ -471,6 +472,14 @@ export async function DELETE(request: Request) {
       WHERE id = ? AND (source_type = 'preset' OR owner_id = ?)
     `).bind(id, user.subject).first<{ source_type: "preset" | "custom" }>();
     if (!existing) return Response.json({ error: "Phrase not found." }, { status: 404 });
+
+    if (request.body) {
+      const payload = await request.json().catch(() => null) as { previous?: unknown } | null;
+      if (!isSwipedCard(payload?.previous)) return Response.json({ error: "Invalid swipe." }, { status: 400 });
+      const removed = await removeSwipedCard(db, user.subject, id, existing.source_type === "preset", payload.previous);
+      if (!removed) return Response.json({ error: "phrase.editConflict" }, { status: 409 });
+      return Response.json({ ok: true });
+    }
 
     if (existing.source_type === "preset") {
       const now = new Date().toISOString();

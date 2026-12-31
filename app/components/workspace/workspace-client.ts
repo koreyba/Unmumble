@@ -2,7 +2,7 @@ import type { Phrase } from "./model";
 import type { CatalogAnalysis } from "@/lib/catalog/catalog-api";
 import type { AccountSessionUser } from "@/lib/client-session";
 
-type PhrasesResponse = { phrases: Phrase[]; user?: AccountSessionUser; error?: string };
+type PhrasesResponse = { phrases: Phrase[]; user?: AccountSessionUser | null; error?: string };
 export type CatalogCard = { id: string; text: string; sourceType: "catalog"; analysis: CatalogAnalysis };
 type CatalogResponse = { cards?: CatalogCard[]; error?: string };
 
@@ -22,6 +22,6 @@ export async function fetchPhrases(sessionUser: AccountSessionUser, signal: Abor
     throw new Error(data.error || "account session unavailable");
   }
   // The account cookie can change between session discovery and the list request.
-  if (data.user && data.user.id !== sessionUser.id) throw new Error("account session unavailable");
+  if (data.user !== undefined && data.user?.id !== sessionUser.id) throw new Error("account session unavailable");
   return { viewer: data.user || sessionUser, phrases: data.phrases };
 }

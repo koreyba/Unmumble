@@ -4,7 +4,7 @@ import { Button, ButtonLink, EmptyState, ListSkeleton, Notice, ProgressIcon } fr
 import type { ReviewBoard, ReviewBoardItem, ReviewNewItem } from "@/lib/vocabulary/spaced-repetition";
 import { getBrowserTimeZone, requestPracticeJson } from "./practice-memory-client";
 import { findBoardItem } from "./repeat-format";
-import type { BoardPatch, PhraseChange } from "./review-action-types";
+import type { BoardPatch, InvalidateReview, PhraseChange } from "./review-action-types";
 import { ReviewGroups } from "./review-groups";
 import { ReviewOutcome } from "./review-outcome";
 import { ReviewToolbar } from "./review-toolbar";
@@ -21,6 +21,8 @@ import { useReviewSetting } from "./use-review-setting";
 
 export function RepeatPanel({
   accountId,
+  writing,
+  invalidateReview,
   board,
   loading,
   error,
@@ -39,6 +41,8 @@ export function RepeatPanel({
   speakingId = null,
 }: Readonly<{
   accountId?: string;
+  writing?: boolean;
+  invalidateReview?: InvalidateReview;
   board: ReviewBoard | null;
   loading: boolean;
   error: string;
@@ -90,9 +94,9 @@ export function RepeatPanel({
     closeHistory();
     motion.clearPendingDepart();
     rating.unconfirmed(fresh);
-  });
+  }, invalidateReview);
   const historyItem = findBoardItem(board, historyPhraseId);
-  const controlsDisabled = rating.busy || deletingEventId !== null;
+  const controlsDisabled = Boolean(writing) || rating.busy || deletingEventId !== null;
   const { savingAutoMove, ...setting } = useReviewSetting({
     ...transport, enabled: Boolean(board), onBoardPatch, onStart: rating.clearError,
     onError: () => setOpenHelpId("settings"),

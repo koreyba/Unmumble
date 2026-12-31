@@ -38,6 +38,8 @@ export function WorkspaceReview({
     <RepeatPanel
       key={tour ? reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0 : viewer?.id}
       accountId={tour ? undefined : viewer?.id}
+      writing={review.writing}
+      invalidateReview={review.invalidateReview}
       onReveal={tour ? () => setTourRevealed(true) : undefined}
       request={tour ? requestTourReview : requestReview}
       showProgress={!tour && Boolean(viewer)}

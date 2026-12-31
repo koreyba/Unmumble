@@ -1,3 +1,4 @@
+import type { ReviewMove } from "./review-position";
 import type { RefObject } from "react";
 import type { ReviewBoard } from "@/lib/vocabulary/spaced-repetition";
 import type { Phrase } from "./model";
@@ -18,5 +19,6 @@ export type ReviewWrite = ReviewTransport & {
   onBoardChange: (next: ReviewBoard) => void;
 };
 
+export type InvalidateReview = (id: string, move: ReviewMove | undefined, apply: PhraseChange) => void;
 export type BoardPatch = (patch: (current: ReviewBoard) => ReviewBoard) => void;
 export type PhraseChange = (id: string, changes: Partial<Pick<Phrase, "status" | "translation" | "updated_at">>) => void;

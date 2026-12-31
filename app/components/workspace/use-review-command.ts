@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { PhraseChange } from "./review-action-types";
+import type { InvalidateReview, PhraseChange } from "./review-action-types";
 import { readReviewPosition, type ReviewMove } from "./review-position";
 import type { TodayProgress } from "@/lib/progress/today";
 import { reviewAccountHeaders, REVIEW_REQUEST_HEADER } from "@/lib/vocabulary/review-request";
@@ -31,10 +31,15 @@ export function useReviewCommand(
   request: typeof requestPracticeJson,
   onPhraseChange: PhraseChange,
   onUnconfirmed: (board: ReviewBoard) => void,
+  invalidateReview?: InvalidateReview,
 ) {
   const active = useRef<AbortController | null>(null);
+  const unfinishedRead = useRef<(() => void) | null>(null);
   const [recovery, setRecovery] = useState<Recovery | null>(null);
-  useEffect(() => () => active.current?.abort(), [accountId]);
+  useEffect(() => () => {
+    active.current?.abort();
+    unfinishedRead.current?.();
+  }, [accountId]);
 
   async function save(
     method: "POST" | "PATCH" | "DELETE",
@@ -53,7 +58,8 @@ export function useReviewCommand(
     let reply: Reply | undefined;
     try {
       reply = await request<Reply>(path, {
-        method, signal,
+        // A tab change may cancel reconciliation, never an already dispatched write.
+        method,
         headers: {
           ...headers, "Content-Type": "application/json",
           ...(requestId ? { [REVIEW_REQUEST_HEADER]: requestId } : {}),
@@ -61,12 +67,17 @@ export function useReviewCommand(
         body: JSON.stringify(body),
       }, error);
     } catch (reason) {
-      if (signal.aborted) return;
       const rejected = reason instanceof PracticeRequestError
         && reason.status >= 400 && reason.status < 500 && reason.status !== 408;
-      if (!accountId || rejected) throw reason;
+      if (!accountId || rejected) {
+        if (signal.aborted) return;
+        throw reason;
+      }
     }
-    if (signal.aborted) return;
+    const invalidate = () => {
+      if (accountId) invalidateReview?.(body.phraseId, reply?.result?.movedToLearned ? "auto" : move, onPhraseChange);
+    };
+    if (signal.aborted) return invalidate();
 
     // Guest, tour and pre-upgrade servers return the full board without an acknowledgement.
     const matching = reply?.receipt?.requestId === requestId;
@@ -75,6 +86,7 @@ export function useReviewCommand(
     }
     if (!accountId) throw new Error(error);
     const confirmed = matching && reply?.refreshBoard ? reply : undefined;
+    unfinishedRead.current = invalidate;
 
     async function refresh() {
       if (signal.aborted) return;
@@ -90,11 +102,17 @@ export function useReviewCommand(
         if (move === "undo" || !confirmed) {
           position = await readReviewPosition(request, init, board, body.phraseId, move);
         }
-      } catch {
+      } catch (reason) {
+        if (reason instanceof PracticeRequestError
+            && (reason.message === "billing.studyLocked" || reason.message === "repeat.accountChanged")) {
+          unfinishedRead.current = null;
+          return;
+        }
         if (!signal.aborted) setRecovery({ saved, retry: refresh });
         return;
       }
       if (signal.aborted) return;
+      unfinishedRead.current = null;
       setRecovery(null);
       if (position) onPhraseChange(body.phraseId, position);
       if (confirmed) onSaved(confirmed, board, true);

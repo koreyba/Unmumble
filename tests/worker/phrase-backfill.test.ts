@@ -102,15 +102,19 @@ it("coalesces overlapping visits while a provider call is in flight", async () =
   expect(await meanings()).toEqual(["hello"]);
 });
 
-it("bounds each visit, advances past covered groups and drains the tail", async () => {
-  const { add, visit, meanings } = await learner();
+it("bounds visits and drains the tail when requests alternate between warm and fresh isolates", async () => {
+  const { add, visit, meanings, subject, request } = await learner();
   for (let i = 0; i < 10; i++) {
     await add("a" + i, "Covered " + i);
     await add("b" + i, "Covered " + i, "one, two");
   }
   for (let i = 0; i < 13; i++) await add("c" + i, "Tail " + i);
   translate.mockImplementation(async texts => texts.map(() => "one"));
-  for (let i = 0; i < 4; i++) await visit();
+  for (let i = 0; i < 2; i++) {
+    await visit();
+    const fresh = createBackfillHistory();
+    await fillMissingTranslations(db, subject, texts => translate(texts), fresh(subject, request));
+  }
   expect(translate.mock.calls.map(([texts]) => texts.length)).toEqual([10, 10, 3]);
   expect(await meanings()).toEqual(Array(13).fill("one"));
 });

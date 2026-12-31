@@ -1,27 +1,24 @@
-import { normalizeVocabularyTarget, VOCABULARY_LIMITS } from "./contracts";
-import type { PracticeCard } from "./edit-practice-phrase";
-import { planCard, prepareCardInput, readPracticeCards } from "./practice-cards";
+import { backfillKey, type BackfillHistory } from "./backfill-history.ts";
+import { normalizeVocabularyTarget, VOCABULARY_LIMITS } from "./contracts.ts";
+import type { PracticeCard } from "./edit-practice-phrase.ts";
+import { planCard, prepareCardInput, readPracticeCards } from "./practice-cards.ts";
 
-export type BackfillHistory = {
-  after: string;
-  isolateFailure: boolean;
-  skip(key: string, hasSiblingTranslation: boolean): Promise<boolean>;
-  remember(key: string, reason: "covered" | "retry"): Promise<void>;
-};
-
-type Candidate = { id: string; text: string; language: string };
+type Candidate = { position: number; id: string; text: string; language: string };
 const batchSize = 10;
 
 async function nextPage(db: D1Database, userId: string, history: BackfillHistory) {
-  // The progress primary key supports a bounded scan per learner. Advance even
-  // on provider failure so one invalid text cannot block the rest of the queue.
-  const limit = history.isolateFailure ? 1 : batchSize;
+  // Resolve the cached position within this learner's rows, then seek on the
+  // progress primary key. A deleted position simply restarts the scan.
+  const { position, isolateFailure } = await history.resume();
+  const limit = isolateFailure ? 1 : batchSize;
   const { results } = await db.prepare(`
-    SELECT progress.phrase_id AS id, p.text, users.native_language AS language
+    SELECT progress.rowid AS position, progress.phrase_id AS id, p.text, users.native_language AS language
     FROM phrase_progress AS progress
     JOIN users ON users.id = progress.user_id
     JOIN phrases AS p ON p.id = progress.phrase_id
-    WHERE progress.user_id = ? AND progress.phrase_id > ?
+    WHERE progress.user_id = ? AND progress.phrase_id > coalesce((
+      SELECT phrase_id FROM phrase_progress WHERE user_id = ? AND rowid = ?
+    ), '')
       AND progress.status != 'pick'
       AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
       AND progress.practice_meaning_id IS NULL
@@ -32,16 +29,15 @@ async function nextPage(db: D1Database, userId: string, history: BackfillHistory
       )
     ORDER BY progress.phrase_id
     LIMIT ?
-  `).bind(userId, history.after, limit + 1).all<Candidate>();
-  history.after = results.length > limit ? results[limit - 1].id : "";
-  return results.slice(0, limit);
+  `).bind(userId, userId, position, limit + 1).all<Candidate>();
+  const next = results.length > limit ? results[limit - 1].position : 0;
+  return { page: results.slice(0, limit), next, isolateFailure };
 }
 
-async function revision(userId: string, row: Candidate, cards: PracticeCard[]) {
+function revision(userId: string, row: Candidate, cards: PracticeCard[]) {
   // Include all siblings, including the personal selection and manual clears.
   const payload = JSON.stringify([userId, row.language, row.text, cards.map(card => card.snapshot)]);
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(payload));
-  return [...new Uint8Array(hash)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  return backfillKey(payload);
 }
 
 export async function fillMissingTranslations(
@@ -50,8 +46,8 @@ export async function fillMissingTranslations(
   translate: (texts: string[], language: string) => Promise<string[]>,
   history: BackfillHistory,
 ) {
-  const page = await nextPage(db, userId, history);
-  if (!page.length) return;
+  const { page, next, isolateFailure } = await nextPage(db, userId, history);
+  if (!page.length) return history.advance(0, false);
   const cards = await readPracticeCards(db, userId, page.map(row => row.text));
   const groups = Map.groupBy(cards, card => normalizeVocabularyTarget(card.text));
   const candidates = await Promise.all(page.map(async row => {
@@ -67,7 +63,7 @@ export async function fillMissingTranslations(
   // Choose one eligible source per normalized text. A cached or failed source
   // must not mask a sibling with a different spelling.
   const pending = candidates.filter(item => item !== undefined).filter(item => groups.delete(item.key));
-  if (!pending.length) return;
+  if (!pending.length) return history.advance(next, isolateFailure);
 
   let translations: string[];
   try {
@@ -75,14 +71,13 @@ export async function fillMissingTranslations(
   } catch (error) {
     // Probe one source at a time after a failed batch. Keep advancing past a
     // permanently rejected source, then resume normal batches after success.
-    history.isolateFailure = true;
+    await history.advance(next, true);
     await Promise.all(pending.map(item => history.remember(item.version, "retry")));
     throw error;
   }
 
-  history.isolateFailure = false;
   const statements: D1PreparedStatement[] = [];
-  const markers: Promise<void>[] = [];
+  const markers = [history.advance(next, false)];
   for (const [index, { row, group, version }] of pending.entries()) {
     const input = prepareCardInput({
       text: row.text, translation: translations[index], automatic: true, sourceId: row.id,

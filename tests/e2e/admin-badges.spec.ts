@@ -156,6 +156,32 @@ test("owner adds two badges, retries a lost reply and corrects only the selected
   expect(accepted).toBe(commands.length);
 });
 
+test("admin badges explain how to earn them in the collection and picker", async ({ page }) => {
+  await page.route("**/api/admin/badges", route => route.fulfill({ json: { grants: [award] } }));
+  await openDirectory(page);
+  await page.getByRole("link", { name: /student@example.org/ }).click();
+  const panel = page.getByRole("region", { name: "Special badges" });
+  const beta = panel.getByRole("button", { name: "Beta Tester · Earned" });
+  const hint = "Help test the beta version of Unmumble.";
+  await beta.hover();
+  await expect(beta).toHaveAttribute("title", hint);
+  await expect(beta).toHaveAccessibleDescription(hint);
+  await beta.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText(hint)).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  await panel.getByRole("button", { name: "Add badge" }).click();
+  const owned = dialog.getByRole("button", { name: "Beta Tester · Earned" });
+  await expect(owned).toBeDisabled();
+  await owned.hover();
+  await expect(owned).toHaveAttribute("title", hint);
+  const explorer = dialog.getByRole("button", { name: "Explorer" });
+  await explorer.hover();
+  await expect(explorer).toHaveAttribute("title", "Earn at least one star on each of the six achievement tracks.");
+  await expect(dialog.locator("button[data-badge][title]")).toHaveCount(specialBadgeIds.length);
+});
+
 test("owner sees the whole collection and can revoke just one counted occurrence", async ({ page }) => {
   const all = specialBadgeIds.map(badgeId => ({ ...award, badgeId, grantId: crypto.randomUUID(), reason: "Original" }));
   const extra = { ...award, badgeId: "coCreator", reason: "Second idea", awardedAt: "2026-12-02T09:00:00Z" };
@@ -238,7 +264,11 @@ test("long translated confirmation labels fit the sheet at 320px", async ({ page
   await page.getByRole("link", { name: /student@example.org/ }).click();
   await page.getByRole("button", { name: "Ajouter un badge" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "Bêta-testeur" }).click();
+  const beta = dialog.getByRole("button", { name: "Bêta-testeur" });
+  const hint = "Aidez à tester la version bêta d’Unmumble.";
+  await expect(beta).toHaveAttribute("title", hint);
+  await beta.click();
+  await expect(dialog.getByText(hint)).toBeVisible();
   const button = dialog.getByRole("button", { name: "Confirmer la modification" });
   await expect(button).toBeVisible();
   expect(await button.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);

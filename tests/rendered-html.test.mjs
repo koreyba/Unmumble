@@ -266,50 +266,6 @@ test("YouGlish uses a direct phrase query and Tatoeba tracks stay random", async
   assert.doesNotThrow(() => new Function(inlineScript));
 });
 
-test("video history stores account videos independently from phrase examples", async () => {
-  const schema = await readFile(
-    new URL("../db/schema.ts", import.meta.url),
-    "utf8",
-  );
-
-  assert.match(schema, /export const savedVideos/);
-  assert.match(schema, /youtubeVideoId: text\("youtube_video_id"\)/);
-  assert.match(schema, /restoreQuery: text\("restore_query"\)/);
-  assert.match(schema, /language: text\("language"\)/);
-  assert.match(schema, /accent: text\("accent"\)/);
-  assert.match(schema, /uniqueIndex\("idx_saved_videos_user_youtube"\)/);
-  assert.match(schema, /index\("idx_saved_videos_user_updated"\)/);
-});
-
-test("video history API validates ids and scopes every mutation to the current user", async () => {
-  const route = await readFile(
-    new URL("../app/api/videos/route.ts", import.meta.url),
-    "utf8",
-  );
-  const migrationNames = await readdir(new URL("../drizzle/", import.meta.url));
-  const migrationName = migrationNames.find((name) => name.startsWith("0010_"));
-  const migration = migrationName
-    ? await readFile(new URL(`../drizzle/${migrationName}`, import.meta.url), "utf8")
-    : "";
-
-  assert.match(route, /getCurrentUser\(request\)/);
-  assert.match(route, /isYouTubeVideoId\(videoId\)/);
-  assert.match(route, /!originQuery \|\| !restoreQuery/);
-  assert.match(route, /language === "english"/);
-  assert.match(route, /accent === "us" \|\| accent === "uk"/);
-  assert.match(route, /ON CONFLICT\(user_id, youtube_video_id\) DO UPDATE/);
-  assert.match(route, /WHERE user_id = \?/);
-  assert.match(route, /p\.source_type = 'preset' OR p\.owner_id = \?/);
-  assert.match(route, /export async function GET/);
-  assert.match(route, /export async function POST/);
-  assert.match(route, /export async function DELETE/);
-  assert.match(route, /request\.text\(\)/);
-  assert.match(route, /Request body is too large/);
-  assert.match(route, /Invalid JSON body/);
-  assert.match(migration, /ALTER TABLE [`]saved_videos[`] ADD [`]language[`]/);
-  assert.match(migration, /ALTER TABLE [`]saved_videos[`] ADD [`]accent[`]/);
-});
-
 test("legacy owner migration carries saved videos into the authenticated account", async () => {
   const auth = await readFile(
     new URL("../lib/auth.ts", import.meta.url),

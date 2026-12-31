@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { readVideosSource, readWorkspaceSource } from "./helpers/sources.mjs";
+import { readSettingsSource, readVideosSource, readWorkspaceSource } from "./helpers/sources.mjs";
 
 test("public library offers sign-in before adding any word", async () => {
   const [page, account] = await Promise.all([
@@ -58,7 +58,7 @@ test("only Settings shows the account email and links to the app sign-out flow",
   const [workspace, videos, settings, trainer, account] = await Promise.all([
     readWorkspaceSource(),
     readFile(new URL("../app/videos/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/integrations/page.tsx", import.meta.url), "utf8"),
+    readSettingsSource(),
     readFile(new URL("../public/trainer.html", import.meta.url), "utf8"),
     readFile(new URL("../app/components/signed-in-site-account.tsx", import.meta.url), "utf8"),
   ]);
@@ -75,15 +75,16 @@ test("only Settings shows the account email and links to the app sign-out flow",
 });
 
 test("Settings stays guest after logout until the learner explicitly signs in", async () => {
-  const [settings, navigation, trainer, worker] = await Promise.all([
+  const [settings, accountSection, navigation, trainer, worker] = await Promise.all([
     readFile(new URL("../app/integrations/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/integrations/account-section.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/components/site-navigation.tsx", import.meta.url), "utf8"),
     readFile(new URL("../public/trainer.html", import.meta.url), "utf8"),
     readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   ]);
 
   assert.match(settings, /accountSession/);
-  assert.match(settings, /signInHref\("\/settings"\)/);
+  assert.match(accountSection, /signInHref\("\/settings"\)/);
   assert.match(settings, /if \(!session\)/);
   const loadingBranch = settings.indexOf("if (loading)");
   const guestBranch = settings.indexOf("if (!session)");

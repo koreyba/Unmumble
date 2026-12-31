@@ -4,7 +4,7 @@ import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
 import vm from "node:vm";
 import { readGlobalStyles } from "./helpers/styles.mjs";
-import { readVideosSource, readWorkspaceSource } from "./helpers/sources.mjs";
+import { readSettingsSource, readVideosSource, readWorkspaceSource } from "./helpers/sources.mjs";
 
 test("build includes development preview metadata", async () => {
   const bundle = await readFile(
@@ -25,7 +25,7 @@ test("unified site navigation exposes every primary section", async () => {
   const practice = await readFile(new URL("../app/practice/page.tsx", import.meta.url), "utf8");
   const workspace = await readWorkspaceSource();
   const videos = await readFile(new URL("../app/videos/page.tsx", import.meta.url), "utf8");
-  const integrations = await readFile(new URL("../app/integrations/page.tsx", import.meta.url), "utf8");
+  const integrations = await readSettingsSource();
   const trainer = await readFile(new URL("../public/trainer.html", import.meta.url), "utf8");
 
   for (const [href, label] of [
@@ -939,7 +939,7 @@ test("trainer owns a compact YouGlish accent selector and slow toggle", async ()
 test("library and integration surfaces use English UI labels", async () => {
   const surfaces = await Promise.all([
     readFile(new URL("../app/components/phrase-workspace.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/integrations/page.tsx", import.meta.url), "utf8"),
+    readSettingsSource(),
     readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
   ]);
 
@@ -1142,10 +1142,7 @@ test("saved YouGlish playback waits for onVideoChange before switching caption h
 });
 
 test("integrations keep provider keys server-side and expose only status", async () => {
-  const page = await readFile(
-    new URL("../app/integrations/page.tsx", import.meta.url),
-    "utf8",
-  );
+  const page = await readSettingsSource();
   const route = await readFile(
     new URL("../app/api/integrations/route.ts", import.meta.url),
     "utf8",

@@ -9,7 +9,7 @@ import { db } from "./fixtures";
 it("records batches, handles debounce/note-preservation/clock-skew, and keeps incremental state identical to replay", async () => {
   const t0 = new Date("2026-12-02T10:00:00.000Z");
   const batch = await recordPracticeReviews(db, "alice", [
-    { phraseId: "c-learn-1", rating: "again", errorContext: 'confused with "run\\across" 😀' },
+    { phraseId: "c-learn-1", rating: "again", errorContext: String.raw`confused with "run\across" 😀` },
     { phraseId: "c-learn-1", rating: "hard" }, // omitted errorContext preserves prior note during debounce
     { phraseId: "c-learn-2", rating: "good", errorContext: null },
     { phraseId: "c-learn-3", rating: "good", errorContext: "invalid note" },
@@ -30,7 +30,7 @@ it("records batches, handles debounce/note-preservation/clock-skew, and keeps in
       successCount: 1,
       failureCount: 0,
       lastRating: "hard",
-      lastErrorContext: 'confused with "run\\across" 😀',
+      lastErrorContext: String.raw`confused with "run\across" 😀`,
     },
   });
   expect(batch.results[3].ok).toBe(false);

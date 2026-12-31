@@ -30,7 +30,7 @@ it("schedules a 1-day first learning step and continuous-day FSRS-6 intervals st
     expect(firstState.fsrs_difficulty).toBe(0);
     expect(isFirstLearningState(firstState)).toBe(true);
     expect(firstState.last_error_context).toBe(rating === "again" || rating === "hard" ? "hinted" : "");
-    expect(estimateRetrievability(firstState, new Date(day1))).toBe(0.9);
+    expect(estimateRetrievability(firstState, new Date(day1))).toBeCloseTo(0.9, 16);
     expect(previewNextReviewDays(firstState, new Date(day1))).toEqual({
       again: 1, hard: 2, good: 3, easy: 8,
     });

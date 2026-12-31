@@ -7,7 +7,7 @@ export function observeDb(overrides: Partial<Pick<D1Database, "prepare" | "batch
     batch: statements => db.batch(statements),
     exec: query => db.exec(query),
     withSession: constraint => db.withSession(constraint),
-    dump: () => db.dump(),
+    dump: () => { throw new Error("Unexpected database dump"); },
     ...overrides,
   };
 }

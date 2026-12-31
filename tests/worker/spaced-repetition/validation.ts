@@ -3,7 +3,7 @@ import { cleanErrorContext, isPracticeTimestamp } from "@/lib/vocabulary/fsrs-en
 
 it("validates errorContext and strict UTC millisecond timestamps", () => {
   expect(cleanErrorContext("again", null)).toEqual({ ok: true, value: "" });
-  expect(cleanErrorContext("again", undefined)).toEqual({ ok: true, value: "" });
+  expect(cleanErrorContext("again")).toEqual({ ok: true, value: "" });
   expect(cleanErrorContext("again", "  wrong\n\tpreposition  ")).toEqual({ ok: true, value: "wrong preposition" });
   expect(cleanErrorContext("again", "a\u0085b\u200bc\u202ed\ufeffe")).toEqual({ ok: true, value: "a b c d e" });
   expect(cleanErrorContext("hard", "e\u0301".repeat(200))).toEqual({ ok: true, value: "\u00e9".repeat(200) });

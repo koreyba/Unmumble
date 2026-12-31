@@ -73,7 +73,7 @@ it("ranks day-one cards ahead of older reviews without exposing internal flags",
   const rankNow = new Date("2026-12-23T12:00:00.000Z");
   const rankBoard = await getReviewBoard(db, rankUser, rankNow, "UTC");
   expect(rankBoard.dueToday.map(i => i.phraseId)).toEqual(["r-new-day1", "r-old"]);
-  expect(rankBoard.dueToday[0].practice.retrievability).toBe(0.9);
+  expect(rankBoard.dueToday[0].practice.retrievability).toBeCloseTo(0.9, 16);
   expect(rankBoard.dueToday[0]).not.toHaveProperty("firstLearning");
   expect(rankBoard.dueToday[1].practice.retrievability).toBeLessThan(0.9);
   const rankCandidates = await getReviewCandidates(db, rankUser, { includeNew: false, now: rankNow, timeZone: "UTC" });

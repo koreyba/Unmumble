@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-practice-view="focus">
 <head>
   <meta charset="utf-8" />
   <!-- mobile:viewport --><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" /><!-- /mobile:viewport -->
@@ -28,23 +28,14 @@
   <meta name="twitter:image:height" content="600" />
   <meta name="twitter:image:alt" content="Unmumble. Learn to understand spoken English. Listen. Check. Repeat. Hear." />
   <style>
-    /*
-     * Trainer page.
-     * Colour, radius, sizing and motion tokens come from app-theme.css; buttons, fields, cards,
-     * notices and skeletons come from ui.css (.ui-*). This block only holds Trainer-specific layout
-     * plus the few pieces that are Trainer-specific (segmented control, icon + label buttons).
-     * app-theme.css and ui.css are linked AFTER this block, so anything that has to beat a .ui-*
-     * rule sets its --ui-* custom properties on a more specific selector instead of relying on order.
-     */
+    /* Shared controls use ui.css. The player layout lives in practice-focus.css. */
     * { box-sizing: border-box; }
 
     html {
       min-height: 100%;
       overflow-x: hidden;
-      overflow-y: scroll;
       scroll-behavior: smooth;
       scrollbar-color: var(--color-scrollbar) var(--color-surface);
-      scrollbar-gutter: stable;
     }
 
     html::-webkit-scrollbar { width: 12px; }
@@ -56,78 +47,10 @@
     }
     html::-webkit-scrollbar-thumb:hover { background: var(--color-scrollbar-hover); }
 
-    /* No overflow on body: it would become the scroll container and break every position: sticky below it. */
     body { line-height: 1.45; }
 
     button, input, select { font: inherit; }
 
-    .app {
-      width: min(1240px, 100%);
-      margin: 0 auto;
-      padding: 0 12px 80px;
-    }
-
-    /* ── Header ── */
-    .viewer-header {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      padding: 14px 0 12px;
-    }
-
-    .back-button { flex: 0 0 auto; }
-
-    .viewer-heading { min-width: 0; }
-
-    .viewer-heading span {
-      display: block;
-      color: var(--color-text-secondary);
-      font-size: 11px;
-      font-weight: 750;
-      letter-spacing: .1em;
-      text-transform: uppercase;
-    }
-
-    .viewer-phrase {
-      margin: 3px 0 0;
-      font-size: clamp(20px, 5.4vw, 28px);
-      font-weight: 800;
-      letter-spacing: -.02em;
-      line-height: 1.15;
-      overflow-wrap: anywhere;
-    }
-
-    /*
-     * Stage: learning workspace + media.
-     * One column at every width: the workspace card (source, example tools, captions, controls) sits above
-     * the media card, and both cards use the full page width.
-     */
-    .trainer-stage {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas: "workspace" "media";
-      align-items: start;
-      gap: 12px;
-      padding-top: 4px;
-    }
-
-    .learning-workspace {
-      grid-area: workspace;
-      display: flex;
-      min-width: 0;
-      flex-direction: column;
-      gap: 10px;
-      padding: 14px;
-    }
-
-    .media-panel {
-      grid-area: media;
-      min-width: 200px;
-      padding: 10px;
-    }
-
-    .source-row > span,
-    .caption-label > span:first-child,
     .tatoeba-kicker {
       color: var(--color-label);
       font-size: 11px;
@@ -136,23 +59,6 @@
       text-transform: uppercase;
     }
 
-    .source-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--color-border);
-    }
-
-    body.full-video-mode .source-row,
-    body.full-video-mode .video-navigation,
-    body.full-video-mode #replayBtn,
-    body.full-video-mode #exampleTools {
-      display: none !important;
-    }
-
-    /* ── Buttons: icon + label, pressed toggles, segmented control ── */
     .button-icon {
       display: inline-flex;
       flex: 0 0 auto;
@@ -179,79 +85,7 @@
       text-overflow: ellipsis;
     }
 
-    /* Pressed toggles come from ui.css (.ui-button[aria-pressed="true"]); a saved clip looks the same. */
-    .save-example-btn.saved {
-      --ui-bg: var(--color-interactive-soft-hover);
-      --ui-bg-hover: var(--color-interactive-soft-hover);
-      --ui-fg: var(--color-text-primary);
-      --ui-border: var(--color-interactive);
-      --ui-border-hover: var(--color-interactive);
-      --ui-shadow: inset 0 0 0 1px var(--color-interactive);
-      --ui-shadow-hover: inset 0 0 0 1px var(--color-interactive);
-    }
-
-    .ui-button[aria-pressed="true"] .button-icon,
-    .save-example-btn.saved .button-icon { color: var(--color-interactive-link); }
-
-    .save-example-btn.saved .button-icon svg { fill: currentcolor; }
-
     .ui-button[aria-busy="true"] { pointer-events: none; }
-
-    .segmented {
-      display: inline-flex;
-      min-width: 0;
-      margin: 0;
-      padding: 3px;
-      gap: 3px;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-lg);
-      background: var(--color-surface-subtle);
-    }
-
-    fieldset.segmented { min-inline-size: 0; }
-
-    .segmented .ui-button {
-      flex: 1 0 auto;
-      padding: 0 16px;
-    }
-
-    .segmented .ui-button[aria-pressed="true"]:not(:disabled) {
-      --ui-shadow: var(--shadow-soft);
-      --ui-shadow-hover: var(--shadow-soft);
-    }
-
-    /* ── Example tools ── */
-    .example-tools {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .example-settings { flex: 0 0 auto; }
-
-    .example-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 8px;
-    }
-
-    .example-count {
-      display: inline-grid;
-      min-width: 22px;
-      height: 22px;
-      padding: 0 6px;
-      place-items: center;
-      border-radius: var(--radius-pill);
-      background: var(--color-overlay-soft);
-      color: var(--color-text-primary);
-      font-size: 12px;
-      font-variant-numeric: tabular-nums;
-      font-weight: 800;
-    }
 
     .example-message {
       margin: 0;
@@ -276,38 +110,13 @@
     }
 
     /* ── Captions ── */
-    .caption-box {
-      padding: 14px 16px;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-lg);
-      background: var(--color-surface);
-    }
-
-    .caption-label {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 2px 12px;
-      margin-bottom: 8px;
-    }
-
-    .caption-label > span:last-child {
-      color: var(--color-text-tertiary);
-      font-size: 12px;
-    }
-
     .caption-text {
-      min-height: 3em;
-      font-size: clamp(18px, 5vw, 24px);
-      line-height: 1.5;
       overflow-wrap: anywhere;
       user-select: text;
     }
 
     .caption-word {
       display: inline;
-      border-radius: var(--radius-xs);
       cursor: pointer;
       transition: color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
       -webkit-tap-highlight-color: transparent;
@@ -323,18 +132,6 @@
         background-color: var(--color-interactive-soft-hover);
         color: var(--color-interactive-link);
       }
-    }
-
-    /* The words of the phrase being trained are marked; the marker sweeps in when a caption renders. */
-    .caption-word.query-word {
-      padding: 0 2px;
-      margin: 0 -2px;
-      background-image: linear-gradient(var(--color-interactive-soft-hover), var(--color-interactive-soft-hover));
-      background-position: 0 100%;
-      background-repeat: no-repeat;
-      background-size: 100% 100%;
-      color: var(--color-interactive-link);
-      font-weight: 700;
     }
 
     .selection-message {
@@ -388,55 +185,6 @@
       white-space: normal;
     }
 
-    /* ── Player controls ── */
-    /* Desktop (from 1100px): one centred row of icon buttons; narrower screens split it in two rows below. */
-    .player-controls {
-      display: flex;
-      flex-wrap: nowrap;
-      align-items: stretch;
-      justify-content: center;
-      gap: 6px;
-    }
-
-    .control-group { display: contents; }
-
-    .player-controls .ui-button {
-      flex: 0 1 auto;
-      min-width: var(--control-md);
-      padding: 0 14px;
-    }
-
-    .player-controls .player-nav { flex: 0 0 var(--control-md); padding: 0; }
-    .player-nav .button-label { display: none; }
-
-    /* Play/Pause is icon-only (the name is aria-label + title) and a little wider than its neighbours. */
-    .player-controls .player-play { min-width: 68px; padding: 0 20px; }
-    .player-play .button-icon { width: 22px; height: 22px; }
-    .player-play .button-icon svg { fill: currentcolor; }
-
-    .control-select {
-      position: relative;
-      display: flex;
-      flex: 0 1 auto;
-      min-width: 0;
-    }
-
-    .control-select .ui-select {
-      width: 100%;
-      min-width: 78px;
-      min-height: var(--control-md);
-      padding: 0 32px 0 14px;
-      border-radius: var(--radius-md);
-      font: 650 14px / 1 var(--app-ui-font);
-    }
-
-    @media (hover: hover) {
-      .control-select .ui-select:hover:not(:disabled) {
-        border-color: var(--color-interactive-border);
-        background-color: var(--color-control-background-hover);
-      }
-    }
-
     /* ── Media ── */
     .media-frame-slot { min-width: 0; }
 
@@ -446,33 +194,21 @@
       display: grid;
       width: 100%;
       min-width: 200px;
-      min-height: 260px;
       place-items: stretch;
       overflow: hidden;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
       background: var(--color-media-canvas);
     }
 
     .youglish-player,
     #youglishWidgetHost {
       width: 100%;
-      min-height: 260px;
     }
 
     #youglishWidgetHost > div,
     #youglishWidgetHost iframe {
       display: block;
       width: 100%;
-      min-height: 260px;
       border: 0;
-    }
-
-    /* Placeholder while the YouGlish script has not mounted its widget yet. */
-    #yg-widget-0:empty {
-      min-height: 260px;
-      background: linear-gradient(90deg, var(--color-surface-subtle), var(--color-overlay-strong), var(--color-surface-subtle));
-      background-size: 220% 100%;
     }
 
     .video-restore-banner {
@@ -519,21 +255,9 @@
 
     .tatoeba-player {
       display: grid;
-      min-height: 260px;
       padding: 22px;
       align-content: center;
       gap: 16px;
-      background:
-        radial-gradient(circle at 90% 15%, var(--color-brand-soft), transparent 34%),
-        var(--color-provider-background);
-    }
-
-    .tatoeba-sentence {
-      max-width: 760px;
-      font-size: clamp(22px, 5vw, 34px);
-      font-weight: 720;
-      line-height: 1.22;
-      overflow-wrap: anywhere;
     }
 
     .tatoeba-timeline {
@@ -621,117 +345,25 @@
     }
 
     /* ── Motion (skipped entirely for prefers-reduced-motion: reduce) ── */
-    @keyframes trainer-enter {
-      from { opacity: .3; transform: translateY(6px); }
-      to { opacity: 1; transform: none; }
-    }
-    @keyframes trainer-mark { from { background-size: 0% 100%; } }
     @keyframes trainer-pulse { 50% { opacity: .45; } }
 
     @media (prefers-reduced-motion: no-preference) {
-      .caption-text.is-entering,
-      .tatoeba-sentence.is-entering { animation: trainer-enter var(--duration-slow) var(--ease-out) both; }
-      .caption-word.query-word { animation: trainer-mark var(--duration-slow) var(--ease-out) 120ms both; }
       #selectionActions:not([hidden]),
       .translation-box.visible { animation: ui-rise var(--duration-base) var(--ease-out) both; }
       .translation-result.loading,
       .ui-button[aria-busy="true"] .button-icon { animation: trainer-pulse 1.2s ease-in-out infinite; }
-      #yg-widget-0:empty { animation: ui-shimmer 1.4s linear infinite; }
       .status.error { animation: ui-rise var(--duration-base) var(--ease-out) both; }
     }
 
-    /* A failed load is not "still loading": stop the placeholder shimmer once an error is shown. */
-    .trainer-stage:has(.status.error) #yg-widget-0:empty { animation: none; }
-
-    /* ── Layout: tablets and phones ── */
-    /* Below 1100px the bar is two rows: transport (video < caption > play > caption > video) above the tools. */
-    @media (max-width: 1099px) {
-      .player-controls { flex-wrap: wrap; justify-content: stretch; gap: 0 8px; }
-      .player-controls::before { content: ""; order: 6; flex: 0 0 100%; height: 0; }
-      .player-controls .ui-button,
-      .control-select { flex: 1 1 auto; }
-      .player-controls .ui-button { --ui-font-size: 13px; padding: 0 8px; gap: 6px; }
-      .player-controls .player-nav { flex: 1 1 0; }
-      .player-controls .player-play { flex: 1.6 1 0; min-width: 64px; padding: 0 8px; }
-      #prevVideoBtn { order: 1; }
-      #prevCaptionBtn { order: 2; }
-      #playPauseBtn { order: 3; }
-      #nextCaptionBtn { order: 4; }
-      #nextVideoBtn { order: 5; }
-      #replayBtn { order: 7; }
-      #repeatCaptionBtn { order: 8; }
-      #accentControl { order: 9; }
-      #slowPlaybackBtn { order: 10; }
-      #replayBtn, #repeatCaptionBtn, #accentControl, #slowPlaybackBtn { margin-top: 6px; }
-      .control-select .ui-select { min-width: 0; padding: 0 26px 0 12px; font-size: 13px; }
-    }
-
-    @media (max-width: 760px) {
-      .app { padding-bottom: 64px; }
-      .learning-workspace { padding: 12px; }
-      .media-panel { padding: 6px; }
-      .source-row { order: 1; }
-      .example-tools { order: 2; }
-      .example-message { order: 3; }
-      .caption-box { order: 4; padding: 12px 14px; }
-      .status, .youglish-loading { order: 5; }
-      .no-results { order: 6; }
-      .caption-navigation-status { order: 7; }
-      .player-controls { order: 8; }
-      /* Slow is icon-only on phones (aria-label + title stay; the pressed ring shows the state). */
-      .slow-playback-btn .button-label { display: none; }
-    }
-
-    /* Phones: a compact workspace so the video starts as high as possible. */
     @media (max-width: 560px) {
-      .app { padding-left: 8px; padding-right: 8px; }
-      .viewer-header { gap: 10px; padding: 6px 0; }
-      .trainer-stage { gap: 8px; padding-top: 0; }
-      .learning-workspace { padding: 8px; gap: 8px; }
-      .source-row { padding-bottom: 0; border-bottom: 0; }
-      .caption-box { padding: 8px 12px 10px; }
-      .caption-label { flex-wrap: nowrap; margin-bottom: 4px; }
-      .caption-label > span:first-child { flex: 0 0 auto; }
-      .caption-label > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .widget-frame, #youglishWidgetHost { min-height: 205px; }
-      #youglishWidgetHost iframe { min-height: 205px; }
-      .tatoeba-player { min-height: 205px; padding: 18px; }
-      .segmented .ui-button { padding: 0 12px; }
-    }
-
-    /* Very narrow phones: Replay and Repeat keep only their icons so row 2 stays on one line. */
-    @media (max-width: 359px) {
-      #replayBtn .button-label, #repeatCaptionBtn .button-label { display: none; }
-    }
-
-    /*
-     * Phones: All|Saved fills the first row; Save clip and Save to Videos share the second in two equal
-     * columns (Save clip takes the whole row while Save to Videos is hidden).
-     */
-    @media (max-width: 560px) {
-      .example-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-      .example-settings { grid-column: 1 / -1; }
-      .example-mode { display: flex; width: 100%; }
-      .example-actions { display: contents; }
-      .example-actions .ui-button { min-width: 0; padding: 0 10px; gap: 6px; }
-      .example-actions:has(#watchFullVideoBtn[hidden]) #saveExampleBtn { grid-column: 1 / -1; }
-    }
-
-    /* The longer Save to Videos label gets a little more room than Save clip on the narrowest phones. */
-    @media (max-width: 374px) {
-      .example-tools { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
-    }
-
-    /* At 320px the two example buttons keep just their labels. */
-    @media (max-width: 339px) {
-      .example-actions .button-icon { display: none; }
+      .tatoeba-player { padding: 18px; }
     }
   </style>
   <link rel="stylesheet" href="/app-theme.css" />
   <link rel="stylesheet" href="/ui.css" />
   <link rel="stylesheet" href="/site-navigation.css?v=2" />
   <!-- mobile:feedback-style --><link rel="stylesheet" href="/feedback-widget.css" /><!-- /mobile:feedback-style -->
-  <link rel="stylesheet" href="/practice-focus.css" />
+  <link rel="stylesheet" href="/practice-focus.css?v=2" />
   <!-- mobile:runtime --><script src="/trainer-labels.js"></script><!-- /mobile:runtime -->
   <script src="/interface-language.js"></script>
   <script src="/theme-controller.js"></script>
@@ -769,7 +401,7 @@
         </a>
       </nav>
       <div class="site-account">
-        <button aria-label="Change color theme" aria-pressed="false" class="theme-toggle ui-button ui-button--ghost ui-button--icon" data-theme-toggle type="button">
+        <button aria-label="Change color theme" aria-pressed="false" class="theme-toggle ui-button ui-button--ghost ui-button--icon focus-action" data-theme-toggle type="button">
           <svg aria-hidden="true" class="theme-toggle-sun" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.9" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"></path></svg>
           <svg aria-hidden="true" class="theme-toggle-moon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg>
         </button>
@@ -777,20 +409,21 @@
           <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M5 20v-5m7 5V10m7 10V4" /></svg>
           <span data-i18n>Progress</span>
         </a>
-        <a id="loginLink" class="site-account-link ui-button ui-button--sm" href="/login" aria-label="Sign in with Google"><span data-i18n class="site-signin-full">Sign in with Google</span><span data-i18n class="site-signin-short" aria-hidden="true">Sign in</span></a>
+        <a id="loginLink" hidden class="site-account-link ui-button ui-button--sm" href="/login" aria-label="Sign in with Google"><span data-i18n class="site-signin-full">Sign in with Google</span><span data-i18n class="site-signin-short" aria-hidden="true">Sign in</span></a>
       </div>
     </div>
   </header>
   <script type="text/javascript">window.unmumbleLanguage?.bindStatic(document.querySelector(".site-navigation"));</script>
   <main class="app">
     <header class="viewer-header">
-      <button id="backBtn" class="back-button ui-button" type="button" data-tour="trainer-back">
+      <button id="backBtn" class="ui-button focus-action" type="button" aria-label="Back" title="Back" data-tour="trainer-back">
         <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M19 12H5M11 18l-6-6 6-6" /></svg></span>
-        <span data-i18n class="button-label">Back</span>
       </button>
       <div class="viewer-heading">
-        <span data-i18n>Now listening</span>
         <h1 data-i18n lang="en" id="viewerPhrase" class="viewer-phrase" data-tour="trainer-phrase">Loading phrase…</h1>
+        <button id="phraseDetailButton" class="focus-action" type="button" aria-label="Full phrase" title="Full phrase" aria-haspopup="dialog" aria-controls="phraseDetail" hidden>
+          <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg></span>
+        </button>
       </div>
       <button id="addViewerPhraseBtn" class="ui-button focus-action" type="button" aria-label="Add phrase" title="Add phrase" hidden>
         <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></span>
@@ -811,49 +444,25 @@
           </button>
         </div>
       </form>
+      <button id="watchFullVideoBtn" class="ui-button focus-action" type="button" aria-label="Save to Videos" title="Save to Videos" disabled hidden data-tour="save-video">
+        <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 19H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v4.5"/><path d="M9 8.5v6l5-3z" stroke-width="1.45" fill="currentColor"/><path class="video-action" d="M18.5 14.5v7m-3.5-3.5h7" stroke-width="2.1"/></svg></span>
+        <span data-i18n class="button-label">Save to Videos</span>
+      </button>
+      <button id="practiceSettingsButton" class="focus-action" type="button" aria-label="Practice settings" title="Practice settings" aria-haspopup="dialog" aria-controls="practiceSettings">
+        <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h3m4 0h11M3 17h11m4 0h3M10 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm8 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" /></svg></span>
+      </button>
     </header>
 
     <section class="trainer-stage">
-      <div class="learning-workspace ui-card">
-        <div class="source-row">
-          <span data-i18n>Phrase example</span>
-          <fieldset id="sourceSwitch" class="segmented" aria-label="Phrase example">
-            <button class="ui-button ui-button--ghost" type="button" data-source="tatoeba">Tatoeba</button>
-            <button class="ui-button ui-button--ghost" type="button" data-source="youglish">YouGlish</button>
-          </fieldset>
-        </div>
-
-        <div id="exampleTools" class="example-tools" hidden>
-          <div class="example-settings">
-            <fieldset id="exampleMode" class="segmented example-mode" aria-label="Example mode">
-              <button class="ui-button ui-button--ghost" type="button" data-example-mode="all" aria-label="All examples" title="All examples">
-                <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 6h14M5 12h14M5 18h14" /></svg></span>
-                <span data-i18n class="button-label">All</span>
-              </button>
-              <button class="ui-button ui-button--ghost" type="button" data-example-mode="saved" aria-label="Saved examples" title="Saved examples">
-                <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M6 4h12v16l-6-3-6 3V4z" /></svg></span>
-                <span data-i18n class="button-label">Saved</span> <span id="savedExampleCount" class="example-count">0</span>
-              </button>
-            </fieldset>
-          </div>
-          <div class="example-actions">
-            <button id="saveExampleBtn" class="save-example-btn ui-button" type="button" aria-label="Save current clip" title="Save current clip" disabled>
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3z" /></svg></span>
-              <span data-i18n class="button-label">Save clip</span>
-            </button>
-            <button id="watchFullVideoBtn" class="media-full-video-btn ui-button" type="button" aria-label="Save to Videos" title="Save to Videos" disabled hidden data-tour="save-video">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 19H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v4.5"/><path d="M9 8.5v6l5-3z" stroke-width="1.45" fill="currentColor"/><path class="video-action" d="M18.5 14.5v7m-3.5-3.5h7" stroke-width="2.1"/></svg></span>
-              <span data-i18n class="button-label">Save to Videos</span>
-            </button>
-          </div>
-        </div>
-
-        <div id="exampleMessage" class="example-message" role="status"></div>
-
+      <div class="learning-workspace">
         <div class="caption-box">
-          <div class="caption-label">
-            <span data-i18n>Captions</span>
-            <span data-i18n>Tap or click a word, or select a phrase</span>
+          <div id="captionNavigation" role="group" aria-label="Caption navigation" hidden>
+            <button id="prevCaptionBtn" class="ui-button focus-action" type="button" aria-label="Previous caption" title="Previous caption" disabled data-tour="previous-caption">
+              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m15 18-6-6 6-6" /></svg></span>
+            </button>
+            <button id="nextCaptionBtn" class="ui-button focus-action" type="button" aria-label="Next caption" title="Next caption" disabled data-tour="next-caption">
+              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m9 18 6-6-6-6" /></svg></span>
+            </button>
           </div>
           <div data-i18n lang="en" id="captionText" class="caption-text ui-selection-text" data-tour="caption-text">Captions will appear during playback.</div>
           <div id="selectionPreview" class="ui-visually-hidden"></div>
@@ -895,59 +504,33 @@
         </div>
         <span data-i18n id="captionNavigationHint" class="caption-navigation-status">Exact navigation is available when the API provides timing.</span>
 
-        <div id="playerControls" class="player-controls player-toolbar" aria-label="Player navigation and controls">
-          <div id="captionNavigation" class="control-group caption-navigation" aria-label="Caption navigation" hidden>
-            <button id="prevCaptionBtn" class="player-nav ui-button" type="button" aria-label="Previous caption" title="Previous caption" disabled data-tour="previous-caption">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m15 18-6-6 6-6" /></svg></span>
-              <span data-i18n class="button-label">Previous</span>
-            </button>
-            <button id="nextCaptionBtn" class="player-nav ui-button" type="button" aria-label="Next caption" title="Next caption" disabled data-tour="next-caption">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m9 18 6-6-6-6" /></svg></span>
-              <span data-i18n class="button-label">Next</span>
-            </button>
-          </div>
-          <div class="control-group video-navigation" aria-label="Video navigation">
-            <button id="prevVideoBtn" class="player-nav ui-button" type="button" aria-label="Previous video" title="Previous video" data-tour="previous-video">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M6 5v14M18 5l-7 7 7 7" /></svg></span>
-              <span data-i18n class="button-label">Previous</span>
-            </button>
-            <button id="nextVideoBtn" class="player-nav ui-button" type="button" aria-label="Next video" title="Next video" data-tour="next-video">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M18 5v14M6 5l7 7-7 7" /></svg></span>
-              <span data-i18n class="button-label">Next</span>
-            </button>
-          </div>
-          <div class="control-group media-navigation" aria-label="Playback controls">
-            <button id="playPauseBtn" class="player-play ui-button ui-button--primary" type="button" aria-label="Pause playback" title="Pause playback" data-tour="play-pause">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M8 5v14M16 5v14" /></svg></span>
-            </button>
-            <button id="replayBtn" class="ui-button" type="button" aria-label="Replay phrase" title="Replay phrase">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v6h6" /></svg></span>
-              <span data-i18n class="button-label">Replay</span>
-            </button>
-            <button id="repeatCaptionBtn" class="ui-button" type="button" aria-label="Repeat current caption" title="Repeat current caption" aria-pressed="false" disabled hidden>
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m17 2 4 4-4 4M3 6h18M7 22l-4-4 4-4M21 18H3" /></svg></span>
-              <span data-i18n class="button-label">Repeat</span>
-            </button>
-          </div>
-          <div class="control-group playback-settings" aria-label="Playback settings">
-            <label id="accentControl" class="control-select" title="Accent">
-              <span data-i18n class="ui-visually-hidden">Accent</span>
-              <select id="accentSelect" class="ui-select ui-select--control" aria-label="Accent">
-                <option data-i18n value="">All</option>
-                <option value="us">US</option>
-                <option value="uk">UK</option>
-                <option value="aus">AUS</option>
-              </select>
-            </label>
-            <button id="slowPlaybackBtn" class="slow-playback-btn ui-button" type="button" aria-label="Slow playback" title="Slow playback" aria-pressed="false">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg></span>
-              <span data-i18n class="button-label">Slow</span>
-            </button>
-          </div>
+        <div id="playerControls" role="group" aria-label="Player navigation and controls">
+          <button id="slowPlaybackBtn" class="ui-button focus-action" type="button" aria-label="Slow playback" title="Slow playback" aria-pressed="false">
+            <span class="normal-rate">1×</span><span class="slow-rate">0.75×</span>
+          </button>
+          <button id="replayBtn" class="ui-button focus-action" type="button" aria-label="Replay phrase" title="Replay phrase">
+            <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v6h6" /></svg></span>
+          </button>
+          <button id="prevVideoBtn" class="ui-button focus-action" type="button" aria-label="Previous video" title="Previous video" data-tour="previous-video">
+            <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 5v14m14-14L9 12l10 7Z" /></svg></span>
+          </button>
+          <button id="playPauseBtn" class="ui-button ui-button--primary focus-action" type="button" aria-label="Pause playback" title="Pause playback" data-tour="play-pause">
+            <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M8 5v14M16 5v14" /></svg></span>
+          </button>
+          <button id="nextVideoBtn" class="ui-button focus-action" type="button" aria-label="Next video" title="Next video" data-tour="next-video">
+            <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M19 5v14M5 5l10 7-10 7Z" /></svg></span>
+          </button>
+          <button id="repeatCaptionBtn" class="ui-button focus-action" type="button" aria-label="Repeat current caption" title="Repeat current caption" aria-pressed="false" disabled hidden>
+            <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m17 2 4 4-4 4M3 6h18M7 22l-4-4 4-4M21 18H3" /></svg></span>
+          </button>
+          <button id="saveExampleBtn" class="ui-button focus-action" type="button" aria-label="Save current clip" title="Save current clip" disabled>
+            <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4Z" /></svg></span>
+          </button>
         </div>
+        <div id="exampleMessage" class="example-message" role="status"></div>
       </div>
 
-      <aside class="media-panel ui-card" aria-label="Media example" data-tour="trainer-media">
+      <aside class="media-panel" aria-label="Media example" data-tour="trainer-media">
         <div id="mediaFrameSlot" class="media-frame-slot">
           <div id="widgetFrame" class="widget-frame">
           <div id="youglishPlayer" class="youglish-player">
@@ -958,7 +541,6 @@
           <output data-i18n id="fullVideoRestoreStatus" class="video-restore-banner" aria-live="polite" hidden>Restoring video…</output>
           <div id="tatoebaPlayer" class="tatoeba-player" hidden aria-label="Tatoeba audio player">
             <div data-i18n class="tatoeba-kicker">Human-recorded audio</div>
-            <div data-i18n lang="en" id="tatoebaSentence" class="tatoeba-sentence">Looking for a matching recording…</div>
             <input id="tatoebaTimeline" class="tatoeba-timeline" type="range" min="0" max="100" step="1" value="0" aria-label="Audio position" />
             <div class="tatoeba-meta">
               <span id="tatoebaTime">0:00 / 0:00</span>
@@ -975,6 +557,53 @@
       <a data-i18n href="https://policies.google.com/privacy" target="_blank" rel="noopener noreferrer">Google Privacy Policy</a>
     </footer>
   </main>
+
+  <dialog id="practiceSettings" class="focus-panel" aria-labelledby="practiceSettingsTitle">
+    <header>
+      <h2 id="practiceSettingsTitle" data-i18n>Practice settings</h2>
+      <button class="focus-action" type="button" aria-label="Close" title="Close">
+        <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></svg></span>
+      </button>
+    </header>
+    <div class="source-row">
+      <span data-i18n>Source</span>
+      <fieldset id="sourceSwitch" class="segmented" aria-label="Phrase example">
+        <button class="ui-button ui-button--ghost" type="button" data-source="tatoeba">Tatoeba</button>
+        <button class="ui-button ui-button--ghost" type="button" data-source="youglish">YouGlish</button>
+      </fieldset>
+    </div>
+    <label id="accentControl" class="control-select" title="Accent">
+      <span data-i18n>Accent</span>
+      <select id="accentSelect" class="ui-select ui-select--control" aria-label="Accent">
+        <option data-i18n value="">All</option>
+        <option value="us">US</option>
+        <option value="uk">UK</option>
+        <option value="aus">AUS</option>
+      </select>
+    </label>
+    <div id="exampleTools" class="example-settings" hidden>
+      <span data-i18n>Examples</span>
+      <fieldset id="exampleMode" class="segmented" aria-label="Example mode">
+        <button class="ui-button ui-button--ghost" type="button" data-example-mode="all" aria-label="All examples" title="All examples">
+          <span data-i18n class="button-label">All</span>
+        </button>
+        <button class="ui-button ui-button--ghost" type="button" data-example-mode="saved" aria-label="Saved examples" title="Saved examples">
+          <span data-i18n class="button-label">Saved</span> <span id="savedExampleCount" class="example-count">0</span>
+        </button>
+      </fieldset>
+    </div>
+    <p data-i18n>Tap a word to translate it. Select a phrase to listen or add it to your vocabulary.</p>
+  </dialog>
+
+  <dialog id="phraseDetail" class="focus-panel" aria-labelledby="phraseDetailTitle">
+    <header>
+      <h2 id="phraseDetailTitle" data-i18n>Full phrase</h2>
+      <button class="focus-action" type="button" aria-label="Close" title="Close">
+        <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></svg></span>
+      </button>
+    </header>
+    <div></div>
+  </dialog>
 
   <dialog id="trainerSignIn" aria-labelledby="trainerSignInTitle" closedby="any">
     <div class="guest-preview__login">
@@ -996,12 +625,12 @@
   <script src="/youglish-player.js"></script>
   <script src="/youglish-video-restore.js"></script>
   <script src="/video-progress-sync.js"></script>
-  <script src="/practice-focus.js"></script><!-- mobile:media -->
+  <script src="/practice-focus.js?v=2"></script><!-- mobile:media -->
   <script type="module">
     import { observeTextSelection, renderSelectionToolbar } from "/selection-toolbar.js";
     observeTextSelection(el.captionText, {
       capture: captureCaptionSelection,
-      clear: () => { if (practiceView) hideSelectionActions(); },
+      clear: hideSelectionActions,
     });
     mountSelectionToolbar(renderSelectionToolbar);
   </script>
@@ -1031,7 +660,6 @@
 
     const initialViewerParams = new URLSearchParams(window.location.search);
     let fromPractice = initialViewerParams.get("from") === "practice";
-    const practiceView = document.documentElement.dataset.practiceView;
     const GUEST_TRAINER_STORAGE_KEY = "unmumble-trainer-v1:anonymous";
     const LEGACY_GUEST_TRAINER_STORAGE_KEYS = ["connected-speech-trainer-v1:anonymous"];
     const MAX_OBSERVED_CAPTIONS = 200;
@@ -1134,7 +762,7 @@
       history.replaceState(history.state, "", url);
     }
     let trainerTour;
-    let phrasePlayPending = Boolean(practiceView && !fullVideoMode && initialViewerParams.get("play") === "1");
+    let phrasePlayPending = !fullVideoMode && initialViewerParams.get("play") === "1";
     let phrasePlayTimer = null;
     const phrasePlayDelays = [250, 750, 1500];
     let phrasePlayAttempt = 0;
@@ -1200,7 +828,6 @@
       sourceSwitch: document.getElementById("sourceSwitch"),
       youglishPlayer: document.getElementById("youglishPlayer"),
       tatoebaPlayer: document.getElementById("tatoebaPlayer"),
-      tatoebaSentence: document.getElementById("tatoebaSentence"),
       tatoebaTimeline: document.getElementById("tatoebaTimeline"),
       tatoebaTime: document.getElementById("tatoebaTime"),
       tatoebaAttribution: document.getElementById("tatoebaAttribution"),
@@ -1298,10 +925,7 @@
     });
 
     function setButtonLabel(button, label) {
-      if (!button) return;
-      const labelElement = button.querySelector(".button-label");
-      if (labelElement) labelElement.textContent = uiText(label);
-      else button.textContent = uiText(label);
+      button.querySelector(".button-label").textContent = uiText(label);
     }
 
     function setButtonIcon(button, iconName) {
@@ -1468,7 +1092,6 @@
       const saved = currentSavedExample();
       const itemLabel = state.source === "tatoeba" ? "example" : "clip";
       el.saveExampleBtn.classList.toggle("saved", Boolean(saved));
-      setButtonLabel(el.saveExampleBtn, saved ? `Remove ${itemLabel}` : `Save ${itemLabel}`);
       const saveLabel = uiText(saved ? `Remove current ${itemLabel} from saved` : `Save current ${itemLabel}`);
       el.saveExampleBtn.setAttribute("aria-label", saveLabel);
       el.saveExampleBtn.title = saveLabel;
@@ -2217,7 +1840,6 @@
       el.repeatCaptionBtn.disabled = !captionsAvailable;
       if (el.replayBtn) el.replayBtn.disabled = false;
       el.repeatCaptionBtn.setAttribute("aria-pressed", String(repeatCaptionEnabled));
-      setButtonLabel(el.repeatCaptionBtn, "Repeat");
       el.captionNavigationHint.textContent = uiText(state.source !== "youglish"
         ? "Tatoeba does not provide caption history; audio-example navigation is available."
         : (!widget || typeof widget.move !== "function"
@@ -2424,10 +2046,6 @@
       if (window.unmumbleMediaBlocked || !tatoebaTracks.length) return;
       tatoebaIndex = (index + tatoebaTracks.length) % tatoebaTracks.length;
       const track = tatoebaTracks[tatoebaIndex];
-      trainerLabels.delete(el.tatoebaSentence);
-      trainerLabels.delete(el.captionText);
-      el.tatoebaSentence.textContent = track.text;
-      playEnterAnimation(el.tatoebaSentence);
       setTrainerLabel(el.tatoebaAttribution, "Voice: {author} · {license} · Tatoeba", track);
       el.tatoebaAttribution.href = track.attributionUrl || `https://tatoeba.org/en/sentences/show/${track.sentenceId}`;
       el.tatoebaAudio.src = `https://api.tatoeba.org/v1/audios/${encodeURIComponent(track.audioId)}/file`;
@@ -2477,7 +2095,6 @@
       tatoebaTracks = [];
       tatoebaIndex = 0;
       setTrainerLabel(el.captionText, "Finding a matching recording…");
-      setTrainerLabel(el.tatoebaSentence, "Finding a matching recording…");
       el.tatoebaAttribution.textContent = "Tatoeba";
       el.tatoebaAttribution.href = "https://tatoeba.org/";
       updateTatoebaProgress();
@@ -2487,7 +2104,6 @@
       const slowSearch = setTimeout(() => {
         if (requestId !== tatoebaRequest || state.source !== "tatoeba") return;
         setTrainerLabel(el.captionText, "Still searching for a recording…");
-        setTrainerLabel(el.tatoebaSentence, "Still searching for a recording…");
         setTrainerLabel(el.status, "Tatoeba is still searching. You can switch sources at any time.");
       }, 8_000);
       const timeout = setTimeout(() => controller.abort(new DOMException("Tatoeba took too long to respond. Try again later or switch to YouGlish.", "TimeoutError")), 45_000);
@@ -2505,7 +2121,6 @@
         if (requestId !== tatoebaRequest || state.source !== "tatoeba") return;
         tatoebaTracks = orderProviderItems(data.data.flatMap(tatoebaTrack));
         if (!tatoebaTracks.length) {
-          setTrainerLabel(el.tatoebaSentence, "No recordings found.");
           setTrainerLabel(el.status, "No examples found.");
           showNoResults(query);
           return;
@@ -2514,7 +2129,6 @@
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
         if (requestId !== tatoebaRequest || state.source !== "tatoeba") return;
-        setTrainerLabel(el.tatoebaSentence, "Could not load recordings.");
         showWidgetError(error.message || "Tatoeba is temporarily unavailable.");
         console.error(error);
       } finally {
@@ -2712,11 +2326,12 @@
       cancelPhrasePlay();
       trainerTour?.unavailable("No examples found.");
       const shorter = shorterSuggestion(query);
-      setTrainerLabel(el.noResultsText, state.source === "youglish" && !usingSavedExamples()
-        ? "YouGlish found no exact examples for “{query}”."
-        : "{source} found no examples for “{query}”.", { query, source: sourceLabel() });
-      if (practiceView && query === VIEWER_PHRASE) {
+      if (query === VIEWER_PHRASE) {
         setTrainerLabel(el.noResultsText, "{source} found no examples for this phrase.", { source: sourceLabel() });
+      } else {
+        setTrainerLabel(el.noResultsText, state.source === "youglish" && !usingSavedExamples()
+          ? "YouGlish found no exact examples for “{query}”."
+          : "{source} found no examples for “{query}”.", { query, source: sourceLabel() });
       }
       el.noResults.classList.add("visible");
 
@@ -2761,7 +2376,7 @@
     }
 
     function appendCaptionSegment(text, highlighted) {
-      const target = highlighted && practiceView
+      const target = highlighted
         ? el.captionText.appendChild(document.createElement("mark"))
         : el.captionText;
       const parts = String(text).split(/(\s+)/);
@@ -2789,20 +2404,11 @@
       }
     }
 
-    function playEnterAnimation(element) {
-      element.classList.remove("is-entering");
-      element.getBoundingClientRect(); // force a reflow so the animation restarts
-      element.classList.add("is-entering");
-    }
-
     function renderCaption(raw) {
       trainerLabels.delete(el.captionText);
       el.captionText.textContent = "";
-      if (practiceView) {
         el.captionText.classList.toggle("long-caption", cleanCaptionText(raw).length > 100);
-        el.captionText.scrollTop = 0;
-      }
-      playEnterAnimation(el.captionText);
+      el.captionText.scrollTop = 0;
       hideSelectionActions();
       if (!raw) {
         setTrainerLabel(el.captionText, "Captions will appear during playback.");
@@ -2982,7 +2588,7 @@
     let selectionMessageTimer;
     function showSelectionMessage(message, kind = "") {
       clearTimeout(selectionMessageTimer);
-      if (practiceView && kind === "ok") {
+      if (kind === "ok") {
         selectionMessageTimer = setTimeout(() => showSelectionMessage(""), 3200);
       }
       setTrainerLabel(el.selectionMessage, message);
@@ -3009,7 +2615,7 @@
       if (!selected) return;
       // selectionchange fires while dragging, before the pointer is released.
       if (el.selectionActions.hidden) pauseForCaption();
-      if (practiceView && el.translationBox.classList.contains("visible")) hideTranslation();
+      if (el.translationBox.classList.contains("visible")) hideTranslation();
       selectedCaptionText = selected;
       setTrainerLabel(el.selectionPreview, "Selected: “{text}”", { text: selected });
       el.selectionActions.hidden = false;
@@ -3067,7 +2673,7 @@
       showExampleMessage("");
       renderExampleTools();
       cancelPhrasePlay();
-      phrasePlayPending = Boolean(practiceView && state.source === "youglish");
+      phrasePlayPending = state.source === "youglish";
       fetchPhrase(query, true);
       void (isAuthenticated ? resolveViewerPhrase() : resolveGuestViewerPhrase());
     }
@@ -3318,11 +2924,6 @@
       }, options);
     }
 
-    function renderViewerLabel() {
-      const headingLabel = document.querySelector(".viewer-heading span");
-      if (headingLabel) headingLabel.textContent = uiText(fullVideoMode ? "Full video" : "Now listening");
-    }
-
     function applyFullVideoMode() {
       if (isAuthenticated && !fullVideoMode && !accountVideosRequest) {
         accountVideosRequest = loadAccountVideoIds();
@@ -3331,7 +2932,6 @@
         document.body.classList.toggle("full-video-mode", fullVideoMode);
         window.dispatchEvent(new Event("unmumble-full-video-change"));
       }
-      renderViewerLabel();
       if (fullVideoMode) {
         el.viewerPhrase.textContent = fullVideoOrigin.originalQuery;
         document.title = `${fullVideoOrigin.originalQuery} · Full video`;
@@ -4116,25 +3716,23 @@
       hideSelectionActions();
     }
 
-    if (practiceView) {
-      document.addEventListener("click", event => {
-        // An off-target click must not dismiss the guide's To Learn button.
-        if (trainerTour) return;
-        if (signInDialog.contains(event.target) || el.selectionActions.contains(event.target) || el.translationBox.contains(event.target)) return;
-        if (!el.selectionActions.hidden && !nodeInsideCaption(event.target)) clearCaptionSelection();
-        if (el.translationBox.classList.contains("visible")) hideTranslation();
-      }, true);
-      document.addEventListener("keydown", event => {
-        if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
-        if (!el.selectionActions.hidden) clearCaptionSelection();
-        if (el.translationBox.classList.contains("visible")) hideTranslation();
-      });
-      window.addEventListener("blur", () => {
-        setTimeout(() => {
-          if (document.activeElement?.tagName === "IFRAME") clearCaptionSelection();
-        }, 0);
-      });
-    }
+    document.addEventListener("click", event => {
+      // An off-target click must not dismiss the guide's To Learn button.
+      if (trainerTour) return;
+      if (signInDialog.contains(event.target) || el.selectionActions.contains(event.target) || el.translationBox.contains(event.target)) return;
+      if (!el.selectionActions.hidden && !nodeInsideCaption(event.target)) clearCaptionSelection();
+      if (el.translationBox.classList.contains("visible")) hideTranslation();
+    }, true);
+    document.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      if (!el.selectionActions.hidden) clearCaptionSelection();
+      if (el.translationBox.classList.contains("visible")) hideTranslation();
+    });
+    window.addEventListener("blur", () => {
+      setTimeout(() => {
+        if (document.activeElement?.tagName === "IFRAME") clearCaptionSelection();
+      }, 0);
+    });
 
     function translateCaptionWord(event) {
       const wordElement = event.target.closest(".caption-word");
@@ -4156,7 +3754,7 @@
     el.captionText.addEventListener("keyup", captureCaptionSelection);
     function takeCaptionSelection() {
       const text = selectedCaptionText;
-      if (practiceView) clearCaptionSelection();
+      clearCaptionSelection();
       return text;
     }
 
@@ -4510,7 +4108,6 @@
         else trainerLabels.delete(element);
       }
       if (!trainerReady) return;
-      renderViewerLabel();
       renderSource();
       updateAuthLink();
     });

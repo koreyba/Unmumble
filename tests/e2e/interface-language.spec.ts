@@ -35,9 +35,9 @@ test("guests can override browser language and return to automatic across pages"
   await expect(page.locator("#home-try")).toHaveText("Probier einen Ausdruck aus");
   await expect(page.locator(".home-example strong").first()).toHaveText("did you");
   await page.locator(".home-example").first().click();
-  await expect(page.locator("#backBtn")).toHaveText("Zurück");
+  await expect(page.locator("#backBtn")).toHaveAccessibleName("Zurück");
   await expect(page.locator("#viewerPhrase")).toHaveText("did you");
-  await expect(page.locator(".viewer-heading > span")).toHaveText("Du hörst gerade");
+  await expect(page.locator("#practiceSettingsButton")).toHaveAccessibleName("Trainingseinstellungen");
   await expect(page.locator("#playPauseBtn")).toHaveAccessibleName(/Abspielen|Wiedergabe pausieren/);
   await expect(page.locator(".site-primary-link[href='/library']")).toHaveText("Bibliothek");
   await page.goto("/settings");

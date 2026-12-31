@@ -83,7 +83,7 @@ test("All mode accepts the selected punctuation when it appears in the caption",
   assert.match(trainer.controls.captionText.textContent, /that's it, isn't it/);
 });
 
-test("All mode reports no exact example when the last provider clip is loose", async t => {
+test("All mode rejects a loose last clip and reports no results for the current phrase", async t => {
   const trainer = await createTrainer({
     url: "https://listen-to-learn.test/trainer?phrase=it+was+there&phraseId=phrase-1",
   });
@@ -101,5 +101,5 @@ test("All mode reports no exact example when the last provider clip is loose", a
   assert.equal(trainer.widgetCalls.next, 0);
   assert.equal(trainer.widgetCalls.pause, 1);
   assert.equal(trainer.document.getElementById("noResults").classList.contains("visible"), true);
-  assert.match(trainer.document.getElementById("noResultsText").textContent, /no exact examples/i);
+  assert.equal(trainer.document.getElementById("noResultsText").textContent, "YouGlish found no examples for this phrase.");
 });

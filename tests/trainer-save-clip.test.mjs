@@ -106,7 +106,7 @@ test("a signed-in learner's clip is saved through the account API after the phra
     await until(() => !trainer.document.getElementById("trainerProgress").hidden);
     trainer.events.onVideoChange({ trackNumber: 0, video: "abcdefghijk" });
     trainer.document.getElementById("saveExampleBtn").click();
-    await until(() => trainer.document.querySelector("#saveExampleBtn .button-label").textContent === "Remove clip");
+    await until(() => trainer.document.getElementById("saveExampleBtn").getAttribute("aria-label") === "Remove current clip from saved");
     const phraseAdded = account.calls.indexOf("POST /api/phrases");
     const exampleSaved = account.calls.indexOf("POST /api/examples");
     assert.ok(phraseAdded >= 0 && exampleSaved > phraseAdded, `phrase first, then clip: ${account.calls.join(", ")}`);
@@ -116,7 +116,7 @@ test("a signed-in learner's clip is saved through the account API after the phra
     const button = trainer.document.getElementById("saveExampleBtn");
     assert.equal(button.disabled, false);
     button.click();
-    await until(() => button.querySelector(".button-label").textContent === "Save clip");
+    await until(() => button.getAttribute("aria-label") === "Save current clip");
     assert.ok(account.calls.includes("DELETE /api/examples?id=example-1"));
     assert.equal(trainer.document.getElementById("exampleMessage").textContent, "Clip removed from saved examples.");
   } finally {
@@ -135,7 +135,7 @@ test("when adding the phrase fails nothing is saved and the button is usable aga
     await until(() => /Could not add the phrase to To Learn: boom/.test(trainer.document.getElementById("exampleMessage").textContent));
     await until(() => !button.disabled);
     assert.equal(button.hasAttribute("aria-busy"), false);
-    assert.equal(button.querySelector(".button-label").textContent, "Save clip");
+    assert.equal(button.getAttribute("aria-label"), "Save current clip");
     assert.equal(account.calls.includes("POST /api/examples"), false, "no clip may be saved without its phrase");
     assert.equal(new URL(trainer.location()).searchParams.has("phraseId"), false);
     assert.equal(trainer.document.getElementById("exampleMessage").classList.contains("error"), true);

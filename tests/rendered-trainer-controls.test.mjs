@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 
 test("caption controls are visible only for YouGlish", async () => {
   const trainer = await readFile(
@@ -8,7 +9,7 @@ test("caption controls are visible only for YouGlish", async () => {
     "utf8",
   );
 
-  assert.match(trainer, /id="captionNavigation" class="control-group caption-navigation"/);
+  assert.match(trainer, /id="captionNavigation" role="group" aria-label="Caption navigation"/);
   assert.match(trainer, /id="captionNavigationHint" class="caption-navigation-status"/);
   assert.match(trainer, /const captionsAvailable = state\.source === "youglish";/);
   assert.match(trainer, /el\.captionNavigation\.hidden = !captionsAvailable;/);
@@ -16,7 +17,7 @@ test("caption controls are visible only for YouGlish", async () => {
   assert.match(trainer, /el\.repeatCaptionBtn\.hidden = !captionsAvailable;/);
 });
 
-test("mobile example controls align to two columns and collapse Tatoeba actions", async () => {
+test("example filters and video actions are labeled and respect provider availability", async () => {
   const trainer = await readFile(
     new URL("../public/trainer.html", import.meta.url),
     "utf8",
@@ -27,38 +28,14 @@ test("mobile example controls align to two columns and collapse Tatoeba actions"
   assert.doesNotMatch(trainer, /aria-label="Random order"/);
   assert.doesNotMatch(trainer, /aria-label="Ordered"/);
   assert.match(trainer, /id="watchFullVideoBtn"[^>]*aria-label="Save to Videos"[^>]*title="Save to Videos"/);
-  // 44px touch targets come from the kit's md button; small buttons are promoted on touch screens.
-  assert.match(trainer, /\.player-controls \.ui-button \{[\s\S]*?min-width: var\(--control-md\);/);
+  const layout = await readFile(new URL("../public/practice-focus.css", import.meta.url), "utf8");
+  assert.match(layout, /body \.focus-action \{[^}]*min-width: 44px;[^}]*min-height: 44px;/);
   const ui = await readFile(new URL("../public/ui.css", import.meta.url), "utf8");
   assert.match(ui, /@media \(max-width: 760px\), \(pointer: coarse\) \{\s*\.ui-button--sm \{ --ui-height: var\(--control-md\); \}/);
-  assert.match(trainer, /\.segmented \.ui-button \{\s*flex: 1 0 auto;/);
-  // Wider screens: one wrapping row. Phones: All|Saved, then Save clip and Save to Videos side by side;
-  // Save to Videos simply disappears (hidden) when there is nothing to continue and Save clip takes the row.
-  assert.match(
-    trainer,
-    /\.example-tools \{[\s\S]*?display: flex;[\s\S]*?flex-wrap: wrap;[\s\S]*?\.example-settings \{ flex: 0 0 auto; \}/,
-  );
-  assert.match(
-    trainer,
-    /@media \(max-width: 560px\) \{\s*\.example-tools \{ display: grid;[\s\S]*?\.example-actions \{ display: contents; \}\s*\.example-actions \.ui-button \{ min-width: 0; padding: 0 10px; gap: 6px; \}/,
-  );
   assert.match(await readFile(new URL("../public/app-theme.css", import.meta.url), "utf8"), /\[hidden\] \{ display: none !important; \}/);
   assert.match(trainer, /const validYouTubeVideo = isYouGlish && \/\^\[A-Za-z0-9_-\]\{11\}\$\//);
   assert.match(trainer, /const canSaveVideo = validYouTubeVideo && Boolean\(currentYouglishRestoreQuery\);/);
   assert.match(trainer, /button\.hidden = videosLocked \|\| fullVideoMode \|\| !canSaveVideo;/);
-});
-
-test("saved example button names the remove action", async () => {
-  const trainer = await readFile(
-    new URL("../public/trainer.html", import.meta.url),
-    "utf8",
-  );
-
-  assert.match(
-    trainer,
-    /setButtonLabel\(el\.saveExampleBtn, saved \? `Remove \$\{itemLabel\}` : `Save \$\{itemLabel\}`\)/,
-  );
-  assert.doesNotMatch(trainer, /setButtonLabel\(el\.saveExampleBtn, saved \? "Saved"/);
 });
 
 test("YouGlish repeat keeps one stable widget instance", async () => {
@@ -83,10 +60,9 @@ test("trainer owns a compact YouGlish accent selector and slow toggle", async ()
     "utf8",
   );
 
-  const controls = trainer.indexOf('id="playerControls"');
-  const accent = trainer.indexOf('id="accentControl"');
-  const slow = trainer.indexOf('id="slowPlaybackBtn"');
-  assert.ok(controls < accent && accent < slow);
+  const doc = JSDOM.fragment(trainer);
+  assert.ok(doc.querySelector("#practiceSettings #accentControl > #accentSelect"));
+  assert.ok(doc.querySelector("#playerControls > #slowPlaybackBtn"));
   assert.match(trainer, /id="accentSelect"[^>]*aria-label="Accent"/);
   assert.match(trainer, /<option data-i18n value="">All<\/option>/);
   assert.match(trainer, /<option value="us">US<\/option>/);

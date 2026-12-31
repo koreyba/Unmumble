@@ -196,9 +196,11 @@ test("Full Video Mode keeps learning controls and removes result-only controls",
   assert.match(trainer, /id="repeatCaptionBtn"/);
   assert.match(trainer, /id="selectionActions"/);
   assert.match(trainer, /listen: listenToText/);
-  assert.match(trainer, /body\.full-video-mode[^}]*#replayBtn/s);
-  assert.match(trainer, /body\.full-video-mode[^}]*\.video-navigation/s);
-  assert.match(trainer, /body\.full-video-mode[^}]*#exampleTools/s);
+  const layout = await readFile(new URL("../public/practice-focus.css", import.meta.url), "utf8");
+  const hidden = layout.match(/\.full-video-mode :is\(([^)]+)\) \{ display: none; \}/)?.[1].split(", ");
+  for (const id of ["#prevVideoBtn", "#nextVideoBtn", "#replayBtn", "#saveExampleBtn", "#exampleTools"]) {
+    assert.ok(hidden?.includes(id), id);
+  }
   assert.match(trainer, /el\.accentControl\.hidden = tatoeba \|\| fullVideoMode;/);
   assert.doesNotMatch(trainer, /history\.pushState\(\{ fullVideo: true \}/);
 
@@ -221,18 +223,14 @@ test("YouGlish results keep clip filters aligned and save videos without navigat
     "utf8",
   );
 
-  const controls = trainer.indexOf('id="playerControls"');
-  const exampleTools = trainer.indexOf('id="exampleTools"');
-  const saveClip = trainer.indexOf('id="saveExampleBtn"');
-  const watchFullVideo = trainer.indexOf('id="watchFullVideoBtn"');
-  assert.ok(
-    exampleTools < saveClip && saveClip < watchFullVideo && watchFullVideo < controls,
-    "Save to Videos must sit beside Save clip before the shared toolbar",
-  );
+  const doc = JSDOM.fragment(trainer);
+  assert.ok(doc.querySelector(".viewer-header > #watchFullVideoBtn"));
+  assert.ok(doc.querySelector("#playerControls > #saveExampleBtn"));
+  assert.ok(doc.querySelector("#practiceSettings > #exampleTools"));
   assert.doesNotMatch(trainer, /expandMediaBtn|media-expanded|Expand player|Collapse player/);
   assert.doesNotMatch(trainer, /class="media-heading"/);
   assert.doesNotMatch(trainer, /watchLaterBtn|Watch later/i);
-  assert.match(trainer, /Save clip/);
+  assert.equal(doc.querySelector("#saveExampleBtn").getAttribute("aria-label"), "Save current clip");
   assert.match(trainer, /fetch\("\/api\/videos"/);
   assert.match(trainer, /el\.watchFullVideoBtn\.addEventListener\("click", saveCurrentVideo\)/);
   assert.match(trainer, /currentYouglishVideoId/);
@@ -335,8 +333,8 @@ test("MVP UX keeps saved filters global and separates caption/video navigation",
   assert.match(trainer, /repeatCaptionBtn/);
   assert.doesNotMatch(trainer, /captionNavigationMethod/);
   assert.doesNotMatch(trainer, /move\(-5\)/);
-  assert.match(trainer, /class="learning-workspace ui-card"/);
-  assert.match(trainer, /class="media-panel ui-card"/);
+  assert.match(trainer, /class="learning-workspace"/);
+  assert.match(trainer, /class="media-panel"/);
   assert.match(trainer, /id="translationAddBtn"/);
 });
 
@@ -364,7 +362,7 @@ test("Repeat declares an accessible toggle and a stable pressed style", async ()
   assert.match(trainer, /id="repeatCaptionBtn"/);
   assert.match(trainer, /aria-pressed/);
   // Repeat is a toggle: aria-pressed drives the shared pressed look, hover keeps it.
-  assert.match(trainer, /id="repeatCaptionBtn" class="ui-button"[^>]*aria-pressed="false"/);
+  assert.match(trainer, /id="repeatCaptionBtn" class="ui-button focus-action"[^>]*aria-pressed="false"/);
   assert.match(trainer, /el\.repeatCaptionBtn\.setAttribute\("aria-pressed", String\(repeatCaptionEnabled\)\)/);
   assert.match(
     await readFile(new URL("../public/ui.css", import.meta.url), "utf8"),

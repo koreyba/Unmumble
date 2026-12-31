@@ -233,8 +233,7 @@ test("application and Trainer components consume semantic tokens instead of hard
   assert.doesNotMatch(globals, /#12171c|#251b17|#151512|#26171b|#13251f/i);
   assert.match(globals, /\.landing-method \{[^}]*background: var\(--color-method-surface\);[^}]*color: var\(--color-method-text\)/s);
   assert.match(trainer, /\.video-restore-banner \{[^}]*background: var\(--color-sticky-background\)/s);
-  // The Trainer's primary action (Play) uses the shared primary button: blue surface + on-interactive text from ui.css.
-  assert.match(trainer, /id="playPauseBtn" class="player-play ui-button ui-button--primary"/);
+  assert.match(trainer, /id="playPauseBtn" class="ui-button ui-button--primary focus-action"/);
   assert.match(trainer, /<link rel="stylesheet" href="\/ui\.css" \/>/);
 });
 

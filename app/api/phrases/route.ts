@@ -10,11 +10,10 @@ import { cardGroupGuard, editPracticePhrase, personalMeaningJoin, practiceContex
 import { readPracticeCards, savePracticeCards } from "@/lib/vocabulary/practice-cards";
 import { findCard, storageKey } from "@/lib/vocabulary/card-match";
 import { DeepLError, translateEnglishToNativeLanguage } from "@/lib/deepl";
-import { MIN_PRACTICE_TIMESTAMP_MS } from "@/lib/practice-time-groups";
+import { cleanText, parseClientUpdatedAt, practiceStatuses } from "@/lib/vocabulary/practice-input";
+import { parsePracticeMoves, reorderPracticeCards } from "@/lib/vocabulary/practice-order";
 
 export const dynamic = "force-dynamic";
-
-const statuses = new Set(["pick", "to_learn", "learning_now", "learnt"]);
 
 type EmbeddedExampleRow = {
   example_id: string | null;
@@ -132,10 +131,6 @@ async function optionalTranslationForPhrase(text: string, existing = "", request
     console.warn("Translation unavailable; continuing without it:", error.message);
     return { text: existing, pending: true };
   }
-}
-
-function cleanText(value: unknown) {
-  return typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
 }
 
 const catalogMetadataFields = [
@@ -348,15 +343,6 @@ export async function PUT(request: Request) {
   }
 }
 
-function parseClientUpdatedAt(value: unknown, nowMs: number): string | null {
-  if (typeof value !== "string") return null;
-  const parsedMs = Date.parse(value);
-  if (!Number.isFinite(parsedMs) || parsedMs < MIN_PRACTICE_TIMESTAMP_MS || parsedMs > nowMs + 5 * 60_000) {
-    return null;
-  }
-  return new Date(Math.min(parsedMs, nowMs)).toISOString();
-}
-
 function upsertPhraseProgressStatement(
   db: ReturnType<typeof getD1>,
   userId: string,
@@ -383,46 +369,27 @@ export async function PATCH(request: Request) {
       status?: unknown;
       updated_at?: unknown;
       reorders?: unknown;
+      previous_updated_at?: unknown;
     };
     const nowMs = Date.now();
     const createdAt = new Date(nowMs).toISOString();
 
-    if (payload.reorders !== undefined) {
-      if (!Array.isArray(payload.reorders) || payload.reorders.length === 0 || payload.reorders.length > 200) {
-        return Response.json({ error: "Invalid phrase reorder request." }, { status: 400 });
+    const batch = payload.reorders !== undefined;
+    if (batch || payload.previous_updated_at !== undefined) {
+      const entries = parsePracticeMoves(batch ? payload.reorders : [payload], nowMs);
+      if (!entries) return Response.json({ error: "Invalid phrase reorder request." }, { status: 400 });
+      if (!await reorderPracticeCards(getD1(), user.subject, entries)) {
+        return entries.some(entry => entry.previous_updated_at !== undefined)
+          ? Response.json({ error: "Phrase already saved or changed." }, { status: 409 })
+          : Response.json({ error: "Phrase not found." }, { status: 404 });
       }
-      const entries: Array<{ id: string; status: string; updated_at: string }> = [];
-      const seenIds = new Set<string>();
-      for (const raw of payload.reorders) {
-        const entry = raw && typeof raw === "object" ? raw as { id?: unknown; status?: unknown; updated_at?: unknown } : null;
-        const entryId = cleanText(entry?.id);
-        const entryStatus = cleanText(entry?.status);
-        const entryUpdatedAt = parseClientUpdatedAt(entry?.updated_at, nowMs);
-        if (!entryId || seenIds.has(entryId) || !statuses.has(entryStatus) || entryStatus === "pick" || !entryUpdatedAt) {
-          return Response.json({ error: "Invalid phrase reorder request." }, { status: 400 });
-        }
-        seenIds.add(entryId);
-        entries.push({ id: entryId, status: entryStatus, updated_at: entryUpdatedAt });
-      }
-
-      const db = getD1();
-      const statements = [];
-      for (const entry of entries) {
-        const phrase = await readPracticePhrase(db, user.subject, entry.id);
-        if (!phrase || phrase.status !== entry.status) {
-          return Response.json({ error: "Phrase not found." }, { status: 404 });
-        }
-        statements.push(
-          upsertPhraseProgressStatement(db, user.subject, entry.id, entry.status, createdAt, entry.updated_at),
-        );
-      }
-      await db.batch(statements);
-      return Response.json({ ok: true, reorders: entries });
+      const reorders = entries.map(({ id, status, updated_at }) => ({ id, status, updated_at }));
+      return Response.json(batch ? { ok: true, reorders } : { ok: true, ...reorders[0] });
     }
 
     const id = cleanText(payload.id);
     const status = cleanText(payload.status);
-    if (!id || !statuses.has(status)) {
+    if (!id || !practiceStatuses.has(status)) {
       return Response.json({ error: "Invalid phrase status." }, { status: 400 });
     }
 
@@ -440,7 +407,13 @@ export async function PATCH(request: Request) {
     if (!phrase) return Response.json({ error: "Phrase not found." }, { status: 404 });
 
     const reorderingOnly = status === phrase.status && payload.updated_at !== undefined;
-    const translation = status === "pick" || reorderingOnly || phrase.practice_meaning_id === ""
+    if (reorderingOnly && status !== "pick") {
+      const ok = await reorderPracticeCards(db, user.subject, [{ id, status, updated_at: updatedAt }]);
+      return ok
+        ? Response.json({ ok, status, updated_at: updatedAt, translation: phrase.translation, translationPending: false })
+        : Response.json({ error: "Phrase already saved or changed." }, { status: 409 });
+    }
+    const translation = status === "pick" || phrase.practice_meaning_id === ""
       ? { text: phrase.translation, pending: false }
       : await optionalTranslationForPhrase(phrase.text, phrase.translation, request);
     const filling = !phrase.translation && translation.text && status !== "pick";

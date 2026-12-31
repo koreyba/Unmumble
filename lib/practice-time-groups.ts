@@ -175,32 +175,39 @@ export function planPracticeTimeReorder<T extends PracticeTimestampedItem & { id
     return [{ id: draggedId, updated_at: new Date(chosen).toISOString() }];
   }
 
-  // Rare collision fallback: space the bucket's items evenly inside [minMs, maxMs].
-  const orderedIds = [
-    ...siblings.slice(0, targetIndex).map((item) => item.id),
-    draggedId,
-    ...siblings.slice(targetIndex).map((item) => item.id),
-  ];
-  const newestFirstIds = sort === "added_desc" ? orderedIds : [...orderedIds].reverse();
-  const count = newestFirstIds.length;
-  const availableSpan = Math.max(0, maxMs - minMs);
-  const gap = count <= 1
-    ? 0
-    : Math.max(1, Math.min(ONE_MINUTE_MS, Math.floor(availableSpan / (count + 1))));
-  const topMs = bucket === "today"
-    ? maxMs
-    : Math.max(minMs + gap * (count - 1), maxMs - gap);
+  const ordered: (PracticeTimestampedItem & { id: string })[] = [...siblings];
+  ordered.splice(targetIndex, 0, { id: draggedId });
+  if (sort === "added_asc") ordered.reverse();
+  return rebalanceCollision(ordered, draggedId, minMs, maxMs, bucket === "today");
+}
 
-  const existingById = new Map(bucketItems.map((item) => [item.id, item]));
+// Grow a window around the collision only until its neighbours leave room.
+// All-equal and legacy untimed groups can still require the whole bucket.
+function rebalanceCollision(
+  ordered: (PracticeTimestampedItem & { id: string })[],
+  draggedId: string,
+  minMs: number,
+  maxMs: number,
+  today: boolean,
+): PracticeTimeReorderUpdate[] {
+  let start = ordered.findIndex(item => item.id === draggedId);
+  let end = start;
+  let upper = maxMs;
+  let lower = minMs;
+  while (start > 0 || end < ordered.length - 1) {
+    start = Math.max(0, start - 1);
+    end = Math.min(ordered.length - 1, end + 1);
+    upper = start === 0 ? maxMs : Math.min(maxMs, practiceItemTimestampMs(ordered[start - 1]) - 1);
+    lower = end === ordered.length - 1 ? minMs : Math.max(minMs, practiceItemTimestampMs(ordered[end + 1]) + 1);
+    if (upper - lower >= end - start) break;
+  }
+  const gap = Math.max(1, Math.min(ONE_MINUTE_MS, Math.floor((upper - lower) / (end - start + 2))));
+  const topMs = today ? upper : Math.max(lower + gap * (end - start), upper - gap);
   const updates: PracticeTimeReorderUpdate[] = [];
-  for (let index = 0; index < count; index += 1) {
-    const id = newestFirstIds[index];
-    const nextMs = Math.max(minMs, topMs - index * gap);
-    const nextIso = new Date(nextMs).toISOString();
-    const existing = existingById.get(id);
-    if (id === draggedId || !existing || existing.updated_at !== nextIso) {
-      updates.push({ id, updated_at: nextIso });
-    }
+  for (let i = start; i <= end; i++) {
+    const item = ordered[i];
+    const next = new Date(Math.max(lower, topMs - (i - start) * gap)).toISOString();
+    if (item.id === draggedId || item.updated_at !== next) updates.push({ id: item.id, updated_at: next });
   }
   return updates;
 }

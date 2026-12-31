@@ -4,13 +4,15 @@ import { getTodayProgress } from "@/lib/progress/today";
 import { INVALID_TIME_ZONE_ERROR } from "@/lib/vocabulary/page-filters";
 import { getReviewBoard, recordPracticeReviews } from "@/lib/vocabulary/spaced-repetition";
 import { boardAfterCommit } from "./after-commit";
-import { isRating, privateJson, readBoundedId, readErrorContext, readTimeZone, requireSameOrigin } from "./shared";
+import { isRating, privateJson, readBoundedId, readErrorContext, readTimeZone, requireSameOrigin, reviewRequest } from "./shared";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
+  const client = reviewRequest(request, user.subject);
+  if (client instanceof Response) return client;
 
   try {
     const timeZoneValues = new URL(request.url).searchParams.getAll("timeZone");
@@ -35,6 +37,8 @@ export async function POST(request: Request) {
   if (csrfError) return csrfError;
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
+  const client = reviewRequest(request, user.subject);
+  if (client instanceof Response) return client;
 
   try {
     const payload = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -67,7 +71,7 @@ export async function POST(request: Request) {
       return privateJson({ error: item?.error || "Could not save review." }, status);
     }
     const [board, progress] = await Promise.all([
-      boardAfterCommit(db, user.subject, now, timeZone.value),
+      boardAfterCommit(db, user.subject, now, timeZone.value, client.requestId),
       // The review is already saved. Optional feedback must never turn it into a failed write.
       getTodayProgress(db, user.subject, item, timeZone.value, now).catch(() => undefined),
     ]);

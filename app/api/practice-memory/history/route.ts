@@ -9,13 +9,15 @@ import {
   restorePracticeEvent,
 } from "@/lib/vocabulary/spaced-repetition";
 import { boardAfterCommit } from "../after-commit";
-import { isRating, privateJson, readBoundedId, readErrorContext, readTimeZone, requireSameOrigin } from "../shared";
+import { isRating, privateJson, readBoundedId, readErrorContext, readTimeZone, requireSameOrigin, reviewRequest } from "../shared";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
+  const client = reviewRequest(request, user.subject);
+  if (client instanceof Response) return client;
 
   try {
     const params = new URL(request.url).searchParams;
@@ -54,6 +56,8 @@ export async function DELETE(request: Request) {
   if (csrfError) return csrfError;
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
+  const client = reviewRequest(request, user.subject);
+  if (client instanceof Response) return client;
 
   try {
     const payload = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -73,7 +77,7 @@ export async function DELETE(request: Request) {
     if (!deleted) {
       return privateJson({ error: "Practice event not found." }, 404);
     }
-    const board = await boardAfterCommit(db, user.subject, now, timeZone.value);
+    const board = await boardAfterCommit(db, user.subject, now, timeZone.value, client.requestId);
     return privateJson({ ...deleted, ...board });
   } catch (error) {
     console.error("Practice history DELETE failed:", error);
@@ -86,6 +90,8 @@ export async function PATCH(request: Request) {
   if (csrfError) return csrfError;
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
+  const client = reviewRequest(request, user.subject);
+  if (client instanceof Response) return client;
 
   try {
     const payload = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -129,7 +135,7 @@ export async function PATCH(request: Request) {
         restored.reason === "conflict" ? 409 : 404,
       );
     }
-    const board = await boardAfterCommit(db, user.subject, now, timeZone.value);
+    const board = await boardAfterCommit(db, user.subject, now, timeZone.value, client.requestId);
     return privateJson({ restored: true, phraseId: restored.phraseId, eventId: restored.eventId, practice: restored.practice, ...board });
   } catch (error) {
     console.error("Practice history PATCH failed:", error);

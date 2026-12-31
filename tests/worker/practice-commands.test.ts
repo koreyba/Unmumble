@@ -37,12 +37,12 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function send(method: "GET" | "POST" | "DELETE" | "PATCH", body?: object, subject = alice) {
+function send(method: "GET" | "POST" | "DELETE" | "PATCH", body?: object, subject = alice, headers: Record<string, string> = {}) {
   const path = method === "GET" || method === "POST" ? "/api/practice-memory" : "/api/practice-memory/history";
   return { GET, POST, DELETE, PATCH }[method](new Request(origin + path, {
     method,
     headers: {
-      origin, "Content-Type": "application/json",
+      origin, "Content-Type": "application/json", ...headers,
       [AUTHENTICATED_USER_HEADER]: encodeUserContext({ subject, email: "", name: subject }),
     },
     body: body && JSON.stringify({ phraseId, ...body }),
@@ -93,5 +93,53 @@ it("does not confirm a write rejected before commit", async () => {
   expect(response.status).toBe(404);
   expect(await response.json()).not.toHaveProperty("refreshBoard");
   expect(await events()).toEqual([]);
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("echoes an opted-in request ID and leaves recovery to a GET without replaying the write", async () => {
+  const account = { "X-Practice-Account": alice };
+  const headers = () => ({ ...account, "X-Practice-Request": crypto.randomUUID() });
+  const record = vi.spyOn(practice, "recordPracticeReviews");
+  const restore = vi.spyOn(practice, "restorePracticeEvent");
+  const remove = vi.spyOn(practice, "deletePracticeEvent");
+  const read = vi.spyOn(practice, "getReviewBoard");
+  const first = headers();
+  const success = await send("POST", { rating: "good" }, alice, first);
+  const [{ id: eventId }] = await events();
+  expect(await success.json()).toMatchObject({
+    receipt: { requestId: first["X-Practice-Request"] }, result: { ok: true, eventId },
+    board: { upcoming: [{ phraseId }] }, progress: { credited: true },
+  });
+  expect(read).toHaveBeenCalledTimes(1);
+  read.mockRejectedValue(new Error("Board unavailable"));
+  for (const [method, body, result] of [
+    ["POST", { rating: "hard" }, { result: { debounced: true, eventId }, progress: { credited: false } }],
+    ["PATCH", { eventId, rating: "good", expected: { rating: "hard" } }, { restored: true, eventId }],
+    ["DELETE", { eventId }, { deleted: true, eventId }],
+  ] as const) {
+    const current = headers();
+    const response = await send(method, body, alice, current);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      receipt: { requestId: current["X-Practice-Request"] }, ...result, refreshBoard: true,
+    });
+  }
+  expect(record).toHaveBeenCalledTimes(2);
+  expect(restore).toHaveBeenCalledTimes(1);
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(read).toHaveBeenCalledTimes(4);
+  expect(await events()).toEqual([]);
+  read.mockRestore();
+  expect(await (await send("GET", undefined, alice, account)).json()).toMatchObject({ unpracticed: [{ phraseId }] });
+});
+
+it("rejects a stale account on both mutations and the follow-up read", async () => {
+  const stale = { "X-Practice-Account": alice, "X-Practice-Request": crypto.randomUUID() };
+  const read = vi.spyOn(practice, "getReviewBoard");
+  for (const method of ["POST", "GET", "DELETE", "PATCH"] as const) {
+    const body = method === "GET" ? undefined : { rating: "good", expected: { rating: "hard" }, eventId: "other" };
+    expect((await send(method, body, bob, stale)).status).toBe(409);
+  }
+  expect(await events(bob)).toEqual([]);
   expect(read).not.toHaveBeenCalled();
 });

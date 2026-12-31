@@ -79,6 +79,8 @@ for (const signedIn of [false, true]) {
     await expect(page.locator("h1")).toHaveText("a couple of");
     const login = page.locator("#loginLink");
     if (signedIn) {
+      // The login link also starts hidden while Trainer loads the account.
+      await expect(page.locator("#viewerQuery")).toBeEditable();
       await expect(login).toHaveAttribute("hidden", "");
     } else {
       await expect(login).toHaveAttribute("href", /\/sign-in\?returnTo=.*a%2Bcouple%2Bof/);

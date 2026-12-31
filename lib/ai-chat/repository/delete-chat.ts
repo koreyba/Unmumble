@@ -1,8 +1,11 @@
-import { hasActiveTurn, isOwnedChat } from "./chat-write-guards.ts";
+import type { RepositoryContext } from "./context.ts";
+import { repositoryError } from "./errors.ts";
+import { hasActiveTurn, isOwnedChat } from "./chat-access.ts";
 
 const deletableChat = `${isOwnedChat} AND NOT ${hasActiveTurn}`;
 
-export async function deleteOwnedChat(db: D1Database, userId: string, chatId: string, timestamp: string) {
+export async function deleteChat({ db, now }: RepositoryContext, userId: string, chatId: string) {
+  const timestamp = now();
   // Reports reference messages by convention, outside the chat's FK cascades.
   // Gate both writes on the same live lease and classify refusals in this batch.
   const bindings = [chatId, userId, timestamp];
@@ -16,6 +19,6 @@ export async function deleteOwnedChat(db: D1Database, userId: string, chatId: st
     `).bind(...bindings),
     db.prepare(`DELETE FROM ai_chats WHERE ${deletableChat}`).bind(...bindings),
   ]);
-  if (!owned.results.length) return "not_found";
-  return deleted.meta.changes ? "deleted" : "turn_in_progress";
+  if (!owned.results.length) repositoryError("not_found", "Chat not found.");
+  if (!deleted.meta.changes) repositoryError("turn_in_progress", "A reply is still being generated.");
 }

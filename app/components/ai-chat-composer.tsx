@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslate } from "@/app/components/interface-language";
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent } from "react";
 import { ExpandIcon, SendIcon, StopIcon, CloseIcon } from "@/app/components/ai-chat-icons";
 import { Button, IconButton, Notice } from "@/app/components/ui";
 import { editDraft, type ChatDraft, type UpdateDraft } from "@/lib/dictation/draft";
@@ -24,11 +24,10 @@ type AiChatComposerProps = Readonly<{
   dictationLanguage?: string;
   draft: ChatDraft;
   generationConfigured: boolean;
-  jumpToLatest: ReactNode;
   onDraftChange: UpdateDraft;
   onExpand: () => void;
   onRetryRecoverable: () => void;
-  onSend: () => void | Promise<void>;
+  onSend: (draft: ChatDraft) => void | Promise<void>;
   onStop: () => void;
   showRecoverableOutbound: boolean;
   turnBusy: boolean;
@@ -44,7 +43,6 @@ export function AiChatComposer({
   dictationLanguage,
   draft: currentDraft,
   generationConfigured,
-  jumpToLatest,
   onDraftChange,
   onExpand,
   onRetryRecoverable,
@@ -64,25 +62,24 @@ export function AiChatComposer({
     preview, tiny, dictating, recording, controls, cancelDictation, microphone, modelStatus, voiceError,
   } = useComposerVoice({
     currentDraft, onDraftChange, dictationProvider, dictationLanguage, generationConfigured, turnBusy, composerDialog,
+    onSend: sendMessage,
   });
   const multiline = useComposerSize(compactComposer, expandedComposer, preview, dictating, tiny);
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (dictating) return;
-    void onSend();
+  function sendMessage(message: ChatDraft) {
+    if (expanded) closeExpanded();
+    void onSend(message);
     // A mouse click on Send moves focus onto a button that is replaced while the reply
     // streams; hand it back to the field. Touch keeps the keyboard state the user chose.
-    if (!window.matchMedia("(pointer: coarse)").matches) {
+    if (!expanded && !window.matchMedia("(pointer: coarse)").matches) {
       compactComposer.current?.focus({ preventScroll: true });
     }
   }
 
-  function submitExpanded(event: FormEvent) {
+  function submit(event: FormEvent) {
     event.preventDefault();
     if (dictating || !draft.trim() || turnBusy || !generationConfigured) return;
-    closeExpanded();
-    void onSend();
+    sendMessage(currentDraft);
   }
 
   const showExpand = Boolean(draft) && multiline;
@@ -161,7 +158,6 @@ export function AiChatComposer({
               <ExpandIcon />
             </IconButton>
           )}
-          {jumpToLatest}
           {turnBusy ? (
             <IconButton
               className="ai-chat-stop"
@@ -216,7 +212,7 @@ export function AiChatComposer({
               <CloseIcon />
             </IconButton>
           </header>
-          <form className="ai-chat-composer-dialog-editor" onSubmit={submitExpanded}>
+          <form className="ai-chat-composer-dialog-editor" onSubmit={submit}>
             <label className="ai-chat-visually-hidden" htmlFor={`ai-chat-expanded-message-${chatId}`}>
               {t("chat.expandedRequest")}
             </label>

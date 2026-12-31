@@ -50,6 +50,7 @@ test("each released catalog matches the English source", async t => {
     await t.test(file, () => {
       checkCatalog(english, locale);
       assert.deepEqual(variables(locale["chat.dictate"]), ["{seconds}"]);
+      assert.deepEqual(variables(locale["chat.dictateMinutes"]), ["{minutes}"]);
       for (const [id, text] of Object.entries(locale)) {
         if (id.startsWith("chat.")) assert.doesNotMatch(text, /tiny[ -]?asr|deepseek|\bwhisper\b/i, id);
       }

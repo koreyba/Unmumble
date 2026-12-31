@@ -111,8 +111,8 @@ export default function PrivacyPage() {
           Voice input is optional. We ask for microphone access when you start dictating.
           Unmumble downloads and caches the language files in your browser or app, remembers
           your language choice and transcribes speech on your device.
-          Audio stays on the device. Cancel to discard the recording or review the text in your
-          draft and choose whether to send it.
+          Audio stays on the device. You can cancel to discard the recording, stop to edit the
+          text, or choose Stop and send to submit the final text together with your draft.
         </p>
         <p>
           For earlier recordings processed by Cloudflare, we retain the month, duration, rate

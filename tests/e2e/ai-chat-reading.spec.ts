@@ -129,8 +129,8 @@ test("a saved long answer opens at the beginning even with no previous messages"
   expect((await paragraphs.last().boundingBox())!.y).toBeCloseTo(lastTop, 0);
 });
 
-test("the jump button fits between draft and dictation controls on a narrow phone", async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 680 });
+test("the jump button stays centered above the composer as the draft grows", async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 320, height: 680 });
   const detail = chatDetail([chatMessage({
     id: "reply", role: "assistant", sequence: 1, status: "complete",
     content: first + examples + last, clientMessageId: "sent",
@@ -140,15 +140,29 @@ test("the jump button fits between draft and dictation controls on a narrow phon
     generationConfigured: true, chats: [detail], localDictation: { model: "tinyasr-v10", native: "ru" },
   } }));
   await page.goto("/chat?view=focus&chat=chat-1");
-  await page.locator(".ai-chat-composer textarea").fill("One\nTwo");
-  const expand = page.locator(".ai-chat-composer-expand");
+  const composer = page.locator(".ai-chat-composer");
   const jump = page.getByRole("button", { name: "Jump to latest" });
   const language = page.getByRole("button", { name: /Dictation language/ });
-  for (const button of [expand, jump, language]) await expect(button).toBeInViewport({ ratio: 1 });
+  for (const text of ["", "One\nTwo\nThree\nFour"]) {
+    await composer.locator("textarea").fill(text);
+    await expect(jump).toBeInViewport({ ratio: 1 });
+    await expect(language).toBeInViewport({ ratio: 1 });
+    await expect.poll(async () => {
+      const box = (await jump.boundingBox())!;
+      const form = (await composer.boundingBox())!;
+      const log = (await page.getByRole("log").boundingBox())!;
+      return box.y >= log.y + log.height - 1 && box.y + box.height < form.y
+        && Math.abs(box.x + box.width / 2 - form.x - form.width / 2) <= 1;
+    }).toBe(true);
+  }
+  const expand = page.locator(".ai-chat-composer-expand");
+  await expect(expand).toBeInViewport({ ratio: 1 });
   const left = (await expand.boundingBox())!;
-  const center = (await jump.boundingBox())!;
-  expect(left.x + left.width).toBeLessThanOrEqual(center.x);
-  expect(center.x + center.width).toBeLessThanOrEqual((await language.boundingBox())!.x);
+  expect(left.x + left.width).toBeLessThanOrEqual((await language.boundingBox())!.x);
+  await jump.click();
+  await expect(jump).toBeHidden();
+  await expect(page.getByRole("log").locator("p").last()).toBeInViewport({ ratio: 1 });
+  await expect(composer.locator("textarea")).toHaveValue("One\nTwo\nThree\nFour");
 });
 
 test("wide Markdown tables scroll inside the reply and keep readable columns on a narrow phone", async ({ page }) => {

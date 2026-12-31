@@ -131,7 +131,7 @@ body:has(.site-navigation[data-focus]):has(.ai-chat-shell[data-chat-state="signe
   .ai-chat-composer-dialog > header h2 { margin: 0; font-size: 20px; line-height: 1.25; font-weight: 650; letter-spacing: -.03em; }
   .ai-chat-generation-status { border: 0; color: var(--quiet); background: none; }
   .ai-chat-generation-status:not(.busy) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .ai-chat-messages { padding: 24px 6px 20px 2px; gap: 24px; }
+  .ai-chat-messages { padding: 24px 6px 4px 2px; gap: 24px; }
   .ai-chat-message.assistant { padding: 0 8px 0 0; }
   .ai-chat-composer .ai-chat-send:disabled { background: var(--hairline); color: var(--quiet); }
   .ai-chat-composer-region { background: none; border: 0; padding: 12px 2px 2px; }

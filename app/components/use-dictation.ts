@@ -7,6 +7,7 @@ import { dictateLocally, supportsLocalSpeech, type LocalSpeech, type ModelProgre
 import { SPOKEN_PREFIX, voiceId, type ChatDraft, type UpdateDraft } from "@/lib/dictation/draft";
 
 type Phase = "downloading" | "preparing" | "ready" | "idle" | "loading" | "permission" | "recording" | "transcribing";
+type SendDraft = (draft: ChatDraft) => void;
 
 async function transcribe(clip: Blob, signal: AbortSignal) {
   const audio = await encodeRecording(clip);
@@ -35,7 +36,7 @@ export function useDictation(enabled: boolean, draft: ChatDraft, update: UpdateD
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState("");
   const session = useRef<AbortController | null>(null);
-  const finish = useRef<(() => void) | null>(null);
+  const finish = useRef<((send?: SendDraft) => void) | null>(null);
 
   const cancel = useCallback(() => {
     session.current?.abort();
@@ -102,9 +103,15 @@ export function useDictation(enabled: boolean, draft: ChatDraft, update: UpdateD
     setSeconds(0);
     let ticker: number | undefined;
     let deadline: number | undefined;
+    // Only an explicit send applies to this recording. A timeout leaves a draft.
+    let sendAfterStop: SendDraft | undefined;
     try {
       function onReady(stop: () => void) {
-        finish.current = stop;
+        finish.current = send => {
+          finish.current = null;
+          sendAfterStop = send;
+          stop();
+        };
         setPhase("recording");
         const started = performance.now();
         ticker = window.setInterval(() => setSeconds(Math.floor((performance.now() - started) / 1000)), 250);
@@ -144,9 +151,11 @@ export function useDictation(enabled: boolean, draft: ChatDraft, update: UpdateD
       const prefix = draftPrefix(draft.text);
       const next = prefix + result.text;
       if (next.length > AI_CHAT_MESSAGE_MAX_CHARACTERS) return setError("chat.dictationFull");
-      update(next, result.voiceMessageId
+      const voice = result.voiceMessageId
         ? [...(draft.voice ?? []), { id: result.voiceMessageId, start: prefix.length, end: next.length }]
-        : draft.voice);
+        : draft.voice;
+      update(next, voice);
+      sendAfterStop?.({ text: next, voice });
     } catch (reason) {
       if (!signal.aborted) {
         setError(reason instanceof DOMException && reason.name === "NotAllowedError"
@@ -173,6 +182,6 @@ export function useDictation(enabled: boolean, draft: ChatDraft, update: UpdateD
     active, available: supported && enabled && (!local || supportsLocalSpeech()), phase, seconds,
     preview: partial ? draftPrefix(draft.text) + partial : draft.text, language,
     preparing, progress, speak: () => speak.current?.(),
-    start, finish: () => finish.current?.(), cancel, error, dismiss: () => setError(""),
+    start, finish: (send?: SendDraft) => finish.current?.(send), cancel, error, dismiss: () => setError(""),
   };
 }

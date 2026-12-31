@@ -64,10 +64,11 @@ export function useAiChatTurnController({
     return sendMessage({ id: clientMessageId, role: "user", parts: [{ type: "text", text }] });
   }
 
-  async function sendDraft(exercise?: { messageId: string; answer: string }) {
-    const { text, voice } = trimDraft(exercise ? { text: exercise.answer } : draft);
+  async function sendDraft(input: ChatDraft | { messageId: string; answer: string }) {
+    const exercise = "answer" in input;
+    const { text, voice } = trimDraft(exercise ? { text: input.answer } : input);
     if (!text) return;
-    const clientMessageId = exercise ? exerciseAnswerId(exercise.messageId) : voice?.at(-1)?.id ?? crypto.randomUUID();
+    const clientMessageId = exercise ? exerciseAnswerId(input.messageId) : voice?.at(-1)?.id ?? crypto.randomUUID();
     const outbound = { clientMessageId, text, voice };
     if (!begin(clientMessageId, false, outbound)) return;
     if (!exercise) updateDraft("");

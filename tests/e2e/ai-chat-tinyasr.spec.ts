@@ -1,6 +1,6 @@
 import { expectReleased } from "./helpers/microphone";
 import { expect, test, type Page } from "@playwright/test";
-import { chatDetail, mockAuthenticatedChat } from "./helpers/chat";
+import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
 
 test.use({ serviceWorkers: "block" });
 
@@ -15,8 +15,9 @@ async function openLocal(page: Page, native: string) {
   await page.goto("/chat?view=focus&chat=chat-1");
   return {
     field: page.locator(".ai-chat-composer textarea"),
-    mic: page.getByRole("button", { name: "Dictate (up to 30 s)", exact: true }),
+    mic: page.getByRole("button", { name: "Dictate (up to 3 min)", exact: true }),
     stop: page.getByRole("button", { name: "Finish dictation" }),
+    send: page.getByRole("button", { name: "Stop and send", exact: true }),
     cancel: page.getByRole("button", { name: "Cancel dictation" }),
   };
 }
@@ -199,7 +200,7 @@ async function recognizer(page: Page, mode = "auto", native = "ru", cold = false
       let ready = false;
       self.onmessage = ({ data }) => {
         if (!ready) {
-          ready = data.mode === "${mode}" && data.native === "${native}" && data.maxSamples === 480000;
+          ready = data.mode === "${mode}" && data.native === "${native}" && data.maxSamples === 2880000;
           if (${cold}) {
             self.postMessage({ type: "download", loaded: 20000000, total: 40000000 });
             self.postMessage({ type: "preparing" });
@@ -368,6 +369,97 @@ for (const expanded of [false, true]) {
   });
 }
 
+for (const expanded of [false, true]) {
+  test(`Stop and send waits for the final words in the ${expanded ? "expanded" : "compact"} editor`, async ({ page }) => {
+    const posts = await recognizer(page, "auto", "ru", false, true);
+    await testMic(page);
+    const { field, mic, stop, send } = await openLocal(page, "ru");
+    const prefix = expanded ? "One\nTwo " : "";
+    if (expanded) {
+      await field.fill(prefix);
+      await page.getByRole("button", { name: "Expand composer" }).click();
+    }
+    const editor = expanded ? page.getByRole("dialog").locator("textarea") : field;
+    await mic.click();
+    await expect(editor).toHaveValue(prefix + "what does");
+    await expect(stop).toBeInViewport({ ratio: 1 });
+    await expect(send).toBeInViewport({ ratio: 1 });
+    const left = (await stop.boundingBox())!;
+    expect(left.x + left.width).toBeLessThan((await send.boundingBox())!.x);
+    await send.click();
+    await expectReleased(page);
+    await expect(page.locator("html")).toHaveAttribute("data-last-partial", "queued");
+    await expect(send).toBeHidden();
+    expect(posts).toEqual([]);
+    const final = prefix + "what does it mean?";
+    const sent: { content: string; clientMessageId: string }[] = [];
+    await page.route("**/api/ai/chats/chat-1/messages", async route => {
+      const body = route.request().postDataJSON();
+      sent.push(body);
+      if (expanded) return route.fulfill({ status: 403, json: { code: "plan_required" } });
+      const turn = { clientMessageId: body.clientMessageId, status: "complete" as const };
+      const chat = chatDetail([
+        chatMessage({ ...turn, id: "sent", sequence: 1, role: "user", content: body.content }),
+        chatMessage({ ...turn, id: "reply", sequence: 2, role: "assistant", content: "Got it." }),
+      ]);
+      await page.route("**/api/ai/chats/chat-1", r => r.fulfill({ json: { chat } }));
+      return route.fulfill({ contentType: "text/event-stream",
+        body: 'data: {"type":"finish","finishReason":"stop"}\n\ndata: [DONE]\n\n' });
+    });
+    await page.evaluate(() => window.dispatchEvent(new Event("decode-finish")));
+    await expect(page.getByRole("dialog")).toBeHidden();
+    if (expanded) {
+      // The usual pre-generation denial restores the complete dictated draft.
+      await expect(field).toHaveValue(final);
+    } else {
+      await expect(page.locator(".ai-chat-message.user")).toContainText(final);
+      await expect(page.locator(".ai-chat-message.assistant")).toContainText("Got it.");
+      await expect(field).toHaveValue("");
+    }
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ content: final, clientMessageId: expect.stringMatching(/^spoken:/) });
+    expect(sent[0]).not.toHaveProperty("audio");
+    expect(posts.map(url => new URL(url).pathname)).toEqual(["/api/ai/chats/chat-1/messages"]);
+  });
+}
+
+test("cancelling a pending voice send cannot send this or the next recording", async ({ page }) => {
+  const posts = await recognizer(page, "auto", "ru", false, true);
+  await testMic(page);
+  const { field, mic, stop, send, cancel } = await openLocal(page, "ru");
+  await field.fill("Hello");
+  await mic.click();
+  await expect(field).toHaveValue("Hello what does");
+  await send.click();
+  await expect(page.locator("html")).toHaveAttribute("data-last-partial", "queued");
+  await cancel.click();
+  await page.evaluate(() => window.dispatchEvent(new Event("decode-finish")));
+  await expect(field).toHaveValue("Hello");
+  await mic.click();
+  await expect(field).toHaveValue("Hello what does");
+  await stop.click();
+  await expect(page.locator("html")).toHaveAttribute("data-last-partial", "queued");
+  await page.evaluate(() => window.dispatchEvent(new Event("decode-finish")));
+  await expect(field).toHaveValue("Hello what does it mean?");
+  expect(posts).toEqual([]);
+});
+
+for (const final of ["", "x".repeat(4_000)]) {
+  test(`voice send keeps the existing draft when the result is ${final ? "too long" : "empty"}`, async ({ page }) => {
+    const posts = await recognizer(page, "auto", "ru", false, false, { live: "partial", queued: "", final });
+    await testMic(page);
+    const { field, mic, send } = await openLocal(page, "ru");
+    await field.fill("Keep me");
+    await mic.click();
+    await expect(field).toHaveValue("Keep me partial");
+    await send.click();
+    await expect(page.getByText(final ? /Shorten your draft/ : /Could not transcribe/)).toBeVisible();
+    await expect(field).toHaveValue("Keep me");
+    await expectReleased(page);
+    expect(posts).toEqual([]);
+  });
+}
+
 test("local speech keeps one message ID across retries and loses its marker when deleted", async ({ page }) => {
   const posts = await recognizer(page);
   await testMic(page);
@@ -425,7 +517,7 @@ test("shows revisable local text, restores a cancelled draft and never uploads",
 });
 
 for (const [mode, label] of [["native", "Українська"], ["auto", "Auto Українська + English"]]) {
-  test("honors " + label + " in the expanded editor and stops at 30 seconds", async ({ page }) => {
+  test("honors " + label + " in the expanded editor and stops at 3 minutes without sending", async ({ page }) => {
     const posts = await recognizer(page, mode, "uk");
     await testMic(page);
     await page.clock.install();
@@ -444,7 +536,11 @@ for (const [mode, label] of [["native", "Українська"], ["auto", "Auto 
     await expect(editor).toHaveValue("First\nSecond what does");
     await editor.press("Control+Enter");
     await expect(dialog).toBeVisible();
-    await page.clock.fastForward(30_000);
+    await page.clock.fastForward(125_000);
+    await expect(dialog.locator("time")).toHaveText(/2:0[56] \/ 3:00/);
+    await page.clock.fastForward(53_000);
+    await expect(dialog.getByRole("button", { name: "Stop and send" })).toBeVisible();
+    await page.clock.fastForward(2_000);
     await expect(editor).toHaveValue("First\nSecond what does it mean?");
     await expectReleased(page);
     expect(posts).toEqual([]);

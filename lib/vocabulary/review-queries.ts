@@ -1,8 +1,7 @@
 import { activeFields, personalMeaningJoin } from "./card-projection.ts";
-import { scheduleKeys, stateKeys } from "./review-rows.ts";
+import { scheduleKeys } from "./review-rows.ts";
 
 const cardFields = `p.id AS phrase_id, p.text, p.source_type, progress.status, ${activeFields}`;
-const reviewFields = `${cardFields}, ${stateKeys.map(key => `state.${key}`).join(", ")}`;
 const scheduleSql = scheduleKeys.map(key => `state.${key}`).join(", ");
 
 // Visit Learning Now once. Sort new cards separately from scheduled cards.
@@ -28,26 +27,27 @@ export function practicedRowsQuery(
   db: D1Database,
   userId: string,
   statuses: readonly string[],
-  bounds?: { dueBefore: string; practicedBefore?: string },
+  bounds: { dueBefore: string; practicedBefore: string },
 ) {
   const placeholders = statuses.map(() => "?").join(", ");
   return db.prepare(`
-    SELECT ${reviewFields}
+    SELECT ${cardFields}, state.fsrs_stability, state.fsrs_difficulty,
+           json_array(${scheduleSql}) AS schedule
     FROM phrase_practice_state AS state
     JOIN phrase_progress AS progress
       ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
     JOIN phrases AS p ON p.id = progress.phrase_id
     ${personalMeaningJoin}
     WHERE state.user_id = ?
-      ${bounds ? "AND state.next_review_at < ?" : ""}
-      ${bounds?.practicedBefore ? "AND state.last_practiced_at < ?" : ""}
+      AND state.next_review_at < ?
+      AND state.last_practiced_at < ?
       AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
       AND progress.status IN (${placeholders})
   `).bind(
     userId,
     userId,
-    ...(bounds ? [bounds.dueBefore] : []),
-    ...(bounds?.practicedBefore ? [bounds.practicedBefore] : []),
+    bounds.dueBefore,
+    bounds.practicedBefore,
     ...statuses,
   );
 }

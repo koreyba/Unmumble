@@ -3,6 +3,12 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { readVideosSource, readWorkspaceSource } from "./helpers/sources.mjs";
 
+test("the public workspace has no hidden reset of guest progress", async () => {
+  const page = await readWorkspaceSource();
+  // Guest progress is never wiped from a hidden control: there is no "Clear guest data" action.
+  assert.doesNotMatch(page, /Clear guest data|resetGuest/);
+});
+
 test("trainer derives account mode from the optional session and never sends guest mutations to user APIs", async () => {
   const trainer = await readFile(new URL("../public/trainer.html", import.meta.url), "utf8");
 

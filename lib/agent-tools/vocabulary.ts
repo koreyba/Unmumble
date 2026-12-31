@@ -5,6 +5,7 @@ import { practiceDateRange } from "@/lib/vocabulary/page-filters";
 import {
   isVocabularyStoredTimestamp, scopedLegacyMeaningId, VOCABULARY_CATEGORIES, VOCABULARY_LIMITS, type VocabularyCategory,
 } from "@/lib/vocabulary/contracts";
+import { executeStateChange } from "@/lib/vocabulary/change-state";
 import { createVocabularyMutationPlanner, VOCABULARY_BULK_ENTRY_LIMIT } from "@/lib/vocabulary/mutations";
 import { editPracticePhrase, readPracticePhrase } from "@/lib/vocabulary/edit-practice-phrase";
 import { changePracticeMeaning, meaningVersion } from "@/lib/vocabulary/meaning-selection";
@@ -123,8 +124,7 @@ export function vocabularyTools({ db, user, origin }: Pick<ToolContext, "db" | "
       entries.push({ phraseId, text: entry.text, sourceType: entry.sourceType, expectedStoredStatus: entry.status });
     }
     const plan = await planner.planChangeState(subject, { entries, destination });
-    const results = await db.batch(plan.statements);
-    if (results.at(-1)?.meta.changes !== 1) return fail("Vocabulary changed. Refresh before retrying.");
+    if (!await executeStateChange(db, plan)) return fail("Vocabulary changed. Refresh before retrying.");
     return result({ entries: plan.canonicalResult.entries });
   }
 

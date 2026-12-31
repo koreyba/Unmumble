@@ -15,7 +15,7 @@ const LEAD_IN_SECONDS = 0.4;
 
 // Most contracts below are about the return position, so they disable the tail
 // margin to keep the provider sequence synchronous. The tail has its own test.
-const SYNCHRONOUS_RETURN = { REPEAT_TAIL_SECONDS: 0 };
+const SYNCHRONOUS_RETURN = 0;
 
 // YouGlish reports a consumed caption as onCaptionConsumed(N) immediately
 // followed by onCaptionChange(N + 1) that carries the playback position. The
@@ -30,11 +30,11 @@ function consumeInto(trainer, consumedId, nextCaption) {
   trainer.events.onCaptionChange(nextCaption);
 }
 
-async function openTrainer(t, { constants = {}, ...options } = {}) {
+async function openTrainer(t, options = {}) {
   const trainer = await createTrainer({
-    ...options,
     virtualTimers: true,
-    constants: { ...SYNCHRONOUS_RETURN, ...constants },
+    tailSeconds: SYNCHRONOUS_RETURN,
+    ...options,
   });
   t.after(trainer.close);
   return trainer;
@@ -227,26 +227,23 @@ test("Repeat corrects an unexpected landing twice, then follows the caption that
 });
 
 test("Repeat follows the visible caption when the bounded history evicts the looped one", async t => {
-  const trainer = await openTrainer(t, { constants: { MAX_OBSERVED_CAPTIONS: 2 } });
-
-  observeVideo(trainer, "video-a", [
-    caption("a1", 600, "first"),
-    caption("a2", 603, "second"),
-  ]);
-  trainer.controls.previous.click();
-  trainer.events.onCaptionChange(caption("a1", 600, "first"));
+  const trainer = await openTrainer(t);
+  const backlog = Array.from({ length: 200 }, (_, index) =>
+    caption("line-" + index, 600 + index * 3, "line " + index));
+  observeVideo(trainer, "video-a", backlog);
+  trainer.events.onCaptionChange(backlog[0]);
   trainer.controls.repeat.click();
   const movesBefore = trainer.widgetCalls.move.length;
 
-  // The new neighbor pushes the looped first caption out of the two-entry history.
-  consumeInto(trainer, "a1", caption("a3", 607, "third"));
+  // The new neighbor pushes the looped first caption out of the 200-entry history.
+  consumeInto(trainer, "line-0", caption("a3", 1200, "third"));
 
   assert.equal(trainer.widgetCalls.move.length, movesBefore, "no return to a caption that is no longer cached");
   assert.match(trainer.controls.captionText.textContent, /third/);
   assert.equal(trainer.controls.repeat.getAttribute("aria-pressed"), "true");
 
-  consumeInto(trainer, "a3", caption("a4", 611, "fourth"));
-  assertDeltas(trainer.widgetCalls.move.slice(-1), [returnDelta(607, 611)]);
+  consumeInto(trainer, "a3", caption("a4", 1204, "fourth"));
+  assertDeltas(trainer.widgetCalls.move.slice(-1), [returnDelta(1200, 1204)]);
 });
 
 test("a forward wait during a correction does not calibrate the seek lag", async t => {
@@ -371,7 +368,7 @@ test("Repeat falls back to Replay for an untimed first caption without a measure
 });
 
 test("Repeat lets the caption switch settle before returning", async t => {
-  const trainer = await loopingTrainer(t, { constants: { REPEAT_TAIL_SECONDS: 0.02 } });
+  const trainer = await loopingTrainer(t, { tailSeconds: 0.02 });
 
   consumeInto(trainer, "a2", caption("a3", 607, "third"));
   assert.equal(trainer.widgetCalls.move.length, 0, "the return is delayed by the tail margin");

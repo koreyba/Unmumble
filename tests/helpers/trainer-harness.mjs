@@ -22,30 +22,17 @@ export async function liveTraceScenario(id) {
   return scenario;
 }
 
-function overrideConstants(source, constants) {
-  let result = source;
-  for (const [name, value] of Object.entries(constants)) {
-    const pattern = new RegExp(`const ${name} = [^;]+;`);
-    assert.match(result, pattern, `trainer source must declare ${name}`);
-    result = result.replace(pattern, `const ${name} = ${value};`);
-  }
-  return result;
-}
-
 /**
  * Loads public/trainer.html in jsdom with a fake YouGlish widget.
  *
  * `fetchImpl` replaces the default `fetch` (which answers every request with an empty JSON body, i.e. a guest).
- *
- * `constants` overrides `const NAME = value;` declarations in the trainer
- * script, for example timeouts that would otherwise slow down tests.
+ * `tailSeconds` sets the Repeat factory margin without rewriting the page.
  */
 export async function createTrainer({
   autoPlayerReady = true,
   beforeStart,
   virtualTimers = false,
-  constants = {},
-  controlledTimeoutMs = null,
+  tailSeconds,
   fetchImpl = null,
   playError = null,
   requireReadyAndPlayingForMove = false,
@@ -56,28 +43,12 @@ export async function createTrainer({
   const core = await (bundle ??= compileTrainer());
   let nowMs = 1_000;
   let tick;
-  const [rawTrainerSource, navigationSource, videoRestoreSource, videoProgressSyncSource] = await Promise.all([
+  const [html, navigationSource, videoRestoreSource, videoProgressSyncSource] = await Promise.all([
     readFile(trainerPath, "utf8"),
     readFile(navigationPath, "utf8"),
     readFile(videoRestorePath, "utf8"),
     readFile(videoProgressSyncPath, "utf8"),
   ]);
-  const overrides = { ...constants };
-  if (controlledTimeoutMs !== null) overrides.CONTROLLED_CAPTION_TIMEOUT_MS = controlledTimeoutMs;
-  const trainerSource = overrideConstants(rawTrainerSource, overrides);
-  const html = trainerSource
-    .replace(
-      '<script src="/caption-navigation.js"></script>',
-      `<script>${navigationSource}</script>`,
-    )
-    .replace(
-      '<script src="/youglish-video-restore.js"></script>',
-      `<script>${videoRestoreSource}</script>`,
-    )
-    .replace(
-      '<script src="/video-progress-sync.js"></script>',
-      `<script>${videoProgressSyncSource}</script>`,
-    );
   const widgetCalls = {
     close: 0,
     commands: [],
@@ -153,7 +124,14 @@ export async function createTrainer({
 
   const dom = new JSDOM(html, {
     beforeParse(window) {
-      window.eval(core);
+      for (const source of [core, navigationSource, videoRestoreSource, videoProgressSyncSource]) window.eval(source);
+      if (tailSeconds !== undefined) {
+        const trainer = window.UnmumbleTrainer;
+        window.UnmumbleTrainer = {
+          ...trainer,
+          createRepeat: player => trainer.createRepeat(player, { clock: window, tailSeconds }),
+        };
+      }
       if (virtualTimers) tick = trainerClock(window);
       Object.defineProperty(window.performance, "now", {
         configurable: true,

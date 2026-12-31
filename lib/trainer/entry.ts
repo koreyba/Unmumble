@@ -9,3 +9,4 @@ export { saveReturnTo, storePendingSave } from "../pending-save.ts";
 export { createTranslationLookup, savePhrase } from "./selection.ts";
 export { createVideoProgress, cleanFullVideoText } from "./video-progress.ts";
 export { createVideoResume } from "./video-resume.ts";
+export { createRepeat, nextLanding } from "./repeat.ts";

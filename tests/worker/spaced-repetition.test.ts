@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { env } from "cloudflare:workers";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
-import { beforeAll, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { practiceMemoryTools } from "../../lib/agent-tools/practice-memory";
 import { vocabularyTools } from "../../lib/agent-tools/vocabulary";
 import { registerTools } from "../../lib/mcp/server";
@@ -33,7 +33,16 @@ const db = env.DB;
 
 beforeAll(async () => {
   await applyD1Migrations(db, (env as Env & { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS);
+});
+
+beforeEach(async () => {
+  // MCP tools use the server clock even when the underlying query accepts an explicit date.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-23T07:00:00.000Z"));
   await db.batch([
+    // The user cascade test leaves c-temp with a NULL owner.
+    db.prepare("DELETE FROM phrases WHERE owner_id IN ('alice', 'bob', 'temp-user') OR id = 'c-temp'"),
+    db.prepare("DELETE FROM users WHERE id IN ('alice', 'bob', 'temp-user')"),
     db.prepare("INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES ('alice', 'alice@example.org', 'Alice', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'), ('bob', 'bob@example.org', 'Bob', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'), ('temp-user', 'temp@example.org', 'Temp', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')"),
     db.prepare(`INSERT INTO phrases (id, text, pattern, translation, source_type, owner_id, card_key, created_at, updated_at) VALUES
       ('c-to-learn', 'put off', 'put off', 'откладывать', 'custom', 'alice', 'k1', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z'),
@@ -67,6 +76,22 @@ beforeAll(async () => {
       ('temp-user', 'c-temp', 'learning_now', '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z')`),
   ]);
 });
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+async function seedReviewedMeanings() {
+  const first = await recordPracticeReviews(db, "alice", [
+    { phraseId: "c-learn-1", rating: "again", errorContext: "blanked out" },
+    { phraseId: "c-learn-2", rating: "good" },
+  ], new Date("2026-12-02T10:00:00.000Z"));
+  expect(first.recorded).toBe(2);
+  const next = await recordPracticeReviews(db, "alice", [
+    { phraseId: "c-learn-1", rating: "good" },
+  ], new Date("2026-12-02T10:20:00.000Z"));
+  expect(next.recorded).toBe(1);
+}
 
 async function callMcp(name: string, args: object, subject = "alice") {
   const server = new McpServer({ name: "test", version: "1" });
@@ -308,7 +333,7 @@ it("records batches, handles debounce/note-preservation/clock-skew, and keeps in
   expect(clearedNote.updated).toBe(1);
   expect(clearedNote.results[0].practice?.lastErrorContext).toBe("");
 
-  // Restore non-empty note for later tests, then advance past exact 20m boundary.
+  // Restore the note before advancing past exact 20m boundary.
   await recordPracticeReviews(db, "alice", [
     { phraseId: "c-learn-1", rating: "again", errorContext: "blanked out" },
   ], new Date(t0.getTime() + 20 * 60_000 - 1));
@@ -390,6 +415,10 @@ it("keeps concurrent log_practice and deletePracticeEvent consistent and uses th
 });
 
 it("ranks due learning candidates and adds learned cards only on request (never to_learn or future)", async () => {
+  await seedReviewedMeanings();
+  await recordPracticeReviews(db, "alice", [
+    { phraseId: "c-race", rating: "hard", errorContext: "slow" },
+  ], new Date("2026-12-05T10:00:00.000Z"));
   await recordPracticeReviews(db, "alice", [
     { phraseId: "c-learned-1", rating: "good" },
   ], new Date("2026-12-01T12:00:00.000Z"));
@@ -419,8 +448,8 @@ it("ranks due learning candidates and adds learned cards only on request (never 
 
   const truncated = await getReviewCandidates(db, "alice", { limit: 1, includeNew: false, now });
   expect(truncated.candidates).toHaveLength(1);
-  expect(truncated.counts.dueLearning).toBeGreaterThan(1);
-  expect(truncated.counts.newLearning).toBeGreaterThan(0);
+  expect(truncated.counts.dueLearning).toBe(4);
+  expect(truncated.counts.newLearning).toBe(4);
 
   const withoutLearned = await getReviewCandidates(db, "alice", { includeNew: false, now });
   expect(withoutLearned.candidates.every(c => c.category === "learning" && c.reason !== "new")).toBe(true);
@@ -438,6 +467,10 @@ it("ranks due learning candidates and adds learned cards only on request (never 
 });
 
 it("paginates history, reverts errors accurately across middle/first/last deletes, and enforces MCP validation", async () => {
+  await seedReviewedMeanings();
+  await recordPracticeReviews(db, "alice", [
+    { phraseId: "c-learn-3", rating: "again", errorContext: "total miss" },
+  ], new Date("2026-12-02T12:00:00.000Z"));
   const history1 = await callMcp("get_practice_history", { phraseId: "c-learn-1", limit: 1 });
   expect(history1.isError).not.toBe(true);
   const page1 = history1.structuredContent as {
@@ -589,13 +622,21 @@ it("enforces SQLite CHECK constraints, cascades user/phrase deletes, and isolate
     ) VALUES ('alice', 'c-to-learn', 2, 1, 0, 0, 0, '', 'again', '2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z', 2, 1, 5, 1, 0, 1, 0, 'review', '2026-12-01T00:00:00.000Z')`,
   ).run()).rejects.toThrow();
 
-  // Custom phrase delete cascades.
+  // Both rows must exist before checking their cascades.
+  const seeded = await recordPracticeReviews(db, "alice", [
+    { phraseId: "c-delete-me", rating: "easy" },
+  ], new Date("2026-12-01T12:00:00.000Z"));
+  expect(seeded.recorded).toBe(1);
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_state WHERE user_id = 'alice' AND phrase_id = 'c-delete-me'").first("n")).toBe(1);
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_events WHERE user_id = 'alice' AND phrase_id = 'c-delete-me'").first("n")).toBe(1);
   await db.prepare("DELETE FROM phrases WHERE id = 'c-delete-me' AND owner_id = 'alice'").run();
   expect(await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_state WHERE user_id = 'alice' AND phrase_id = 'c-delete-me'").first("n")).toBe(0);
   expect(await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_events WHERE user_id = 'alice' AND phrase_id = 'c-delete-me'").first("n")).toBe(0);
 
   // User delete cascades.
   await recordPracticeReviews(db, "temp-user", [{ phraseId: "c-temp", rating: "good" }], new Date("2026-12-01T12:00:00.000Z"));
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_state WHERE user_id = 'temp-user'").first("n")).toBe(1);
+  expect(await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_events WHERE user_id = 'temp-user'").first("n")).toBe(1);
   await db.prepare("DELETE FROM users WHERE id = 'temp-user'").run();
   expect(await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_state WHERE user_id = 'temp-user'").first("n")).toBe(0);
   expect(await db.prepare("SELECT COUNT(*) AS n FROM phrase_practice_events WHERE user_id = 'temp-user'").first("n")).toBe(0);

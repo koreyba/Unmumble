@@ -1,15 +1,11 @@
-import {
-  AI_CHAT_LIMITS,
-  AI_CHAT_TITLE_MAX_CHARACTERS,
-  isMeaningMode,
-  type AiChatMeaningMode,
-  type AiChatTargetInput,
-} from "./contracts.ts";
-import {
-  createVocabularyPracticeReader,
-  VocabularyPracticeReaderError,
-  type VocabularyPracticeTargetDraft,
-} from "../vocabulary/practice-reader.ts";
+import { AI_CHAT_LIMITS } from "./contracts.ts";
+import { createVocabularyPracticeReader } from "../vocabulary/practice-reader.ts";
+import { cleanSingleLine } from "./repository/chat-text.ts";
+import { touchChat } from "./repository/chat-activity.ts";
+import { createChat } from "./repository/create-chat.ts";
+import { deleteChat } from "./repository/delete-chat.ts";
+import { renameChat } from "./repository/rename-chat.ts";
+import { replacePracticeItems } from "./repository/chat-targets.ts";
 import { parseAiChatTerminalTelemetry, serializeAiChatTerminalTelemetry } from "./terminal-telemetry.ts";
 import { voiceId } from "../dictation/draft.ts";
 import { markDictationSent } from "../dictation/usage.ts";
@@ -17,7 +13,6 @@ import { prepareChatUsage } from "../progress/chat-usage.ts";
 import type { AiChatConfiguredProvenance, AiChatMessage, AiChatAssistantAttempt, AiChatTurn } from "./repository/models.ts";
 import type { RepositoryOptions } from "./repository/context.ts";
 import { repositoryError } from "./repository/errors.ts";
-import { deleteOwnedChat } from "./repository/delete-chat.ts";
 import { hasActiveTurn, isOwnedChat, requireOwnedChat } from "./repository/chat-access.ts";
 import {
   getChatAfterRecovery,
@@ -38,53 +33,7 @@ export { AI_CHAT_LIST_LIMIT } from "./repository/chat-queries.ts";
 export { AI_CHAT_MESSAGE_LIST_LIMIT } from "./repository/messages.ts";
 export { AiChatRepositoryError, type AiChatRepositoryErrorCode } from "./repository/errors.ts";
 export type * from "./repository/models.ts";
-
-export const AI_CHAT_ACCOUNT_LIMIT = 100;
-
-type TargetDraft = VocabularyPracticeTargetDraft;
-
-type CreatedTargetDraft = TargetDraft & { id: string };
-
-type CreatedChatPayloadRow = {
-  chat_id: string;
-  chat_title: string;
-  explanation_language: string;
-  chat_created_at: string;
-  chat_updated_at: string;
-  target_id: string | null;
-  target_phrase_id: string | null;
-  target_text_snapshot: string | null;
-  target_meaning_mode: AiChatMeaningMode | null;
-  target_selected_meaning_id: string | null;
-  target_selected_meaning_snapshot: string | null;
-  target_created_at: string | null;
-  target_updated_at: string | null;
-  message_id: string | null;
-  message_role: "user" | "assistant" | null;
-  message_sequence: number | null;
-  message_content: string | null;
-  message_status: "complete" | "pending" | "failed" | null;
-  message_practice_context_json: string | null;
-  message_client_message_id: string | null;
-  message_provider: string | null;
-  message_model: string | null;
-  message_usage_json: string | null;
-  message_error_code: string | null;
-  message_created_at: string | null;
-  message_updated_at: string | null;
-};
-
-function cleanSingleLine(value: string) {
-  return value.normalize("NFKC").trim().replace(/\s+/gu, " ");
-}
-
-function cleanContext(value: string) {
-  return value.normalize("NFKC").trim().replace(/\r\n?/gu, "\n");
-}
-
-function truncateCharacters(value: string, maximum: number) {
-  return [...value].slice(0, maximum).join("");
-}
+export { AI_CHAT_ACCOUNT_LIMIT } from "./repository/create-chat.ts";
 
 function cleanConfiguredProvenance(
   value: AiChatConfiguredProvenance | undefined,
@@ -101,12 +50,6 @@ function defaultCreateId(kind: "chat" | "target" | "message" | "attempt") {
   return `${kind}-${crypto.randomUUID()}`;
 }
 
-function deriveTitle(targets: readonly TargetDraft[]) {
-  if (!targets.length) return "New vocabulary practice";
-  const first = truncateCharacters(targets[0].text, 72);
-  return targets.length === 1 ? first : `${first} +${targets.length - 1}`;
-}
-
 export function createAiChatRepository(
   db: D1Database,
   options: RepositoryOptions = {},
@@ -117,333 +60,6 @@ export function createAiChatRepository(
     meaningsPerTarget: AI_CHAT_LIMITS.meaningsPerTarget,
   });
   const context = { db, now, createId, practiceReader, replySlotId: options.replySlotId };
-
-  async function resolveTarget(userId: string, input: AiChatTargetInput): Promise<TargetDraft> {
-    const meaningMode: unknown = input.meaningMode;
-    if (!isMeaningMode(meaningMode)) {
-      repositoryError("invalid_target", "Unsupported meaning mode.");
-    }
-    if (input.source === "ad_hoc") {
-      const text = cleanSingleLine(input.text);
-      if (
-        !text
-        || [...text].length > AI_CHAT_LIMITS.targetTextCharacters
-        || meaningMode === "selected"
-      ) {
-        repositoryError("invalid_target", "Invalid ad-hoc target.");
-      }
-      return {
-        phraseId: null,
-        text,
-        meaningMode,
-        selectedMeaningId: null,
-        selectedMeaningSnapshot: "",
-      };
-    }
-
-    try {
-      return await practiceReader.resolveSavedTarget(userId, {
-        phraseId: input.phraseId,
-        meaningMode,
-        selectedMeaningId: input.selectedMeaningId,
-      });
-    } catch (error) {
-      if (error instanceof VocabularyPracticeReaderError) {
-        repositoryError(error.code, error.message);
-      }
-      throw error;
-    }
-  }
-
-  async function resolveTargets(userId: string, targets: readonly AiChatTargetInput[]) {
-    if (targets.length > AI_CHAT_LIMITS.targetCount) {
-      repositoryError("target_limit", "Too many practice targets.");
-    }
-    const resolved: TargetDraft[] = [];
-    // Resolved one by one on purpose: the first invalid target decides the error, deterministically.
-    for (const target of targets) resolved.push(await resolveTarget(userId, target)); // NOSONAR
-    return resolved;
-  }
-
-  function targetInsert(chatId: string, target: TargetDraft, timestamp: string) {
-    return db.prepare(`
-      INSERT INTO ai_chat_practice_items (
-        id, chat_id, phrase_id, text_snapshot, meaning_mode, selected_meaning_id,
-        selected_meaning_snapshot, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).bind(
-      createId("target"),
-      chatId,
-      target.phraseId,
-      target.text,
-      target.meaningMode,
-      target.selectedMeaningId,
-      target.selectedMeaningSnapshot,
-      timestamp,
-      timestamp,
-    );
-  }
-
-  function createTargetInsert(
-    userId: string,
-    chatId: string,
-    target: CreatedTargetDraft,
-    timestamp: string,
-  ) {
-    return db.prepare(`
-      INSERT INTO ai_chat_practice_items (
-        id, chat_id, phrase_id, text_snapshot, meaning_mode, selected_meaning_id,
-        selected_meaning_snapshot, created_at, updated_at
-      )
-      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
-      WHERE EXISTS (
-        SELECT 1 FROM ai_chats WHERE id = ? AND user_id = ?
-      )
-    `).bind(
-      target.id,
-      chatId,
-      target.phraseId,
-      target.text,
-      target.meaningMode,
-      target.selectedMeaningId,
-      target.selectedMeaningSnapshot,
-      timestamp,
-      timestamp,
-      chatId,
-      userId,
-    );
-  }
-
-  async function createdChatPayloadMatches(input: {
-    userId: string;
-    chatId: string;
-    title: string;
-    explanationLanguage: string;
-    timestamp: string;
-    targets: readonly CreatedTargetDraft[];
-    openingMessageId: string | null;
-    openingMessage: string;
-  }) {
-    const result = await db.prepare(`
-      SELECT
-        chats.id AS chat_id,
-        chats.title AS chat_title,
-        chats.explanation_language,
-        chats.created_at AS chat_created_at,
-        chats.updated_at AS chat_updated_at,
-        items.id AS target_id,
-        items.phrase_id AS target_phrase_id,
-        items.text_snapshot AS target_text_snapshot,
-        items.meaning_mode AS target_meaning_mode,
-        items.selected_meaning_id AS target_selected_meaning_id,
-        items.selected_meaning_snapshot AS target_selected_meaning_snapshot,
-        items.created_at AS target_created_at,
-        items.updated_at AS target_updated_at,
-        messages.id AS message_id,
-        messages.role AS message_role,
-        messages.sequence AS message_sequence,
-        messages.content AS message_content,
-        messages.status AS message_status,
-        messages.practice_context_json AS message_practice_context_json,
-        messages.client_message_id AS message_client_message_id,
-        messages.provider AS message_provider,
-        messages.model AS message_model,
-        messages.usage_json AS message_usage_json,
-        messages.error_code AS message_error_code,
-        messages.created_at AS message_created_at,
-        messages.updated_at AS message_updated_at
-      FROM ai_chats AS chats
-      LEFT JOIN ai_chat_practice_items AS items ON items.chat_id = chats.id
-      LEFT JOIN ai_chat_messages AS messages ON messages.chat_id = chats.id
-      WHERE chats.id = ? AND chats.user_id = ?
-    `).bind(input.chatId, input.userId).all<CreatedChatPayloadRow>();
-    if (!result.results.length) return false;
-
-    const targetRows = new Map<string, CreatedChatPayloadRow>();
-    const messageRows = new Map<string, CreatedChatPayloadRow>();
-    for (const row of result.results) {
-      if (
-        row.chat_id !== input.chatId
-        || row.chat_title !== input.title
-        || row.explanation_language !== input.explanationLanguage
-        || row.chat_created_at !== input.timestamp
-        || row.chat_updated_at !== input.timestamp
-      ) {
-        return false;
-      }
-      if (row.target_id) targetRows.set(row.target_id, row);
-      if (row.message_id) messageRows.set(row.message_id, row);
-    }
-    if (targetRows.size !== input.targets.length) return false;
-    for (const target of input.targets) {
-      const row = targetRows.get(target.id);
-      if (
-        !row
-        || row.target_phrase_id !== target.phraseId
-        || row.target_text_snapshot !== target.text
-        || row.target_meaning_mode !== target.meaningMode
-        || row.target_selected_meaning_id !== target.selectedMeaningId
-        || row.target_selected_meaning_snapshot !== target.selectedMeaningSnapshot
-        || row.target_created_at !== input.timestamp
-        || row.target_updated_at !== input.timestamp
-      ) {
-        return false;
-      }
-    }
-
-    if (!input.openingMessageId) return messageRows.size === 0;
-    if (messageRows.size !== 1) return false;
-    const message = messageRows.get(input.openingMessageId);
-    return Boolean(
-      message
-      && message.message_role === "assistant"
-      && Number(message.message_sequence) === 1
-      && message.message_content === input.openingMessage
-      && message.message_status === "complete"
-      && message.message_practice_context_json === "[]"
-      && message.message_client_message_id === `opening:${input.chatId}`
-      && message.message_provider === null
-      && message.message_model === null
-      && message.message_usage_json === null
-      && message.message_error_code === null
-      && message.message_created_at === input.timestamp
-      && message.message_updated_at === input.timestamp
-    );
-  }
-
-  async function renameChat(userId: string, chatId: string, title: string) {
-    const cleaned = truncateCharacters(cleanSingleLine(title), AI_CHAT_TITLE_MAX_CHARACTERS);
-    // A rename is not activity: updated_at keeps ordering the list by real conversation.
-    const result = await db.prepare(`
-      UPDATE ai_chats SET title = ? WHERE id = ? AND user_id = ?
-    `).bind(cleaned, chatId, userId).run();
-    if (Number(result.meta.changes || 0) === 0) repositoryError("not_found", "Chat not found.");
-    const summary = await getChatSummary(db, userId, chatId);
-    if (!summary) repositoryError("not_found", "Chat not found.");
-    return summary;
-  }
-
-  async function deleteChat(userId: string, chatId: string) {
-    const outcome = await deleteOwnedChat(db, userId, chatId, now());
-    if (outcome === "not_found") repositoryError("not_found", "Chat not found.");
-    if (outcome === "turn_in_progress") repositoryError("turn_in_progress", "A reply is still being generated.");
-  }
-
-  async function createChat(
-    userId: string,
-    input: {
-      targets?: readonly AiChatTargetInput[];
-      explanationLanguage?: string;
-      openingMessage?: string;
-    } = {},
-  ) {
-    const targets = await resolveTargets(userId, input.targets || []);
-    const timestamp = now();
-    const chatId = createId("chat");
-    const language = truncateCharacters(cleanSingleLine(input.explanationLanguage || "ru"), 35) || "ru";
-    const title = deriveTitle(targets);
-    const openingMessage = input.openingMessage === undefined
-      ? ""
-      : cleanContext(input.openingMessage);
-    if ([...openingMessage].length > AI_CHAT_LIMITS.messageCharacters) {
-      repositoryError("invalid_target", "Opening message is too long.");
-    }
-    const createdTargets = targets.map((target): CreatedTargetDraft => ({
-      id: createId("target"),
-      ...target,
-    }));
-    const openingMessageId = openingMessage ? createId("message") : null;
-    const statements = [
-      db.prepare(`
-        INSERT INTO ai_chats (
-          id, user_id, title, explanation_language, created_at, updated_at
-        )
-        SELECT ?, ?, ?, ?, ?, ?
-        WHERE (
-          SELECT COUNT(*) FROM ai_chats WHERE user_id = ?
-        ) < ?
-      `).bind(
-        chatId,
-        userId,
-        title,
-        language,
-        timestamp,
-        timestamp,
-        userId,
-        AI_CHAT_ACCOUNT_LIMIT,
-      ),
-      ...createdTargets.map((target) => createTargetInsert(userId, chatId, target, timestamp)),
-    ];
-    if (openingMessage) {
-      statements.push(db.prepare(`
-        INSERT INTO ai_chat_messages (
-          id, chat_id, role, sequence, content, status, practice_context_json,
-          client_message_id, provider, model, usage_json, error_code, created_at, updated_at
-        )
-        SELECT ?, ?, 'assistant', 1, ?, 'complete', '[]', ?,
-          NULL, NULL, NULL, NULL, ?, ?
-        WHERE EXISTS (
-          SELECT 1 FROM ai_chats WHERE id = ? AND user_id = ?
-        )
-      `).bind(
-        openingMessageId,
-        chatId,
-        openingMessage,
-        `opening:${chatId}`,
-        timestamp,
-        timestamp,
-        chatId,
-        userId,
-      ));
-    }
-    let results: D1Result<unknown>[];
-    try {
-      results = await db.batch(statements);
-    } catch (error) {
-      const exactPayloadCommitted = await createdChatPayloadMatches({
-        userId,
-        chatId,
-        title,
-        explanationLanguage: language,
-        timestamp,
-        targets: createdTargets,
-        openingMessageId,
-        openingMessage,
-      });
-      if (!exactPayloadCommitted) throw error;
-      const recovered = await getChatAfterRecovery(context, userId, chatId);
-      if (!recovered) repositoryError("conflict", "Chat could not be recovered.");
-      return recovered;
-    }
-    if (Number(results[0]?.meta.changes || 0) !== 1) {
-      repositoryError("conflict", "Chat account limit reached.");
-    }
-    const chat = await getChatAfterRecovery(context, userId, chatId);
-    if (!chat) repositoryError("conflict", "Chat could not be persisted.");
-    return chat;
-  }
-
-  async function replacePracticeItems(
-    userId: string,
-    chatId: string,
-    inputs: readonly AiChatTargetInput[],
-  ) {
-    await requireOwnedChat(db, userId, chatId);
-    const targets = await resolveTargets(userId, inputs);
-    const timestamp = now();
-    await db.batch([db.prepare(`
-        DELETE FROM ai_chat_practice_items
-        WHERE chat_id = ?
-          AND EXISTS (
-            SELECT 1 FROM ai_chats WHERE ai_chats.id = ? AND ai_chats.user_id = ?
-          )
-      `).bind(chatId, chatId, userId),
-      ...targets.map((target) => targetInsert(chatId, target, timestamp)),
-      db.prepare("UPDATE ai_chats SET updated_at = ? WHERE id = ? AND user_id = ?")
-        .bind(timestamp, chatId, userId),
-    ]);
-    return practiceReader.readCurrentItems(userId, chatId);
-  }
 
   async function reuseTurn(
     userId: string,
@@ -542,8 +158,7 @@ export function createAiChatRepository(
           timestamp,
           userId,
         ),
-        db.prepare("UPDATE ai_chats SET updated_at = ? WHERE id = ? AND user_id = ?")
-          .bind(timestamp, chatId, userId),
+        touchChat(db, userId, chatId, timestamp),
       ]);
     } catch {
       const raced = await findTurn(db, userId, chatId, input.clientMessageId);
@@ -655,8 +270,7 @@ export function createAiChatRepository(
         ...(voiceId(input.clientMessageId)
           ? [markDictationSent(db, userId, input.clientMessageId, timestamp, input.content)]
           : []),
-        db.prepare("UPDATE ai_chats SET updated_at = ? WHERE id = ? AND user_id = ?")
-          .bind(timestamp, chatId, userId),
+        touchChat(db, userId, chatId, timestamp),
       ]);
     } catch (error) {
       const raced = await findTurn(db, userId, chatId, input.clientMessageId);
@@ -1123,8 +737,8 @@ export function createAiChatRepository(
   return {
     beginTurn,
     cancelTurn,
-    createChat,
-    deleteChat,
+    createChat: createChat.bind(null, context),
+    deleteChat: deleteChat.bind(null, context),
     failTurn,
     finishTurn,
     getCanonicalHistory: getCanonicalHistory.bind(null, db),
@@ -1133,7 +747,7 @@ export function createAiChatRepository(
     getGenerationSettings: getGenerationSettings.bind(null, db),
     getCurrentPracticeItems: getCurrentPracticeItems.bind(null, context),
     listChats: listChats.bind(null, db),
-    renameChat,
-    replacePracticeItems,
+    renameChat: renameChat.bind(null, db),
+    replacePracticeItems: replacePracticeItems.bind(null, context),
   };
 }

@@ -1044,6 +1044,7 @@
     const {
       createGuestLibrary, GUEST_LIBRARY_STORAGE_KEY, LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
       guestPhraseKey, guestCards, loadGuestLibrary, parseVideoTime,
+      createTranslationLookup, savePhrase, saveReturnTo, storePendingSave,
     } = window.UnmumbleTrainer;
 
     let STORAGE_KEY = GUEST_TRAINER_STORAGE_KEY;
@@ -1125,7 +1126,7 @@
     const FULL_VIDEO_RESUME_MAX_MOVE_ATTEMPTS = 3;
     let activeTranslation = null;
     let pronunciation = null;
-    const translationCache = new Map();
+    const translations = createTranslationLookup();
     let examplesRequest = 0;
     let youglishHasFetched = false;
     let youglishScriptLoading = false;
@@ -3030,28 +3031,6 @@
       el.translationFeedback.classList.remove("error");
     }
 
-    function translationCacheKey(source, normalizedContext) {
-      return `${source.toLocaleLowerCase("en")}\u0000${normalizedContext}`;
-    }
-
-    async function requestTranslation(source, context, signal) {
-      const key = translationCacheKey(source, context);
-      if (translationCache.has(key)) return translationCache.get(key);
-      const response = await fetch("/api/translate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: JSON.stringify({ text: source, context }),
-        signal,
-      });
-      const data = await response.json().catch(() => null);
-      if (signal.aborted) return;
-      if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
-      if (!data?.translation) throw new Error("DeepL returned an empty translation.");
-      translationCache.set(key, data.translation);
-      if (translationCache.size > 64) translationCache.delete(translationCache.keys().next().value);
-      return data.translation;
-    }
-
     function resizeTranslationInput() {
       if (window.CSS?.supports("field-sizing", "content")) return;
       const field = el.translationInput;
@@ -3107,7 +3086,7 @@
       renderTranslationSave();
       if (!trainerReady) return;
       try {
-        const translated = await requestTranslation(source, context, signal);
+        const translated = await translations.translate(source, context, signal);
         if (signal.aborted) return;
         el.translationResult.className = "translation-result ui-visually-hidden";
         el.translationResult.textContent = translated;
@@ -3131,7 +3110,7 @@
       el.lineTranslation.classList.remove("error");
       el.lineTranslation.textContent = uiText("Translating…");
       try {
-        const translated = await requestTranslation(context, context, signal);
+        const translated = await translations.translate(context, context, signal);
         if (!signal.aborted) el.lineTranslation.textContent = translated;
       } catch (error) {
         if (signal.aborted) return;
@@ -3248,7 +3227,7 @@
       label.hidden = !label.textContent;
       document.getElementById("signInSearch").hidden = !label.hidden;
       const returnTo = selection?.id
-        ? selection.destination + "?save=" + selection.id
+        ? saveReturnTo(selection)
         : location.pathname + location.search;
       continueSignIn.href = "/login?returnTo=" + encodeURIComponent(returnTo);
       if (!signInDialog.open) signInDialog.showModal();
@@ -3262,9 +3241,7 @@
     continueSignIn.addEventListener("click", () => {
       if (!signInSelection?.id) return;
       try {
-        sessionStorage.setItem("unmumble.pendingSave", JSON.stringify({
-          ...signInSelection, expires: Date.now() + 10 * 60_000
-        }));
+        storePendingSave(signInSelection);
       } catch {
         // The destination explains that the selection was unavailable.
       }
@@ -3306,13 +3283,7 @@
       updateSelectionToolbar();
       notify("Adding to To Learn…");
       try {
-        const response = await fetch("/api/phrases", {
-          method: "POST",
-          headers: { "Content-Type": "application/json; charset=utf-8" },
-          body: JSON.stringify({ text: phrase, context: sourceContext, translation: availableTranslation })
-        });
-        const data = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
+        const data = await savePhrase(phrase, sourceContext, availableTranslation);
         notify(phraseSaveMessage(data), "ok");
         if (phrase.toLocaleLowerCase("en") === VIEWER_PHRASE.toLocaleLowerCase("en")) {
           VIEWER_PHRASE_ID = data.id || VIEWER_PHRASE_ID;
@@ -3353,13 +3324,7 @@
         requestAccountSave("/practice", { text: phrase, context });
         return false;
       }
-      const response = await fetch("/api/phrases", {
-        method: "POST",
-        headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: JSON.stringify({ text: phrase, context, translation: "" })
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
+      const data = await savePhrase(phrase, context);
       if (!data || !data.id) throw new Error("The phrase could not be added.");
       const id = data.id;
       const status = data.status || "to_learn";
@@ -4456,8 +4421,8 @@
         translate: translateText,
         listen: listenToText,
         add(text) {
-          const key = translationCacheKey(text, cleanCaptionText(currentCaptionText));
-          addTextToLearn(text, currentCaptionText, translationCache.get(key) || "");
+          const translation = translations.cached(text, cleanCaptionText(currentCaptionText));
+          addTextToLearn(text, currentCaptionText, translation || "");
         },
         close: clearCaptionSelection,
         saving: selectionSaving,

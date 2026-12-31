@@ -5,3 +5,5 @@ export {
 } from "../guest-library.ts";
 export { parseVideoTime } from "../video-time.ts";
 export { guestPhraseKey, guestCards, loadGuestLibrary } from "./guest.ts";
+export { saveReturnTo, storePendingSave } from "../pending-save.ts";
+export { createTranslationLookup, savePhrase } from "./selection.ts";

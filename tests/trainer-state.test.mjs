@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { pendingSave } from "../lib/pending-save.ts";
 import { caption, createTrainer, nextTurn, observeVideo } from "./helpers/trainer-harness.mjs";
 
 const origin = "https://listen-to-learn.test/trainer";
@@ -45,6 +46,16 @@ test("guest sign-in creates a ten-minute draft only on confirmation and never se
   assert.equal(draft.payload.text, "fresh");
   const url = new URL(trainer.document.getElementById("continueSignIn").href);
   assert.equal(url.searchParams.get("returnTo"), "/practice?save=" + draft.id);
+  win.history.replaceState(null, "", url.searchParams.get("returnTo"));
+  for (const [name, value] of Object.entries({ window: win, sessionStorage: win.sessionStorage, location: win.location })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+    t.after(() => original ? Object.defineProperty(globalThis, name, original) : delete globalThis[name]);
+  }
+  assert.equal(pendingSave("/practice", false).save.id, draft.id);
+  assert.deepEqual(pendingSave("/practice", true).save, draft);
+  win.history.replaceState(null, "", url.searchParams.get("returnTo"));
+  assert.deepEqual(pendingSave("/practice", true), { save: null, unavailable: true });
   assert.deepEqual(calls.filter(([path, method]) => method === "POST" || path.startsWith("/api/phrases")), []);
 });
 

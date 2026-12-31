@@ -163,10 +163,6 @@ test("trainer exposes word and selected-phrase actions", async () => {
   assert.match(trainer, /observeTextSelection\(el\.captionText,/);
   assert.match(trainer, /mountSelectionToolbar\(renderSelectionToolbar\)/);
   assert.match(trainer, /getText: takeCaptionSelection/);
-  assert.match(trainer, /fetch\("\/api\/translate"/);
-  assert.match(trainer, /const translationCache = new Map\(\)/);
-  assert.match(trainer, /translationAbortController/);
-  assert.doesNotMatch(trainer, /state\.translationCache/);
   assert.doesNotMatch(trainer, /Google Cloud Translation API key/);
 });
 

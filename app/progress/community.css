@@ -56,7 +56,10 @@
   .progress-standing { display: grid; gap: 6px; align-self: center; }
   .progress-standing strong { font-size: 16px; }
   .progress-alias { font-size: 13px; font-weight: 550; }
+  .progress-participant { min-width: 0; }
+  .progress-id { color: var(--muted); font-size: 0.9em; white-space: nowrap; }
   .progress-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  .ui-switch { flex-basis: 100%; font-size: 13px; }
   .ui-button--ghost { font-size: 13px; padding-inline: 8px; }
   ul { display: grid; align-self: center; gap: 2px; }
   li {

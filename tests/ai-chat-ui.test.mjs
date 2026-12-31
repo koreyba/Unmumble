@@ -394,6 +394,25 @@ test("chat rows show a preview and open rename and delete in the shared bottom s
   assert.match(styles, /\.ai-chat-list-row \.ai-chat-list-item \{[^}]*padding-right:\s*52px;/s);
 });
 
+test("the local signed-in preview can change the name in Settings", async () => {
+  const { handleApi, seed } = await import("../scripts/preview-chat.mjs");
+  const state = seed();
+  const request = name => handleApi({
+    request: () => ({
+      url: () => "http://127.0.0.1/api/settings/name",
+      method: () => name === undefined ? "GET" : "PUT",
+      postDataJSON: () => ({ name }),
+    }),
+    fulfill: ({ body }) => JSON.parse(body),
+    fallback: () => null,
+  }, { state });
+  assert.deepEqual(request(), { accountId: "preview-user", name: "Learner" });
+  request("Lesya");
+  assert.equal(request().name, "Lesya");
+  request("");
+  assert.equal(request().name, "");
+});
+
 test("the chat preview script stubs the signed-in API in a real browser without touching production paths", async () => {
   const [pkg, script, readme] = await Promise.all([
     readFile(new URL("../package.json", import.meta.url), "utf8"),

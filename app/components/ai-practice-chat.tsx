@@ -38,7 +38,7 @@ function ClassicChatExample() {
 }
 
 function consentFor(userId: string) {
-  const key = "unmumble.chatConsent.v1:" + encodeURIComponent(userId);
+  const key = "unmumble.chatConsent.v2:" + encodeURIComponent(userId);
   return {
     hasPermission() {
       try { return localStorage.getItem(key) === "yes"; }

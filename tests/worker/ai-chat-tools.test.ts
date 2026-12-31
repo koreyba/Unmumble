@@ -5,6 +5,7 @@ import { env } from "cloudflare:workers";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "../../app/api/ai/chats/[chatId]/messages/route";
+import { PUT as saveName } from "../../app/api/settings/name/route";
 import { agentTools } from "../../lib/agent-tools";
 import { TRANSLATION_BUDGET_MS } from "../../lib/agent-tools/import";
 import { AI_CHAT_GENERATION_TIMEOUT } from "../../lib/ai-chat/contracts";
@@ -109,6 +110,38 @@ async function send(clientMessageId: string, extra: Record<string, unknown> = {}
   `).bind(chatId).all<{ tool_name: string; status: string; args_json: string; result_json: string }>();
   return { answer, calls: calls.results, body };
 }
+
+it("uses the current account's name on every turn without adding it to messages or tools", async () => {
+  async function changeName(name: string) {
+    const response = await saveName(new Request(origin + "/api/settings/name", {
+      method: "PUT",
+      headers: { [AUTHENTICATED_USER_HEADER]: encodeUserContext(user), origin, "content-type": "application/json" },
+      body: JSON.stringify({ accountId: user.subject, name }),
+    }));
+    expect(response.status).toBe(200);
+  }
+  await ensureUser({ ...user, name: "Леся Коваль" });
+  const first = script(["OK"]);
+  await send("name-default");
+  expect(String(first.doStreamCalls[0].prompt[0].content).includes('"Леся"')).toBe(true);
+  expect(JSON.stringify(first.doStreamCalls)).not.toMatch(/Коваль|learner@example/);
+
+  await changeName("Леся-Марія");
+  await ensureUser(user);
+  const repository = createAiChatRepository(db);
+  expect(await repository.getGenerationSettings("other", chatId)).toBeNull();
+  expect(await repository.getChatSummary(user.subject, chatId)).not.toHaveProperty("preferredName");
+  const next = script(["OK"]);
+  const result = await send("name-changed");
+  const { prompt, tools } = next.doStreamCalls[0];
+  expect(String(prompt[0].content).includes('"Леся-Марія"')).toBe(true);
+  expect(JSON.stringify([prompt.slice(1), tools, result])).not.toContain("Леся-Марія");
+  await changeName("");
+  const cleared = script(["OK"]);
+  await send("name-cleared");
+  expect(JSON.stringify(cleared.doStreamCalls)).not.toMatch(/BEGIN_UNTRUSTED_NAME|Леся|Коваль|learner@example/);
+  await db.prepare("UPDATE users SET preferred_name = NULL WHERE id = ?").bind(user.subject).run();
+});
 
 it("persists a completed exercise and grades through a tool-free turn, including retries", async () => {
   const content = 'Choose a verb.\n\n```unmumble-v1\n<button id="go">Go</button>\n<script>function act(){return {answer:"go"}}</script>\n```';

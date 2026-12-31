@@ -3,9 +3,9 @@ import { getBrowserTimeZone } from "@/app/components/workspace/practice-memory-c
 import { readAccountSession } from "@/lib/client-session";
 import { markProgressViewed, type Feedback } from "@/lib/progress/feedback";
 import { achievement, milestone } from "@/lib/progress/milestones";
-import { STAR_BONUS, type ProgressResponse } from "@/lib/progress/model";
+import { STAR_BONUS, type LeagueChange, type ProgressResponse } from "@/lib/progress/model";
 
-type Change = { goal: number } | { joined: boolean };
+type Change = { goal: number } | LeagueChange;
 type Snapshot = ProgressResponse & { accountId: string; feedback?: Feedback };
 
 // Keep only a timestamp in this tab. The server remains the source of truth

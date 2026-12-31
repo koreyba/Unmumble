@@ -1,8 +1,8 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslate } from "@/app/components/interface-language";
-import { Button, ButtonLink, Card, CheckIcon, ChevronRightIcon } from "@/app/components/ui";
+import { Button, ButtonLink, Card, CheckIcon, ChevronRightIcon, Switch } from "@/app/components/ui";
 import { ratingOptions } from "@/app/components/workspace/repeat-format";
-import type { League, PersonalProgress } from "@/lib/progress/model";
+import type { League, LeagueChange, PersonalProgress } from "@/lib/progress/model";
 import { MessageIcon, MicrophoneIcon } from "@/app/components/ai-chat-icons";
 import { Conversation, Trophy } from "./art";
 import "./community.css";
@@ -85,15 +85,24 @@ export function ChatChallenge({ chat, messages }: Pick<PersonalProgress, "chat" 
   );
 }
 
-function Standings({ rows }: Pick<League, "rows">) {
+function Participant({ row }: { row: League["rows"][number] }) {
   const t = useTranslate();
+  const label = row.name || (row.me ? t("chat.you") : "");
+  return (
+    <span className="progress-participant">
+      {label ? <><bdi>{label}</bdi> <bdi className="progress-id">({row.alias})</bdi></> : row.alias}
+    </span>
+  );
+}
+
+function Standings({ rows }: Pick<League, "rows">) {
   return (
     <ul>
-      {rows.filter(row => row.me || row.points > 0).map(({ alias, me, rank, points }) => (
-        <li key={alias} data-me={me}>
-          <span className="progress-rank" data-rank={points ? rank : undefined}>{points ? "#" + rank : "—"}</span>
-          <span>{me && <b>{t("chat.you")} </b>}{alias}</span>
-          <strong>{points}</strong>
+      {rows.filter(row => row.me || row.points > 0).map(row => (
+        <li key={row.alias} data-me={row.me} aria-current={row.me || undefined}>
+          <span className="progress-rank" data-rank={row.points ? row.rank : undefined}>{row.points ? "#" + row.rank : "—"}</span>
+          <Participant row={row} />
+          <strong>{row.points}</strong>
         </li>
       ))}
     </ul>
@@ -101,11 +110,22 @@ function Standings({ rows }: Pick<League, "rows">) {
 }
 
 export function Leaderboard({ league, saving, onChange, children, ready }: {
-  league: League | null; saving: boolean; onChange: (joined: boolean) => void; children: ReactNode; ready: number;
+  league: League | null; saving: boolean; onChange: (change: LeagueChange) => void; children: ReactNode; ready: number;
 }) {
   const t = useTranslate();
+  const [shareOnJoin, setShareOnJoin] = useState(true);
   const me = league?.rows.find(row => row.me);
   const hasPeers = league?.rows.some(row => !row.me && row.points > 0);
+
+  function changeMembership() {
+    if (league) {
+      setShareOnJoin(league.shareName);
+      onChange({ joined: false });
+    } else {
+      onChange({ joined: true, shareName: shareOnJoin });
+    }
+  }
+
   return (
     <Card as="section" className="progress-league">
       <div className="progress-intro">
@@ -125,16 +145,20 @@ export function Leaderboard({ league, saving, onChange, children, ready }: {
           <strong>{me.points ? t("progress.rank", { rank: me.rank, total: league.participants }) : t("progress.unranked")}</strong>
           {league.gap !== undefined && <p>{t("progress.gap", { count: league.gap })}</p>}
           {league.participants === 1 && <p>{t("progress.alone")}</p>}
-          {!hasPeers && <p className="progress-alias">{t("chat.you")} · {me.alias}</p>}
+          {!hasPeers && <p className="progress-alias"><Participant row={me} /></p>}
         </div>
       ) : <p>{t("progress.privacy")}</p>}
       {hasPeers && league && <Standings rows={league.rows} />}
       {children}
       <div className="progress-actions">
+        <Switch disabled={saving} checked={league ? league.shareName : shareOnJoin}
+          onCheckedChange={shareName => league ? onChange({ shareName }) : setShareOnJoin(shareName)}>
+          {t("progress.shareName")}
+        </Switch>
         {me?.points === 0 && ready > 0 && (
           <ButtonLink native href="/practice?tab=review" pill>{t("progress.start")} <ChevronRightIcon size={16} /></ButtonLink>
         )}
-        <Button disabled={saving} onClick={() => onChange(!league)} variant={league ? "ghost" : "secondary"} pill>
+        <Button disabled={saving} onClick={changeMembership} variant={league ? "ghost" : "secondary"} pill>
           {t(league ? "progress.leave" : "progress.join")}
         </Button>
       </div>

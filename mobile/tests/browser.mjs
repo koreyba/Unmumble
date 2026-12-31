@@ -474,8 +474,9 @@ test("native AI waits for permission, remembers it only for the current account 
     return route.fulfill({ json: { generationConfigured: true, chats: [] } });
   });
   const open = () => page.goto("https://localhost/chat");
+  await page.addInitScript(() => localStorage.setItem("unmumble.chatConsent.v1:demo-one", "yes"));
   await open();
-  await page.getByText(/OpenRouter/).waitFor();
+  await page.getByText(/preferred name.*OpenRouter/).waitFor();
   await page.getByRole("link", { name: "Cancel" }).click();
   await page.waitForURL("https://localhost/");
   assert.equal(loads, 0);

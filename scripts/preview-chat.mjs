@@ -215,6 +215,11 @@ function handleSession(route) {
   return json(route, { user: { id: "preview-user", email: "learner@example.com", name: "Learner" } });
 }
 
+function handleName(route, request, { state }) {
+  if (request.method() === "PUT") state.preferredName = readBody(request).name;
+  return json(route, { accountId: "preview-user", name: state.preferredName ?? "Learner" });
+}
+
 function handleTranslate(route, request) {
   const { text = "" } = readBody(request);
   const known = { resilient: "устойчивый, жизнестойкий", "figure out": "разобраться" };
@@ -313,6 +318,7 @@ const emptyMeanings = (route) => json(route, { meanings: [] });
 
 const ROUTES = [
   { pattern: /^\/api\/session$/u, method: "GET", handle: handleSession },
+  { pattern: /^\/api\/settings\/name$/u, handle: handleName },
   { pattern: /^\/api\/translate$/u, method: "POST", handle: handleTranslate },
   { pattern: /^\/api\/phrases$/u, method: "POST", handle: handleSavePhrase },
   { pattern: /^\/api\/ai\/chats$/u, handle: handleChatList },

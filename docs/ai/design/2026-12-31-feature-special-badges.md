@@ -12,7 +12,7 @@ description: Durable grants, owner corrections and private award celebrations
 
 The [catalogue](../../../lib/progress/special-badges.ts) defines stable IDs, visibility and counting mode. Localized copy, artwork and eligibility rules ship with the application. The Owner can grant any enabled badge. Beta Tester needs no availability window. Grants last until correction or account deletion. They confer no access, XP or leaderboard points.
 
-The [D1 event journal](../../../drizzle/0042_special_badges.sql) sits alongside [Progress](../../../lib/progress/store.ts). The six medal tracks, saved stars and existing API responses stay intact. Every first Review rating still schedules tomorrow. Derive ownership and display counts from active grants grouped by account and badge.
+The [D1 event journal](../../../drizzle/0044_special_badges.sql) sits alongside [Progress](../../../lib/progress/store.ts). The six medal tracks, saved stars and existing API responses stay intact. Every first Review rating still schedules tomorrow. Derive ownership and display counts from active grants grouped by account and badge.
 
 | Badge | Occurrence key within an account and badge | Display |
 | --- | --- | --- |

@@ -96,6 +96,10 @@
 .settings-line .ui-select { width: 100%; min-height: 48px; font-size: 16px; }
 .settings-line #interface-language-status:not(:empty) { display: block; margin-top: 8px; color: var(--quiet); font-size: 14px; line-height: 1.45; }
 .settings-email { overflow-wrap: anywhere; }
+.settings-name { display: grid; gap: 8px; justify-items: start; margin-top: 18px; }
+.settings-name .ui-field { width: 100%; min-width: 0; }
+.settings-name-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.settings-name-row .ui-input { min-width: 0; font-size: 16px; }
 .settings-saved { display: flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 550; color: var(--color-success); }
 
 /* Keep each column independent when the key form, subscription or demo opens. */
@@ -224,6 +228,10 @@ body:has(.site-navigation[data-focus]) .page-shell.preferences {
     .settings-signout { --ui-pad-x: 9px; gap: 4px; }
   }
   .settings-email { hyphens: none; color: var(--ink); font-size: 15px; }
+  .settings-name .ui-field__label { font-size: 16px; font-weight: 630; color: var(--ink); letter-spacing: -.025em; }
+  .settings-name p { font-size: 13px; }
+  .settings-name [role="alert"] { color: var(--color-danger); }
+  .settings-name-row .ui-button { --ui-pad-x: 13px; }
   .settings-progress, .legal-links a, .settings-guide {
     display: flex;
     align-items: center;

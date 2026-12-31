@@ -28,6 +28,7 @@ import {
 import { voiceId } from "../dictation/draft.ts";
 import { markDictationSent } from "../dictation/usage.ts";
 import { prepareChatUsage } from "../progress/chat-usage.ts";
+import { preferredName, type NameFields } from "../preferred-name.ts";
 
 export const AI_CHAT_LEGACY_MEANING_ID = VOCABULARY_LEGACY_MEANING_ID;
 // Crash recovery is independent from provider inactivity timeouts. Keep this
@@ -676,6 +677,19 @@ export function createAiChatRepository(
   async function getChatSummary(userId: string, chatId: string): Promise<AiChatSummary | null> {
     const row = await ownedChat(userId, chatId);
     return row ? mapChat(row) : null;
+  }
+
+  // Read current preferences without copying personal data into chat summaries or saved turns.
+  async function getGenerationSettings(userId: string, chatId: string) {
+    const row = await db.prepare(`
+      SELECT chats.explanation_language, users.display_name, users.given_name, users.preferred_name
+      FROM ai_chats AS chats JOIN users ON users.id = chats.user_id
+      WHERE chats.id = ? AND chats.user_id = ?
+    `).bind(chatId, userId).first<NameFields & { explanation_language: string }>();
+    return row && {
+      explanationLanguage: row.explanation_language,
+      preferredName: userId.startsWith("demo:") ? "" : preferredName(row),
+    };
   }
 
   async function getChat(userId: string, chatId: string): Promise<AiChatDetail | null> {
@@ -1672,6 +1686,7 @@ export function createAiChatRepository(
     getCanonicalHistory,
     getChat,
     getChatSummary,
+    getGenerationSettings,
     getCurrentPracticeItems,
     listChats,
     renameChat,

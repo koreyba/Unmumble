@@ -1,6 +1,7 @@
+-- Branch preview already created this journal before the two name migrations landed.
 -- Each action is its own durable award/correction event and private audit record.
 -- Only the delivery fields change. Revocations leave the original occurrence consumed.
-CREATE TABLE special_badge_events (
+CREATE TABLE IF NOT EXISTS special_badge_events (
   sequence INTEGER PRIMARY KEY AUTOINCREMENT,
   event_id TEXT NOT NULL UNIQUE,
   user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -22,8 +23,8 @@ CREATE TABLE special_badge_events (
       OR (occurrence IS NULL AND reference_id IS NOT NULL AND operation_id IS NOT NULL))
 );
 --> statement-breakpoint
-CREATE UNIQUE INDEX idx_badge_occurrence ON special_badge_events(user_id, badge_id, occurrence);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_badge_occurrence ON special_badge_events(user_id, badge_id, occurrence);
 --> statement-breakpoint
-CREATE UNIQUE INDEX idx_badge_correction ON special_badge_events(reference_id, event_type);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_badge_correction ON special_badge_events(reference_id, event_type);
 --> statement-breakpoint
-CREATE INDEX idx_special_badge_holders ON special_badge_events(badge_id, user_id, sequence);
+CREATE INDEX IF NOT EXISTS idx_special_badge_holders ON special_badge_events(badge_id, user_id, sequence);

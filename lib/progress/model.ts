@@ -23,10 +23,12 @@ export type Activity = {
   listened: number;
   videos: number;
 };
+export type LeagueChange = { joined: boolean; shareName?: boolean } | { shareName: boolean };
 export type League = {
   participants: number;
+  shareName: boolean;
   gap?: number;
-  rows: { alias: string; points: number; rank: number; me: boolean }[];
+  rows: { alias: string; name?: string; points: number; rank: number; me: boolean }[];
 };
 export type ProgressResponse = {
   personal: PersonalProgress;

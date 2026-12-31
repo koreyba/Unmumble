@@ -61,6 +61,7 @@ for (const [locale, width, signedIn] of [["ru-RU", 320, false], ["en-US", 412, t
           if (origin !== packaged && origin !== baseURL) return route.abort();
           if (origin === packaged && /^\/api\/(admin|subscription)(\/|$)/.test(pathname)) billingRequests.push(pathname);
           if (pathname === "/api/catalog") return route.fulfill({ json: { cards: catalogFixture, formats: {}, mechanisms: {} } });
+          if (pathname === "/api/settings/name" && user) return route.fulfill({ json: { accountId: user.id, name: user.name } });
           if (pathname === "/api/progress") {
             return route.fulfill({ json: { personal: buildProgress([], now, "UTC", DEFAULT_GOAL), league: null } });
           }
@@ -92,6 +93,9 @@ for (const [locale, width, signedIn] of [["ru-RU", 320, false], ["en-US", 412, t
             if (current === app) await current.locator("#allowMedia").click();
           }
           if (path === "/chat") await expect(current.locator("main")).toHaveAttribute("data-chat-state", signedIn ? "signed-in" : "guest");
+          if (path === "/settings" && signedIn) {
+            await expect(current.getByLabel("What should we call you?")).toHaveValue("Reader");
+          }
           if (path === "/progress") {
             if (signedIn) {
               await expect(current.locator(".site-progress")).toHaveAttribute("aria-current", "page");

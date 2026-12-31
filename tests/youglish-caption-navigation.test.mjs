@@ -1728,7 +1728,7 @@ test("Replay stays available and cancels a controlled Next", async t => {
 });
 
 test("controlled Next times out instead of retaining a stale target forever", async t => {
-  const trainer = await createTrainer({ virtualTimers: true });
+  const trainer = await createTrainer({ controlledTimeoutMs: 5 });
   t.after(trainer.close);
 
   observeVideo(trainer, "video-a", [
@@ -1742,7 +1742,7 @@ test("controlled Next times out instead of retaining a stale target forever", as
   trainer.controls.next.click();
   const playCountBeforeTimeout = trainer.widgetCalls.play;
   const pauseCountBeforeTimeout = trainer.widgetCalls.pause;
-  trainer.tick(20_000);
+  await new Promise(resolve => setTimeout(resolve, 15));
 
   assert.equal(trainer.widgetCalls.pause, pauseCountBeforeTimeout + 1);
   trainer.controls.next.click();

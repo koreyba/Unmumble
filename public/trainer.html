@@ -1092,20 +1092,14 @@
     let captionSegmentSequence = 0;
     let captionNavigationBlocked = { previous: false, next: false };
     let captionNavigationBusy = false;
-    let captionNavigationPendingTargetId = "";
-    let captionNavigationPendingTimer = null;
     let controlledCaptionTargetId = "";
     let controlledCaptionRestorePaused = false;
-    let replayPendingTargetId = "";
-    let replayPendingTimer = null;
     let replayRestorePaused = false;
     let repeatCaptionEnabled = false;
     let playerState = null;
     let requestedYouglishPlayback = null;
     let captionPlaybackContinuity = 0;
     let captionEntrySequence = 0;
-    const CAPTION_NAVIGATION_LOCK_MS = 500;
-    const CONTROLLED_CAPTION_TIMEOUT_MS = 20_000;
     const REPEAT_LEAD_IN_SECONDS = 0.4;
     let activeTranslation = null;
     let pronunciation = null;
@@ -1264,9 +1258,9 @@
         index: captionHistoryIndex,
         current: captionTraceToken(captionTraceCaptionTokens, current && current.id, "caption"),
         rendered: captionTraceToken(captionTraceRenderedTokens, currentCaptionText, "rendered"),
-        pending: captionTraceToken(captionTraceCaptionTokens, captionNavigationPendingTargetId, "caption"),
+        pending: captionTraceToken(captionTraceCaptionTokens, navigationWait.targetId, "caption"),
         controlled: captionTraceToken(captionTraceCaptionTokens, controlledCaptionTargetId, "caption"),
-        replayPending: captionTraceToken(captionTraceCaptionTokens, replayPendingTargetId, "caption"),
+        replayPending: captionTraceToken(captionTraceCaptionTokens, replayWait.targetId, "caption"),
         repeat: {
           enabled: repeatCaptionEnabled,
           armed: captionTraceToken(captionTraceCaptionTokens, repeat.armedId, "caption"),
@@ -1783,7 +1777,7 @@
       } else if (!wantsPlayback && controlledCaptionTargetId) {
         controlledCaptionTargetId = "";
         controlledCaptionRestorePaused = false;
-        clearCaptionNavigationPending();
+        navigationWait.clear();
         renderCaptionNavigation();
       }
     }
@@ -1827,62 +1821,37 @@
         && typeof widget?.move === "function";
     }
 
-    function clearCaptionNavigationPendingTimer() {
-      if (captionNavigationPendingTimer !== null) {
-        window.clearTimeout(captionNavigationPendingTimer);
-        captionNavigationPendingTimer = null;
+    const navigationWait = window.UnmumbleTrainer.createCaptionWait(expiredTargetId => {
+      if (controlledCaptionTargetId === expiredTargetId) {
+        const restorePaused = controlledCaptionRestorePaused;
+        controlledCaptionTargetId = "";
+        controlledCaptionRestorePaused = false;
+        if (restorePaused) callWidget("pause");
+        setTrainerLabel(el.status, "Could not confirm the next caption; try again.");
       }
-    }
+      renderCaptionNavigation();
+    });
 
-    function clearCaptionNavigationPending() {
-      clearCaptionNavigationPendingTimer();
-      captionNavigationPendingTargetId = "";
-    }
-
-    function startCaptionNavigationPending(targetId, timeoutMs = CAPTION_NAVIGATION_LOCK_MS) {
-      clearCaptionNavigationPending();
-      captionNavigationPendingTargetId = targetId;
-      captionNavigationPendingTimer = window.setTimeout(() => {
-        const expiredTargetId = captionNavigationPendingTargetId;
-        captionNavigationPendingTimer = null;
-        captionNavigationPendingTargetId = "";
-        if (controlledCaptionTargetId === expiredTargetId) {
-          const restorePaused = controlledCaptionRestorePaused;
-          controlledCaptionTargetId = "";
-          controlledCaptionRestorePaused = false;
-          if (restorePaused) callWidget("pause");
-          setTrainerLabel(el.status, "Could not confirm the next caption; try again.");
-        }
-        renderCaptionNavigation();
-      }, timeoutMs);
-    }
+    const replayWait = window.UnmumbleTrainer.createCaptionWait(() => {
+      const shouldRestorePause = replayRestorePaused;
+      replayRestorePaused = false;
+      if (shouldRestorePause && typeof widget?.pause === "function") widget.pause();
+      renderCaptionNavigation();
+    });
 
     function clearReplayPending() {
-      if (replayPendingTimer !== null) {
-        window.clearTimeout(replayPendingTimer);
-        replayPendingTimer = null;
-      }
-      replayPendingTargetId = "";
+      replayWait.clear();
       replayRestorePaused = false;
     }
 
     function startReplayPending(targetId, restorePaused) {
-      clearReplayPending();
-      replayPendingTargetId = targetId;
       replayRestorePaused = restorePaused;
-      replayPendingTimer = window.setTimeout(() => {
-        const shouldRestorePause = replayRestorePaused;
-        replayPendingTimer = null;
-        replayPendingTargetId = "";
-        replayRestorePaused = false;
-        if (shouldRestorePause && typeof widget?.pause === "function") widget.pause();
-        renderCaptionNavigation();
-      }, CAPTION_NAVIGATION_LOCK_MS);
+      replayWait.start(targetId);
     }
 
     function cancelCaptionNavigation() {
       captionNavigationBusy = false;
-      clearCaptionNavigationPending();
+      navigationWait.clear();
     }
 
     // Repeat (phrase loop). The toggle belongs to the user and is never
@@ -1895,8 +1864,8 @@
     // untimed first caption), so repeated cycles cannot drift.
     const repeat = window.UnmumbleTrainer.createRepeat({
       current: repeatTarget,
-      busy: () => Boolean(captionNavigationBusy || captionNavigationPendingTargetId
-        || controlledCaptionTargetId || replayPendingTargetId),
+      busy: () => Boolean(captionNavigationBusy || navigationWait.targetId
+        || controlledCaptionTargetId || replayWait.targetId),
       speed: () => state.speed,
       send: sendRepeatReturn,
       render: renderCaptionNavigation,
@@ -2151,7 +2120,7 @@
       captionNavigationBusy = false;
       if (switchingVideo) {
         captionPlaybackContinuity += 1;
-        clearCaptionNavigationPending();
+        navigationWait.clear();
       }
     }
 
@@ -2405,27 +2374,27 @@
         direction,
         target: captionTraceToken(captionTraceCaptionTokens, target.id, "caption")
       });
-      if (replayPendingTargetId) clearReplayPending();
+      if (replayWait.targetId) clearReplayPending();
       repeat.clear();
       captionNavigationBusy = true;
-      startCaptionNavigationPending(target.id);
+      navigationWait.start(target.id);
       renderCaptionNavigation();
       const wasPlaying = wantsYouglishPlayback();
       try {
         const reached = seekToKnownCaption(target, wasPlaying);
         if (reached && reached.pending) {
-          startCaptionNavigationPending(target.id, CONTROLLED_CAPTION_TIMEOUT_MS);
+          navigationWait.start(target.id, { controlled: true });
           return;
         }
         if (!reached) {
-          clearCaptionNavigationPending();
+          navigationWait.clear();
           captionNavigationBlocked[direction] = true;
           setTrainerLabel(el.status, "Could not confirm the next caption; try again.");
           return;
         }
         hideTranslation();
       } catch (error) {
-        clearCaptionNavigationPending();
+        navigationWait.clear();
         setTrainerLabel(el.status, "Caption navigation is temporarily unavailable.");
         console.error(error);
       } finally {
@@ -3577,7 +3546,7 @@
     function reportPlayback(source) {
       if (!playbackAccountId || source !== state.source || window.unmumbleMediaBlocked) return;
       if (source === "youglish" && (!playbackClip?.playing || playbackClip.attempted || playbackClip.video !== currentYouglishVideoId
-          || checkingExample || captionNavigationPendingTargetId || replayPendingTargetId)) return;
+          || checkingExample || navigationWait.targetId || replayWait.targetId)) return;
       if (fullVideoMode) {
         if (source !== "youglish" || !fullVideoOrigin.videoId || fullVideoOrigin.videoId !== currentYouglishVideoId
             || resume.blocksProgress) return;
@@ -3664,7 +3633,7 @@
         currentTime,
         video: captionTraceToken(captionTraceVideoTokens, eventVideoId || currentYouglishVideoId, "video")
       });
-      const pendingTargetId = captionNavigationPendingTargetId || replayPendingTargetId;
+      const pendingTargetId = navigationWait.targetId || replayWait.targetId;
       if (pendingTargetId && captionId !== pendingTargetId) {
         recordCaptionTrace("widget.caption-ignored", {
           caption: tracedCaption,
@@ -3674,7 +3643,7 @@
         return;
       }
       // Discard the partial pass only when Replay actually returns to the match.
-      if (replayPendingTargetId && currentYouglishRestoreAnchorTime === null) {
+      if (replayWait.targetId && currentYouglishRestoreAnchorTime === null) {
         resetCurrentYouglishRestoreAnchor();
         beginCurrentYouglishRestoreAnchorClock();
       }
@@ -3713,8 +3682,8 @@
         entry.playbackContinuity = captionPlaybackContinuity;
         entry.lastKnownTime = resolvedTime;
         anchorCaptionPlayback(entry, resolvedTime, currentTime, observedAt);
-        if (captionNavigationPendingTargetId === entry.id) {
-          clearCaptionNavigationPending();
+        if (navigationWait.targetId === entry.id) {
+          navigationWait.clear();
         }
         const controlledTargetReached = controlledCaptionTargetId === entry.id;
         if (controlledTargetReached) {
@@ -3723,7 +3692,7 @@
           controlledCaptionRestorePaused = false;
           if (restorePaused && typeof widget?.pause === "function") widget.pause();
         }
-        const replayTargetReached = replayPendingTargetId === entry.id;
+        const replayTargetReached = replayWait.targetId === entry.id;
         if (replayTargetReached) {
           const restorePaused = replayRestorePaused;
           clearReplayPending();
@@ -3760,8 +3729,8 @@
         caption: captionTraceToken(captionTraceCaptionTokens, consumedId, "caption")
       });
       if (!repeatCaptionEnabled || !consumedId || (playerState !== 1 && requestedYouglishPlayback === false)) return;
-      if (captionNavigationBusy || captionNavigationPendingTargetId
-          || controlledCaptionTargetId || replayPendingTargetId) return;
+      if (captionNavigationBusy || navigationWait.targetId
+          || controlledCaptionTargetId || replayWait.targetId) return;
       const target = repeatTarget();
       if (!target || consumedId !== target.id) return;
       if (repeat.armedId === target.id || (repeat.returning && repeat.returning.id === target.id)) return;
@@ -4355,12 +4324,12 @@
         el.tatoebaAudio.currentTime = 0;
         playTatoeba();
       } else {
-        if (replayPendingTargetId) return;
+        if (replayWait.targetId) return;
         if (controlledCaptionTargetId) {
           controlledCaptionTargetId = "";
           controlledCaptionRestorePaused = false;
         }
-        clearCaptionNavigationPending();
+        navigationWait.clear();
         repeat.clear();
         const replayTarget = [...captionHistory]
           .sort((left, right) => left.firstSeen - right.firstSeen)[0];

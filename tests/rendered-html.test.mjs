@@ -353,7 +353,6 @@ test("YouGlish results keep clip filters aligned and save videos without navigat
   assert.doesNotMatch(trainer, /watchLaterBtn|Watch later/i);
   assert.match(trainer, /Save clip/);
   assert.match(trainer, /fetch\("\/api\/videos"/);
-  assert.match(trainer, /savedVideos/);
   assert.match(trainer, /el\.watchFullVideoBtn\.addEventListener\("click", saveCurrentVideo\)/);
   assert.match(trainer, /currentYouglishVideoId/);
   assert.match(trainer, /\^\[A-Za-z0-9_-\]\{11\}\$/);

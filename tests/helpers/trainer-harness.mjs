@@ -32,6 +32,7 @@ export async function createTrainer({
   autoPlayerReady = true,
   beforeStart,
   virtualTimers = false,
+  controlledTimeoutMs,
   tailSeconds,
   fetchImpl = null,
   playError = null,
@@ -125,10 +126,11 @@ export async function createTrainer({
   const dom = new JSDOM(html, {
     beforeParse(window) {
       for (const source of [core, navigationSource, videoRestoreSource, videoProgressSyncSource]) window.eval(source);
-      if (tailSeconds !== undefined) {
+      if (tailSeconds !== undefined || controlledTimeoutMs !== undefined) {
         const trainer = window.UnmumbleTrainer;
         window.UnmumbleTrainer = {
           ...trainer,
+          createCaptionWait: expire => trainer.createCaptionWait(expire, { clock: window, controlledTimeoutMs }),
           createRepeat: player => trainer.createRepeat(player, { clock: window, tailSeconds }),
         };
       }

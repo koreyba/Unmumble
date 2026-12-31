@@ -154,3 +154,35 @@ test("a legacy base card keeps its ID and updates when another tab edits storage
   assert.equal(button.disabled, false);
   assert.deepEqual(trainer.scriptErrors, []);
 });
+
+test("the first untimed caption waits 20 seconds for Next and restores pause once", async t => {
+  const trainer = await createTrainer({ virtualTimers: true });
+  t.after(trainer.close);
+  observeVideo(trainer, video, [caption("a", undefined, "first"), caption("b", 603, "second")]);
+  trainer.events.onPlayerStateChange({ state: 2 });
+  trainer.controls.previous.click();
+  trainer.events.onCaptionChange(caption("a", undefined, "first"));
+  trainer.controls.next.click();
+  const before = trainer.widgetCalls.pause;
+  trainer.tick(19_999);
+  assert.equal(trainer.widgetCalls.pause, before);
+  trainer.tick(1);
+  assert.equal(trainer.widgetCalls.pause, before + 1);
+  trainer.tick(20_000);
+  assert.equal(trainer.widgetCalls.pause, before + 1);
+});
+
+test("Trainer still reads saved guest videos with a zero anchor after migration", async t => {
+  const trainer = await createTrainer({
+    beforeStart(window) {
+      window.localStorage.setItem("listen-to-learn-guest-library-v1", JSON.stringify({
+        savedVideos: [{ id: "one", videoId: video, originQuery: "tell me", restoreQuery: "tell", restoreAnchorTime: 0 }],
+      }));
+    },
+  });
+  t.after(trainer.close);
+  const { savedVideos } = trainer.document.defaultView.UnmumbleTrainer.loadGuestLibrary();
+  assert.equal(savedVideos.length, 1);
+  assert.equal(savedVideos[0].videoId, video);
+  assert.equal(savedVideos[0].restoreAnchorTime, 0);
+});

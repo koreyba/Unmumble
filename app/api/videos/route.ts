@@ -1,6 +1,7 @@
 import { getD1 } from "@/db";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
 import { normalizeStoredVideoProgress, readVideoProgressInput } from "@/lib/video-history";
+import { parseVideoTime } from "@/lib/video-time";
 import { isYouTubeVideoId } from "@/lib/youtube-player";
 
 export const dynamic = "force-dynamic";
@@ -26,13 +27,6 @@ type SavedVideoRow = {
 
 function cleanText(value: unknown, limit: number) {
   return typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, limit) : "";
-}
-
-function validVideoTime(value: unknown) {
-  if (value === null || value === undefined
-      || (typeof value === "string" && !value.trim())) return null;
-  const seconds = Number(value);
-  return Number.isFinite(seconds) && seconds >= 0 && seconds <= 604_800 ? seconds : null;
 }
 
 function publicVideo(row: SavedVideoRow) {
@@ -126,7 +120,7 @@ export async function POST(request: Request) {
     const originPhraseId = cleanText(payload.originPhraseId, 120);
     const originQuery = cleanText(payload.originQuery, 240);
     const restoreQuery = cleanText(payload.restoreQuery, 240);
-    const restoreAnchorTime = validVideoTime(payload.restoreAnchorTime);
+    const restoreAnchorTime = parseVideoTime(payload.restoreAnchorTime);
     const originCaption = cleanText(payload.originCaption, 1_000);
     const language = cleanText(payload.language, 20).toLocaleLowerCase("en") || "english";
     const accent = cleanText(payload.accent, 20).toLocaleLowerCase("en");

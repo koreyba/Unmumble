@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createGuestLibrary, normalizeGuestLibrary, saveGuestVideo } from "../lib/guest-library.ts";
+import { parseVideoTime } from "../lib/video-time.ts";
 import { buildFullVideoTrainerUrl } from "../lib/youglish-full-video.ts";
 import { createTrainer, nextTurn } from "./helpers/trainer-harness.mjs";
 import { videoTimeCases } from "./helpers/video-time-cases.ts";
 
 const origin = { videoId: "abc123abc45", originQuery: "word", restoreQuery: "the word" };
+
+test("restore anchors distinguish missing values from zero and keep legacy numeric coercion", () => {
+  for (const [input, expected] of videoTimeCases) {
+    assert.equal(parseVideoTime(input), expected, JSON.stringify(input));
+  }
+  for (const input of [NaN, Infinity, -Infinity]) assert.equal(parseVideoTime(input), null);
+});
 
 test("guest saves, stored videos and full-video URLs accept the same measured anchors", () => {
   for (const [restoreAnchorTime, expected] of videoTimeCases) {

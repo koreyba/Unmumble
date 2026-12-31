@@ -1,3 +1,4 @@
+import { parseVideoTime } from "./video-time.ts";
 import { findCard, translationKey } from "./vocabulary/card-match.ts";
 import { normalizeVocabularyTarget } from "./vocabulary/contracts.ts";
 
@@ -123,13 +124,6 @@ function videoAccent(value: unknown) {
   return valueText === "us" || valueText === "uk" ? valueText : "";
 }
 
-function videoTime(value: unknown) {
-  if (value === null || value === undefined
-      || (typeof value === "string" && !value.trim())) return null;
-  const seconds = Number(value);
-  return Number.isFinite(seconds) && seconds >= 0 && seconds <= 604_800 ? seconds : null;
-}
-
 function object(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
 }
@@ -230,7 +224,7 @@ export function normalizeGuestLibrary(value: unknown): GuestLibraryState {
     const savedVideoId = text(item.id, 160);
     const originQuery = text(item.originQuery, 240);
     const restoreQuery = text(item.restoreQuery, 240);
-    const restoreAnchorTime = videoTime(item.restoreAnchorTime);
+    const restoreAnchorTime = parseVideoTime(item.restoreAnchorTime);
     if (!savedVideoId || !isYouTubeVideoId(videoId) || !originQuery || !restoreQuery
         || restoreAnchorTime === null) continue;
     savedVideos.push({
@@ -429,7 +423,7 @@ export function saveGuestVideo(
   const videoId = text(input.videoId, 20);
   const originQuery = text(input.originQuery, 240);
   const restoreQuery = text(input.restoreQuery, 240);
-  const restoreAnchorTime = videoTime(input.restoreAnchorTime);
+  const restoreAnchorTime = parseVideoTime(input.restoreAnchorTime);
   const existing = next.savedVideos.find((video) => video.videoId === videoId);
   if (!isYouTubeVideoId(videoId) || !originQuery || !restoreQuery || restoreAnchorTime === null) {
     return { state: next, video: null, created: false };

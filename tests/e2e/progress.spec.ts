@@ -473,6 +473,41 @@ test("narrow screens keep keyboard controls and failed goal saves visible", asyn
   await expect(ten).toHaveAttribute("aria-pressed", "true");
 });
 
+test("chat stays above the leaderboard with and without other scores", async ({ page, isMobile }) => {
+  await stubAccount(page);
+  if (!isMobile) await page.setViewportSize({ width: 761, height: 900 });
+  let leader = true;
+  await page.route(/\/api\/progress\?/, route => route.fulfill({ json: {
+    personal: buildProgress([], now, timeZone, 5),
+    league: { participants: 2, rows: [
+      { alias: "A52WFB6F", rank: 1, points: 1, me: leader },
+      { alias: "BNV7RT24", rank: 2, points: 0, me: !leader },
+    ] },
+  } }));
+  const cards = page.locator(".progress-chat, .progress-league");
+  async function checkLayout() {
+    await expect(cards).toHaveCount(2);
+    const [chat, league] = await cards.evaluateAll(items => items.map(card => {
+      const { x, width, top, bottom } = card.getBoundingClientRect();
+      return { x, width, top, bottom, overflow: card.scrollWidth > card.clientWidth };
+    }));
+    expect(chat.x).toBe(league.x);
+    expect(chat.width).toBe(league.width);
+    expect(chat.bottom).toBeLessThan(league.top);
+    expect(chat.overflow || league.overflow).toBe(false);
+  }
+
+  await page.goto("/progress");
+  await expect(page.locator(".progress-alias")).toContainText("A52WFB6F");
+  await checkLayout();
+
+  leader = false;
+  await page.reload();
+  await expect(page.locator(".progress-league li")).toHaveCount(2);
+  await expect(page.locator(".progress-league [data-me=true]")).toContainText("BNV7RT24");
+  await checkLayout();
+});
+
 test("the chat target caps its steps at three and a solo learner gets a next action", async ({ page }) => {
   await stubAccount(page);
   const account = await stubProgress(page);

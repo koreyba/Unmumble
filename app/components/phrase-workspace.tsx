@@ -1,27 +1,42 @@
 "use client";
 
-import { LockedFeature } from "@/app/components/subscription-panel";
-
 import "../styles/workspace.css";
 import "../styles/library-focus.css";
 import "../styles/repeat.css";
+import { LockedFeature } from "@/app/components/subscription-panel";
 import { type Translate, useTranslate } from "@/app/components/interface-language";
 import { type CSSProperties, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { PracticePhraseGrid } from "@/app/components/practice-phrase-grid";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { SiteNavigation } from "@/app/components/site-navigation";
-import { BottomSheet, Button, ButtonLink, ChipButton, CloseIcon, EmptyState, Field, ListSkeleton, Notice, PlayIcon, SelectInput } from "@/app/components/ui";
+import {
+  BottomSheet,
+  Button,
+  ButtonLink,
+  ChipButton,
+  CloseIcon,
+  EmptyState,
+  Field,
+  ListSkeleton,
+  Notice,
+  PlayIcon,
+  SelectInput,
+} from "@/app/components/ui";
 import { CatalogGroup } from "@/app/components/workspace/catalog-group";
-import { FilterPanel, FocusFilterButton, FocusSortButton, MechanismHelp, MobileFilterButton, mechanismChips } from "@/app/components/workspace/filter-panel";
+import {
+  FilterPanel,
+  FocusFilterButton,
+  FocusSortButton,
+  MechanismHelp,
+  MobileFilterButton,
+  mechanismChips,
+} from "@/app/components/workspace/filter-panel";
 import { LibraryToolbar } from "@/app/components/workspace/library-toolbar";
 import {
   buildTrainerHref,
   catalogSortOptions,
-  comparePhrases,
-  mechanismChoices,
   phraseDetail,
-  practiceFormatTabs,
   practiceSortOptions,
   practiceTabs,
   TOUR_WORD_ID,
@@ -43,7 +58,11 @@ import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
 import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
 import { GuestPreview } from "@/app/components/guest-preview";
 import { finishPendingSave, pendingSave, requestPhraseSave, saveReturnTo, type PendingSave } from "@/lib/pending-save";
-import { getBrowserTimeZone, practiceMemoryUrl, requestPracticeJson } from "@/app/components/workspace/practice-memory-client";
+import {
+  getBrowserTimeZone,
+  practiceMemoryUrl,
+  requestPracticeJson,
+} from "@/app/components/workspace/practice-memory-client";
 import type { ReviewBoard } from "@/lib/vocabulary/spaced-repetition";
 import { type DropOrigin, type DropPosition, usePracticeDrag } from "@/app/components/workspace/use-practice-drag";
 import { rowFlyOrigin, usePracticeMotion } from "@/app/components/workspace/use-practice-motion";
@@ -52,7 +71,6 @@ import { readMigratedStorage, writeMigratedStorage } from "@/lib/browser-storage
 import type { CatalogAnalysis } from "@/lib/catalog/catalog-api";
 import { mergeGuestCatalog } from "@/lib/catalog/guest-catalog";
 import {
-  CONNECTED_SPEECH_MECHANISMS,
   LEGACY_PRESET_PHRASES,
   PRACTICE_FORMATS,
   type ConnectedSpeechMechanism,
@@ -62,7 +80,6 @@ import type { AccountSessionUser } from "@/lib/client-session";
 import { createGuestLibrary } from "@/lib/guest-library";
 import { filterPracticePhrases } from "@/lib/practice-list";
 import {
-  groupPracticePhrasesByTime,
   isPracticeTimeBucket,
   planPracticeTimeReorder,
   practiceTimeBucket,
@@ -70,6 +87,8 @@ import {
 } from "@/lib/practice-time-groups";
 import { normalizeVocabularyTarget } from "@/lib/vocabulary/contracts";
 import { translationKey, translationMatch } from "@/lib/vocabulary/card-match";
+import { resultCount } from "./workspace/practice-selectors";
+import { usePracticeLists } from "./workspace/use-practice-lists";
 
 type PhrasesResponse = { phrases: Phrase[]; user?: Viewer; error?: string };
 type CatalogCard = { id: string; text: string; sourceType: "catalog"; analysis: CatalogAnalysis };
@@ -91,11 +110,6 @@ const PHRASE_SORT_STORAGE_KEY = "unmumble-library-sort-v1";
 const PRACTICE_TAB_STORAGE_KEY = "unmumble-practice-tab-v1";
 const PRACTICE_COLLAPSED_STORAGE_KEY = "unmumble-practice-collapsed-buckets-v1";
 const LEGACY_PHRASE_SORT_STORAGE_KEYS = ["listen-to-learn-library-sort-v1"] as const;
-
-function resultCount(t: Translate, count: number, noun: "phrase" | "card") {
-  if (noun === "card") return t(count === 1 ? "library.card" : "library.cards", { count });
-  return t(count === 1 ? "practice.one" : "practice.count", { count });
-}
 
 function showResults(t: Translate, count: number, cards: boolean) {
   if (cards) return t(count === 1 ? "library.showCard" : "library.showCards", { count });
@@ -473,118 +487,10 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
   });
   const notice = tour || pending.length ? "" : noticeText;
 
-  const counts = useMemo(() => Object.fromEntries(
-    ["pick", ...practiceTabs.map((tab) => tab.id)].map((status) => [
-      status,
-      phrases.filter((phrase) => phrase.status === status).length,
-    ])
-  ) as Record<PhraseStatus, number>, [phrases]);
-
-  // Counts describe the catalog exactly as the list shows it: phrases you already added stay in it.
-  const formatCounts = useMemo(() => Object.fromEntries(practiceFormatTabs.map(([kind]) => [
-    kind,
-    phrases.filter((phrase) => phrase.analysis?.kind === kind).length,
-  ])) as Record<PracticeFormat, number>, [phrases]);
-
-  const mechanismCounts = useMemo(() => {
-    const formatPhrases = phrases.filter((p) => p.analysis?.kind === activeFormat);
-    return Object.fromEntries(mechanismChoices.map(([mech]) => [
-      mech,
-      formatPhrases.filter((p) => p.analysis?.mechanisms.includes(mech)).length,
-    ])) as Record<ConnectedSpeechMechanism, number>;
-  }, [activeFormat, phrases]);
-
-  const practiceSourceCounts = useMemo(() => ({
-    catalog: phrases.filter((p) => p.status === activeTab && p.sourceType !== "custom").length,
-    custom: phrases.filter((p) => p.status === activeTab && p.sourceType === "custom").length,
-  }), [activeTab, phrases]);
-
-  const sortedForSurface = useMemo(
-    () => phrases
-      .filter((phrase) => {
-        if (surface === "library") {
-          if (phrase.analysis?.kind === activeFormat) {
-            if (selectedMechanisms.size > 0 && !phrase.analysis.mechanisms.some((m) => selectedMechanisms.has(m))) {
-              return false;
-            }
-            if (catalogSearch.trim()) {
-              const query = catalogSearch.trim().toLocaleLowerCase("en");
-              const haystack = `${phrase.text} ${phrase.analysis.pattern} ${phrase.analysis.ipa}`.toLocaleLowerCase("en");
-              return haystack.includes(query);
-            }
-            return true;
-          }
-          return false;
-        }
-
-        if (phrase.status !== activeTab) return false;
-        if (practiceSources.size < 2) {
-          if (!practiceSources.has("catalog") && phrase.sourceType !== "custom") return false;
-          if (!practiceSources.has("custom") && phrase.sourceType === "custom") return false;
-        }
-        if (selectedMechanisms.size > 0) {
-          if (!phrase.analysis || !phrase.analysis.mechanisms.some((m) => selectedMechanisms.has(m))) {
-            return false;
-          }
-        }
-        return true;
-      })
-      .sort((a, b) => comparePhrases(a, b, phraseSort)),
-    [activeFormat, activeTab, catalogSearch, phraseSort, phrases, practiceSources, selectedMechanisms, surface]
-  );
-
-  const visible = useMemo(
-    () => surface === "practice"
-      ? filterPracticePhrases(sortedForSurface, practiceSearch)
-      : sortedForSurface,
-    [practiceSearch, sortedForSurface, surface],
-  );
-
-  const libraryGroups = useMemo(() => {
-    if (surface !== "library" || (focus && !visible.length)) return [];
-    // Spoken forms and real phrases often combine several mechanisms. Present
-    // them once, in the chosen order, instead of repeating them in each group.
-    if (focus && activeFormat !== "atom" && !catalogSearch.trim() && !selectedMechanisms.size) {
-      const format = PRACTICE_FORMATS[activeFormat];
-      return [{
-        key: activeFormat, title: format.title, hint: format.hint, mechanismKey: null, rows: visible,
-      }];
-    }
-    if (catalogSearch.trim() || selectedMechanisms.size > 0) {
-      const mechanismKey = selectedMechanisms.size === 1 ? Array.from(selectedMechanisms)[0] : null;
-      const mechanism = mechanismKey && CONNECTED_SPEECH_MECHANISMS[mechanismKey];
-      const count = focus ? resultCount(t, visible.length, "phrase") : t("library.found", { count: visible.length });
-      return [{
-        key: "filtered",
-        title: mechanism?.title ?? t("library.matches"),
-        hint: mechanism?.hint ?? count,
-        mechanismKey,
-        rows: visible,
-      }];
-    }
-
-    return mechanismChoices.map(([mechKey, mechDef]) => {
-      const rows = sortedForSurface.filter((p) => p.analysis?.mechanisms.includes(mechKey));
-      return {
-        key: mechKey,
-        title: mechDef.title,
-        hint: mechDef.hint,
-        mechanismKey: mechKey,
-        rows,
-      };
-    }).filter((group) => group.rows.length > 0);
-  }, [activeFormat, catalogSearch, focus, selectedMechanisms, sortedForSurface, surface, t, visible]);
-
-  const canGroupByTime = surface === "practice"
-    && !practiceSearch.trim()
-    && (phraseSort === "added_desc" || phraseSort === "added_asc");
-
-  const timeGroups = useMemo(
-    () => canGroupByTime
-      ? groupPracticePhrasesByTime(visible, phraseSort)
-      : { grouped: false, groups: [] },
-    [canGroupByTime, phraseSort, visible],
-  );
+  const lists = usePracticeLists({
+    phrases, focus, practiceSearch, activeFormat, activeTab, catalogSearch, phraseSort, practiceSources, selectedMechanisms, surface,
+  });
+  const { counts, formatCounts, mechanismCounts, practiceSourceCounts, visible, libraryGroups, canGroupByTime, timeGroups } = lists;
 
   const collapsedBuckets = useMemo(
     () => new Set<PracticeTimeBucket>(collapsedByTab[activeTab] ?? []),

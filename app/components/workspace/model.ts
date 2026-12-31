@@ -3,7 +3,7 @@ import {
   PRACTICE_FORMATS,
   type ConnectedSpeechMechanism,
   type PracticeFormat,
-} from "@/lib/catalog/connected-speech-catalog";
+} from "../../../lib/catalog/connected-speech-catalog.ts";
 import type { WorkspacePhrase } from "@/lib/catalog/guest-catalog";
 
 export type Surface = "library" | "practice";

@@ -22,7 +22,7 @@ test("GitHub Actions runs the complete repository validation on pull requests", 
   assert.doesNotMatch(workflow, /\bnpx\b/);
   assert.match(workflow, /^      - run: npm run build$/m);
   assert.match(workflow, /^      - name: Run tests and publish summary\n        run: npm run test:ci$/m);
-  assert.match(workflow, /^    timeout-minutes: 15$/m);
+  assert.match(workflow, /^  validation:\n(?:    .*\n)*?    timeout-minutes: 20$/m);
 });
 
 test("CI test command uses the repository-owned GitHub summary reporter", async () => {

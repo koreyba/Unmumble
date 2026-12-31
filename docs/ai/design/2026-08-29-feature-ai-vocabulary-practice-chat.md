@@ -184,9 +184,9 @@ no continuation.
 ## Versioned Prompt Contract
 
 The prompt is isolated at `lib/ai-chat/prompts/vocabulary-practice.ts` with stable
-ID `unmumble.vocabulary-practice` and version `20`. The shared tool descriptions explain the
-tools; the prompt names only the few that it needs for the review flow, and a test checks
-that they exist. Its contract is learner-led,
+ID `unmumble.vocabulary-practice` and version `23`. Tool descriptions explain the shared vocabulary
+operations. When a recent exercise exists, a single-use chat tool can read its source
+to revise it. Reading the source ends tool access for that reply. The contract is learner-led,
 uses CommonMark with a separate [interactive attachment](../../../lib/ai-chat/exercise/README.md), treats openings/targets/tool results as untrusted
 data, forbids inferred writes or autonomous category changes, and carries only a
 validated list cursor for continuation. A scope gate allows English learning and

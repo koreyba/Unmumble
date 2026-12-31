@@ -1,29 +1,31 @@
 import { z } from "zod";
 import { MAX_ANSWER, MAX_SOURCE, REVIEW_SEPARATOR } from "../protocol.ts";
 import { TEMPLATE_LIMITS as limits, type TemplateId } from "./contract.ts";
+import { fieldBudget, fields, normalizeAnswer, options, plain, word, type Field } from "./fields.ts";
+export { normalizeAnswer } from "./fields.ts";
 
-export function normalizeAnswer(text: string) {
-  return text.normalize("NFC").trim().replace(/\s+/gu, " ").replace(/[‘’]/gu, "'").toLowerCase();
-}
-
-const plain = (length: number) => z.string().trim().min(1).max(length).refine(s => !/[\r\n]/u.test(s));
-const word = plain(limits.word);
+const additions = { fields: fields.optional() };
 const phrase = plain(limits.phrase);
 const hint = plain(limits.hint).optional();
 const gap = phrase.refine(s => /^[^_]*___[^_]*$/u.test(s));
-const choice = z.strictObject({
+const choice = z.object({
+  ...additions,
   prompt: gap,
   answer: word,
-  options: z.array(word).length(limits.choices),
-}).refine(({answer, options}) => options.includes(answer) && new Set(options.map(normalizeAnswer)).size === options.length);
-const input = z.strictObject({
+  options,
+}).refine(({answer, options}) => options.includes(answer));
+const input = z.object({
+  ...additions,
   prompt: gap,
   answer: word,
   accept: z.array(word).max(limits.alternatives).optional(),
   hint,
 });
-const pair = z.strictObject({ prompt: word, answer: word });
-const flashcard = z.strictObject({
+const pair = z.object({
+  ...additions, prompt: word, answer: word,
+});
+const flashcard = z.object({
+  ...additions,
   prompt: phrase, answer: phrase, transcription: phrase.optional(), example: phrase.optional(),
 });
 const fragments = z.array(plain(limits.part).refine(part => !/[.!?]$/u.test(part)))
@@ -31,7 +33,8 @@ const fragments = z.array(plain(limits.part).refine(part => !/[.!?]$/u.test(part
   .refine(parts => parts.join(" ").length <= limits.phrase);
 const signature = (parts: string[]) =>
   JSON.stringify(parts.map(normalizeAnswer).sort((a, b) => a.localeCompare(b, "en")));
-const sentence = z.strictObject({
+const sentence = z.object({
+  ...additions,
   prompt: phrase,
   parts: fragments,
   end: z.enum([".", "?", "!"]),
@@ -58,22 +61,86 @@ export const themeSchema = z.strictObject({
   radius: z.number().int().min(0).max(limits.maxRadius).optional(),
 });
 export type ExerciseTheme = z.infer<typeof themeSchema>;
-export type Template = { template: TemplateId; items: ExerciseItem[]; theme?: ExerciseTheme };
-
-// The envelope is parsed before the item schema is looked up. Never dispatch arbitrary names.
-const envelope = z.strictObject({
-  template: z.string(), items: z.array(z.unknown()).min(1), theme: themeSchema.optional(),
+const heading = { title: plain(limits.phrase).optional(), theme: themeSchema.optional() };
+const envelope = z.object({
+  ...heading, ...additions, template: z.string(), items: z.array(z.unknown()).min(1),
+  maxAttempts: z.number().int().min(1).max(99).optional(),
 });
-export function parseTemplate(source: string): Template | null {
+export type Template = Omit<z.infer<typeof envelope>, "template" | "items"> & {
+  template: TemplateId; items: ExerciseItem[];
+};
+
+export function rowFields(task: Template, item: ExerciseItem): Field[] {
+  return [...(task.fields ?? []), ...(item.fields ?? [])];
+}
+
+function reviewBudget(task: Template, item: ExerciseItem) {
+  const size = task.template === "build-sentence" ? limits.phrase + 1 : limits.word;
+  return item.prompt.length + size + String(task.items.length).length + REVIEW_SEPARATOR.length + 3
+    + fieldBudget(rowFields(task, item));
+}
+
+// Unknown metadata is stripped by z.object. Never forward raw keys to the DOM,
+// treat a JSON object as code, or accept an embedded program as a data field.
+function readData(source: string): unknown {
   if (source.length > MAX_SOURCE) return null;
-  let json: unknown;
-  try { json = JSON.parse(source); } catch { return null; }
-  const parsed = envelope.safeParse(json);
+  try {
+    return JSON.parse(source, (key, value) => {
+      if (/^(?:html|script|onclick|onload|onerror|dangerouslySetInnerHTML|__proto__|constructor|prototype)$/iu.test(key)) {
+        throw new Error("Reserved exercise key");
+      }
+      return value;
+    });
+  } catch { return null; }
+}
+
+function templateFrom(data: unknown): Template | null {
+  const parsed = envelope.safeParse(data);
   if (!parsed.success || !Object.hasOwn(schemas, parsed.data.template)) return null;
   const template = parsed.data.template as TemplateId;
   const result = schemas[template].array().safeParse(parsed.data.items);
   if (!result.success) return null;
-  return { ...parsed.data, template, items: result.data };
+  const task = { ...parsed.data, template, items: result.data };
+  if (task.maxAttempts && !template.startsWith("gap-")) return null;
+  if (task.items.some(item => reviewBudget(task, item) > MAX_ANSWER)) return null;
+  return task;
+}
+
+export function parseTemplate(source: string) {
+  return templateFrom(readData(source));
+}
+
+const form = z.object({ ...heading, fields }).refine(section =>
+  fieldBudget(section.fields) <= MAX_ANSWER && section.fields.some(f => !f.when || f.when === "always"));
+const collection = z.object({ ...heading, sections:z.array(z.unknown()).min(1) });
+export type FieldSection = z.infer<typeof form>;
+export type Section = Template | FieldSection;
+export type Activity = { title?: string; theme?: ExerciseTheme; sections: Section[] };
+
+function readSection(data: unknown): Section | null {
+  if (!data || typeof data !== "object" || "sections" in data) return null;
+  if ("template" in data || "items" in data) return templateFrom(data);
+  return form.safeParse(data).data ?? null;
+}
+
+// A plain v1 template is a one-section activity. Sections are deliberately flat.
+export function parseActivity(source: string): Activity | null {
+  const data = readData(source);
+  if (!data || typeof data !== "object") return null;
+  if (!("sections" in data)) {
+    const single = readSection(data);
+    return single ? { sections: [single] } : null;
+  }
+  if ("template" in data || "items" in data || "fields" in data) return null;
+  const parsed = collection.safeParse(data);
+  if (!parsed.success) return null;
+  const sections: Section[] = [];
+  for (const raw of parsed.data.sections) {
+    const section = readSection(raw);
+    if (!section) return null;
+    sections.push(section);
+  }
+  return { ...parsed.data, sections };
 }
 
 export function answerKey(item: ExerciseItem) {
@@ -108,10 +175,10 @@ export function correct(item: ExerciseItem, answer: string) {
 
 // Groups stay small enough to drag on a phone. Keep every possible reviewed answer
 // under the existing host limit, including typed text, global numbering and separators.
-export function exercisePages({ template, items }: Template) {
+export function exercisePages(task: Template) {
+  const { template, items } = task;
   if (template === "build-sentence" || template === "flashcards") return items.map((_, index) => [index]);
-  const promptLength = items.reduce((longest, item) => Math.max(longest, item.prompt.length), 0);
-  const rowLength = promptLength + limits.word + String(items.length).length + REVIEW_SEPARATOR.length + 3;
+  const rowLength = Math.max(...items.map(item => reviewBudget(task, item)));
   const limit = Math.min(template === "match-translations" ? 5 : 10, Math.floor(MAX_ANSWER / rowLength));
   const groups = Math.ceil(items.length / limit);
   return Array.from({ length: groups }, (_, group) => {

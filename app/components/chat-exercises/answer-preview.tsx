@@ -15,3 +15,29 @@ export function AnswerPreview({ answer, busy, onSubmit }: Readonly<FeedbackProps
     </div>
   );
 }
+
+export function Review({ preview, review, setReview, privacy, matching, busy, onSubmit }: Readonly<FeedbackProps & {
+  preview: string;
+  review: boolean;
+  setReview: (value: boolean) => void;
+  privacy: boolean;
+  matching?: boolean;
+}>) {
+  const t = useTranslate();
+  if (!preview && !privacy && !matching) return null;
+  return (
+    <>
+      <div className="exercise-footer">
+        {privacy && <small>{t("exercise.privacy")}</small>}
+        {matching && <small>{t("exercise.drag")}</small>}
+        {!review && preview && <Button variant="ghost" size="sm" onClick={() => setReview(true)}>
+          {t("exercise.review")}
+        </Button>}
+      </div>
+      {review && preview && <AnswerPreview answer={preview} busy={busy} onSubmit={answer => {
+        setReview(false);
+        onSubmit(answer);
+      }} />}
+    </>
+  );
+}

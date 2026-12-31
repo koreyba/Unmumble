@@ -5,9 +5,9 @@ import { useTranslate } from "./interface-language";
 import { Button, Card } from "./ui";
 import { ExerciseIcon, RetryIcon } from "./ai-chat-icons";
 import { mountExercise, type ExerciseState } from "@/lib/ai-chat/exercise/browser";
-import { parseTemplate } from "@/lib/ai-chat/exercise/templates/model";
+import { parseActivity } from "@/lib/ai-chat/exercise/templates/model";
 import { AnswerPreview, type FeedbackProps } from "./chat-exercises/answer-preview";
-import { TemplateSession } from "./chat-exercises/session";
+import { ActivitySession } from "./chat-exercises/activity";
 
 type ExerciseProps = FeedbackProps & { source: string };
 
@@ -41,19 +41,20 @@ export function ChatExercise({ active, open, ...props }: Readonly<ExerciseProps 
   const [attempt, setAttempt] = useState(0);
   const { source } = props;
   const structured = source.startsWith("{") || source.startsWith("[");
-  const task = useMemo(() => active && structured ? parseTemplate(source) : null, [active, structured, source]);
+  const task = useMemo(() => active && structured ? parseActivity(source) : null, [active, structured, source]);
+  const single = task?.sections.length === 1 ? task.sections[0] : null;
   return (
     <Card as="section" flat className="chat-exercise" aria-label={t("exercise.title")} data-active={active}>
       <div className="exercise-heading">
-        <strong><ExerciseIcon />{t(task ? "exercise." + task.template : "exercise.title")}</strong>
+        <strong><ExerciseIcon />{t(single && "template" in single ? "exercise." + single.template : "exercise.title")}</strong>
         <Button size="sm" variant="ghost" icon={active && <RetryIcon />} onClick={active ? () => setAttempt(n => n + 1) : open}>
           {t(active ? "exercise.reset" : "exercise.open")}
         </Button>
       </div>
       {active && !structured && <ExerciseSurface key={attempt} {...props} />}
       {active && structured && (task
-        ? <TemplateSession key={attempt} task={task} busy={props.busy} onSubmit={props.onSubmit} />
-        : <p role="alert">{t("exercise.error")}</p>)}
+        ? <ActivitySession key={attempt} activity={task} busy={props.busy} onSubmit={props.onSubmit} />
+        : <p role="alert">{t("exercise.formatError")}</p>)}
     </Card>
   );
 }

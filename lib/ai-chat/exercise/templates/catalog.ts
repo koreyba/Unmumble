@@ -28,3 +28,22 @@ export const templates = {
     },
   },
 } as const satisfies Record<TemplateId, { description: string; example: object }>;
+
+// A worked example, not another preset. Mix reusable controls with free-form fields.
+export const compositionExample = {
+  sections: [
+    { template:"gap-input", maxAttempts:3, items:[{
+      prompt:"She ___ at him yesterday.", answer:"glared",
+      fields:[
+        {type:"reveal", label:"Перевод", text:"Вчера она сердито посмотрела на него."},
+        {type:"text", when:"wrong", text:"Yesterday указывает на прошедшее время."},
+        {type:"text", when:3, text:"К основе glare добавь d."},
+      ],
+    }] },
+    { title:"Теперь вы", fields:[
+      {type:"choice", label:"Which is stronger?", options:["look","glare"], answer:"glare"},
+      {type:"input", label:"Write your own sentence with glare."},
+      {type:"scale", label:"Насколько вы уверены?", max:5},
+    ] },
+  ],
+};

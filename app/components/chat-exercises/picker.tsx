@@ -2,31 +2,38 @@ import { useState } from "react";
 import { AI_CHAT_MESSAGE_MAX_CHARACTERS } from "@/lib/ai-chat/contracts";
 import { templateIds } from "@/lib/ai-chat/exercise/templates/contract";
 import { useTranslate } from "../interface-language";
-import { ExerciseIcon } from "../ai-chat-icons";
+import { ExerciseIcon, SparkleIcon, PencilIcon } from "../ai-chat-icons";
 import { BottomSheet, Button, IconButton } from "../ui";
 
-export function ExercisePicker({ draft, disabled, insert }: Readonly<{
+export function ExercisePicker({ hasExercise, draft, disabled, insert }: Readonly<{
+  hasExercise: boolean;
   draft: string;
   disabled: boolean;
   insert: (draft: string) => void;
 }>) {
   const t = useTranslate();
   const [open, setOpen] = useState(false);
+  const choices = [
+    ...(hasExercise ? ["revise" as const] : []), "suggest" as const, ...templateIds,
+  ];
   return (
     <>
       <IconButton
         aria-expanded={open} aria-haspopup="dialog" disabled={disabled}
         label={t("exercise.picker")} onClick={() => setOpen(true)} variant="ghost" pill
       ><ExerciseIcon /></IconButton>
-      <BottomSheet open={open} title={t("exercise.picker")} onClose={() => setOpen(false)}>
+      <BottomSheet open={open} title={t("exercise.picker")}
+        subtitle={t("exercise.pickerHelp")} onClose={() => setOpen(false)}>
         <div className="ai-chat-sheet-menu exercise-menu">
-          {templateIds.map(id => {
-            const prompt = t("exercise.ask." + id) + (draft ? "\n" + draft : "");
+          {choices.map(id => {
+            const prompt = t("exercise.ask." + id) + (draft || id === "revise" ? "\n" + draft : "");
+            const icon = id === "suggest" ? <SparkleIcon size={18} /> : id === "revise" ? <PencilIcon /> : undefined;
             return (
-              <Button key={id} block disabled={disabled || prompt.length > AI_CHAT_MESSAGE_MAX_CHARACTERS} onClick={() => {
-                setOpen(false);
-                insert(prompt);
-              }}>{t("exercise." + id)}</Button>
+              <Button key={id} block icon={icon} variant={icon ? "soft" : "secondary"}
+                disabled={disabled || prompt.length > AI_CHAT_MESSAGE_MAX_CHARACTERS} onClick={() => {
+                  setOpen(false);
+                  insert(prompt);
+                }}>{t("exercise." + id)}</Button>
             );
           })}
         </div>

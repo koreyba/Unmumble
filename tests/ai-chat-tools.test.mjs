@@ -231,3 +231,17 @@ test("opening message presents recent vocabulary with translations without a mod
   assert.ok([...bounded].length <= 4_000);
   assert.match(bounded, /ещё 5/u);
 });
+
+test("the optional exercise read is single-use, shares the call budget and ends access to shared operations", async () => {
+  let runs = 0;
+  const shared = sharedTool({run:() => {runs++; return {ok:true,data:{}};}});
+  const tools = createAiChatTools([shared],executor,undefined,"workbook");
+  assert.deepEqual(await tools.read_last_exercise.execute({},options("read")),{ok:true,source:"workbook"});
+  assert.equal((await tools.read_last_exercise.execute({},options("again"))).error,"tool_rejected");
+  assert.equal((await tools.list_phrases.execute({},options("after"))).error,"tool_rejected");
+  assert.equal(runs,0);
+  const spent = createAiChatTools([shared],executor,undefined,"another");
+  for (let i=0; i<AI_CHAT_MAX_TOOL_CALLS_PER_TURN; i++) await spent.list_phrases.execute({}, options(String(i)));
+  assert.equal((await spent.read_last_exercise.execute({},options("over"))).error,"tool_rejected");
+  assert.equal(runs,AI_CHAT_MAX_TOOL_CALLS_PER_TURN);
+});

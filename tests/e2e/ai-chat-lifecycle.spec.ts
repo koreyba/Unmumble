@@ -3,6 +3,35 @@ import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
 
 test.use({ serviceWorkers: "block" });
 
+test("typing a draft does not reformat the entire sidebar", async ({ page }) => {
+  const count = 40;
+  const detail = chatDetail([]);
+  await mockAuthenticatedChat(page, () => detail);
+  await page.route("**/api/ai/chats", route => route.fulfill({ json: {
+    generationConfigured: true,
+    chats: Array.from({ length: count }, (_, n) => ({
+      ...detail, id: "chat-" + (n + 1), updatedAt: "2001-02-03T04:05:06.000Z",
+    })),
+  } }));
+  await page.addInitScript(() => {
+    const original = Date.prototype.toLocaleDateString;
+    Date.prototype.toLocaleDateString = function (...args: Parameters<typeof original>) {
+      if (this.getTime() === Date.UTC(2001, 1, 3, 4, 5, 6)) performance.mark("format-sidebar-date");
+      return original.apply(this, args);
+    };
+  });
+  await page.goto("/chat?chat=chat-1");
+  const field = page.getByLabel("Your practice request");
+  await expect(field).toBeEditable();
+  await expect(page.locator(".ai-chat-list-item")).toHaveCount(count);
+  const calls = () => page.evaluate(() => performance.getEntriesByName("format-sidebar-date").length);
+  const initial = await calls();
+  await field.pressSequentially("sample");
+  await expect(field).toHaveValue("sample");
+  const extra = await calls() - initial;
+  expect({ initial, extra }).toEqual({ initial: count, extra: 0 });
+});
+
 // A response already handed to the browser can arrive after abort.
 async function holdDetail(page: Page, suffix: string) {
   await page.evaluate(suffix => {

@@ -4,27 +4,7 @@ import { singleMigration } from "./helpers/migration-checks.mjs";
 import { createTraceFixture } from "./helpers/tool-trace.mjs";
 
 import { getTableName } from "drizzle-orm";
-import { getTableConfig } from "drizzle-orm/sqlite-core";
-
-import * as schema from "../db/schema.ts";
-
-function tableConfig(exportName, tableName) {
-  const table = schema[exportName];
-  assert.ok(table, `db/schema.ts must export ${exportName}`);
-  assert.equal(getTableName(table), tableName);
-  return getTableConfig(table);
-}
-
-function columnMap(config) {
-  return new Map(config.columns.map((column) => [column.name, column]));
-}
-
-function indexMap(config) {
-  return new Map(config.indexes.map((entry) => [entry.config.name, {
-    columns: entry.config.columns.map((column) => column.name),
-    unique: entry.config.unique,
-  }]));
-}
+import { tableConfig, indexMap, assertRequiredColumns } from "./helpers/table-config.mjs";
 
 function foreignKeys(config) {
   return config.foreignKeys.map((foreignKey) => {
@@ -35,14 +15,6 @@ function foreignKeys(config) {
       onDelete: foreignKey.onDelete,
     };
   }).sort((left, right) => left.column.localeCompare(right.column));
-}
-
-function assertRequiredColumns(config, names) {
-  const columns = columnMap(config);
-  for (const name of names) {
-    assert.ok(columns.has(name), `${config.name} must contain ${name}`);
-    assert.equal(columns.get(name).notNull, true, `${config.name}.${name} must be required`);
-  }
 }
 
 test("trace schema models attempts, invocations, and mutation receipts separately", () => {

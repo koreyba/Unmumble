@@ -1,20 +1,8 @@
+import { limiter } from "./helpers/rate-limit.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
 const rateLimitModule = await import("../lib/feedback/rate-limit.ts").catch(() => ({}));
-
-function limiter(success = true) {
-  const keys = [];
-  return {
-    keys,
-    binding: {
-      async limit({ key }) {
-        keys.push(key);
-        return { success };
-      },
-    },
-  };
-}
 
 function request(headers = {}) {
   return new Request("https://unmumble.online/api/feedback", { headers });

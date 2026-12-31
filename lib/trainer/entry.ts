@@ -7,3 +7,5 @@ export { parseVideoTime } from "../video-time.ts";
 export { guestPhraseKey, guestCards, loadGuestLibrary } from "./guest.ts";
 export { saveReturnTo, storePendingSave } from "../pending-save.ts";
 export { createTranslationLookup, savePhrase } from "./selection.ts";
+export { createVideoProgress, cleanFullVideoText } from "./video-progress.ts";
+export { createVideoResume } from "./video-resume.ts";

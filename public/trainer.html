@@ -1032,11 +1032,6 @@
     const initialViewerParams = new URLSearchParams(window.location.search);
     let fromPractice = initialViewerParams.get("from") === "practice";
     const practiceView = document.documentElement.dataset.practiceView;
-    let YOUTUBE_PROGRESS_STORAGE_KEY = "unmumble-youtube-progress-v1:anonymous";
-    let LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS = [
-      "listen-to-learn-youtube-progress-v1:anonymous",
-      "listen-to-learn-youtube-progress-v1"
-    ];
     const GUEST_TRAINER_STORAGE_KEY = "unmumble-trainer-v1:anonymous";
     const LEGACY_GUEST_TRAINER_STORAGE_KEYS = ["connected-speech-trainer-v1:anonymous"];
     const MAX_OBSERVED_CAPTIONS = 200;
@@ -1045,6 +1040,7 @@
       createGuestLibrary, GUEST_LIBRARY_STORAGE_KEY, LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
       guestPhraseKey, guestCards, loadGuestLibrary, parseVideoTime,
       createTranslationLookup, savePhrase, saveReturnTo, storePendingSave,
+      createVideoProgress, cleanFullVideoText,
     } = window.UnmumbleTrainer;
 
     let STORAGE_KEY = GUEST_TRAINER_STORAGE_KEY;
@@ -1123,7 +1119,6 @@
     const REPEAT_MAX_SEEK_LAG_SECONDS = 1.5;
     const REPEAT_MAX_CORRECTIONS = 2;
     const REPEAT_APPROACH_WINDOW_SECONDS = 3;
-    const FULL_VIDEO_RESUME_MAX_MOVE_ATTEMPTS = 3;
     let activeTranslation = null;
     let pronunciation = null;
     const translations = createTranslationLookup();
@@ -1141,7 +1136,7 @@
     let playbackAccountId = "";
     let playbackClip = null;
     const reportedPlayback = new Set();
-    let accountVideoProgressSync = null;
+    let videoProgress = null;
     const accountSavedVideoIds = new Set();
     const savingVideoIds = new Set();
     let accountVideosRequest = null;
@@ -1162,13 +1157,6 @@
     const phrasePlayDelays = [250, 750, 1500];
     let phrasePlayAttempt = 0;
     let fullVideoReturnSource = "youglish";
-    let fullVideoResumeVideoVerified = false;
-    let fullVideoResumePositionObserved = false;
-    let fullVideoResumeObservedTime = null;
-    let fullVideoResumePlayRequested = false;
-    let fullVideoResumeMoveAwaitingConfirmation = false;
-    let fullVideoResumeMoveAttempts = 0;
-    let fullVideoResumeProgressBlocked = false;
     let fullVideoOrigin = {
       videoId: (initialViewerParams.get("video") || "").trim(),
       originPhraseId: (initialViewerParams.get("phraseId") || "").trim().slice(0, 120),
@@ -1187,9 +1175,10 @@
         || !fullVideoOrigin.restoreQuery) {
       fullVideoMode = false;
     }
-    let fullVideoResumePending = fullVideoMode
-      && Number.isFinite(fullVideoOrigin.resumeTime)
-      && fullVideoOrigin.resumeTime > 0;
+    const resume = window.UnmumbleTrainer.createVideoResume(
+      fullVideoMode ? fullVideoOrigin.resumeTime : 0,
+      (target, observed) => youglishVideoRestore?.resumeDelta(target, observed) ?? null
+    );
     if (!fullVideoMode && !initialViewerParams.get("phrase")?.trim()) {
       window.location.replace("/practice");
     }
@@ -3450,68 +3439,15 @@
       }
     }
 
-    function cleanFullVideoText(value, limit) {
-      return String(value || "").trim().replace(/\s+/g, " ").slice(0, limit);
-    }
-
-    function writeFullVideoProgress(videoId, seconds, captionId, captionText) {
-      if (!/^[A-Za-z0-9_-]{11}$/.test(videoId) || !Number.isFinite(seconds)) return null;
-      try {
-        const parsed = JSON.parse(
-          window.UnmumbleTrainer.readMigratedStorage(localStorage, YOUTUBE_PROGRESS_STORAGE_KEY, LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS) || "null"
-        );
-        const videos = parsed && parsed.videos && typeof parsed.videos === "object" ? parsed.videos : {};
-        const progress = {
-          seconds: Math.max(0, seconds),
-          captionId: cleanFullVideoText(captionId, 160),
-          captionText: cleanFullVideoText(captionText, 1000),
-          updatedAt: new Date().toISOString()
-        };
-        videos[videoId] = progress;
-        const newest = Object.entries(videos)
-          .sort((left, right) => Date.parse(right[1].updatedAt || 0) - Date.parse(left[1].updatedAt || 0))
-          .slice(0, 200);
-        window.UnmumbleTrainer.writeMigratedStorage(localStorage,
-          YOUTUBE_PROGRESS_STORAGE_KEY,
-          LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS,
-          JSON.stringify({ version: 1, videos: Object.fromEntries(newest) })
-        );
-        return progress;
-      } catch (_) {
-        return null;
-      }
-    }
-
     function persistFullVideoProgress(options = {}) {
-      if (!isAuthenticated || !fullVideoMode || !/^[A-Za-z0-9_-]{11}$/.test(fullVideoOrigin.videoId)) return;
-      if (fullVideoResumePending || fullVideoResumeProgressBlocked) return;
+      if (!isAuthenticated || !fullVideoMode || !videoProgress) return;
+      if (resume.blocksProgress) return;
       const entry = currentCaptionEntry();
-      const seconds = entry ? estimatedCaptionTime(entry) : Number(fullVideoOrigin.resumeTime || 0);
-      const progress = writeFullVideoProgress(
-        fullVideoOrigin.videoId,
-        seconds,
-        entry ? entry.id : fullVideoOrigin.resumeCaptionId,
-        entry ? entry.text : (currentCaptionText || fullVideoOrigin.resumeCaption)
-      );
-      if (progress && accountVideoProgressSync) {
-        accountVideoProgressSync.update({
-          origin: {
-            videoId: fullVideoOrigin.videoId,
-            originPhraseId: fullVideoOrigin.originPhraseId,
-            originQuery: fullVideoOrigin.originalQuery,
-            restoreQuery: fullVideoOrigin.restoreQuery,
-            restoreAnchorTime: fullVideoOrigin.restoreAnchorTime,
-            originCaption: fullVideoOrigin.originCaption,
-            language: fullVideoOrigin.language || "english",
-            accent: fullVideoOrigin.accent || ""
-          },
-          progress
-        });
-        if (options.flush) {
-          void accountVideoProgressSync.flush({ keepalive: Boolean(options.keepalive) });
-        }
-      }
-      return progress;
+      return videoProgress.persist(fullVideoOrigin, {
+        seconds: entry ? estimatedCaptionTime(entry) : Number(fullVideoOrigin.resumeTime || 0),
+        captionId: entry ? entry.id : fullVideoOrigin.resumeCaptionId,
+        captionText: entry ? entry.text : (currentCaptionText || fullVideoOrigin.resumeCaption)
+      }, options);
     }
 
     function renderViewerLabel() {
@@ -3580,7 +3516,7 @@
         });
         if (!response.ok) throw new Error("Video save failed");
         accountSavedVideoIds.add(videoId);
-        writeFullVideoProgress(videoId, progress.seconds, progress.captionId, progress.captionText);
+        videoProgress?.mirror(videoId, progress);
       } catch {
         if (currentYouglishVideoId === videoId) showExampleMessage("Could not save the video. Try again.", "error");
       } finally {
@@ -3681,7 +3617,7 @@
     }
 
     function showFullVideoRestoreStatus() {
-      const restoring = fullVideoMode && fullVideoResumePending;
+      const restoring = fullVideoMode && resume.pending;
       el.fullVideoRestoreStatus.hidden = !restoring;
       if (!restoring) return false;
       el.status.classList.remove("error");
@@ -3695,104 +3631,46 @@
       setTrainerLabel(el.status, "Full video ready at {time}.", { time: formatAudioTime(fullVideoOrigin.resumeTime) });
     }
 
-    function resetFullVideoResume() {
-      fullVideoResumePending = Number.isFinite(fullVideoOrigin.resumeTime)
-        && fullVideoOrigin.resumeTime > 0;
-      fullVideoResumeVideoVerified = false;
-      fullVideoResumePositionObserved = false;
-      fullVideoResumeObservedTime = null;
-      fullVideoResumePlayRequested = false;
-      fullVideoResumeMoveAwaitingConfirmation = false;
-      fullVideoResumeMoveAttempts = 0;
-      fullVideoResumeProgressBlocked = false;
-    }
-
     function clearFullVideoResume() {
-      fullVideoResumePending = false;
-      fullVideoResumeVideoVerified = false;
-      fullVideoResumePlayRequested = false;
-      fullVideoResumeMoveAwaitingConfirmation = false;
-      fullVideoResumeMoveAttempts = 0;
+      resume.clear();
       el.fullVideoRestoreStatus.hidden = true;
     }
 
-    function observeFullVideoResumePosition(currentTime) {
-      fullVideoResumePositionObserved = true;
-      const observedTime = finiteCaptionTime(currentTime);
-      if (observedTime !== null) {
-        fullVideoResumeObservedTime = observedTime;
-        fullVideoResumeMoveAwaitingConfirmation = false;
-      }
-    }
-
-    function requestFullVideoResumePlayback() {
-      if (checkingExample || requestedYouglishPlayback === false || fullVideoResumePlayRequested || typeof widget.play !== "function") return true;
-      try {
-        recordCaptionTrace("widget.command", { command: "play", reason: "full-video-resume" });
-        widget.play();
-        fullVideoResumePlayRequested = true;
-        return true;
-      } catch (error) {
-        clearFullVideoResume();
-        console.error(error);
+    function advanceFullVideoResume(currentTime, captionObserved = false) {
+      if (!fullVideoMode || !resume.pending) return false;
+      const step = resume.next({
+        position: captionObserved ? finiteCaptionTime(currentTime) : null,
+        ready: youglishPlayerReady && Boolean(widget),
+        playing: playerState === 1,
+        canPlay: !checkingExample && requestedYouglishPlayback !== false && typeof widget?.play === "function",
+        canMove: typeof widget?.move === "function"
+      });
+      if (step.kind === "wait") return true;
+      if (step.kind === "unsupported") return false;
+      if (step.kind === "done") {
+        completeFullVideoRestore();
         return false;
       }
-    }
-
-    function applyFullVideoResumeMove(delta) {
-      if (fullVideoResumeMoveAwaitingConfirmation) return true;
-      if (typeof widget.move !== "function") return false;
-      if (fullVideoResumeMoveAttempts >= FULL_VIDEO_RESUME_MAX_MOVE_ATTEMPTS) {
-        recordCaptionTrace("widget.resume-failed", {
-          reason: "move-attempts-exhausted",
-          attempts: fullVideoResumeMoveAttempts
-        });
+      if (step.kind === "failed") {
+        recordCaptionTrace("widget.resume-failed", { reason: "move-attempts-exhausted", attempts: step.attempts });
         clearFullVideoResume();
-        fullVideoResumeProgressBlocked = true;
         showWidgetError("YouGlish could not resume at the saved position.");
         return true;
       }
       try {
-        fullVideoResumeMoveAttempts += 1;
         recordCaptionTrace("widget.command", {
-          command: "move",
-          reason: "full-video-resume",
-          attempt: fullVideoResumeMoveAttempts,
-          delta: Math.round(delta * 1000) / 1000
+          command: step.kind, reason: "full-video-resume",
+          ...(step.kind === "move" ? { attempt: step.attempt, delta: Math.round(step.delta * 1000) / 1000 } : {})
         });
-        widget.move(delta);
-        fullVideoResumeMoveAwaitingConfirmation = true;
+        if (step.kind === "move") widget.move(step.delta);
+        else widget.play();
+        resume.sent(step.kind);
         return true;
       } catch (error) {
         clearFullVideoResume();
         console.error(error);
         return false;
       }
-    }
-
-    function advanceFullVideoResume(currentTime, captionObserved = false) {
-      if (!fullVideoMode || !fullVideoResumePending) return false;
-      if (!fullVideoResumeVideoVerified) return true;
-      if (captionObserved) observeFullVideoResumePosition(currentTime);
-      if (!fullVideoResumePositionObserved) {
-        if (!youglishPlayerReady || !widget || playerState === 1) return true;
-        return requestFullVideoResumePlayback();
-      }
-      if (fullVideoResumeObservedTime === null) {
-        if (!youglishPlayerReady || !widget || playerState === 1) return true;
-        return requestFullVideoResumePlayback();
-      }
-      const delta = youglishVideoRestore
-        ? youglishVideoRestore.resumeDelta(fullVideoOrigin.resumeTime, fullVideoResumeObservedTime)
-        : null;
-      if (delta === null) {
-        completeFullVideoRestore();
-        return false;
-      }
-      if (!youglishPlayerReady || !widget) return true;
-      return playerState === 1
-        ? applyFullVideoResumeMove(delta)
-        : requestFullVideoResumePlayback();
     }
 
     // The widget may signal PLAYING before or after a matching caption.
@@ -3803,7 +3681,7 @@
           || checkingExample || captionNavigationPendingTargetId || replayPendingTargetId)) return;
       if (fullVideoMode) {
         if (source !== "youglish" || !fullVideoOrigin.videoId || fullVideoOrigin.videoId !== currentYouglishVideoId
-            || fullVideoResumePending || fullVideoResumeProgressBlocked) return;
+            || resume.blocksProgress) return;
       } else if (!captionContainsExactPhrase(currentCaptionRaw, VIEWER_PHRASE)) return;
 
       // Retry a failed write only on a fresh play, never on each caption.
@@ -4203,7 +4081,7 @@
         return;
       }
       if (billingMode !== "off" && isAuthenticated) void checkExample(nextVideoId);
-      if (fullVideoMode) fullVideoResumeVideoVerified = true;
+      if (fullVideoMode) resume.verify();
       playbackClip = { video: nextVideoId, playing: false, attempted: false };
       recordCaptionTrace("widget.video", {
         from: captionTraceToken(captionTraceVideoTokens, previousVideoId, "video"),
@@ -4227,7 +4105,7 @@
       hideTranslation();
       trainerTour?.changedVideo();
       const n = Number(event.trackNumber);
-      if (fullVideoResumePending) {
+      if (resume.pending) {
         advanceFullVideoResume();
         showFullVideoRestoreStatus();
       } else if (Number.isFinite(n)) {
@@ -4555,7 +4433,7 @@
       youglishHasFetched = false;
       playerState = null;
       exampleRequest += 1;
-      if (fullVideoResumePending) resetFullVideoResume();
+      if (resume.pending) resume.reset(fullVideoOrigin.resumeTime);
       ensureYouglishApi();
     });
 
@@ -4699,7 +4577,7 @@
             || !fullVideoOrigin.originalQuery
             || !fullVideoOrigin.restoreQuery) return;
         fullVideoMode = true;
-        resetFullVideoResume();
+        resume.reset(fullVideoOrigin.resumeTime);
         state.source = "youglish";
         applyFullVideoMode();
         fetchPhrase(fullVideoOrigin.originalQuery, true);
@@ -4894,33 +4772,14 @@
         if (!sessionUser.id.startsWith("demo:")) playbackAccountId = sessionUser.id;
         STORAGE_KEY = "unmumble-trainer-v1:" + encodeURIComponent(sessionUser.id);
         LEGACY_STORAGE_KEYS = ["connected-speech-trainer-v1:" + encodeURIComponent(sessionUser.id)];
-        YOUTUBE_PROGRESS_STORAGE_KEY = "unmumble-youtube-progress-v1:" + encodeURIComponent(sessionUser.id);
-        LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS = [
-          "listen-to-learn-youtube-progress-v1:" + encodeURIComponent(sessionUser.id),
-          "listen-to-learn-youtube-progress-v1"
-        ];
-        if (!videosLocked && window.ListenToLearnVideoProgressSync) {
-          accountVideoProgressSync = window.ListenToLearnVideoProgressSync.create({
-            intervalMs: 15_000,
-            send: async (snapshot, options) => {
-              const payload = snapshot.progress
-                ? { ...snapshot.origin, progress: snapshot.progress }
-                : snapshot.origin;
-              const response = await fetch("/api/videos", {
-                method: "POST",
-                headers: { "Content-Type": "application/json; charset=utf-8" },
-                body: JSON.stringify(payload),
-                keepalive: options.keepalive
-              });
-              const data = await response.json().catch(() => null);
-              if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
-            },
-            onError: error => {
-              showExampleMessage("Progress is saved in this browser, but account sync failed.", "error");
-              console.error(error);
-            }
-          });
-        }
+        videoProgress = createVideoProgress(
+          sessionUser.id,
+          videosLocked ? null : window.ListenToLearnVideoProgressSync,
+          error => {
+            showExampleMessage("Progress is saved in this browser, but account sync failed.", "error");
+            console.error(error);
+          }
+        );
         try {
           const query = VIEWER_PHRASE_ID ? `?id=${encodeURIComponent(VIEWER_PHRASE_ID)}` : "";
           const response = await fetch(`/api/phrases${query}`, { cache: "no-store" });

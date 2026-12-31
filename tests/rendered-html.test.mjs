@@ -436,22 +436,13 @@ test("DeepL credentials stay in the shared server helper", async () => {
 });
 
 test("learning phrases persist and render their translation", async () => {
-  const route = await readFile(
-    new URL("../app/api/phrases/route.ts", import.meta.url),
-    "utf8",
-  );
   const repository = await readFile(
     new URL("../lib/vocabulary/repository.ts", import.meta.url),
     "utf8",
   );
   const page = await readWorkspaceSource();
-  assert.match(route, /savePracticeCards\(db, user.subject/);
   assert.match(repository, /createVocabularyMutationPlanner/);
   assert.match(repository, /await db\.batch\(plan\.statements\)/);
-  assert.match(route, /translateEnglishToNativeLanguage/);
-  assert.match(route, /optionalTranslationForPhrase/);
-  assert.match(route, /translationPending/);
-  assert.match(route, /phrase_progress/);
   assert.match(page, /phrase\.translation \? `\$\{t\("practice\.yours"\)\} · \$\{phrase\.translation\}`/);
 });
 

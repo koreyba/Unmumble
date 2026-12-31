@@ -1,6 +1,6 @@
 import { localDayBoundsIso } from "../vocabulary/page-filters.ts";
 import { DEFAULT_GOAL } from "./model.ts";
-import { isSharedDemo } from "./store.ts";
+import { isSharedDemo } from "./settings.ts";
 
 export type TodayProgress = { today: number; goal: number; credited: boolean };
 

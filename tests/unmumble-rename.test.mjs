@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { readSettingsSource } from "./helpers/sources.mjs";
 import * as guestLibrary from "../lib/guest-library.ts";
 import * as youtubeProgress from "../lib/youtube-progress.ts";
 
@@ -25,7 +26,7 @@ test("active product surfaces present the Unmumble brand", async () => {
     readFile(new URL("../app/layout.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/components/site-navigation.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/components/phrase-workspace.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/integrations/page.tsx", import.meta.url), "utf8"),
+    readSettingsSource(),
     readFile(new URL("../public/trainer.html", import.meta.url), "utf8"),
     readFile(new URL("../package.json", import.meta.url), "utf8").then(JSON.parse),
     readFile(new URL("../README.md", import.meta.url), "utf8"),

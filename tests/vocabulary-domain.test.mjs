@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
-import { DatabaseSync } from "node:sqlite";
+import { readFile } from "node:fs/promises";
+import { migratedSqlite, SQLiteD1Database } from "./helpers/sqlite-d1.mjs";
 import test from "node:test";
 
 const repositoryModule = await import("../lib/vocabulary/repository.ts").catch(() => ({}));
@@ -11,12 +11,13 @@ test("vocabulary persistence is a reusable domain boundary, not an AI-chat repos
   assert.equal(typeof repositoryModule.createVocabularyRepository, "function");
   assert.equal(typeof repositoryModule.VocabularyRepositoryError, "function");
 
-  const source = await readFile(
-    new URL("../lib/vocabulary/repository.ts", import.meta.url),
-    "utf8",
-  );
-  assert.doesNotMatch(source, /lib\/ai-chat|\.\.\/ai-chat|\.\.\/ai-chat/);
-  assert.doesNotMatch(source, /ai_chats|ai_chat_messages|OpenRouter|streamText/);
+  const domain = new URL("../lib/vocabulary/", import.meta.url);
+  const readers = ["card-projection.ts", "saved-entries.ts", "saved-meanings.ts", "saved-pages.ts"];
+  for (const name of ["repository.ts", "repository-commands.ts", "repository-validation.ts", ...readers]) {
+    const source = await readFile(new URL(name, domain), "utf8");
+    assert.doesNotMatch(source, /lib\/ai-chat|\.\.\/ai-chat|ai_chats|ai_chat_messages|OpenRouter|streamText/, name);
+    if (readers.includes(name)) assert.doesNotMatch(source, /\b(?:INSERT|UPDATE|DELETE)\b/iu, name);
+  }
 });
 
 test("vocabulary target keys match SQLite NOCASE instead of overclaiming Unicode folding", () => {
@@ -36,12 +37,7 @@ test("vocabulary target keys match SQLite NOCASE instead of overclaiming Unicode
 });
 
 test("vocabulary search includes matching IDs and translations beyond the personal meaning limit", async (t) => {
-  const sqlite = new DatabaseSync(":memory:");
-  t.after(() => sqlite.close());
-  const migrations = new URL("../drizzle/", import.meta.url);
-  for (const file of (await readdir(migrations)).filter((name) => /^\d{4}_.+\.sql$/u.test(name)).sort()) {
-    sqlite.exec(await readFile(new URL(file, migrations), "utf8"));
-  }
+  const sqlite = migratedSqlite(t);
   sqlite.exec(`
     INSERT INTO users (id, email, display_name, created_at, updated_at)
     VALUES ('learner', 'a@example.com', 'A', 'now', 'now');
@@ -61,12 +57,7 @@ test("vocabulary search includes matching IDs and translations beyond the person
   }
   insert.run("50", "доля 50%_год роста", "доля 50%_год роста");
   insert.run("51", "доля 50%_год", "доля 50%_год");
-  const repo = repositoryModule.createVocabularyRepository({
-    prepare(sql) {
-      const statement = sqlite.prepare(sql);
-      return { bind: (...args) => ({ all: () => ({ results: statement.all(...args) }) }) };
-    },
-  });
+  const repo = repositoryModule.createVocabularyRepository(new SQLiteD1Database(sqlite));
 
   for (const query of ["доля 50%_год", "ДОЛЯ 50%_ГОД"]) {
     const { entries: [entry] } = await repo.searchPage("learner", { query });

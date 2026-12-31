@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { stubAccount } from "./helpers/account";
+import { stubAccount, stubPracticeSession } from "./helpers/account";
 import { stubCatalog } from "./helpers/catalog";
 
 test("edit a saved phrase in place, cancel, and edit a catalog translation via Options", async ({ page, isMobile }) => {
@@ -72,7 +72,7 @@ test("a failed account edit keeps the draft for retry and stays in the same queu
     translation: "завтра", pattern: "", ipa: "", context: "See you tomorrow.", analysis: null,
   };
   const saves: unknown[] = [];
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases", route => {
     if (route.request().method() === "GET") return route.fulfill({ json: { user, phrases: [phrase] } });
     const data = route.request().postDataJSON();
@@ -193,7 +193,7 @@ test("another account translation sends a new phrase and preserves the existing 
     pattern: "run", ipa: "", context: "I run daily.", analysis: null, updated_at: "2025-01-01T00:00:00Z",
   };
   const saves: unknown[] = [];
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases", route => {
     if (route.request().method() === "GET") return route.fulfill({ json: { user, phrases: [existing] } });
     const data = route.request().postDataJSON();
@@ -237,7 +237,7 @@ test("an existing translation saved elsewhere is brought into the current Practi
     context: "They run a café.", status: "learnt",
   };
   const phrases = [initial];
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases", route => {
     if (route.request().method() === "GET") return route.fulfill({ json: { user, phrases } });
     phrases.push(saved);

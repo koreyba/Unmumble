@@ -86,6 +86,24 @@ export function practiceDateRange(group: PracticeTimeBucket, timeZone: string, n
   }
 }
 
+/** Consecutive half-open local dates. Reuse shared midnights, including at a DST transition. */
+export function localDayWindows(timeZone: string, now: Date, fromDay: number, toDay: number) {
+  const format = createDateFormatter(timeZone);
+  const today = Date.parse(`${format.format(now)}T00:00:00Z`);
+  let startIso = findLocalMidnightIso(format, today, fromDay);
+  const days = [];
+  for (let day = fromDay; day <= toDay; day++) {
+    const date = new Date(today + day * MS_PER_DAY).toISOString().slice(0, 10);
+    const guess = Date.parse(startIso) + MS_PER_DAY;
+    const endIso = format.format(guess - 1) === date && format.format(guess) > date
+      ? new Date(guess).toISOString()
+      : findLocalMidnightIso(format, today, day + 1);
+    days.push({ day, date, startIso, endIso });
+    startIso = endIso;
+  }
+  return days;
+}
+
 /**
  * Returns the inclusive start and exclusive end UTC ISO timestamps for the
  * local calendar day containing `now` in `timeZone`, handling DST at midnight.

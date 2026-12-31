@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
-import { AI_CHAT_MESSAGE_MAX_CHARACTERS, hasSameOrigin, readBoundedJsonObject } from "@/lib/ai-chat/contracts";
+import { AI_CHAT_MESSAGE_MAX_CHARACTERS } from "@/lib/ai-chat/contracts";
+import { hasJsonContentType, hasSameOrigin, readBoundedJsonObject } from "@/lib/http/request";
 import { noStoreJson } from "@/lib/ai-chat/http";
 import { enforceDictationRateLimit } from "@/lib/ai-chat/rate-limit";
 import { getAiChatRateLimitBindings } from "@/lib/ai-chat/server-config";
@@ -18,7 +19,7 @@ export async function POST(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
   if (!hasSameOrigin(request)) return reject(403);
-  if (!/^application\/json(?:;|$)/i.test(request.headers.get("content-type") ?? "")) return reject(415);
+  if (!hasJsonContentType(request)) return reject(415);
   const provider = getDictationProvider(env);
   if (!provider) return reject(503);
   const admission = await enforceDictationRateLimit({

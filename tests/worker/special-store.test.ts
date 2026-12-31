@@ -144,6 +144,31 @@ it("limits batches and preserves unsupported grants until a compatible refresh",
   ]);
 });
 
+it("resumes a partial batch on another device after a lost ack and a mid-batch revocation", async () => {
+  await auto("explorer");
+  const [explorer] = await history();
+  for (let i = 0; i < 11; i++) await owner(command("coCreator"));
+  const first = await claim(now, ["coCreator"]);
+  const [acked, revoked] = first.pending;
+  expect(first.pending).toHaveLength(10);
+  const acknowledge = (at: Date) => acknowledgeSpecialBadge(env.DB, alice.id, first.leaseId!, acked.grantId, at);
+  await acknowledge(now); // Discard the response, as on a disconnect after commit.
+  expect(await owner(correction("revoke", revoked.grantId))).toBe("ok");
+  expect((await claim(new Date(expired.getTime() - 1))).pending).toEqual([]);
+  const resumed = await claim(expired);
+  expect(resumed.pending.map(g => g.grantId)).toEqual([
+    explorer.grantId,
+    ...first.pending.slice(2).map(g => g.grantId),
+    first.grants[0].grantId,
+  ]);
+  expect(resumed.pending.map(g => g.count)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  expect(await acknowledge(expired)).toBe(true);
+  expect(await env.DB.prepare("SELECT acknowledged_at FROM special_badge_events WHERE event_id = ?")
+    .bind(acked.grantId).first("acknowledged_at")).toBe(now.toISOString());
+  expect(await acknowledgeSpecialBadge(env.DB, alice.id, first.leaseId!, revoked.grantId, expired)).toBe(false);
+  expect((await claim(expired, ["coCreator"])).pending).toEqual([]);
+});
+
 it("paginates distinct holders with a deterministic order even if email and award time coincide", async () => {
   const more = Array.from({ length: 19 }, (_, i) => ({ id: "c" + i, createdAt }));
   await env.DB.batch(more.map(target => createUser(target.id)));

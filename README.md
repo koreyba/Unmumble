@@ -213,6 +213,12 @@ databases.
 Guest mode works locally without Cloudflare Access. Google sign-in and
 server-side integrations require additional Cloudflare configuration.
 
+The standalone Trainer loads one classic script built from `lib/trainer/entry.ts`.
+Both `npm run dev` and `npm run build` generate `public/trainer-core.js` at startup.
+After editing its TypeScript dependencies during development, rerun
+`node scripts/trainer-bundle.mjs` and reload the page. The mobile build
+compiles the same entry directly into `mobile/www`.
+
 ## AI Chat dictation
 
 TinyASR v10 transcribes up to 30 seconds locally. Auto detects English or the
@@ -348,7 +354,7 @@ safeguards before using them in a fork.
   vinext and Vite.
 - **Runtime:** Cloudflare Worker serving application routes, APIs, and static
   assets.
-- **Storage:** Cloudflare D1 with append-only Drizzle migrations.
+- **Storage:** Cloudflare D1 with append-only SQL migrations.
 - **Authentication:** optional Google sign-in through Cloudflare Access and an
   application session.
 - **Learning sources:** YouGlish and Tatoeba; DeepL is an optional signed-in
@@ -371,10 +377,24 @@ progress, sessions, and encrypted integration credentials are stored in D1.
 - `npm run lint` — run ESLint.
 - `npm run typecheck` — check application and test types; local media artifacts in `output/` and `outputs/` are excluded from both typechecking and linting.
 - `npm run preview:chat` — open the signed-in AI Chat in a headed Chromium against the running dev server, answered by an in-memory stub backend (no Google sign-in, D1 or model needed). Options: `--mobile`, `--dark`/`--light`, a URL argument or `PREVIEW_URL`; type "fail" in a message to see a failed reply.
-- `npm run db:generate` — generate a Drizzle migration from schema changes.
+- `npm run db:check` — apply the SQL migrations in memory and compare the resulting schema with Drizzle.
 
 Detailed requirements, design decisions, implementation notes, and test plans
 live under [`docs/ai`](./docs/ai).
+
+### Changing the D1 schema
+
+The ordered SQL files in `drizzle/` define the deployed schema. The Drizzle
+journal stops at 0021. Running `drizzle-kit generate` against it can recreate
+existing tables and reuse an applied number.
+
+1. Add the next four-digit SQL file after syncing the target branch. Keep
+   existing files unchanged. Separate statements with `--> statement-breakpoint`.
+2. Mirror the change in `db/schema.ts`. Check the upgrade with existing rows,
+   including foreign key actions, and add tests for any new constraints or views.
+3. Run `npm run db:check` and `npm run test:worker`. The first checks numbering,
+   table and column definitions, references and named index metadata. The
+   Worker tests exercise the chain against a fresh local D1 database.
 
 ## Feedback and contributing
 

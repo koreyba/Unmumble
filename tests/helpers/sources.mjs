@@ -32,3 +32,11 @@ export async function readVideosSource() {
 export async function readUiKitStyles() {
   return readFile(new URL("../../public/ui.css", import.meta.url), "utf8");
 }
+
+/** Settings keeps its page, sections and data hooks in one directory. */
+export async function readSettingsSource() {
+  const directory = new URL("../../app/integrations/", import.meta.url);
+  const files = (await readdir(directory)).filter(name => /\.tsx?$/.test(name)).sort();
+  const parts = await Promise.all(files.map(name => readFile(new URL(name, directory), "utf8")));
+  return parts.join("\n");
+}

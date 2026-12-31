@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-practice-view="focus">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <!-- mobile:viewport --><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" /><!-- /mobile:viewport -->
   <meta name="color-scheme" content="light dark" />
   <meta name="theme-color" content="#0d1116" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
@@ -10,7 +10,7 @@
   <meta name="description" content="Hear a phrase in real English, slow down a tricky line and replay it with or without captions. Save useful words for review." />
   <meta name="robots" content="noindex" />
   <link rel="icon" href="/favicon.svg?v=9" type="image/svg+xml" />
-  <link rel="manifest" href="/manifest.webmanifest" />
+  <!-- mobile:manifest --><link rel="manifest" href="/manifest.webmanifest" /><!-- /mobile:manifest -->
   <link rel="apple-touch-icon" href="/brand/apple-180.png?v=2" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="English Listening Practice with Video Clips | Unmumble" />
@@ -28,23 +28,14 @@
   <meta name="twitter:image:height" content="600" />
   <meta name="twitter:image:alt" content="Unmumble. Learn to understand spoken English. Listen. Check. Repeat. Hear." />
   <style>
-    /*
-     * Trainer page.
-     * Colour, radius, sizing and motion tokens come from app-theme.css; buttons, fields, cards,
-     * notices and skeletons come from ui.css (.ui-*). This block only holds Trainer-specific layout
-     * plus the few pieces that are Trainer-specific (segmented control, icon + label buttons).
-     * app-theme.css and ui.css are linked AFTER this block, so anything that has to beat a .ui-*
-     * rule sets its --ui-* custom properties on a more specific selector instead of relying on order.
-     */
+    /* Shared controls use ui.css. The player layout lives in practice-focus.css. */
     * { box-sizing: border-box; }
 
     html {
       min-height: 100%;
       overflow-x: hidden;
-      overflow-y: scroll;
       scroll-behavior: smooth;
       scrollbar-color: var(--color-scrollbar) var(--color-surface);
-      scrollbar-gutter: stable;
     }
 
     html::-webkit-scrollbar { width: 12px; }
@@ -56,78 +47,10 @@
     }
     html::-webkit-scrollbar-thumb:hover { background: var(--color-scrollbar-hover); }
 
-    /* No overflow on body: it would become the scroll container and break every position: sticky below it. */
     body { line-height: 1.45; }
 
     button, input, select { font: inherit; }
 
-    .app {
-      width: min(1240px, 100%);
-      margin: 0 auto;
-      padding: 0 12px 80px;
-    }
-
-    /* ── Header ── */
-    .viewer-header {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      padding: 14px 0 12px;
-    }
-
-    .back-button { flex: 0 0 auto; }
-
-    .viewer-heading { min-width: 0; }
-
-    .viewer-heading span {
-      display: block;
-      color: var(--color-text-secondary);
-      font-size: 11px;
-      font-weight: 750;
-      letter-spacing: .1em;
-      text-transform: uppercase;
-    }
-
-    .viewer-phrase {
-      margin: 3px 0 0;
-      font-size: clamp(20px, 5.4vw, 28px);
-      font-weight: 800;
-      letter-spacing: -.02em;
-      line-height: 1.15;
-      overflow-wrap: anywhere;
-    }
-
-    /*
-     * Stage: learning workspace + media.
-     * One column at every width: the workspace card (source, example tools, captions, controls) sits above
-     * the media card, and both cards use the full page width.
-     */
-    .trainer-stage {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      grid-template-areas: "workspace" "media";
-      align-items: start;
-      gap: 12px;
-      padding-top: 4px;
-    }
-
-    .learning-workspace {
-      grid-area: workspace;
-      display: flex;
-      min-width: 0;
-      flex-direction: column;
-      gap: 10px;
-      padding: 14px;
-    }
-
-    .media-panel {
-      grid-area: media;
-      min-width: 200px;
-      padding: 10px;
-    }
-
-    .source-row > span,
-    .caption-label > span:first-child,
     .tatoeba-kicker {
       color: var(--color-label);
       font-size: 11px;
@@ -136,23 +59,6 @@
       text-transform: uppercase;
     }
 
-    .source-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--color-border);
-    }
-
-    body.full-video-mode .source-row,
-    body.full-video-mode .video-navigation,
-    body.full-video-mode #replayBtn,
-    body.full-video-mode #exampleTools {
-      display: none !important;
-    }
-
-    /* ── Buttons: icon + label, pressed toggles, segmented control ── */
     .button-icon {
       display: inline-flex;
       flex: 0 0 auto;
@@ -179,79 +85,7 @@
       text-overflow: ellipsis;
     }
 
-    /* Pressed toggles come from ui.css (.ui-button[aria-pressed="true"]); a saved clip looks the same. */
-    .save-example-btn.saved {
-      --ui-bg: var(--color-interactive-soft-hover);
-      --ui-bg-hover: var(--color-interactive-soft-hover);
-      --ui-fg: var(--color-text-primary);
-      --ui-border: var(--color-interactive);
-      --ui-border-hover: var(--color-interactive);
-      --ui-shadow: inset 0 0 0 1px var(--color-interactive);
-      --ui-shadow-hover: inset 0 0 0 1px var(--color-interactive);
-    }
-
-    .ui-button[aria-pressed="true"] .button-icon,
-    .save-example-btn.saved .button-icon { color: var(--color-interactive-link); }
-
-    .save-example-btn.saved .button-icon svg { fill: currentcolor; }
-
     .ui-button[aria-busy="true"] { pointer-events: none; }
-
-    .segmented {
-      display: inline-flex;
-      min-width: 0;
-      margin: 0;
-      padding: 3px;
-      gap: 3px;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-lg);
-      background: var(--color-surface-subtle);
-    }
-
-    fieldset.segmented { min-inline-size: 0; }
-
-    .segmented .ui-button {
-      flex: 1 0 auto;
-      padding: 0 16px;
-    }
-
-    .segmented .ui-button[aria-pressed="true"]:not(:disabled) {
-      --ui-shadow: var(--shadow-soft);
-      --ui-shadow-hover: var(--shadow-soft);
-    }
-
-    /* ── Example tools ── */
-    .example-tools {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .example-settings { flex: 0 0 auto; }
-
-    .example-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 8px;
-    }
-
-    .example-count {
-      display: inline-grid;
-      min-width: 22px;
-      height: 22px;
-      padding: 0 6px;
-      place-items: center;
-      border-radius: var(--radius-pill);
-      background: var(--color-overlay-soft);
-      color: var(--color-text-primary);
-      font-size: 12px;
-      font-variant-numeric: tabular-nums;
-      font-weight: 800;
-    }
 
     .example-message {
       margin: 0;
@@ -276,38 +110,13 @@
     }
 
     /* ── Captions ── */
-    .caption-box {
-      padding: 14px 16px;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-lg);
-      background: var(--color-surface);
-    }
-
-    .caption-label {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 2px 12px;
-      margin-bottom: 8px;
-    }
-
-    .caption-label > span:last-child {
-      color: var(--color-text-tertiary);
-      font-size: 12px;
-    }
-
     .caption-text {
-      min-height: 3em;
-      font-size: clamp(18px, 5vw, 24px);
-      line-height: 1.5;
       overflow-wrap: anywhere;
       user-select: text;
     }
 
     .caption-word {
       display: inline;
-      border-radius: var(--radius-xs);
       cursor: pointer;
       transition: color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
       -webkit-tap-highlight-color: transparent;
@@ -323,18 +132,6 @@
         background-color: var(--color-interactive-soft-hover);
         color: var(--color-interactive-link);
       }
-    }
-
-    /* The words of the phrase being trained are marked; the marker sweeps in when a caption renders. */
-    .caption-word.query-word {
-      padding: 0 2px;
-      margin: 0 -2px;
-      background-image: linear-gradient(var(--color-interactive-soft-hover), var(--color-interactive-soft-hover));
-      background-position: 0 100%;
-      background-repeat: no-repeat;
-      background-size: 100% 100%;
-      color: var(--color-interactive-link);
-      font-weight: 700;
     }
 
     .selection-message {
@@ -388,55 +185,6 @@
       white-space: normal;
     }
 
-    /* ── Player controls ── */
-    /* Desktop (from 1100px): one centred row of icon buttons; narrower screens split it in two rows below. */
-    .player-controls {
-      display: flex;
-      flex-wrap: nowrap;
-      align-items: stretch;
-      justify-content: center;
-      gap: 6px;
-    }
-
-    .control-group { display: contents; }
-
-    .player-controls .ui-button {
-      flex: 0 1 auto;
-      min-width: var(--control-md);
-      padding: 0 14px;
-    }
-
-    .player-controls .player-nav { flex: 0 0 var(--control-md); padding: 0; }
-    .player-nav .button-label { display: none; }
-
-    /* Play/Pause is icon-only (the name is aria-label + title) and a little wider than its neighbours. */
-    .player-controls .player-play { min-width: 68px; padding: 0 20px; }
-    .player-play .button-icon { width: 22px; height: 22px; }
-    .player-play .button-icon svg { fill: currentcolor; }
-
-    .control-select {
-      position: relative;
-      display: flex;
-      flex: 0 1 auto;
-      min-width: 0;
-    }
-
-    .control-select .ui-select {
-      width: 100%;
-      min-width: 78px;
-      min-height: var(--control-md);
-      padding: 0 32px 0 14px;
-      border-radius: var(--radius-md);
-      font: 650 14px / 1 var(--app-ui-font);
-    }
-
-    @media (hover: hover) {
-      .control-select .ui-select:hover:not(:disabled) {
-        border-color: var(--color-interactive-border);
-        background-color: var(--color-control-background-hover);
-      }
-    }
-
     /* ── Media ── */
     .media-frame-slot { min-width: 0; }
 
@@ -446,33 +194,21 @@
       display: grid;
       width: 100%;
       min-width: 200px;
-      min-height: 260px;
       place-items: stretch;
       overflow: hidden;
-      border: 1px solid var(--color-border);
-      border-radius: var(--radius-md);
       background: var(--color-media-canvas);
     }
 
     .youglish-player,
     #youglishWidgetHost {
       width: 100%;
-      min-height: 260px;
     }
 
     #youglishWidgetHost > div,
     #youglishWidgetHost iframe {
       display: block;
       width: 100%;
-      min-height: 260px;
       border: 0;
-    }
-
-    /* Placeholder while the YouGlish script has not mounted its widget yet. */
-    #yg-widget-0:empty {
-      min-height: 260px;
-      background: linear-gradient(90deg, var(--color-surface-subtle), var(--color-overlay-strong), var(--color-surface-subtle));
-      background-size: 220% 100%;
     }
 
     .video-restore-banner {
@@ -519,21 +255,9 @@
 
     .tatoeba-player {
       display: grid;
-      min-height: 260px;
       padding: 22px;
       align-content: center;
       gap: 16px;
-      background:
-        radial-gradient(circle at 90% 15%, var(--color-brand-soft), transparent 34%),
-        var(--color-provider-background);
-    }
-
-    .tatoeba-sentence {
-      max-width: 760px;
-      font-size: clamp(22px, 5vw, 34px);
-      font-weight: 720;
-      line-height: 1.22;
-      overflow-wrap: anywhere;
     }
 
     .tatoeba-timeline {
@@ -621,121 +345,29 @@
     }
 
     /* ── Motion (skipped entirely for prefers-reduced-motion: reduce) ── */
-    @keyframes trainer-enter {
-      from { opacity: .3; transform: translateY(6px); }
-      to { opacity: 1; transform: none; }
-    }
-    @keyframes trainer-mark { from { background-size: 0% 100%; } }
     @keyframes trainer-pulse { 50% { opacity: .45; } }
 
     @media (prefers-reduced-motion: no-preference) {
-      .caption-text.is-entering,
-      .tatoeba-sentence.is-entering { animation: trainer-enter var(--duration-slow) var(--ease-out) both; }
-      .caption-word.query-word { animation: trainer-mark var(--duration-slow) var(--ease-out) 120ms both; }
       #selectionActions:not([hidden]),
       .translation-box.visible { animation: ui-rise var(--duration-base) var(--ease-out) both; }
       .translation-result.loading,
       .ui-button[aria-busy="true"] .button-icon { animation: trainer-pulse 1.2s ease-in-out infinite; }
-      #yg-widget-0:empty { animation: ui-shimmer 1.4s linear infinite; }
       .status.error { animation: ui-rise var(--duration-base) var(--ease-out) both; }
     }
 
-    /* A failed load is not "still loading": stop the placeholder shimmer once an error is shown. */
-    .trainer-stage:has(.status.error) #yg-widget-0:empty { animation: none; }
-
-    /* ── Layout: tablets and phones ── */
-    /* Below 1100px the bar is two rows: transport (video < caption > play > caption > video) above the tools. */
-    @media (max-width: 1099px) {
-      .player-controls { flex-wrap: wrap; justify-content: stretch; gap: 0 8px; }
-      .player-controls::before { content: ""; order: 6; flex: 0 0 100%; height: 0; }
-      .player-controls .ui-button,
-      .control-select { flex: 1 1 auto; }
-      .player-controls .ui-button { --ui-font-size: 13px; padding: 0 8px; gap: 6px; }
-      .player-controls .player-nav { flex: 1 1 0; }
-      .player-controls .player-play { flex: 1.6 1 0; min-width: 64px; padding: 0 8px; }
-      #prevVideoBtn { order: 1; }
-      #prevCaptionBtn { order: 2; }
-      #playPauseBtn { order: 3; }
-      #nextCaptionBtn { order: 4; }
-      #nextVideoBtn { order: 5; }
-      #replayBtn { order: 7; }
-      #repeatCaptionBtn { order: 8; }
-      #accentControl { order: 9; }
-      #slowPlaybackBtn { order: 10; }
-      #replayBtn, #repeatCaptionBtn, #accentControl, #slowPlaybackBtn { margin-top: 6px; }
-      .control-select .ui-select { min-width: 0; padding: 0 26px 0 12px; font-size: 13px; }
-    }
-
-    @media (max-width: 760px) {
-      .app { padding-bottom: 64px; }
-      .learning-workspace { padding: 12px; }
-      .media-panel { padding: 6px; }
-      .source-row { order: 1; }
-      .example-tools { order: 2; }
-      .example-message { order: 3; }
-      .caption-box { order: 4; padding: 12px 14px; }
-      .status, .youglish-loading { order: 5; }
-      .no-results { order: 6; }
-      .caption-navigation-status { order: 7; }
-      .player-controls { order: 8; }
-      /* Slow is icon-only on phones (aria-label + title stay; the pressed ring shows the state). */
-      .slow-playback-btn .button-label { display: none; }
-    }
-
-    /* Phones: a compact workspace so the video starts as high as possible. */
     @media (max-width: 560px) {
-      .app { padding-left: 8px; padding-right: 8px; }
-      .viewer-header { gap: 10px; padding: 6px 0; }
-      .trainer-stage { gap: 8px; padding-top: 0; }
-      .learning-workspace { padding: 8px; gap: 8px; }
-      .source-row { padding-bottom: 0; border-bottom: 0; }
-      .caption-box { padding: 8px 12px 10px; }
-      .caption-label { flex-wrap: nowrap; margin-bottom: 4px; }
-      .caption-label > span:first-child { flex: 0 0 auto; }
-      .caption-label > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .widget-frame, #youglishWidgetHost { min-height: 205px; }
-      #youglishWidgetHost iframe { min-height: 205px; }
-      .tatoeba-player { min-height: 205px; padding: 18px; }
-      .segmented .ui-button { padding: 0 12px; }
-    }
-
-    /* Very narrow phones: Replay and Repeat keep only their icons so row 2 stays on one line. */
-    @media (max-width: 359px) {
-      #replayBtn .button-label, #repeatCaptionBtn .button-label { display: none; }
-    }
-
-    /*
-     * Phones: All|Saved fills the first row; Save clip and Save to Videos share the second in two equal
-     * columns (Save clip takes the whole row while Save to Videos is hidden).
-     */
-    @media (max-width: 560px) {
-      .example-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-      .example-settings { grid-column: 1 / -1; }
-      .example-mode { display: flex; width: 100%; }
-      .example-actions { display: contents; }
-      .example-actions .ui-button { min-width: 0; padding: 0 10px; gap: 6px; }
-      .example-actions:has(#watchFullVideoBtn[hidden]) #saveExampleBtn { grid-column: 1 / -1; }
-    }
-
-    /* The longer Save to Videos label gets a little more room than Save clip on the narrowest phones. */
-    @media (max-width: 374px) {
-      .example-tools { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
-    }
-
-    /* At 320px the two example buttons keep just their labels. */
-    @media (max-width: 339px) {
-      .example-actions .button-icon { display: none; }
+      .tatoeba-player { padding: 18px; }
     }
   </style>
   <link rel="stylesheet" href="/app-theme.css" />
   <link rel="stylesheet" href="/ui.css" />
   <link rel="stylesheet" href="/site-navigation.css?v=2" />
-  <link rel="stylesheet" href="/feedback-widget.css" />
-  <link rel="stylesheet" href="/practice-focus.css" />
-  <script src="/trainer-labels.js"></script>
+  <!-- mobile:feedback-style --><link rel="stylesheet" href="/feedback-widget.css" /><!-- /mobile:feedback-style -->
+  <link rel="stylesheet" href="/practice-focus.css?v=2" />
+  <!-- mobile:runtime --><script src="/trainer-labels.js"></script><!-- /mobile:runtime -->
   <script src="/interface-language.js"></script>
   <script src="/theme-controller.js"></script>
-  <script src="/feedback-widget.js" defer></script>
+  <!-- mobile:feedback-script --><script src="/feedback-widget.js" defer></script><!-- /mobile:feedback-script -->
 </head>
 <body>
   <header class="site-navigation">
@@ -769,7 +401,7 @@
         </a>
       </nav>
       <div class="site-account">
-        <button aria-label="Change color theme" aria-pressed="false" class="theme-toggle ui-button ui-button--ghost ui-button--icon" data-theme-toggle type="button">
+        <button aria-label="Change color theme" aria-pressed="false" class="theme-toggle ui-button ui-button--ghost ui-button--icon focus-action" data-theme-toggle type="button">
           <svg aria-hidden="true" class="theme-toggle-sun" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.9" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"></path></svg>
           <svg aria-hidden="true" class="theme-toggle-moon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg>
         </button>
@@ -777,20 +409,21 @@
           <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M5 20v-5m7 5V10m7 10V4" /></svg>
           <span data-i18n>Progress</span>
         </a>
-        <a id="loginLink" class="site-account-link ui-button ui-button--sm" href="/login" aria-label="Sign in with Google"><span data-i18n class="site-signin-full">Sign in with Google</span><span data-i18n class="site-signin-short" aria-hidden="true">Sign in</span></a>
+        <a id="loginLink" hidden class="site-account-link ui-button ui-button--sm" href="/login" aria-label="Sign in with Google"><span data-i18n class="site-signin-full">Sign in with Google</span><span data-i18n class="site-signin-short" aria-hidden="true">Sign in</span></a>
       </div>
     </div>
   </header>
   <script type="text/javascript">window.unmumbleLanguage?.bindStatic(document.querySelector(".site-navigation"));</script>
   <main class="app">
     <header class="viewer-header">
-      <button id="backBtn" class="back-button ui-button" type="button" data-tour="trainer-back">
+      <button id="backBtn" class="ui-button focus-action" type="button" aria-label="Back" title="Back" data-tour="trainer-back">
         <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M19 12H5M11 18l-6-6 6-6" /></svg></span>
-        <span data-i18n class="button-label">Back</span>
       </button>
       <div class="viewer-heading">
-        <span data-i18n>Now listening</span>
         <h1 data-i18n lang="en" id="viewerPhrase" class="viewer-phrase" data-tour="trainer-phrase">Loading phrase…</h1>
+        <button id="phraseDetailButton" class="focus-action" type="button" aria-label="Full phrase" title="Full phrase" aria-haspopup="dialog" aria-controls="phraseDetail" hidden>
+          <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></svg></span>
+        </button>
       </div>
       <button id="addViewerPhraseBtn" class="ui-button focus-action" type="button" aria-label="Add phrase" title="Add phrase" hidden>
         <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></svg></span>
@@ -811,49 +444,25 @@
           </button>
         </div>
       </form>
+      <button id="watchFullVideoBtn" class="ui-button focus-action" type="button" aria-label="Save to Videos" title="Save to Videos" disabled hidden data-tour="save-video">
+        <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 19H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v4.5"/><path d="M9 8.5v6l5-3z" stroke-width="1.45" fill="currentColor"/><path class="video-action" d="M18.5 14.5v7m-3.5-3.5h7" stroke-width="2.1"/></svg></span>
+        <span data-i18n class="button-label">Save to Videos</span>
+      </button>
+      <button id="practiceSettingsButton" class="focus-action" type="button" aria-label="Practice settings" title="Practice settings" aria-haspopup="dialog" aria-controls="practiceSettings">
+        <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 7h3m4 0h11M3 17h11m4 0h3M10 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0Zm8 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0Z" /></svg></span>
+      </button>
     </header>
 
     <section class="trainer-stage">
-      <div class="learning-workspace ui-card">
-        <div class="source-row">
-          <span data-i18n>Phrase example</span>
-          <fieldset id="sourceSwitch" class="segmented" aria-label="Phrase example">
-            <button class="ui-button ui-button--ghost" type="button" data-source="tatoeba">Tatoeba</button>
-            <button class="ui-button ui-button--ghost" type="button" data-source="youglish">YouGlish</button>
-          </fieldset>
-        </div>
-
-        <div id="exampleTools" class="example-tools" hidden>
-          <div class="example-settings">
-            <fieldset id="exampleMode" class="segmented example-mode" aria-label="Example mode">
-              <button class="ui-button ui-button--ghost" type="button" data-example-mode="all" aria-label="All examples" title="All examples">
-                <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 6h14M5 12h14M5 18h14" /></svg></span>
-                <span data-i18n class="button-label">All</span>
-              </button>
-              <button class="ui-button ui-button--ghost" type="button" data-example-mode="saved" aria-label="Saved examples" title="Saved examples">
-                <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M6 4h12v16l-6-3-6 3V4z" /></svg></span>
-                <span data-i18n class="button-label">Saved</span> <span id="savedExampleCount" class="example-count">0</span>
-              </button>
-            </fieldset>
-          </div>
-          <div class="example-actions">
-            <button id="saveExampleBtn" class="save-example-btn ui-button" type="button" aria-label="Save current clip" title="Save current clip" disabled>
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3z" /></svg></span>
-              <span data-i18n class="button-label">Save clip</span>
-            </button>
-            <button id="watchFullVideoBtn" class="media-full-video-btn ui-button" type="button" aria-label="Save to Videos" title="Save to Videos" disabled hidden data-tour="save-video">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 19H5a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h13a3 3 0 0 1 3 3v4.5"/><path d="M9 8.5v6l5-3z" stroke-width="1.45" fill="currentColor"/><path class="video-action" d="M18.5 14.5v7m-3.5-3.5h7" stroke-width="2.1"/></svg></span>
-              <span data-i18n class="button-label">Save to Videos</span>
-            </button>
-          </div>
-        </div>
-
-        <div id="exampleMessage" class="example-message" role="status"></div>
-
+      <div class="learning-workspace">
         <div class="caption-box">
-          <div class="caption-label">
-            <span data-i18n>Captions</span>
-            <span data-i18n>Tap or click a word, or select a phrase</span>
+          <div id="captionNavigation" role="group" aria-label="Caption navigation" hidden>
+            <button id="prevCaptionBtn" class="ui-button focus-action" type="button" aria-label="Previous caption" title="Previous caption" disabled data-tour="previous-caption">
+              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m15 18-6-6 6-6" /></svg></span>
+            </button>
+            <button id="nextCaptionBtn" class="ui-button focus-action" type="button" aria-label="Next caption" title="Next caption" disabled data-tour="next-caption">
+              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m9 18 6-6-6-6" /></svg></span>
+            </button>
           </div>
           <div data-i18n lang="en" id="captionText" class="caption-text ui-selection-text" data-tour="caption-text">Captions will appear during playback.</div>
           <div id="selectionPreview" class="ui-visually-hidden"></div>
@@ -895,59 +504,33 @@
         </div>
         <span data-i18n id="captionNavigationHint" class="caption-navigation-status">Exact navigation is available when the API provides timing.</span>
 
-        <div id="playerControls" class="player-controls player-toolbar" aria-label="Player navigation and controls">
-          <div id="captionNavigation" class="control-group caption-navigation" aria-label="Caption navigation" hidden>
-            <button id="prevCaptionBtn" class="player-nav ui-button" type="button" aria-label="Previous caption" title="Previous caption" disabled data-tour="previous-caption">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m15 18-6-6 6-6" /></svg></span>
-              <span data-i18n class="button-label">Previous</span>
-            </button>
-            <button id="nextCaptionBtn" class="player-nav ui-button" type="button" aria-label="Next caption" title="Next caption" disabled data-tour="next-caption">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m9 18 6-6-6-6" /></svg></span>
-              <span data-i18n class="button-label">Next</span>
-            </button>
-          </div>
-          <div class="control-group video-navigation" aria-label="Video navigation">
-            <button id="prevVideoBtn" class="player-nav ui-button" type="button" aria-label="Previous video" title="Previous video" data-tour="previous-video">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M6 5v14M18 5l-7 7 7 7" /></svg></span>
-              <span data-i18n class="button-label">Previous</span>
-            </button>
-            <button id="nextVideoBtn" class="player-nav ui-button" type="button" aria-label="Next video" title="Next video" data-tour="next-video">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M18 5v14M6 5l7 7-7 7" /></svg></span>
-              <span data-i18n class="button-label">Next</span>
-            </button>
-          </div>
-          <div class="control-group media-navigation" aria-label="Playback controls">
-            <button id="playPauseBtn" class="player-play ui-button ui-button--primary" type="button" aria-label="Pause playback" title="Pause playback" data-tour="play-pause">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M8 5v14M16 5v14" /></svg></span>
-            </button>
-            <button id="replayBtn" class="ui-button" type="button" aria-label="Replay phrase" title="Replay phrase">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v6h6" /></svg></span>
-              <span data-i18n class="button-label">Replay</span>
-            </button>
-            <button id="repeatCaptionBtn" class="ui-button" type="button" aria-label="Repeat current caption" title="Repeat current caption" aria-pressed="false" disabled hidden>
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m17 2 4 4-4 4M3 6h18M7 22l-4-4 4-4M21 18H3" /></svg></span>
-              <span data-i18n class="button-label">Repeat</span>
-            </button>
-          </div>
-          <div class="control-group playback-settings" aria-label="Playback settings">
-            <label id="accentControl" class="control-select" title="Accent">
-              <span data-i18n class="ui-visually-hidden">Accent</span>
-              <select id="accentSelect" class="ui-select ui-select--control" aria-label="Accent">
-                <option data-i18n value="">All</option>
-                <option value="us">US</option>
-                <option value="uk">UK</option>
-                <option value="aus">AUS</option>
-              </select>
-            </label>
-            <button id="slowPlaybackBtn" class="slow-playback-btn ui-button" type="button" aria-label="Slow playback" title="Slow playback" aria-pressed="false">
-              <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg></span>
-              <span data-i18n class="button-label">Slow</span>
-            </button>
-          </div>
+        <div id="playerControls" role="group" aria-label="Player navigation and controls">
+          <button id="slowPlaybackBtn" class="ui-button focus-action" type="button" aria-label="Slow playback" title="Slow playback" aria-pressed="false">
+            <span class="normal-rate">1×</span><span class="slow-rate">0.75×</span>
+          </button>
+          <button id="replayBtn" class="ui-button focus-action" type="button" aria-label="Replay phrase" title="Replay phrase">
+            <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 12a8 8 0 1 0 2.3-5.7M4 4v6h6" /></svg></span>
+          </button>
+          <button id="prevVideoBtn" class="ui-button focus-action" type="button" aria-label="Previous video" title="Previous video" data-tour="previous-video">
+            <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 5v14m14-14L9 12l10 7Z" /></svg></span>
+          </button>
+          <button id="playPauseBtn" class="ui-button ui-button--primary focus-action" type="button" aria-label="Pause playback" title="Pause playback" data-tour="play-pause">
+            <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M8 5v14M16 5v14" /></svg></span>
+          </button>
+          <button id="nextVideoBtn" class="ui-button focus-action" type="button" aria-label="Next video" title="Next video" data-tour="next-video">
+            <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M19 5v14M5 5l10 7-10 7Z" /></svg></span>
+          </button>
+          <button id="repeatCaptionBtn" class="ui-button focus-action" type="button" aria-label="Repeat current caption" title="Repeat current caption" aria-pressed="false" disabled hidden>
+            <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="m17 2 4 4-4 4M3 6h18M7 22l-4-4 4-4M21 18H3" /></svg></span>
+          </button>
+          <button id="saveExampleBtn" class="ui-button focus-action" type="button" aria-label="Save current clip" title="Save current clip" disabled>
+            <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4Z" /></svg></span>
+          </button>
         </div>
+        <div id="exampleMessage" class="example-message" role="status"></div>
       </div>
 
-      <aside class="media-panel ui-card" aria-label="Media example" data-tour="trainer-media">
+      <aside class="media-panel" aria-label="Media example" data-tour="trainer-media">
         <div id="mediaFrameSlot" class="media-frame-slot">
           <div id="widgetFrame" class="widget-frame">
           <div id="youglishPlayer" class="youglish-player">
@@ -958,7 +541,6 @@
           <output data-i18n id="fullVideoRestoreStatus" class="video-restore-banner" aria-live="polite" hidden>Restoring video…</output>
           <div id="tatoebaPlayer" class="tatoeba-player" hidden aria-label="Tatoeba audio player">
             <div data-i18n class="tatoeba-kicker">Human-recorded audio</div>
-            <div data-i18n lang="en" id="tatoebaSentence" class="tatoeba-sentence">Looking for a matching recording…</div>
             <input id="tatoebaTimeline" class="tatoeba-timeline" type="range" min="0" max="100" step="1" value="0" aria-label="Audio position" />
             <div class="tatoeba-meta">
               <span id="tatoebaTime">0:00 / 0:00</span>
@@ -976,6 +558,53 @@
     </footer>
   </main>
 
+  <dialog id="practiceSettings" class="focus-panel" aria-labelledby="practiceSettingsTitle">
+    <header>
+      <h2 id="practiceSettingsTitle" data-i18n>Practice settings</h2>
+      <button class="focus-action" type="button" aria-label="Close" title="Close">
+        <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></svg></span>
+      </button>
+    </header>
+    <div class="source-row">
+      <span data-i18n>Source</span>
+      <fieldset id="sourceSwitch" class="segmented" aria-label="Phrase example">
+        <button class="ui-button ui-button--ghost" type="button" data-source="tatoeba">Tatoeba</button>
+        <button class="ui-button ui-button--ghost" type="button" data-source="youglish">YouGlish</button>
+      </fieldset>
+    </div>
+    <label id="accentControl" class="control-select" title="Accent">
+      <span data-i18n>Accent</span>
+      <select id="accentSelect" class="ui-select ui-select--control" aria-label="Accent">
+        <option data-i18n value="">All</option>
+        <option value="us">US</option>
+        <option value="uk">UK</option>
+        <option value="aus">AUS</option>
+      </select>
+    </label>
+    <div id="exampleTools" class="example-settings" hidden>
+      <span data-i18n>Examples</span>
+      <fieldset id="exampleMode" class="segmented" aria-label="Example mode">
+        <button class="ui-button ui-button--ghost" type="button" data-example-mode="all" aria-label="All examples" title="All examples">
+          <span data-i18n class="button-label">All</span>
+        </button>
+        <button class="ui-button ui-button--ghost" type="button" data-example-mode="saved" aria-label="Saved examples" title="Saved examples">
+          <span data-i18n class="button-label">Saved</span> <span id="savedExampleCount" class="example-count">0</span>
+        </button>
+      </fieldset>
+    </div>
+    <p data-i18n>Tap a word to translate it. Select a phrase to listen or add it to your vocabulary.</p>
+  </dialog>
+
+  <dialog id="phraseDetail" class="focus-panel" aria-labelledby="phraseDetailTitle">
+    <header>
+      <h2 id="phraseDetailTitle" data-i18n>Full phrase</h2>
+      <button class="focus-action" type="button" aria-label="Close" title="Close">
+        <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6" /></svg></span>
+      </button>
+    </header>
+    <div></div>
+  </dialog>
+
   <dialog id="trainerSignIn" aria-labelledby="trainerSignInTitle" closedby="any">
     <div class="guest-preview__login">
       <form method="dialog">
@@ -991,20 +620,21 @@
   </dialog>
 
   <script type="text/javascript">window.unmumbleLanguage?.bindStatic(document.querySelector("main"));</script>
+  <script src="/trainer-core.js"></script>
   <script src="/caption-navigation.js"></script>
   <script src="/youglish-player.js"></script>
   <script src="/youglish-video-restore.js"></script>
   <script src="/video-progress-sync.js"></script>
-  <script src="/practice-focus.js"></script>
+  <script src="/practice-focus.js?v=2"></script><!-- mobile:media -->
   <script type="module">
     import { observeTextSelection, renderSelectionToolbar } from "/selection-toolbar.js";
     observeTextSelection(el.captionText, {
       capture: captureCaptionSelection,
-      clear: () => { if (practiceView) hideSelectionActions(); },
+      clear: hideSelectionActions,
     });
     mountSelectionToolbar(renderSelectionToolbar);
   </script>
-  <script>
+  <!-- mobile:startup --><script>
     "use strict";
 
     window.unmumbleLanguage?.bindStatic(document.body);
@@ -1030,90 +660,16 @@
 
     const initialViewerParams = new URLSearchParams(window.location.search);
     let fromPractice = initialViewerParams.get("from") === "practice";
-    const practiceView = document.documentElement.dataset.practiceView;
-    let YOUTUBE_PROGRESS_STORAGE_KEY = "unmumble-youtube-progress-v1:anonymous";
-    let LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS = [
-      "listen-to-learn-youtube-progress-v1:anonymous",
-      "listen-to-learn-youtube-progress-v1"
-    ];
     const GUEST_TRAINER_STORAGE_KEY = "unmumble-trainer-v1:anonymous";
     const LEGACY_GUEST_TRAINER_STORAGE_KEYS = ["connected-speech-trainer-v1:anonymous"];
     const MAX_OBSERVED_CAPTIONS = 200;
 
-    function readMigratedStorage(currentKey, legacyKeys = []) {
-      const currentValue = localStorage.getItem(currentKey);
-      if (currentValue !== null) return currentValue;
-      for (const legacyKey of legacyKeys) {
-        const legacyValue = localStorage.getItem(legacyKey);
-        if (legacyValue === null) continue;
-        localStorage.setItem(currentKey, legacyValue);
-        return legacyValue;
-      }
-      return null;
-    }
-
-    function writeMigratedStorage(currentKey, legacyKeys, value) {
-      localStorage.setItem(currentKey, value);
-      legacyKeys.forEach(legacyKey => localStorage.setItem(legacyKey, value));
-    }
-
-    function removeMigratedStorage(currentKey, legacyKeys) {
-      localStorage.removeItem(currentKey);
-      legacyKeys.forEach(legacyKey => localStorage.removeItem(legacyKey));
-    }
-
-    const BASE_PHRASES = [
-      {"q":"I don't know if it's","p":"[I don't know] [if it's]","ipa":"aɪɾəˈnoʊ ɪfɪts","tag":"negation"},
-      {"q":"you know what I mean","p":"[you know] [what I mean]","ipa":"jənoʊ wʌɾaɪ miːn","tag":"chunks"},
-      {"q":"all you have to do is","p":"[all you] [have to] [do is]","ipa":"ɔːljə hæftə duːɪz","tag":"semi-modal"},
-      {"q":"I didn't know that it was","p":"[I didn't know] [that it was]","ipa":"aɪ dɪdn̩ noʊ ðəɾɪwəz","tag":"negation"},
-      {"q":"it's going to be a","p":"[it's] [going to be a]","ipa":"ɪts gənə biːə","tag":"function words"},
-      {"q":"there's a lot of it","p":"[there's a lot of it]","ipa":"ðərzəlɑɾəvɪt","tag":"function words"},
-      {"q":"you're gonna have to do it","p":"[you're gonna] [have to] [do it]","ipa":"jərgənə hæftə duːɪt","tag":"semi-modal"},
-      {"q":"at the end of the day","p":"[at the end of the day]","ipa":"əɾðiɛndəvðədeɪ","tag":"function words"},
-      {"q":"I would have thought that","p":"[I would have] [thought that]","ipa":"aɪwʊɾə θɔːtðət","tag":"modal+have"},
-      {"q":"what do you want me to do","p":"[what do you] [want me to] [do]","ipa":"wʌɾəjə wʌnmɪɾə duː","tag":"+you"},
-      {"q":"it should have been a","p":"[it should have been a]","ipa":"ɪtʃʊɾəbɪnə","tag":"modal+have"},
-      {"q":"I don't know what to do","p":"[I don't know] [what to do]","ipa":"aɪɾənoʊ wʌɾəduː","tag":"negation"},
-      {"q":"there have been a lot of","p":"[there have been a] [lot of]","ipa":"ðərəvbɪnə lɑɾəv","tag":"contractions"},
-      {"q":"you don't have to do that","p":"[you don't] [have to] [do that]","ipa":"jədoʊn hæftə duːðæt","tag":"semi-modal"},
-      {"q":"did you tell him about it","p":"[did you] [tell him] [about it]","ipa":"dɪdʒə tɛlɪm əbaʊɾɪt","tag":"h-drop"},
-      {"q":"it used to be a lot","p":"[it used to be a] [lot]","ipa":"ɪtjuːstəbiːə lɑt","tag":"semi-modal"},
-      {"q":"I'll let you know if","p":"[I'll let you know] [if]","ipa":"aɪl lɛtʃə noʊ ɪf","tag":"+you"},
-      {"q":"that's what I'm talking about","p":"[that's] [what I'm] [talking about]","ipa":"ðæts wʌɾaɪm tɔːkɪŋəbaʊt","tag":"chunks"},
-      {"q":"we should have done it","p":"[we should have] [done it]","ipa":"wiʃʊɾə dʌnɪt","tag":"modal+have"},
-      {"q":"what have you been up to","p":"[what have you] [been up to]","ipa":"wʌɾəvjə bɪnʌptə","tag":"contractions"},
-      {"q":"you would have had to","p":"[you would have] [had to]","ipa":"jəwʊɾə hæɾə","tag":"modal+have"},
-      {"q":"I couldn't get a hold of him","p":"[I couldn't] [get a hold of him]","ipa":"aɪkʊdn̩ gɛɾəhoʊldəvɪm","tag":"negation"},
-      {"q":"there could have been a","p":"[there could have been a]","ipa":"ðərkʊɾəbɪnə","tag":"modal+have"},
-      {"q":"why don't you just ask her","p":"[why don't you] [just ask her]","ipa":"waɪdoʊntʃə dʒəstæskər","tag":"+you"},
-      {"q":"it doesn't have to be that","p":"[it doesn't] [have to be] [that]","ipa":"ɪtdʌzn̩ hæftəbi ðæt","tag":"negation"},
-      {"q":"he must have been the one","p":"[he must have been] [the one]","ipa":"imʌstəbɪn ðəwʌn","tag":"modal+have"},
-      {"q":"I don't know about that","p":"[I don't know] [about that]","ipa":"aɪɾənoʊ əbaʊðæt","tag":"negation"},
-      {"q":"that'll have to do for now","p":"[that'll] [have to do] [for now]","ipa":"ðæɾl̩ hæftəduː fərnaʊ","tag":"contractions"},
-      {"q":"it wasn't supposed to be","p":"[it wasn't] [supposed to be]","ipa":"ɪtwʌzn̩ spoʊstəbi","tag":"semi-modal"},
-      {"q":"I should have known that","p":"[I should have known] [that]","ipa":"aɪʃʊɾənoʊn ðət","tag":"modal+have"},
-      {"q":"what would you do if","p":"[what would you] [do if]","ipa":"wʌwʊdʒə duːɪf","tag":"+you"},
-      {"q":"so what do you do","p":"[so] [what do you do]","ipa":"soʊ wʌɾəjəduː","tag":"+you"},
-      {"q":"could you give me a","p":"[could you] [give me a]","ipa":"kʊdʒə gɪmiə","tag":"+you"},
-      {"q":"what did he say","p":"[what did he say]","ipa":"wʌɾɪɾiseɪ","tag":"h-drop"},
-      {"q":"how was he supposed to","p":"[how was he] [supposed to]","ipa":"haʊwəzi spoʊstə","tag":"h-drop"},
-      {"q":"just give 'em a","p":"[just give 'em a]","ipa":"dʒəsgɪvəmə","tag":"h-drop"},
-      {"q":"I did it for her","p":"[I did it] [for her]","ipa":"aɪdɪɾɪt fərər","tag":"h-drop"},
-      {"q":"and that'll be the","p":"[and that'll be] [the]","ipa":"ənðæɾl̩bi ðə","tag":"contractions"},
-      {"q":"I think there'll be a","p":"[I think] [there'll be a]","ipa":"aɪθɪŋk ðɛrl̩biə","tag":"contractions"},
-      {"q":"if there'd been","p":"[if there'd been]","ipa":"ɪfðərdbɪn","tag":"contractions"},
-      {"q":"I'm gonna have to","p":"[I'm gonna] [have to]","ipa":"aɪmgənə hæftə","tag":"semi-modal"},
-      {"q":"there used to be a","p":"[there used to be a]","ipa":"ðərjuːstəbiːə","tag":"semi-modal"},
-      {"q":"you didn't have to","p":"[you didn't] [have to]","ipa":"jədɪdn̩ hæftə","tag":"negation"},
-      {"q":"that's it, isn't it","p":"[that's it] [isn't it]","ipa":"ðætsɪt ɪnɪt","tag":"negation"},
-      {"q":"get out of it","p":"[get out of it]","ipa":"gɛɾaʊɾəvɪt","tag":"function words"},
-      {"q":"an hour and a half","p":"[an hour and a half]","ipa":"ənaʊrənəhæf","tag":"function words"},
-      {"q":"it's kind of a","p":"[it's kind of a]","ipa":"ɪtskaɪndəvə","tag":"function words"},
-      {"q":"not at all","p":"[not at all]","ipa":"nɑɾəɾɔːl","tag":"function words"},
-      {"q":"let me know what you","p":"[let me know] [what you]","ipa":"lɛmiːnoʊ wʌtʃə","tag":"chunks"},
-      {"q":"d'you know what I mean","p":"[d'you know] [what I mean]","ipa":"dʒənoʊ wʌɾaɪmiːn","tag":"chunks"}
-    ].map((item, i) => ({ ...item, id: `base-${i}` }));
+    const {
+      createGuestLibrary, GUEST_LIBRARY_STORAGE_KEY, LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
+      guestPhraseKey, guestCards, loadGuestLibrary, parseVideoTime,
+      createTranslationLookup, savePhrase, saveReturnTo, storePendingSave,
+      createVideoProgress, cleanFullVideoText,
+    } = window.UnmumbleTrainer;
 
     let STORAGE_KEY = GUEST_TRAINER_STORAGE_KEY;
     let LEGACY_STORAGE_KEYS = [...LEGACY_GUEST_TRAINER_STORAGE_KEYS];
@@ -1164,38 +720,18 @@
     let captionSegmentSequence = 0;
     let captionNavigationBlocked = { previous: false, next: false };
     let captionNavigationBusy = false;
-    let captionNavigationPendingTargetId = "";
-    let captionNavigationPendingTimer = null;
     let controlledCaptionTargetId = "";
     let controlledCaptionRestorePaused = false;
-    let replayPendingTargetId = "";
-    let replayPendingTimer = null;
     let replayRestorePaused = false;
     let repeatCaptionEnabled = false;
-    let repeatArmedId = "";
-    let repeatArmedTimer = null;
-    let repeatReturn = null;
-    let repeatReturnTimer = null;
-    let repeatTailTimer = null;
-    let repeatSeekLag = null;
     let playerState = null;
     let requestedYouglishPlayback = null;
     let captionPlaybackContinuity = 0;
     let captionEntrySequence = 0;
-    const CAPTION_NAVIGATION_LOCK_MS = 500;
-    const CONTROLLED_CAPTION_TIMEOUT_MS = 20_000;
-    const REPEAT_OVERSHOOT_TIMEOUT_MS = 400;
-    const REPEAT_RETURN_TIMEOUT_MS = 10_000;
     const REPEAT_LEAD_IN_SECONDS = 0.4;
-    const REPEAT_TAIL_SECONDS = 0.25;
-    const REPEAT_MAX_SEEK_LAG_SECONDS = 1.5;
-    const REPEAT_MAX_CORRECTIONS = 2;
-    const REPEAT_APPROACH_WINDOW_SECONDS = 3;
-    const FULL_VIDEO_RESUME_MAX_MOVE_ATTEMPTS = 3;
-    const MAX_VIDEO_PROGRESS_SECONDS = 604_800;
     let activeTranslation = null;
     let pronunciation = null;
-    const translationCache = new Map();
+    const translations = createTranslationLookup();
     let examplesRequest = 0;
     let youglishHasFetched = false;
     let youglishScriptLoading = false;
@@ -1210,7 +746,7 @@
     let playbackAccountId = "";
     let playbackClip = null;
     const reportedPlayback = new Set();
-    let accountVideoProgressSync = null;
+    let videoProgress = null;
     const accountSavedVideoIds = new Set();
     const savingVideoIds = new Set();
     let accountVideosRequest = null;
@@ -1226,26 +762,11 @@
       history.replaceState(history.state, "", url);
     }
     let trainerTour;
-    let phrasePlayPending = Boolean(practiceView && !fullVideoMode && initialViewerParams.get("play") === "1");
+    let phrasePlayPending = !fullVideoMode && initialViewerParams.get("play") === "1";
     let phrasePlayTimer = null;
     const phrasePlayDelays = [250, 750, 1500];
     let phrasePlayAttempt = 0;
     let fullVideoReturnSource = "youglish";
-    let fullVideoResumeVideoVerified = false;
-    let fullVideoResumePositionObserved = false;
-    let fullVideoResumeObservedTime = null;
-    let fullVideoResumePlayRequested = false;
-    let fullVideoResumeMoveAwaitingConfirmation = false;
-    let fullVideoResumeMoveAttempts = 0;
-    let fullVideoResumeProgressBlocked = false;
-    function normalizeFullVideoRestoreAnchorTime(value) {
-      if (value === null || value === undefined
-          || (typeof value === "string" && !value.trim())) return null;
-      const seconds = Number(value);
-      return Number.isFinite(seconds) && seconds >= 0 && seconds <= MAX_VIDEO_PROGRESS_SECONDS
-        ? seconds
-        : null;
-    }
     let fullVideoOrigin = {
       videoId: (initialViewerParams.get("video") || "").trim(),
       originPhraseId: (initialViewerParams.get("phraseId") || "").trim().slice(0, 120),
@@ -1255,7 +776,7 @@
       resumeCaptionId: (initialViewerParams.get("resumeCaptionId") || "").trim().slice(0, 160),
       resumeCaption: (initialViewerParams.get("resumeCaption") || "").trim().replace(/\s+/g, " ").slice(0, 1000),
       resumeTime: Number(initialViewerParams.get("resumeTime") || 0),
-      restoreAnchorTime: normalizeFullVideoRestoreAnchorTime(initialViewerParams.get("restoreAnchorTime")),
+      restoreAnchorTime: parseVideoTime(initialViewerParams.get("restoreAnchorTime")),
       language: (initialViewerParams.get("language") || "english").trim().toLowerCase().slice(0, 20),
       accent: (initialViewerParams.get("accent") || "").trim().toLowerCase().slice(0, 20)
     };
@@ -1264,9 +785,10 @@
         || !fullVideoOrigin.restoreQuery) {
       fullVideoMode = false;
     }
-    let fullVideoResumePending = fullVideoMode
-      && Number.isFinite(fullVideoOrigin.resumeTime)
-      && fullVideoOrigin.resumeTime > 0;
+    const resume = window.UnmumbleTrainer.createVideoResume(
+      fullVideoMode ? fullVideoOrigin.resumeTime : 0,
+      (target, observed) => youglishVideoRestore?.resumeDelta(target, observed) ?? null
+    );
     if (!fullVideoMode && !initialViewerParams.get("phrase")?.trim()) {
       window.location.replace("/practice");
     }
@@ -1306,7 +828,6 @@
       sourceSwitch: document.getElementById("sourceSwitch"),
       youglishPlayer: document.getElementById("youglishPlayer"),
       tatoebaPlayer: document.getElementById("tatoebaPlayer"),
-      tatoebaSentence: document.getElementById("tatoebaSentence"),
       tatoebaTimeline: document.getElementById("tatoebaTimeline"),
       tatoebaTime: document.getElementById("tatoebaTime"),
       tatoebaAttribution: document.getElementById("tatoebaAttribution"),
@@ -1364,15 +885,15 @@
         index: captionHistoryIndex,
         current: captionTraceToken(captionTraceCaptionTokens, current && current.id, "caption"),
         rendered: captionTraceToken(captionTraceRenderedTokens, currentCaptionText, "rendered"),
-        pending: captionTraceToken(captionTraceCaptionTokens, captionNavigationPendingTargetId, "caption"),
+        pending: captionTraceToken(captionTraceCaptionTokens, navigationWait.targetId, "caption"),
         controlled: captionTraceToken(captionTraceCaptionTokens, controlledCaptionTargetId, "caption"),
-        replayPending: captionTraceToken(captionTraceCaptionTokens, replayPendingTargetId, "caption"),
+        replayPending: captionTraceToken(captionTraceCaptionTokens, replayWait.targetId, "caption"),
         repeat: {
           enabled: repeatCaptionEnabled,
-          armed: captionTraceToken(captionTraceCaptionTokens, repeatArmedId, "caption"),
-          returning: captionTraceToken(captionTraceCaptionTokens, repeatReturn && repeatReturn.id, "caption"),
-          attempts: repeatReturn ? repeatReturn.attempts : 0,
-          seekLag: repeatSeekLag
+          armed: captionTraceToken(captionTraceCaptionTokens, repeat.armedId, "caption"),
+          returning: captionTraceToken(captionTraceCaptionTokens, repeat.returning && repeat.returning.id, "caption"),
+          attempts: repeat.returning ? repeat.returning.attempts : 0,
+          seekLag: repeat.lag
         },
         playerState,
         speed: Number(state.speed),
@@ -1404,10 +925,7 @@
     });
 
     function setButtonLabel(button, label) {
-      if (!button) return;
-      const labelElement = button.querySelector(".button-label");
-      if (labelElement) labelElement.textContent = uiText(label);
-      else button.textContent = uiText(label);
+      button.querySelector(".button-label").textContent = uiText(label);
     }
 
     function setButtonIcon(button, iconName) {
@@ -1436,7 +954,7 @@
 
     function safeLoad() {
       try {
-        const raw = readMigratedStorage(STORAGE_KEY, LEGACY_STORAGE_KEYS);
+        const raw = window.UnmumbleTrainer.readMigratedStorage(localStorage, STORAGE_KEY, LEGACY_STORAGE_KEYS);
         if (!raw) return cloneDefaultState();
         const parsed = JSON.parse(raw);
         return normalizeState(parsed);
@@ -1458,199 +976,8 @@
       return s;
     }
 
-    const GUEST_LIBRARY_STORAGE_KEY = "unmumble-guest-library-v1";
-    const LEGACY_GUEST_LIBRARY_STORAGE_KEYS = ["listen-to-learn-guest-library-v1"];
-    const GUEST_STATUSES = new Set(["pick", "to_learn", "learning_now", "learnt"]);
-    const GUEST_PROVIDERS = new Set(["youglish", "tatoeba"]);
-
-    function createGuestLibrary() {
-      return { version: 2, statuses: {}, statusUpdatedAt: {}, catalogTranslations: {}, customPhrases: [], savedExamples: [], savedVideos: [] };
-    }
-
-    function guestText(value, limit) {
-      return typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, limit) : "";
-    }
-
-    function guestTimestamp(value) {
-      return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : new Date().toISOString();
-    }
-
-    function safeLoadGuestLibrary() {
-      const empty = createGuestLibrary();
-      try {
-        const raw = readMigratedStorage(GUEST_LIBRARY_STORAGE_KEY, LEGACY_GUEST_LIBRARY_STORAGE_KEYS);
-        if (!raw) return empty;
-        const parsed = JSON.parse(raw) || {};
-        const statuses = {};
-        const statusUpdatedAt = {};
-        const catalogTranslations = {};
-        Object.entries(parsed.statuses && typeof parsed.statuses === "object" ? parsed.statuses : {})
-          .slice(0, 500)
-          .forEach(([key, value]) => {
-            const id = guestText(key, 120);
-            if (!id || !GUEST_STATUSES.has(value)) return;
-            statuses[id] = value;
-            const time = parsed.statusUpdatedAt?.[id];
-            if (typeof time === "string" && Number.isFinite(Date.parse(time))) statusUpdatedAt[id] = time;
-            const translation = guestText(parsed.catalogTranslations?.[id], 1_000);
-            if (translation) catalogTranslations[id] = translation;
-          });
-        const customPhrases = Array.isArray(parsed.customPhrases)
-          ? parsed.customPhrases.slice(0, 200).flatMap((item) => {
-              if (!item || typeof item !== "object") return [];
-              const id = guestText(item.id, 120);
-              const text = guestText(item.text, 240);
-              if (!id || !text) return [];
-              return [{
-                id,
-                text,
-                pattern: guestText(item.pattern, 600) || `[${text}]`,
-                ipa: guestText(item.ipa, 240),
-                context: guestText(item.context, 1_000),
-                translation: guestText(item.translation, 1_000),
-                status: GUEST_STATUSES.has(item.status) ? item.status : "to_learn",
-                createdAt: guestTimestamp(item.createdAt),
-                updatedAt: guestTimestamp(item.updatedAt)
-              }];
-            })
-          : [];
-        const savedExamples = Array.isArray(parsed.savedExamples)
-          ? parsed.savedExamples.slice(0, 500).flatMap((item) => {
-              if (!item || typeof item !== "object") return [];
-              const id = guestText(item.id, 160);
-              const phraseId = guestText(item.phraseId, 120);
-              const provider = item.provider;
-              const externalId = guestText(item.externalId, 120);
-              const query = guestText(item.query, 240);
-              if (!id || !phraseId || !GUEST_PROVIDERS.has(provider) || !externalId || !query) return [];
-              const metadata = {};
-              if (item.metadata && typeof item.metadata === "object") {
-                Object.entries(item.metadata).slice(0, 8).forEach(([key, value]) => {
-                  const safeKey = guestText(key, 80);
-                  const safeValue = guestText(value, 500);
-                  if (safeKey && safeValue) metadata[safeKey] = safeValue;
-                });
-              }
-              return [{
-                id,
-                phraseId,
-                provider,
-                externalId,
-                query,
-                caption: guestText(item.caption, 1_000),
-                accent: guestText(item.accent, 20),
-                metadata,
-                createdAt: guestTimestamp(item.createdAt)
-              }];
-            })
-          : [];
-        const savedVideos = Array.isArray(parsed.savedVideos)
-          ? parsed.savedVideos.slice(0, 200).flatMap((item) => {
-              if (!item || typeof item !== "object") return [];
-              const id = guestText(item.id, 160);
-              const videoId = guestText(item.videoId, 20);
-              const originQuery = guestText(item.originQuery, 240);
-              const restoreQuery = guestText(item.restoreQuery, 240);
-              const restoreAnchorTime = normalizeFullVideoRestoreAnchorTime(item.restoreAnchorTime);
-              if (!id || !/^[A-Za-z0-9_-]{11}$/.test(videoId) || !originQuery || !restoreQuery
-                  || restoreAnchorTime === null) return [];
-              return [{
-                id,
-                videoId,
-                originPhraseId: guestText(item.originPhraseId, 120),
-                originQuery,
-                restoreQuery,
-                restoreAnchorTime,
-                originCaption: guestText(item.originCaption, 1_000),
-                language: "english",
-                accent: ["us", "uk"].includes(guestText(item.accent, 20).toLowerCase())
-                  ? guestText(item.accent, 20).toLowerCase()
-                  : "",
-                createdAt: guestTimestamp(item.createdAt),
-                updatedAt: guestTimestamp(item.updatedAt)
-              }];
-            })
-          : [];
-        return { version: 2, statuses, statusUpdatedAt, catalogTranslations, customPhrases, savedExamples, savedVideos };
-      } catch (error) {
-        console.warn("Could not read guest library:", error);
-        return empty;
-      }
-    }
-
-    function guestPhraseRecord(id) {
-      const phraseId = guestText(id, 120);
-      const presetMatch = /^(?:preset|base)-(\d+)$/.exec(phraseId);
-      if (presetMatch) {
-        const index = Number(presetMatch[1]);
-        const phrase = BASE_PHRASES[index];
-        if (phrase) {
-          const presetId = `preset-${index}`;
-          // Practice uses preset-N. Older trainer saves and their clips can still use base-N.
-          const storedId = guestLibrary.statuses[phrase.id] && !guestLibrary.statuses[presetId] ? phrase.id : presetId;
-          return { ...phrase, id: storedId, translation: guestLibrary.catalogTranslations[storedId] || phrase.translation, source: "preset" };
-        }
-      }
-      const custom = guestLibrary.customPhrases.find((phrase) => phrase.id === phraseId);
-      // Current catalog cards live in Practice, outside the legacy BASE_PHRASES list.
-      if (!custom && phraseId && phraseId === VIEWER_PHRASE_ID && GUEST_STATUSES.has(guestLibrary.statuses[phraseId])) {
-        return { id: phraseId, q: VIEWER_PHRASE, translation: guestLibrary.catalogTranslations[phraseId], source: "preset" };
-      }
-      return custom ? {
-        id: custom.id,
-        q: custom.text,
-        p: custom.pattern,
-        ipa: custom.ipa,
-        context: custom.context,
-        translation: custom.translation,
-        status: custom.status,
-        custom: true,
-        source: "custom"
-      } : null;
-    }
-
-    function guestPhraseKey(value) {
-      return guestText(value, 240).normalize("NFC").replace(/[A-Z]/g, c => c.toLowerCase());
-    }
-
-    function guestPhraseByText(text, translation = "", activeMatchOnly = false) {
-      const normalized = guestPhraseKey(text);
-      if (!normalized) return null;
-      const current = guestPhraseRecord(VIEWER_PHRASE_ID);
-      const candidates = guestLibrary.customPhrases.filter(phrase => guestPhraseKey(phrase.text) === normalized);
-      const index = BASE_PHRASES.findIndex(phrase => guestPhraseKey(phrase.q) === normalized);
-      if (index >= 0) candidates.push(guestPhraseRecord(`preset-${index}`));
-      if (current && guestPhraseKey(current.q) === normalized && !candidates.some(item => item.id === current.id)) {
-        candidates.push(current);
-      }
-      const active = candidates.filter(item => guestPhraseStatus(item.id) !== "pick");
-      if (!translation && !activeMatchOnly) {
-        const existing = active.find(item => item.id === VIEWER_PHRASE_ID) || active[0] || candidates[0];
-        return existing ? guestPhraseRecord(existing.id) : null;
-      }
-      // Mirror guestPhraseForSave in the standalone trainer. Match within a single card.
-      const alternatives = value => new Set((value || "").normalize("NFKC").replace(/\s+/gu, " ")
-        .toLowerCase().split(",").map(part => part.trim()).filter(Boolean));
-      const wanted = alternatives(translation);
-      function findMatch(items) {
-        const matches = items.filter(item => {
-          const saved = alternatives(item.translation);
-          return wanted.size ? [...wanted].every(part => saved.has(part)) : !saved.size;
-        });
-        return matches.find(item => alternatives(item.translation).size === wanted.size) || matches[0];
-      }
-      const existing = findMatch(active) || (!activeMatchOnly && (
-        findMatch(candidates.filter(item => guestPhraseStatus(item.id) === "pick"))
-        || active.find(item => !item.translation)
-        || (!active.length && index >= 0 ? guestPhraseRecord(`preset-${index}`) : null)
-      ));
-      return existing ? guestPhraseRecord(existing.id) : null;
-    }
-
-    function guestPhraseStatus(phraseId) {
-      const phrase = guestPhraseRecord(phraseId);
-      if (!phrase) return "";
-      return phrase.source === "custom" ? phrase.status : guestLibrary.statuses[phrase.id] || "pick";
+    function currentGuestCards() {
+      return guestCards(guestLibrary, VIEWER_PHRASE_ID, VIEWER_PHRASE);
     }
 
     function guestSavedExamplesForCurrentPhrase() {
@@ -1680,7 +1007,7 @@
     function saveState() {
       if (tourMode) return;
       try {
-        writeMigratedStorage(STORAGE_KEY, LEGACY_STORAGE_KEYS, JSON.stringify({ ...state, ...storedPreferences }));
+        window.UnmumbleTrainer.writeMigratedStorage(localStorage, STORAGE_KEY, LEGACY_STORAGE_KEYS, JSON.stringify({ ...state, ...storedPreferences }));
       } catch (err) {
         showExampleMessage("Could not save to this browser's storage.", "error");
       }
@@ -1765,7 +1092,6 @@
       const saved = currentSavedExample();
       const itemLabel = state.source === "tatoeba" ? "example" : "clip";
       el.saveExampleBtn.classList.toggle("saved", Boolean(saved));
-      setButtonLabel(el.saveExampleBtn, saved ? `Remove ${itemLabel}` : `Save ${itemLabel}`);
       const saveLabel = uiText(saved ? `Remove current ${itemLabel} from saved` : `Save current ${itemLabel}`);
       el.saveExampleBtn.setAttribute("aria-label", saveLabel);
       el.saveExampleBtn.title = saveLabel;
@@ -1853,7 +1179,8 @@
     let guestCatalogRequest;
     async function savedGuestCatalogPhrase(text) {
       const { statuses } = guestLibrary;
-      if (!Object.keys(statuses).some(id => statuses[id] !== "pick" && !guestPhraseRecord(id))) return null;
+      const saved = currentGuestCards();
+      if (!Object.keys(statuses).some(id => statuses[id] !== "pick" && !saved.record(id))) return null;
       try {
         guestCatalogRequest ??= fetch("/api/catalog").then(async response => {
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -1875,22 +1202,15 @@
     async function resolveGuestViewerPhrase() {
       const phraseAtRequest = VIEWER_PHRASE;
       const idAtRequest = VIEWER_PHRASE_ID;
-      const requested = guestPhraseRecord(idAtRequest);
-      const normalized = phraseAtRequest.toLocaleLowerCase("en");
-      let phrase = requested && requested.q.toLocaleLowerCase("en") === normalized
-        ? requested
-        : guestPhraseByText(phraseAtRequest);
-      if (phrase && guestPhraseStatus(phrase.id) === "pick") {
-        // Saving an example promotes its card. Prefer an existing matching card.
-        phrase = guestPhraseByText(phraseAtRequest, phrase.translation, true) || phrase;
-      }
-      if (!fullVideoMode && !requested && (!phrase || guestPhraseStatus(phrase.id) === "pick")) {
+      const { card, checkCatalog } = currentGuestCards().resolve();
+      let phrase = card;
+      if (!fullVideoMode && checkCatalog) {
         phrase = await savedGuestCatalogPhrase(phraseAtRequest) || phrase;
       }
       if (phraseAtRequest !== VIEWER_PHRASE || idAtRequest !== VIEWER_PHRASE_ID) return;
 
       VIEWER_PHRASE_ID = phrase ? phrase.id : "";
-      VIEWER_PHRASE_STATUS = phrase ? guestPhraseStatus(phrase.id) : "";
+      VIEWER_PHRASE_STATUS = currentGuestCards().record(VIEWER_PHRASE_ID)?.status || "";
       const url = new URL(window.location.href);
       if (VIEWER_PHRASE_ID) url.searchParams.set("phraseId", VIEWER_PHRASE_ID);
       else url.searchParams.delete("phraseId");
@@ -2080,7 +1400,7 @@
       } else if (!wantsPlayback && controlledCaptionTargetId) {
         controlledCaptionTargetId = "";
         controlledCaptionRestorePaused = false;
-        clearCaptionNavigationPending();
+        navigationWait.clear();
         renderCaptionNavigation();
       }
     }
@@ -2124,62 +1444,37 @@
         && typeof widget?.move === "function";
     }
 
-    function clearCaptionNavigationPendingTimer() {
-      if (captionNavigationPendingTimer !== null) {
-        window.clearTimeout(captionNavigationPendingTimer);
-        captionNavigationPendingTimer = null;
+    const navigationWait = window.UnmumbleTrainer.createCaptionWait(expiredTargetId => {
+      if (controlledCaptionTargetId === expiredTargetId) {
+        const restorePaused = controlledCaptionRestorePaused;
+        controlledCaptionTargetId = "";
+        controlledCaptionRestorePaused = false;
+        if (restorePaused) callWidget("pause");
+        setTrainerLabel(el.status, "Could not confirm the next caption; try again.");
       }
-    }
+      renderCaptionNavigation();
+    });
 
-    function clearCaptionNavigationPending() {
-      clearCaptionNavigationPendingTimer();
-      captionNavigationPendingTargetId = "";
-    }
-
-    function startCaptionNavigationPending(targetId, timeoutMs = CAPTION_NAVIGATION_LOCK_MS) {
-      clearCaptionNavigationPending();
-      captionNavigationPendingTargetId = targetId;
-      captionNavigationPendingTimer = window.setTimeout(() => {
-        const expiredTargetId = captionNavigationPendingTargetId;
-        captionNavigationPendingTimer = null;
-        captionNavigationPendingTargetId = "";
-        if (controlledCaptionTargetId === expiredTargetId) {
-          const restorePaused = controlledCaptionRestorePaused;
-          controlledCaptionTargetId = "";
-          controlledCaptionRestorePaused = false;
-          if (restorePaused) callWidget("pause");
-          setTrainerLabel(el.status, "Could not confirm the next caption; try again.");
-        }
-        renderCaptionNavigation();
-      }, timeoutMs);
-    }
+    const replayWait = window.UnmumbleTrainer.createCaptionWait(() => {
+      const shouldRestorePause = replayRestorePaused;
+      replayRestorePaused = false;
+      if (shouldRestorePause && typeof widget?.pause === "function") widget.pause();
+      renderCaptionNavigation();
+    });
 
     function clearReplayPending() {
-      if (replayPendingTimer !== null) {
-        window.clearTimeout(replayPendingTimer);
-        replayPendingTimer = null;
-      }
-      replayPendingTargetId = "";
+      replayWait.clear();
       replayRestorePaused = false;
     }
 
     function startReplayPending(targetId, restorePaused) {
-      clearReplayPending();
-      replayPendingTargetId = targetId;
       replayRestorePaused = restorePaused;
-      replayPendingTimer = window.setTimeout(() => {
-        const shouldRestorePause = replayRestorePaused;
-        replayPendingTimer = null;
-        replayPendingTargetId = "";
-        replayRestorePaused = false;
-        if (shouldRestorePause && typeof widget?.pause === "function") widget.pause();
-        renderCaptionNavigation();
-      }, CAPTION_NAVIGATION_LOCK_MS);
+      replayWait.start(targetId);
     }
 
     function cancelCaptionNavigation() {
       captionNavigationBusy = false;
-      clearCaptionNavigationPending();
+      navigationWait.clear();
     }
 
     // Repeat (phrase loop). The toggle belongs to the user and is never
@@ -2190,25 +1485,16 @@
     // moment later by onCaptionChange(N+1) carrying the playback position. A
     // return seek is computed from that absolute position (or replay() for an
     // untimed first caption), so repeated cycles cannot drift.
-    function clearRepeatArmed() {
-      if (repeatArmedTimer !== null) {
-        window.clearTimeout(repeatArmedTimer);
-        repeatArmedTimer = null;
-      }
-      repeatArmedId = "";
-    }
-
-    function clearRepeatReturn() {
-      if (repeatReturnTimer !== null) {
-        window.clearTimeout(repeatReturnTimer);
-        repeatReturnTimer = null;
-      }
-      if (repeatTailTimer !== null) {
-        window.clearTimeout(repeatTailTimer);
-        repeatTailTimer = null;
-      }
-      repeatReturn = null;
-    }
+    const repeat = window.UnmumbleTrainer.createRepeat({
+      current: repeatTarget,
+      busy: () => Boolean(captionNavigationBusy || navigationWait.targetId
+        || controlledCaptionTargetId || replayWait.targetId),
+      speed: () => state.speed,
+      send: sendRepeatReturn,
+      render: renderCaptionNavigation,
+      trace: recordCaptionTrace,
+      token: id => captionTraceToken(captionTraceCaptionTokens, id, "caption")
+    });
 
     // The caption start used by Repeat: the observed boundary when the caption
     // is timed, otherwise the start derived from the measured duration of an
@@ -2216,28 +1502,6 @@
     function repeatAnchorStart(target) {
       return finiteCaptionTime(target && target.startTime)
         ?? finiteCaptionTime(target && target.startEstimate);
-    }
-
-    // The seek lag is measured, not configured: it is the difference between
-    // the position a return aimed at and the first position reported after it.
-    function recordRepeatLanding(landingTime) {
-      if (!repeatReturn || repeatReturn.landed) return;
-      repeatReturn.landed = true;
-      const aim = finiteCaptionTime(repeatReturn.aim);
-      const landing = finiteCaptionTime(landingTime);
-      if (aim === null || landing === null) return;
-      const observed = landing - aim;
-      if (observed < 0 || observed > REPEAT_MAX_SEEK_LAG_SECONDS) return;
-      repeatSeekLag = repeatSeekLag === null ? observed : (repeatSeekLag + observed) / 2;
-      recordCaptionTrace("repeat.seek-lag", {
-        observed: Math.round(observed * 1000) / 1000,
-        lag: Math.round(repeatSeekLag * 1000) / 1000
-      });
-    }
-
-    function clearRepeatCycle() {
-      clearRepeatArmed();
-      clearRepeatReturn();
     }
 
     function repeatTarget() {
@@ -2254,7 +1518,7 @@
           : null;
       }
       if (typeof widget?.move !== "function") return null;
-      const lead = REPEAT_LEAD_IN_SECONDS + (repeatSeekLag ?? 0);
+      const lead = REPEAT_LEAD_IN_SECONDS + (repeat.lag ?? 0);
       const measuredTime = playbackTime ?? finiteCaptionTime(overshootEntry && overshootEntry.startTime);
       let delta = captionNavigation.repeatReturnDelta(start, measuredTime, lead);
       let aim = measuredTime !== null ? Math.max(0, start - lead) : null;
@@ -2307,62 +1571,6 @@
       }
     }
 
-    function startRepeatReturn(target, playbackTime, overshootEntry, reason, tailSeconds = 0) {
-      const attempts = repeatReturn && repeatReturn.id === target.id ? repeatReturn.attempts + 1 : 1;
-      clearRepeatReturn();
-      repeatReturn = { id: target.id, attempts, aim: null, landed: false };
-      const send = position => {
-        const current = repeatTarget();
-        if (!repeatReturn || !current || current.id !== target.id) {
-          clearRepeatReturn();
-          return false;
-        }
-        const action = sendRepeatReturn(current, position, overshootEntry, reason);
-        if (!action) {
-          clearRepeatReturn();
-          return false;
-        }
-        repeatReturn.aim = action.aim;
-        repeatReturnTimer = window.setTimeout(() => {
-          repeatReturnTimer = null;
-          repeatReturn = null;
-          recordCaptionTrace("repeat.return-timeout", {});
-          renderCaptionNavigation();
-        }, REPEAT_RETURN_TIMEOUT_MS);
-        return true;
-      };
-      const tail = finiteCaptionTime(tailSeconds) ?? 0;
-      if (tail > 0 && playbackTime !== null) {
-        const speed = Number(state.speed) > 0 ? Number(state.speed) : 1;
-        repeatTailTimer = window.setTimeout(() => {
-          repeatTailTimer = null;
-          send(playbackTime + tail);
-          renderCaptionNavigation();
-        }, tail / speed * 1000);
-        return true;
-      }
-      return send(playbackTime);
-    }
-
-    function armRepeat(target) {
-      clearRepeatArmed();
-      repeatArmedId = target.id;
-      repeatArmedTimer = window.setTimeout(() => {
-        repeatArmedTimer = null;
-        const armedId = repeatArmedId;
-        repeatArmedId = "";
-        const current = repeatTarget();
-        if (!current || current.id !== armedId || repeatReturn) return;
-        if (captionNavigationBusy || captionNavigationPendingTargetId
-            || controlledCaptionTargetId || replayPendingTargetId) return;
-        recordCaptionTrace("repeat.overshoot-timeout", {
-          caption: captionTraceToken(captionTraceCaptionTokens, armedId, "caption")
-        });
-        startRepeatReturn(current, null, null, "repeat-timeout");
-        renderCaptionNavigation();
-      }, REPEAT_OVERSHOOT_TIMEOUT_MS);
-    }
-
     // Remember a caption observed during a repeat cycle as a neighbor without
     // moving the visible caption cursor away from the looped caption.
     function recordRepeatNeighbor(target, raw, text, captionId, currentTime) {
@@ -2397,13 +1605,13 @@
     function interceptRepeatCaption(captionId, raw, text, currentTime, tracedCaption) {
       let target = repeatTarget();
       if (!target) {
-        clearRepeatCycle();
+        repeat.clear();
         return false;
       }
-      const armed = repeatArmedId === target.id;
-      const returning = Boolean(repeatReturn && repeatReturn.id === target.id);
+      const armed = repeat.armedId === target.id;
+      const returning = Boolean(repeat.returning && repeat.returning.id === target.id);
       if (!armed && !returning) {
-        if (repeatArmedId || repeatReturn) clearRepeatCycle();
+        if (repeat.armedId || repeat.returning) repeat.clear();
         return false;
       }
       if (captionId === target.id) return false;
@@ -2411,13 +1619,13 @@
       target = repeatTarget();
       if (!target || (neighbor && neighbor.evicted)) {
         recordCaptionTrace("repeat.target-lost", { caption: tracedCaption });
-        clearRepeatCycle();
+        repeat.clear();
         return false;
       }
       if (armed) {
-        clearRepeatArmed();
+        repeat.disarm();
         recordCaptionTrace("repeat.overshoot", { caption: tracedCaption, currentTime });
-        return startRepeatReturn(target, currentTime, neighbor, "repeat-return", REPEAT_TAIL_SECONDS);
+        return repeat.start(target, currentTime, neighbor, "repeat-return");
       }
       return settleRepeatLanding(target, neighbor, currentTime, tracedCaption);
     }
@@ -2426,26 +1634,24 @@
     // wait when the player is just before the target, correct a bounded number
     // of unexpected landings, then follow the caption that is actually playing.
     function settleRepeatLanding(target, neighbor, currentTime, tracedCaption) {
-      recordRepeatLanding(currentTime);
+      repeat.landed(finiteCaptionTime(currentTime));
       const targetStart = repeatAnchorStart(target);
       const landingPosition = currentTime ?? finiteCaptionTime(neighbor && neighbor.startTime);
-      const approaching = targetStart !== null && landingPosition !== null
-        && landingPosition < targetStart
-        && targetStart - landingPosition <= REPEAT_APPROACH_WINDOW_SECONDS;
-      if (approaching) {
+      const decision = window.UnmumbleTrainer.nextLanding(targetStart, landingPosition, repeat.returning.attempts);
+      if (decision === "approaching") {
         recordCaptionTrace("repeat.approaching", { caption: tracedCaption, currentTime });
         return true;
       }
-      if (repeatReturn.attempts <= REPEAT_MAX_CORRECTIONS) {
+      if (decision === "correct") {
         recordCaptionTrace("repeat.correction", {
           caption: tracedCaption,
           currentTime,
-          attempt: repeatReturn.attempts + 1
+          attempt: repeat.returning.attempts + 1
         });
-        if (startRepeatReturn(target, currentTime, neighbor, "repeat-correction")) return true;
+        if (repeat.start(target, currentTime, neighbor, "repeat-correction")) return true;
       }
       recordCaptionTrace("repeat.follow", { caption: tracedCaption });
-      clearRepeatReturn();
+      repeat.cancelReturn();
       return false;
     }
 
@@ -2509,7 +1715,7 @@
       captionHistoryIndex = -1;
       captionNavigationBlocked = { previous: false, next: false };
       if (captionNavigationBusy) cancelCaptionNavigation();
-      clearRepeatCycle();
+      repeat.clear();
     }
 
     function storeActiveCaptionVideoState() {
@@ -2537,7 +1743,7 @@
       captionNavigationBusy = false;
       if (switchingVideo) {
         captionPlaybackContinuity += 1;
-        clearCaptionNavigationPending();
+        navigationWait.clear();
       }
     }
 
@@ -2596,7 +1802,7 @@
       controlledCaptionTargetId = "";
       controlledCaptionRestorePaused = false;
       clearReplayPending();
-      clearRepeatCycle();
+      repeat.clear();
       requestedYouglishPlayback = null;
       renderCaptionNavigation();
     }
@@ -2634,7 +1840,6 @@
       el.repeatCaptionBtn.disabled = !captionsAvailable;
       if (el.replayBtn) el.replayBtn.disabled = false;
       el.repeatCaptionBtn.setAttribute("aria-pressed", String(repeatCaptionEnabled));
-      setButtonLabel(el.repeatCaptionBtn, "Repeat");
       el.captionNavigationHint.textContent = uiText(state.source !== "youglish"
         ? "Tatoeba does not provide caption history; audio-example navigation is available."
         : (!widget || typeof widget.move !== "function"
@@ -2791,27 +1996,27 @@
         direction,
         target: captionTraceToken(captionTraceCaptionTokens, target.id, "caption")
       });
-      if (replayPendingTargetId) clearReplayPending();
-      clearRepeatCycle();
+      if (replayWait.targetId) clearReplayPending();
+      repeat.clear();
       captionNavigationBusy = true;
-      startCaptionNavigationPending(target.id);
+      navigationWait.start(target.id);
       renderCaptionNavigation();
       const wasPlaying = wantsYouglishPlayback();
       try {
         const reached = seekToKnownCaption(target, wasPlaying);
         if (reached && reached.pending) {
-          startCaptionNavigationPending(target.id, CONTROLLED_CAPTION_TIMEOUT_MS);
+          navigationWait.start(target.id, { controlled: true });
           return;
         }
         if (!reached) {
-          clearCaptionNavigationPending();
+          navigationWait.clear();
           captionNavigationBlocked[direction] = true;
           setTrainerLabel(el.status, "Could not confirm the next caption; try again.");
           return;
         }
         hideTranslation();
       } catch (error) {
-        clearCaptionNavigationPending();
+        navigationWait.clear();
         setTrainerLabel(el.status, "Caption navigation is temporarily unavailable.");
         console.error(error);
       } finally {
@@ -2822,7 +2027,7 @@
 
     function toggleRepeatCaption() {
       repeatCaptionEnabled = !repeatCaptionEnabled;
-      clearRepeatCycle();
+      repeat.clear();
       renderCaptionNavigation();
       setTrainerLabel(el.status, repeatCaptionEnabled ? "Repeat current caption enabled." : "Caption repeat disabled.");
     }
@@ -2841,10 +2046,6 @@
       if (window.unmumbleMediaBlocked || !tatoebaTracks.length) return;
       tatoebaIndex = (index + tatoebaTracks.length) % tatoebaTracks.length;
       const track = tatoebaTracks[tatoebaIndex];
-      trainerLabels.delete(el.tatoebaSentence);
-      trainerLabels.delete(el.captionText);
-      el.tatoebaSentence.textContent = track.text;
-      playEnterAnimation(el.tatoebaSentence);
       setTrainerLabel(el.tatoebaAttribution, "Voice: {author} · {license} · Tatoeba", track);
       el.tatoebaAttribution.href = track.attributionUrl || `https://tatoeba.org/en/sentences/show/${track.sentenceId}`;
       el.tatoebaAudio.src = `https://api.tatoeba.org/v1/audios/${encodeURIComponent(track.audioId)}/file`;
@@ -2894,7 +2095,6 @@
       tatoebaTracks = [];
       tatoebaIndex = 0;
       setTrainerLabel(el.captionText, "Finding a matching recording…");
-      setTrainerLabel(el.tatoebaSentence, "Finding a matching recording…");
       el.tatoebaAttribution.textContent = "Tatoeba";
       el.tatoebaAttribution.href = "https://tatoeba.org/";
       updateTatoebaProgress();
@@ -2904,7 +2104,6 @@
       const slowSearch = setTimeout(() => {
         if (requestId !== tatoebaRequest || state.source !== "tatoeba") return;
         setTrainerLabel(el.captionText, "Still searching for a recording…");
-        setTrainerLabel(el.tatoebaSentence, "Still searching for a recording…");
         setTrainerLabel(el.status, "Tatoeba is still searching. You can switch sources at any time.");
       }, 8_000);
       const timeout = setTimeout(() => controller.abort(new DOMException("Tatoeba took too long to respond. Try again later or switch to YouGlish.", "TimeoutError")), 45_000);
@@ -2922,7 +2121,6 @@
         if (requestId !== tatoebaRequest || state.source !== "tatoeba") return;
         tatoebaTracks = orderProviderItems(data.data.flatMap(tatoebaTrack));
         if (!tatoebaTracks.length) {
-          setTrainerLabel(el.tatoebaSentence, "No recordings found.");
           setTrainerLabel(el.status, "No examples found.");
           showNoResults(query);
           return;
@@ -2931,7 +2129,6 @@
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
         if (requestId !== tatoebaRequest || state.source !== "tatoeba") return;
-        setTrainerLabel(el.tatoebaSentence, "Could not load recordings.");
         showWidgetError(error.message || "Tatoeba is temporarily unavailable.");
         console.error(error);
       } finally {
@@ -3129,11 +2326,12 @@
       cancelPhrasePlay();
       trainerTour?.unavailable("No examples found.");
       const shorter = shorterSuggestion(query);
-      setTrainerLabel(el.noResultsText, state.source === "youglish" && !usingSavedExamples()
-        ? "YouGlish found no exact examples for “{query}”."
-        : "{source} found no examples for “{query}”.", { query, source: sourceLabel() });
-      if (practiceView && query === VIEWER_PHRASE) {
+      if (query === VIEWER_PHRASE) {
         setTrainerLabel(el.noResultsText, "{source} found no examples for this phrase.", { source: sourceLabel() });
+      } else {
+        setTrainerLabel(el.noResultsText, state.source === "youglish" && !usingSavedExamples()
+          ? "YouGlish found no exact examples for “{query}”."
+          : "{source} found no examples for “{query}”.", { query, source: sourceLabel() });
       }
       el.noResults.classList.add("visible");
 
@@ -3178,7 +2376,7 @@
     }
 
     function appendCaptionSegment(text, highlighted) {
-      const target = highlighted && practiceView
+      const target = highlighted
         ? el.captionText.appendChild(document.createElement("mark"))
         : el.captionText;
       const parts = String(text).split(/(\s+)/);
@@ -3206,20 +2404,11 @@
       }
     }
 
-    function playEnterAnimation(element) {
-      element.classList.remove("is-entering");
-      element.getBoundingClientRect(); // force a reflow so the animation restarts
-      element.classList.add("is-entering");
-    }
-
     function renderCaption(raw) {
       trainerLabels.delete(el.captionText);
       el.captionText.textContent = "";
-      if (practiceView) {
         el.captionText.classList.toggle("long-caption", cleanCaptionText(raw).length > 100);
-        el.captionText.scrollTop = 0;
-      }
-      playEnterAnimation(el.captionText);
+      el.captionText.scrollTop = 0;
       hideSelectionActions();
       if (!raw) {
         setTrainerLabel(el.captionText, "Captions will appear during playback.");
@@ -3305,28 +2494,6 @@
       el.translationFeedback.classList.remove("error");
     }
 
-    function translationCacheKey(source, normalizedContext) {
-      return `${source.toLocaleLowerCase("en")}\u0000${normalizedContext}`;
-    }
-
-    async function requestTranslation(source, context, signal) {
-      const key = translationCacheKey(source, context);
-      if (translationCache.has(key)) return translationCache.get(key);
-      const response = await fetch("/api/translate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: JSON.stringify({ text: source, context }),
-        signal,
-      });
-      const data = await response.json().catch(() => null);
-      if (signal.aborted) return;
-      if (!response.ok) throw new Error(data?.error || `HTTP ${response.status}`);
-      if (!data?.translation) throw new Error("DeepL returned an empty translation.");
-      translationCache.set(key, data.translation);
-      if (translationCache.size > 64) translationCache.delete(translationCache.keys().next().value);
-      return data.translation;
-    }
-
     function resizeTranslationInput() {
       if (window.CSS?.supports("field-sizing", "content")) return;
       const field = el.translationInput;
@@ -3382,7 +2549,7 @@
       renderTranslationSave();
       if (!trainerReady) return;
       try {
-        const translated = await requestTranslation(source, context, signal);
+        const translated = await translations.translate(source, context, signal);
         if (signal.aborted) return;
         el.translationResult.className = "translation-result ui-visually-hidden";
         el.translationResult.textContent = translated;
@@ -3406,7 +2573,7 @@
       el.lineTranslation.classList.remove("error");
       el.lineTranslation.textContent = uiText("Translating…");
       try {
-        const translated = await requestTranslation(context, context, signal);
+        const translated = await translations.translate(context, context, signal);
         if (!signal.aborted) el.lineTranslation.textContent = translated;
       } catch (error) {
         if (signal.aborted) return;
@@ -3421,7 +2588,7 @@
     let selectionMessageTimer;
     function showSelectionMessage(message, kind = "") {
       clearTimeout(selectionMessageTimer);
-      if (practiceView && kind === "ok") {
+      if (kind === "ok") {
         selectionMessageTimer = setTimeout(() => showSelectionMessage(""), 3200);
       }
       setTrainerLabel(el.selectionMessage, message);
@@ -3439,7 +2606,7 @@
     function pauseForCaption() {
       if (state.source !== "youglish") return;
       cancelPhrasePlay();
-      clearRepeatCycle();
+      repeat.clear();
       if (playerState === 1 || playerState === 3) setYouglishPlayback(false);
     }
 
@@ -3448,7 +2615,7 @@
       if (!selected) return;
       // selectionchange fires while dragging, before the pointer is released.
       if (el.selectionActions.hidden) pauseForCaption();
-      if (practiceView && el.translationBox.classList.contains("visible")) hideTranslation();
+      if (el.translationBox.classList.contains("visible")) hideTranslation();
       selectedCaptionText = selected;
       setTrainerLabel(el.selectionPreview, "Selected: “{text}”", { text: selected });
       el.selectionActions.hidden = false;
@@ -3506,7 +2673,7 @@
       showExampleMessage("");
       renderExampleTools();
       cancelPhrasePlay();
-      phrasePlayPending = Boolean(practiceView && state.source === "youglish");
+      phrasePlayPending = state.source === "youglish";
       fetchPhrase(query, true);
       void (isAuthenticated ? resolveViewerPhrase() : resolveGuestViewerPhrase());
     }
@@ -3523,7 +2690,7 @@
       label.hidden = !label.textContent;
       document.getElementById("signInSearch").hidden = !label.hidden;
       const returnTo = selection?.id
-        ? selection.destination + "?save=" + selection.id
+        ? saveReturnTo(selection)
         : location.pathname + location.search;
       continueSignIn.href = "/login?returnTo=" + encodeURIComponent(returnTo);
       if (!signInDialog.open) signInDialog.showModal();
@@ -3537,9 +2704,7 @@
     continueSignIn.addEventListener("click", () => {
       if (!signInSelection?.id) return;
       try {
-        sessionStorage.setItem("unmumble.pendingSave", JSON.stringify({
-          ...signInSelection, expires: Date.now() + 10 * 60_000
-        }));
+        storePendingSave(signInSelection);
       } catch {
         // The destination explains that the selection was unavailable.
       }
@@ -3581,13 +2746,7 @@
       updateSelectionToolbar();
       notify("Adding to To Learn…");
       try {
-        const response = await fetch("/api/phrases", {
-          method: "POST",
-          headers: { "Content-Type": "application/json; charset=utf-8" },
-          body: JSON.stringify({ text: phrase, context: sourceContext, translation: availableTranslation })
-        });
-        const data = await response.json().catch(() => null);
-        if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
+        const data = await savePhrase(phrase, sourceContext, availableTranslation);
         notify(phraseSaveMessage(data), "ok");
         if (phrase.toLocaleLowerCase("en") === VIEWER_PHRASE.toLocaleLowerCase("en")) {
           VIEWER_PHRASE_ID = data.id || VIEWER_PHRASE_ID;
@@ -3628,13 +2787,7 @@
         requestAccountSave("/practice", { text: phrase, context });
         return false;
       }
-      const response = await fetch("/api/phrases", {
-        method: "POST",
-        headers: { "Content-Type": "application/json; charset=utf-8" },
-        body: JSON.stringify({ text: phrase, context, translation: "" })
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
+      const data = await savePhrase(phrase, context);
       if (!data || !data.id) throw new Error("The phrase could not be added.");
       const id = data.id;
       const status = data.status || "to_learn";
@@ -3760,73 +2913,15 @@
       }
     }
 
-    function cleanFullVideoText(value, limit) {
-      return String(value || "").trim().replace(/\s+/g, " ").slice(0, limit);
-    }
-
-    function writeFullVideoProgress(videoId, seconds, captionId, captionText) {
-      if (!/^[A-Za-z0-9_-]{11}$/.test(videoId) || !Number.isFinite(seconds)) return null;
-      try {
-        const parsed = JSON.parse(
-          readMigratedStorage(YOUTUBE_PROGRESS_STORAGE_KEY, LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS) || "null"
-        );
-        const videos = parsed && parsed.videos && typeof parsed.videos === "object" ? parsed.videos : {};
-        const progress = {
-          seconds: Math.max(0, seconds),
-          captionId: cleanFullVideoText(captionId, 160),
-          captionText: cleanFullVideoText(captionText, 1000),
-          updatedAt: new Date().toISOString()
-        };
-        videos[videoId] = progress;
-        const newest = Object.entries(videos)
-          .sort((left, right) => Date.parse(right[1].updatedAt || 0) - Date.parse(left[1].updatedAt || 0))
-          .slice(0, 200);
-        writeMigratedStorage(
-          YOUTUBE_PROGRESS_STORAGE_KEY,
-          LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS,
-          JSON.stringify({ version: 1, videos: Object.fromEntries(newest) })
-        );
-        return progress;
-      } catch (_) {
-        return null;
-      }
-    }
-
     function persistFullVideoProgress(options = {}) {
-      if (!isAuthenticated || !fullVideoMode || !/^[A-Za-z0-9_-]{11}$/.test(fullVideoOrigin.videoId)) return;
-      if (fullVideoResumePending || fullVideoResumeProgressBlocked) return;
+      if (!isAuthenticated || !fullVideoMode || !videoProgress) return;
+      if (resume.blocksProgress) return;
       const entry = currentCaptionEntry();
-      const seconds = entry ? estimatedCaptionTime(entry) : Number(fullVideoOrigin.resumeTime || 0);
-      const progress = writeFullVideoProgress(
-        fullVideoOrigin.videoId,
-        seconds,
-        entry ? entry.id : fullVideoOrigin.resumeCaptionId,
-        entry ? entry.text : (currentCaptionText || fullVideoOrigin.resumeCaption)
-      );
-      if (progress && accountVideoProgressSync) {
-        accountVideoProgressSync.update({
-          origin: {
-            videoId: fullVideoOrigin.videoId,
-            originPhraseId: fullVideoOrigin.originPhraseId,
-            originQuery: fullVideoOrigin.originalQuery,
-            restoreQuery: fullVideoOrigin.restoreQuery,
-            restoreAnchorTime: fullVideoOrigin.restoreAnchorTime,
-            originCaption: fullVideoOrigin.originCaption,
-            language: fullVideoOrigin.language || "english",
-            accent: fullVideoOrigin.accent || ""
-          },
-          progress
-        });
-        if (options.flush) {
-          void accountVideoProgressSync.flush({ keepalive: Boolean(options.keepalive) });
-        }
-      }
-      return progress;
-    }
-
-    function renderViewerLabel() {
-      const headingLabel = document.querySelector(".viewer-heading span");
-      if (headingLabel) headingLabel.textContent = uiText(fullVideoMode ? "Full video" : "Now listening");
+      return videoProgress.persist(fullVideoOrigin, {
+        seconds: entry ? estimatedCaptionTime(entry) : Number(fullVideoOrigin.resumeTime || 0),
+        captionId: entry ? entry.id : fullVideoOrigin.resumeCaptionId,
+        captionText: entry ? entry.text : (currentCaptionText || fullVideoOrigin.resumeCaption)
+      }, options);
     }
 
     function applyFullVideoMode() {
@@ -3837,7 +2932,6 @@
         document.body.classList.toggle("full-video-mode", fullVideoMode);
         window.dispatchEvent(new Event("unmumble-full-video-change"));
       }
-      renderViewerLabel();
       if (fullVideoMode) {
         el.viewerPhrase.textContent = fullVideoOrigin.originalQuery;
         document.title = `${fullVideoOrigin.originalQuery} · Full video`;
@@ -3890,7 +2984,7 @@
         });
         if (!response.ok) throw new Error("Video save failed");
         accountSavedVideoIds.add(videoId);
-        writeFullVideoProgress(videoId, progress.seconds, progress.captionId, progress.captionText);
+        videoProgress?.mirror(videoId, progress);
       } catch {
         if (currentYouglishVideoId === videoId) showExampleMessage("Could not save the video. Try again.", "error");
       } finally {
@@ -3991,7 +3085,7 @@
     }
 
     function showFullVideoRestoreStatus() {
-      const restoring = fullVideoMode && fullVideoResumePending;
+      const restoring = fullVideoMode && resume.pending;
       el.fullVideoRestoreStatus.hidden = !restoring;
       if (!restoring) return false;
       el.status.classList.remove("error");
@@ -4005,104 +3099,46 @@
       setTrainerLabel(el.status, "Full video ready at {time}.", { time: formatAudioTime(fullVideoOrigin.resumeTime) });
     }
 
-    function resetFullVideoResume() {
-      fullVideoResumePending = Number.isFinite(fullVideoOrigin.resumeTime)
-        && fullVideoOrigin.resumeTime > 0;
-      fullVideoResumeVideoVerified = false;
-      fullVideoResumePositionObserved = false;
-      fullVideoResumeObservedTime = null;
-      fullVideoResumePlayRequested = false;
-      fullVideoResumeMoveAwaitingConfirmation = false;
-      fullVideoResumeMoveAttempts = 0;
-      fullVideoResumeProgressBlocked = false;
-    }
-
     function clearFullVideoResume() {
-      fullVideoResumePending = false;
-      fullVideoResumeVideoVerified = false;
-      fullVideoResumePlayRequested = false;
-      fullVideoResumeMoveAwaitingConfirmation = false;
-      fullVideoResumeMoveAttempts = 0;
+      resume.clear();
       el.fullVideoRestoreStatus.hidden = true;
     }
 
-    function observeFullVideoResumePosition(currentTime) {
-      fullVideoResumePositionObserved = true;
-      const observedTime = finiteCaptionTime(currentTime);
-      if (observedTime !== null) {
-        fullVideoResumeObservedTime = observedTime;
-        fullVideoResumeMoveAwaitingConfirmation = false;
-      }
-    }
-
-    function requestFullVideoResumePlayback() {
-      if (checkingExample || requestedYouglishPlayback === false || fullVideoResumePlayRequested || typeof widget.play !== "function") return true;
-      try {
-        recordCaptionTrace("widget.command", { command: "play", reason: "full-video-resume" });
-        widget.play();
-        fullVideoResumePlayRequested = true;
-        return true;
-      } catch (error) {
-        clearFullVideoResume();
-        console.error(error);
+    function advanceFullVideoResume(currentTime, captionObserved = false) {
+      if (!fullVideoMode || !resume.pending) return false;
+      const step = resume.next({
+        position: captionObserved ? finiteCaptionTime(currentTime) : null,
+        ready: youglishPlayerReady && Boolean(widget),
+        playing: playerState === 1,
+        canPlay: !checkingExample && requestedYouglishPlayback !== false && typeof widget?.play === "function",
+        canMove: typeof widget?.move === "function"
+      });
+      if (step.kind === "wait") return true;
+      if (step.kind === "unsupported") return false;
+      if (step.kind === "done") {
+        completeFullVideoRestore();
         return false;
       }
-    }
-
-    function applyFullVideoResumeMove(delta) {
-      if (fullVideoResumeMoveAwaitingConfirmation) return true;
-      if (typeof widget.move !== "function") return false;
-      if (fullVideoResumeMoveAttempts >= FULL_VIDEO_RESUME_MAX_MOVE_ATTEMPTS) {
-        recordCaptionTrace("widget.resume-failed", {
-          reason: "move-attempts-exhausted",
-          attempts: fullVideoResumeMoveAttempts
-        });
+      if (step.kind === "failed") {
+        recordCaptionTrace("widget.resume-failed", { reason: "move-attempts-exhausted", attempts: step.attempts });
         clearFullVideoResume();
-        fullVideoResumeProgressBlocked = true;
         showWidgetError("YouGlish could not resume at the saved position.");
         return true;
       }
       try {
-        fullVideoResumeMoveAttempts += 1;
         recordCaptionTrace("widget.command", {
-          command: "move",
-          reason: "full-video-resume",
-          attempt: fullVideoResumeMoveAttempts,
-          delta: Math.round(delta * 1000) / 1000
+          command: step.kind, reason: "full-video-resume",
+          ...(step.kind === "move" ? { attempt: step.attempt, delta: Math.round(step.delta * 1000) / 1000 } : {})
         });
-        widget.move(delta);
-        fullVideoResumeMoveAwaitingConfirmation = true;
+        if (step.kind === "move") widget.move(step.delta);
+        else widget.play();
+        resume.sent(step.kind);
         return true;
       } catch (error) {
         clearFullVideoResume();
         console.error(error);
         return false;
       }
-    }
-
-    function advanceFullVideoResume(currentTime, captionObserved = false) {
-      if (!fullVideoMode || !fullVideoResumePending) return false;
-      if (!fullVideoResumeVideoVerified) return true;
-      if (captionObserved) observeFullVideoResumePosition(currentTime);
-      if (!fullVideoResumePositionObserved) {
-        if (!youglishPlayerReady || !widget || playerState === 1) return true;
-        return requestFullVideoResumePlayback();
-      }
-      if (fullVideoResumeObservedTime === null) {
-        if (!youglishPlayerReady || !widget || playerState === 1) return true;
-        return requestFullVideoResumePlayback();
-      }
-      const delta = youglishVideoRestore
-        ? youglishVideoRestore.resumeDelta(fullVideoOrigin.resumeTime, fullVideoResumeObservedTime)
-        : null;
-      if (delta === null) {
-        completeFullVideoRestore();
-        return false;
-      }
-      if (!youglishPlayerReady || !widget) return true;
-      return playerState === 1
-        ? applyFullVideoResumeMove(delta)
-        : requestFullVideoResumePlayback();
     }
 
     // The widget may signal PLAYING before or after a matching caption.
@@ -4110,10 +3146,10 @@
     function reportPlayback(source) {
       if (!playbackAccountId || source !== state.source || window.unmumbleMediaBlocked) return;
       if (source === "youglish" && (!playbackClip?.playing || playbackClip.attempted || playbackClip.video !== currentYouglishVideoId
-          || checkingExample || captionNavigationPendingTargetId || replayPendingTargetId)) return;
+          || checkingExample || navigationWait.targetId || replayWait.targetId)) return;
       if (fullVideoMode) {
         if (source !== "youglish" || !fullVideoOrigin.videoId || fullVideoOrigin.videoId !== currentYouglishVideoId
-            || fullVideoResumePending || fullVideoResumeProgressBlocked) return;
+            || resume.blocksProgress) return;
       } else if (!captionContainsExactPhrase(currentCaptionRaw, VIEWER_PHRASE)) return;
 
       // Retry a failed write only on a fresh play, never on each caption.
@@ -4197,7 +3233,7 @@
         currentTime,
         video: captionTraceToken(captionTraceVideoTokens, eventVideoId || currentYouglishVideoId, "video")
       });
-      const pendingTargetId = captionNavigationPendingTargetId || replayPendingTargetId;
+      const pendingTargetId = navigationWait.targetId || replayWait.targetId;
       if (pendingTargetId && captionId !== pendingTargetId) {
         recordCaptionTrace("widget.caption-ignored", {
           caption: tracedCaption,
@@ -4207,7 +3243,7 @@
         return;
       }
       // Discard the partial pass only when Replay actually returns to the match.
-      if (replayPendingTargetId && currentYouglishRestoreAnchorTime === null) {
+      if (replayWait.targetId && currentYouglishRestoreAnchorTime === null) {
         resetCurrentYouglishRestoreAnchor();
         beginCurrentYouglishRestoreAnchorClock();
       }
@@ -4246,8 +3282,8 @@
         entry.playbackContinuity = captionPlaybackContinuity;
         entry.lastKnownTime = resolvedTime;
         anchorCaptionPlayback(entry, resolvedTime, currentTime, observedAt);
-        if (captionNavigationPendingTargetId === entry.id) {
-          clearCaptionNavigationPending();
+        if (navigationWait.targetId === entry.id) {
+          navigationWait.clear();
         }
         const controlledTargetReached = controlledCaptionTargetId === entry.id;
         if (controlledTargetReached) {
@@ -4256,20 +3292,20 @@
           controlledCaptionRestorePaused = false;
           if (restorePaused && typeof widget?.pause === "function") widget.pause();
         }
-        const replayTargetReached = replayPendingTargetId === entry.id;
+        const replayTargetReached = replayWait.targetId === entry.id;
         if (replayTargetReached) {
           const restorePaused = replayRestorePaused;
           clearReplayPending();
           if (restorePaused && typeof widget?.pause === "function") widget.pause();
         }
-        if (repeatReturn && repeatReturn.id === entry.id) {
-          recordRepeatLanding(currentTime);
-          recordCaptionTrace("repeat.returned", { caption: tracedCaption, attempts: repeatReturn.attempts });
-          clearRepeatReturn();
-        } else if (repeatReturn) {
-          clearRepeatReturn();
+        if (repeat.returning && repeat.returning.id === entry.id) {
+          repeat.landed(finiteCaptionTime(currentTime));
+          recordCaptionTrace("repeat.returned", { caption: tracedCaption, attempts: repeat.returning.attempts });
+          repeat.cancelReturn();
+        } else if (repeat.returning) {
+          repeat.cancelReturn();
         }
-        if (repeatArmedId && repeatArmedId !== entry.id) clearRepeatArmed();
+        if (repeat.armedId && repeat.armedId !== entry.id) repeat.disarm();
       } else {
         invalidateCaptionTiming();
       }
@@ -4293,15 +3329,15 @@
         caption: captionTraceToken(captionTraceCaptionTokens, consumedId, "caption")
       });
       if (!repeatCaptionEnabled || !consumedId || (playerState !== 1 && requestedYouglishPlayback === false)) return;
-      if (captionNavigationBusy || captionNavigationPendingTargetId
-          || controlledCaptionTargetId || replayPendingTargetId) return;
+      if (captionNavigationBusy || navigationWait.targetId
+          || controlledCaptionTargetId || replayWait.targetId) return;
       const target = repeatTarget();
       if (!target || consumedId !== target.id) return;
-      if (repeatArmedId === target.id || (repeatReturn && repeatReturn.id === target.id)) return;
+      if (repeat.armedId === target.id || (repeat.returning && repeat.returning.id === target.id)) return;
       recordCaptionTrace("repeat.armed", {
         caption: captionTraceToken(captionTraceCaptionTokens, target.id, "caption")
       });
-      armRepeat(target);
+      repeat.arm(target);
     }
 
     function cancelPhrasePlay() {
@@ -4513,7 +3549,7 @@
         return;
       }
       if (billingMode !== "off" && isAuthenticated) void checkExample(nextVideoId);
-      if (fullVideoMode) fullVideoResumeVideoVerified = true;
+      if (fullVideoMode) resume.verify();
       playbackClip = { video: nextVideoId, playing: false, attempted: false };
       recordCaptionTrace("widget.video", {
         from: captionTraceToken(captionTraceVideoTokens, previousVideoId, "video"),
@@ -4529,7 +3565,7 @@
         controlledCaptionTargetId = "";
         controlledCaptionRestorePaused = false;
         clearReplayPending();
-        clearRepeatCycle();
+        repeat.clear();
       }
       currentCaptionRaw = "";
       currentCaptionText = "";
@@ -4537,7 +3573,7 @@
       hideTranslation();
       trainerTour?.changedVideo();
       const n = Number(event.trackNumber);
-      if (fullVideoResumePending) {
+      if (resume.pending) {
         advanceFullVideoResume();
         showFullVideoRestoreStatus();
       } else if (Number.isFinite(n)) {
@@ -4680,25 +3716,23 @@
       hideSelectionActions();
     }
 
-    if (practiceView) {
-      document.addEventListener("click", event => {
-        // An off-target click must not dismiss the guide's To Learn button.
-        if (trainerTour) return;
-        if (signInDialog.contains(event.target) || el.selectionActions.contains(event.target) || el.translationBox.contains(event.target)) return;
-        if (!el.selectionActions.hidden && !nodeInsideCaption(event.target)) clearCaptionSelection();
-        if (el.translationBox.classList.contains("visible")) hideTranslation();
-      }, true);
-      document.addEventListener("keydown", event => {
-        if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
-        if (!el.selectionActions.hidden) clearCaptionSelection();
-        if (el.translationBox.classList.contains("visible")) hideTranslation();
-      });
-      window.addEventListener("blur", () => {
-        setTimeout(() => {
-          if (document.activeElement?.tagName === "IFRAME") clearCaptionSelection();
-        }, 0);
-      });
-    }
+    document.addEventListener("click", event => {
+      // An off-target click must not dismiss the guide's To Learn button.
+      if (trainerTour) return;
+      if (signInDialog.contains(event.target) || el.selectionActions.contains(event.target) || el.translationBox.contains(event.target)) return;
+      if (!el.selectionActions.hidden && !nodeInsideCaption(event.target)) clearCaptionSelection();
+      if (el.translationBox.classList.contains("visible")) hideTranslation();
+    }, true);
+    document.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      if (!el.selectionActions.hidden) clearCaptionSelection();
+      if (el.translationBox.classList.contains("visible")) hideTranslation();
+    });
+    window.addEventListener("blur", () => {
+      setTimeout(() => {
+        if (document.activeElement?.tagName === "IFRAME") clearCaptionSelection();
+      }, 0);
+    });
 
     function translateCaptionWord(event) {
       const wordElement = event.target.closest(".caption-word");
@@ -4720,7 +3754,7 @@
     el.captionText.addEventListener("keyup", captureCaptionSelection);
     function takeCaptionSelection() {
       const text = selectedCaptionText;
-      if (practiceView) clearCaptionSelection();
+      clearCaptionSelection();
       return text;
     }
 
@@ -4731,8 +3765,8 @@
         translate: translateText,
         listen: listenToText,
         add(text) {
-          const key = translationCacheKey(text, cleanCaptionText(currentCaptionText));
-          addTextToLearn(text, currentCaptionText, translationCache.get(key) || "");
+          const translation = translations.cached(text, cleanCaptionText(currentCaptionText));
+          addTextToLearn(text, currentCaptionText, translation || "");
         },
         close: clearCaptionSelection,
         saving: selectionSaving,
@@ -4865,7 +3899,7 @@
       youglishHasFetched = false;
       playerState = null;
       exampleRequest += 1;
-      if (fullVideoResumePending) resetFullVideoResume();
+      if (resume.pending) resume.reset(fullVideoOrigin.resumeTime);
       ensureYouglishApi();
     });
 
@@ -4888,13 +3922,13 @@
         el.tatoebaAudio.currentTime = 0;
         playTatoeba();
       } else {
-        if (replayPendingTargetId) return;
+        if (replayWait.targetId) return;
         if (controlledCaptionTargetId) {
           controlledCaptionTargetId = "";
           controlledCaptionRestorePaused = false;
         }
-        clearCaptionNavigationPending();
-        clearRepeatCycle();
+        navigationWait.clear();
+        repeat.clear();
         const replayTarget = [...captionHistory]
           .sort((left, right) => left.firstSeen - right.firstSeen)[0];
         if (replayTarget) startReplayPending(replayTarget.id, !wantsYouglishPlayback());
@@ -5001,7 +4035,7 @@
           resumeCaptionId: cleanFullVideoText(params.get("resumeCaptionId"), 160),
           resumeCaption: cleanFullVideoText(params.get("resumeCaption"), 1000),
           resumeTime: Number(params.get("resumeTime") || 0),
-          restoreAnchorTime: normalizeFullVideoRestoreAnchorTime(params.get("restoreAnchorTime")),
+          restoreAnchorTime: parseVideoTime(params.get("restoreAnchorTime")),
           language: cleanFullVideoText(params.get("language"), 20) || "english",
           accent: cleanFullVideoText(params.get("accent"), 20)
         };
@@ -5009,7 +4043,7 @@
             || !fullVideoOrigin.originalQuery
             || !fullVideoOrigin.restoreQuery) return;
         fullVideoMode = true;
-        resetFullVideoResume();
+        resume.reset(fullVideoOrigin.resumeTime);
         state.source = "youglish";
         applyFullVideoMode();
         fetchPhrase(fullVideoOrigin.originalQuery, true);
@@ -5052,8 +4086,8 @@
     window.addEventListener("storage", event => {
       if (!trainerReady || isAuthenticated) return;
       if ([GUEST_LIBRARY_STORAGE_KEY, ...LEGACY_GUEST_LIBRARY_STORAGE_KEYS].includes(event.key)) {
-        guestLibrary = safeLoadGuestLibrary();
-        VIEWER_PHRASE_STATUS = guestPhraseStatus(VIEWER_PHRASE_ID);
+        guestLibrary = loadGuestLibrary();
+        VIEWER_PHRASE_STATUS = currentGuestCards().record(VIEWER_PHRASE_ID)?.status || "";
         void loadSavedExamples();
         renderExampleTools();
       } else if (
@@ -5074,7 +4108,6 @@
         else trainerLabels.delete(element);
       }
       if (!trainerReady) return;
-      renderViewerLabel();
       renderSource();
       updateAuthLink();
     });
@@ -5204,33 +4237,14 @@
         if (!sessionUser.id.startsWith("demo:")) playbackAccountId = sessionUser.id;
         STORAGE_KEY = "unmumble-trainer-v1:" + encodeURIComponent(sessionUser.id);
         LEGACY_STORAGE_KEYS = ["connected-speech-trainer-v1:" + encodeURIComponent(sessionUser.id)];
-        YOUTUBE_PROGRESS_STORAGE_KEY = "unmumble-youtube-progress-v1:" + encodeURIComponent(sessionUser.id);
-        LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS = [
-          "listen-to-learn-youtube-progress-v1:" + encodeURIComponent(sessionUser.id),
-          "listen-to-learn-youtube-progress-v1"
-        ];
-        if (!videosLocked && window.ListenToLearnVideoProgressSync) {
-          accountVideoProgressSync = window.ListenToLearnVideoProgressSync.create({
-            intervalMs: 15_000,
-            send: async (snapshot, options) => {
-              const payload = snapshot.progress
-                ? { ...snapshot.origin, progress: snapshot.progress }
-                : snapshot.origin;
-              const response = await fetch("/api/videos", {
-                method: "POST",
-                headers: { "Content-Type": "application/json; charset=utf-8" },
-                body: JSON.stringify(payload),
-                keepalive: options.keepalive
-              });
-              const data = await response.json().catch(() => null);
-              if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
-            },
-            onError: error => {
-              showExampleMessage("Progress is saved in this browser, but account sync failed.", "error");
-              console.error(error);
-            }
-          });
-        }
+        videoProgress = createVideoProgress(
+          sessionUser.id,
+          videosLocked ? null : window.ListenToLearnVideoProgressSync,
+          error => {
+            showExampleMessage("Progress is saved in this browser, but account sync failed.", "error");
+            console.error(error);
+          }
+        );
         try {
           const query = VIEWER_PHRASE_ID ? `?id=${encodeURIComponent(VIEWER_PHRASE_ID)}` : "";
           const response = await fetch(`/api/phrases${query}`, { cache: "no-store" });
@@ -5254,7 +4268,7 @@
       if (!isAuthenticated) {
         STORAGE_KEY = GUEST_TRAINER_STORAGE_KEY;
         LEGACY_STORAGE_KEYS = [...LEGACY_GUEST_TRAINER_STORAGE_KEYS];
-        guestLibrary = safeLoadGuestLibrary();
+        guestLibrary = loadGuestLibrary();
         state = safeLoad();
         exampleMode = state.exampleMode;
         savedExampleSequenceKey = "";

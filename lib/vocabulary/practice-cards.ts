@@ -4,7 +4,7 @@ import {
 } from "./contracts.ts";
 import { findCard, storageKey, translationKey, translationMatch, type TranslationMatch } from "./card-match.ts";
 import { cardGroupGuard, readPracticeCards, type PracticeCard } from "./edit-practice-phrase.ts";
-import { VocabularyRepositoryError } from "./repository.ts";
+import { VocabularyRepositoryError } from "./repository-validation.ts";
 
 export { readPracticeCards };
 export type CardInput = {
@@ -60,13 +60,19 @@ function cardFields(input: CardInput, target: PracticeCard | undefined, cards: P
   return { fill, translation, context, addExample };
 }
 
-export function planCard(db: D1Database, userId: string, input: CardInput, cards: PracticeCard[]) {
+export function planCard(
+  db: D1Database, userId: string, input: CardInput, cards: PracticeCard[], expectedLanguage?: string,
+) {
   const target = chooseTarget(cards, input);
   const created = !target || target.status === "pick";
   const id = target?.id ?? `phrase-${crypto.randomUUID()}`;
   const now = new Date().toISOString();
   const status = vocabularyStatusForCategory(input.category ?? "to_learn");
   const guard = cardGroupGuard(userId, input.text, cards);
+  if (expectedLanguage !== undefined) {
+    guard.sql += " AND EXISTS (SELECT 1 FROM users WHERE id = ? AND native_language = ?)";
+    guard.bindings.push(userId, expectedLanguage);
+  }
   const statements: D1PreparedStatement[] = [];
   const { fill, translation, context, addExample } = cardFields(input, target, cards);
 
@@ -118,20 +124,23 @@ export function planCard(db: D1Database, userId: string, input: CardInput, cards
   return { statements, result: { phraseId: id, created, translation, context: savedContext, cleared: target?.cleared ?? false } };
 }
 
+export function prepareCardInput(item: CardInput): CardInput | null {
+  const text = item.text.normalize("NFC").trim().replace(/\s+/gu, " ");
+  const translation = item.translation?.normalize("NFC").trim().replace(/\s+/gu, " ");
+  if (!text || text.length > VOCABULARY_LIMITS.entryTextCharacters
+      || (translation && (!translationKey(translation) || translation.length > VOCABULARY_LIMITS.meaningCharacters))
+      || (item.context && item.context.length > VOCABULARY_LIMITS.contextCharacters)) return null;
+  return { ...item, text, translation };
+}
+
 // One input per normalized text in each batch. Duplicate texts are processed
 // sequentially by the importer so later rows see earlier translations.
 export async function savePracticeCards(
   db: D1Database, userId: string, inputs: CardInput[], retries = 2,
 ): Promise<SavedCard[]> {
-  const clean = inputs.map(item => ({
-    ...item, text: item.text.normalize("NFC").trim().replace(/\s+/gu, " "),
-    translation: item.translation?.normalize("NFC").trim().replace(/\s+/gu, " "),
-  }));
+  const clean = inputs.map(prepareCardInput).filter(item => item !== null);
   const keys = clean.map(item => normalizeVocabularyTarget(item.text));
-  if (!userId || new Set(keys).size !== clean.length || clean.length > 10 || clean.some(item =>
-    !item.text || item.text.length > VOCABULARY_LIMITS.entryTextCharacters
-    || (item.translation && (!translationKey(item.translation) || item.translation.length > VOCABULARY_LIMITS.meaningCharacters))
-    || (item.context && item.context.length > VOCABULARY_LIMITS.contextCharacters))) {
+  if (!userId || clean.length !== inputs.length || new Set(keys).size !== clean.length || inputs.length > 10) {
     throw new VocabularyRepositoryError("invalid_target", "Invalid practice card.");
   }
   const cards = await readPracticeCards(db, userId, keys);

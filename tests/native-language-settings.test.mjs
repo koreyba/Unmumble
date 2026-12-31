@@ -1,36 +1,20 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { migratedSqlite, SQLiteD1Database } from "./helpers/sqlite-d1.mjs";
 import { build } from "esbuild";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-class Statement {
-  constructor(database, sql, values = []) {
-    this.database = database;
-    this.sql = sql;
-    this.values = values;
-  }
-  bind(...values) { return new Statement(this.database, this.sql, values); }
-  async first() { return this.database.prepare(this.sql).get(...this.values) || null; }
-  async run() { return this.database.prepare(this.sql).run(...this.values); }
-}
-
-function fixture() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(join(root, "drizzle")).filter((item) => /^\d{4}_.+\.sql$/.test(item)).sort()) {
-    database.exec(readFileSync(join(root, "drizzle", name), "utf8"));
-  }
+function fixture(t) {
+  const database = migratedSqlite(t);
   database.exec(`
     INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES
       ('user-a', 'a@example.com', 'A', '2026-09-27', '2026-09-27'),
       ('user-b', 'b@example.com', 'B', '2026-09-27', '2026-09-27');
   `);
-  globalThis.__nativeLanguageDatabase = { prepare: (sql) => new Statement(database, sql) };
+  globalThis.__nativeLanguageDatabase = new SQLiteD1Database(database);
   globalThis.__nativeLanguageUser = { subject: "user-a", email: "a@example.com", name: "A" };
   globalThis.__nativeLanguageDeeplKey = "shared-test-key:fx";
   return database;
@@ -73,8 +57,8 @@ async function compile(entry) {
   return import(`data:text/javascript;base64,${Buffer.from(result.outputFiles[0].text).toString("base64")}`);
 }
 
-test("native language supports speech without a DeepL key and scopes the choice to the account", async () => {
-  const database = fixture();
+test("native language supports speech without a DeepL key and scopes the choice to the account", async (t) => {
+  const database = fixture(t);
   const route = await compile("app/api/settings/native-language/route.ts");
   const originalFetch = globalThis.fetch;
   const previousDefaultKey = process.env.DEEPL_DEFAULT_API_KEY;
@@ -153,13 +137,13 @@ test("native language supports speech without a DeepL key and scopes the choice 
     else process.env.DEEPL_DEFAULT_API_KEY = previousDefaultKey;
     if (previousApiKey === undefined) delete process.env.DEEPL_API_KEY;
     else process.env.DEEPL_API_KEY = previousApiKey;
-    database.close();
+
   }
 });
 
 test("a native language rejected by the translator stays available for speech and reports an actionable error", async t => {
-  const database = fixture();
-  t.after(() => database.close());
+  const database = fixture(t);
+
   const settings = await compile("app/api/settings/native-language/route.ts");
   const translate = await compile("app/api/translate/route.ts");
   const origin = "http://local.test";
@@ -181,8 +165,8 @@ test("a native language rejected by the translator stays available for speech an
   assert.equal(database.prepare("SELECT native_language FROM users WHERE id = 'user-a'").get().native_language, "am");
 });
 
-test("DeepL translation uses the saved native language and keeps the key on the server", async () => {
-  const database = fixture();
+test("DeepL translation uses the saved native language and keeps the key on the server", async (t) => {
+  const database = fixture(t);
   database.prepare("UPDATE users SET native_language = 'uk' WHERE id = 'user-a'").run();
   const { translateEnglishToNativeLanguage } = await compile("lib/deepl.ts");
   const originalFetch = globalThis.fetch;
@@ -198,6 +182,6 @@ test("DeepL translation uses the saved native language and keeps the key on the 
     assert.deepEqual(JSON.parse(request.options.body), { text: ["hello"], source_lang: "EN", target_lang: "uk" });
   } finally {
     globalThis.fetch = originalFetch;
-    database.close();
+
   }
 });

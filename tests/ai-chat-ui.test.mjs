@@ -9,6 +9,17 @@ const chatComponentUrls = [
   new URL("../app/components/ai-chat-conversation.tsx", import.meta.url),
   new URL("../app/components/ai-chat-workspace.tsx", import.meta.url),
   new URL("../app/components/use-ai-chat-turn-controller.ts", import.meta.url),
+  new URL("../app/components/ai-chat/use-chat-navigation.ts", import.meta.url),
+  new URL("../app/components/ai-chat/use-chat-actions.ts", import.meta.url),
+  new URL("../app/components/ai-chat/chat-list.tsx", import.meta.url),
+  new URL("../app/components/ai-chat/use-turn-recovery.ts", import.meta.url),
+  new URL("../app/components/ai-chat/use-turn-state.ts", import.meta.url),
+  new URL("../app/components/ai-chat/use-turn-transport.ts", import.meta.url),
+  new URL("../app/components/ai-chat/use-chat-scroll.ts", import.meta.url),
+  new URL("../app/components/ai-chat/use-chat-selection.ts", import.meta.url),
+  new URL("../app/components/ai-chat/use-composer-editor.ts", import.meta.url),
+  new URL("../app/components/ai-chat/use-composer-size.ts", import.meta.url),
+  new URL("../app/components/ai-chat/use-composer-voice.tsx", import.meta.url),
   new URL("../lib/ai-chat/client-http.ts", import.meta.url),
 ];
 const selectionActionsUrl = new URL("../app/components/ai-chat-selection-actions.tsx", import.meta.url);
@@ -110,7 +121,7 @@ test("each interactive message owns its selection context without a raw-Markdown
 
 test("jumping to the latest message respects reduced-motion preferences", async () => {
   const source = await readFile(
-    new URL("../app/components/ai-chat-conversation.tsx", import.meta.url),
+    new URL("../app/components/ai-chat/use-chat-scroll.ts", import.meta.url),
     "utf8",
   );
 
@@ -361,7 +372,7 @@ test("a failed reply is reported once, on the message, with its own Retry", asyn
 });
 
 test("the expanded editor names the platform's send shortcut and sends with it", async () => {
-  const source = await readFile(new URL("../app/components/ai-chat-composer.tsx", import.meta.url), "utf8");
+  const source = await readChatSource();
 
   assert.match(source, /function sendShortcutLabel\(\)/);
   assert.match(source, /"⌘\+Enter" : "Ctrl\+Enter"/);
@@ -374,7 +385,7 @@ test("the expanded editor names the platform's send shortcut and sends with it",
 
 test("chat rows show a preview and open rename and delete in the shared bottom sheet", async () => {
   const [workspaceSource, actionsSource, styles] = await Promise.all([
-    readFile(new URL("../app/components/ai-chat-workspace.tsx", import.meta.url), "utf8"),
+    readChatSource(),
     readFile(new URL("../app/components/ai-chat-list-actions.tsx", import.meta.url), "utf8"),
     readGlobalStyles(),
   ]);

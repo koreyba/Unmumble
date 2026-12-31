@@ -1,35 +1,6 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import { stubAccount } from "./helpers/account";
-
-async function center(locator: Locator) {
-  await expect(locator).toBeInViewport();
-  const box = (await locator.boundingBox())!;
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-async function drag(page: Page, touch: boolean, text: string, destination: Locator, cancel = false) {
-  const row = page.locator(".phrase-row--practice").filter({ hasText: text });
-  const start = await center(row.locator(touch ? ".phrase-row__grip" : ".phrase-row__text"));
-  const end = await center(destination);
-  const preview = page.locator(".practice-drag-preview");
-  if (touch) {
-    const session = await page.context().newCDPSession(page);
-    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
-    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
-    await expect(preview).toHaveText(text);
-    await session.send("Input.dispatchTouchEvent", { type: cancel ? "touchCancel" : "touchEnd", touchPoints: [] });
-    await session.detach();
-  } else {
-    await page.mouse.move(start.x, start.y);
-    await page.mouse.down();
-    await page.mouse.move(end.x, end.y, { steps: 6 });
-    await expect(preview).toHaveText(text);
-    if (cancel) await page.keyboard.press("Escape");
-    await page.mouse.up();
-  }
-  await expect(preview).toBeHidden();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-}
+import { center, drag } from "./helpers/practice-drag";
+import { expect, test } from "@playwright/test";
+import { stubAccount, stubPracticeSession } from "./helpers/account";
 
 test("new and dragged phrases lead the destination queue across reloads", async ({ page, isMobile }) => {
   await stubAccount(page);
@@ -77,7 +48,7 @@ test("an account move puts an older phrase first and the menu can send it back",
     created_at: `2025-01-0${index + 1}T00:00:00Z`, updated_at: `2025-01-0${index + 1}T00:00:00Z`,
     translation: "", pattern: "", ipa: "", context: "", analysis: null,
   }));
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases", route => {
     if (route.request().method() === "GET") return route.fulfill({ json: { user, phrases } });
     const { id, status } = route.request().postDataJSON();
@@ -115,7 +86,7 @@ test("a scrolled account list only saves valid drops and rolls back a failed sav
   const moves: unknown[] = [];
   let release!: () => void;
   const pending = new Promise<void>(resolve => { release = resolve; });
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases", async route => {
     if (route.request().method() === "GET") return route.fulfill({ json: { user, phrases } });
     moves.push(route.request().postDataJSON());

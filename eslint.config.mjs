@@ -14,6 +14,7 @@ const eslintConfig = defineConfig([
     "outputs/**",
     "build/**",
     "mobile/{www,android,ios,release}/**",
+    "public/trainer-core.js",
     "dist/**",
     ".wrangler/**",
     ".sites-runtime/**",

@@ -1,3 +1,5 @@
+import { parseVideoTime } from "./video-time.ts";
+
 export type FullVideoOrigin = {
   videoId: string;
   originPhraseId?: string;
@@ -26,13 +28,6 @@ function isYouTubeVideoId(value: string) {
   return /^[A-Za-z0-9_-]{11}$/.test(value);
 }
 
-function videoTime(value: unknown) {
-  if (value === null || value === undefined
-      || (typeof value === "string" && !value.trim())) return null;
-  const seconds = Number(value);
-  return Number.isFinite(seconds) && seconds >= 0 && seconds <= 604_800 ? seconds : null;
-}
-
 export function videoSpecificQuery(queryValue: unknown, videoIdValue: unknown) {
   const query = cleanText(queryValue, 1_000);
   const videoId = cleanText(videoIdValue, 20);
@@ -53,7 +48,7 @@ export function buildFullVideoTrainerUrl(
   const videoId = cleanText(origin.videoId, 20);
   const originalQuery = cleanText(origin.originQuery, 240);
   const restoreQuery = cleanText(origin.restoreQuery, 240);
-  const restoreAnchorTime = videoTime(origin.restoreAnchorTime);
+  const restoreAnchorTime = parseVideoTime(origin.restoreAnchorTime);
   if (!isYouTubeVideoId(videoId)
       || !originalQuery
       || !restoreQuery

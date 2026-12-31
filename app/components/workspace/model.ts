@@ -3,13 +3,14 @@ import {
   PRACTICE_FORMATS,
   type ConnectedSpeechMechanism,
   type PracticeFormat,
-} from "@/lib/catalog/connected-speech-catalog";
+} from "../../../lib/catalog/connected-speech-catalog.ts";
 import type { WorkspacePhrase } from "@/lib/catalog/guest-catalog";
 
 export type Surface = "library" | "practice";
 export type PhraseStatus = "pick" | "to_learn" | "learning_now" | "learnt";
 export type PracticeTabId = Exclude<PhraseStatus, "pick"> | "review";
 export type Phrase = WorkspacePhrase;
+export type RemovalSnapshot = Phrase & { boardEvaluatedAt?: string };
 export const TOUR_WORD_ID = "tour-word";
 export type PracticeSource = "catalog" | "custom";
 export type PhraseSort = "recommended" | "added_desc" | "added_asc" | "alpha_asc" | "alpha_desc";

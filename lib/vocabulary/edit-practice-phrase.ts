@@ -1,35 +1,13 @@
 import { normalizeVocabularyMeaning } from "./contracts.ts";
 import { storageKey, translationKey } from "./card-match.ts";
+import {
+  personalMeaningJoin, practiceFields, practiceMeaningId, selectionSnapshot,
+} from "./card-projection.ts";
 
-// NULL follows the default meaning. An explicit empty selection must not fall
-// back to another saved meaning, the shared preset, or automatic translation.
-export const personalMeaningJoin = `
-  LEFT JOIN phrase_meanings AS fallback_meaning
-    ON fallback_meaning.id = (
-      SELECT candidate.id FROM phrase_meanings AS candidate
-      WHERE candidate.user_id = ? AND candidate.phrase_id = p.id
-        AND (progress.practice_meaning_id IS NULL OR candidate.id = progress.practice_meaning_id)
-      ORDER BY candidate.created_at, candidate.id LIMIT 1
-    )
-`;
-
-const personalFirst = `fallback_meaning.id IS NOT NULL AND (
-  progress.practice_meaning_id = fallback_meaning.id OR p.source_type = 'preset' OR p.translation = ''
-)`;
-export const practiceTranslation = `CASE
-  WHEN progress.practice_meaning_id = '' THEN ''
-  WHEN ${personalFirst} THEN fallback_meaning.translation
-  ELSE p.translation END`;
-export const practiceContext = `CASE WHEN ${personalFirst} THEN fallback_meaning.context ELSE p.context END`;
-export const practiceMeaningId = `CASE WHEN ${personalFirst} THEN fallback_meaning.id END`;
-
-// get_phrase, selection changes and Practice edits compare the same snapshot.
-export const selectionSnapshot = `json_array(
-  progress.user_id, p.id, p.source_type, p.text, p.translation, p.context,
-  progress.status, progress.updated_at, progress.practice_meaning_id,
-  fallback_meaning.id, fallback_meaning.translation, fallback_meaning.context,
-  (SELECT COUNT(*) FROM phrase_meanings WHERE user_id = progress.user_id AND phrase_id = p.id)
-)`;
+// Compatibility exports for callers that build the Practice list.
+export {
+  personalMeaningJoin, practiceContext, practiceMeaningId, practiceTranslation, selectionSnapshot,
+} from "./card-projection.ts";
 
 type CardRow = {
   id: string;
@@ -47,7 +25,7 @@ export type PracticeCard = CardRow & { cleared: boolean };
 
 const cardProjection = `
   SELECT p.id, p.text, p.source_type AS sourceType, coalesce(progress.status, 'pick') AS status,
-         ${practiceTranslation} AS translation, ${practiceContext} AS context,
+         ${practiceFields},
          ${practiceMeaningId} AS meaningId, progress.practice_meaning_id AS selection,
          ${selectionSnapshot} AS snapshot
   FROM phrases p
@@ -94,7 +72,7 @@ export function readPracticePhrase(db: D1Database, userId: string, id: string) {
     SELECT p.id, p.text, p.source_type, p.translation AS legacy_translation, p.context AS legacy_context,
            COALESCE(progress.status, 'pick') AS status, progress.practice_meaning_id,
            ${selectionSnapshot} AS selection_snapshot,
-           ${practiceMeaningId} AS meaning_id, ${practiceTranslation} AS translation, ${practiceContext} AS context
+           ${practiceMeaningId} AS meaning_id, ${practiceFields}
     FROM phrases AS p
     LEFT JOIN phrase_progress AS progress ON progress.phrase_id = p.id AND progress.user_id = ?
     ${personalMeaningJoin}

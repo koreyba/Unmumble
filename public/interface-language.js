@@ -146,7 +146,7 @@
   }
 
   // The trainer binds the menu and main controls as they are parsed, then
-  // binds controls added by practice-focus.js. Keep each original label once.
+  // the whole document including mobile consent. Keep each original label once.
   const bound = new WeakSet();
   function bindStatic(root) {
     const nodes = [];

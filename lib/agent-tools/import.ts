@@ -62,12 +62,16 @@ async function translateMissing(db: D1Database, user: AuthenticatedUser, entries
     headers: { [AUTHENTICATED_USER_HEADER]: encodeUserContext(user) },
   });
   const deadline = Promise.withResolvers<null>();
-  const timer = setTimeout(() => deadline.resolve(null), TRANSLATION_BUDGET_MS);
+  const controller = new AbortController();
+  const timer = setTimeout(() => {
+    controller.abort();
+    deadline.resolve(null);
+  }, TRANSLATION_BUDGET_MS);
   try {
     for (const { context, groups } of batches.slice(0, MAX_DEEPL_REQUESTS)) {
       const texts = groups.map(group => group[0].text);
       const translations = await Promise.race([
-        translateEnglishToNativeLanguage(texts, context, { request }).catch(error => {
+        translateEnglishToNativeLanguage(texts, context, { request, signal: controller.signal }).catch(error => {
           if (!(error instanceof DeepLError)) throw error;
           return error.code === "not_configured" || error.code === "unsupported_language" ? null : [];
         }),

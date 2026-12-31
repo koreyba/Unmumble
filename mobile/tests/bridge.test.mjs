@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { beginLogin, demoLogin, finishLogin } from "../src/auth.js";
+import { practiceRequest, reviewAccountHeaders } from "../../lib/vocabulary/review-request.ts";
 import { nativeFetch } from "../src/transport.js";
 import { pageTextChunks, vocabularyLimitMessage } from "../src/selection-limits.js";
 import { createHash } from "node:crypto";
@@ -73,6 +74,29 @@ test("only app API requests cross the bridge, with no arbitrary headers or crede
   assert.deepEqual(calls, [{ path: "/api/phrases", method: "POST", body: '{"text":"hold off"}' }]);
   await assert.rejects(fetch("/api/session", { signal: AbortSignal.abort() }), /abort/i);
   assert.equal(calls.length, 1);
+});
+
+test("the native bridge preserves Review ownership and acknowledgements across a session change", async () => {
+  const account = "learner:xyz";
+  const requestId = crypto.randomUUID();
+  const calls = [];
+  const fetch = nativeFetch({ request: async data => {
+    calls.push(data);
+    return { status: 200, body: "{}" };
+  } }, new URL("https://localhost/"));
+  const headers = reviewAccountHeaders(account);
+  await fetch("/api/phrases?id=p1", { headers });
+  await fetch("/api/practice-memory", {
+    method: "POST", headers: { ...headers, "X-Practice-Request": requestId }, body: "{}",
+  });
+  assert.equal(calls.length, 2);
+  for (const { path, method } of calls) {
+    const req = new Request(new URL(path, "https://app.test"), { method });
+    assert.ok(!path.includes("learner"));
+    if (method === "GET") assert.equal(new URL(req.url).searchParams.get("id"), "p1");
+    assert.deepEqual(await practiceRequest(req, account), { requestId: method === "GET" ? null : requestId });
+    assert.equal((await practiceRequest(req, "other")).status, 409);
+  }
 });
 
 test("limits match the Chrome companion, including a split next to a surrogate pair", () => {

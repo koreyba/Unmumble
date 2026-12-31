@@ -1,5 +1,7 @@
+import { reviewEvaluatedAt } from "./helpers/review";
+import { swipe } from "./helpers/swipe";
 import { expect, test, type Page } from "@playwright/test";
-import { stubAccount } from "./helpers/account";
+import { stubAccount, stubPracticeSession } from "./helpers/account";
 
 async function openPractice(page: Page, count = 2) {
   const customPhrases = Array.from({ length: count }, (_, i) => ({
@@ -11,38 +13,6 @@ async function openPractice(page: Page, count = 2) {
   await page.goto("/practice");
   await expect(page.locator(".phrase-row__text").first()).toHaveText("sleep like a log");
   return account;
-}
-
-async function swipe(page: Page, touch: boolean, dx: number, label?: string, cancel = false) {
-  const row = page.locator(".phrase-row--practice").first();
-  const box = (await row.boundingBox())!;
-  const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-  const end = { x: start.x + dx, y: start.y + 3 };
-  const session = touch ? await page.context().newCDPSession(page) : null;
-  if (session) {
-    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
-    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
-  } else {
-    await page.mouse.move(start.x, start.y);
-    await page.mouse.down();
-    await page.mouse.move(end.x, end.y, { steps: 4 });
-  }
-  const preview = row.locator(".phrase-row__swipe");
-  if (label) {
-    await expect(preview).toHaveAttribute("data-ready", "true");
-    await expect(preview.getByText(label)).toBeVisible();
-  } else {
-    await expect(row.locator('[data-ready="true"]')).toHaveCount(0);
-  }
-  if (session) {
-    await session.send("Input.dispatchTouchEvent", { type: cancel ? "touchCancel" : "touchEnd", touchPoints: [] });
-    await session.detach();
-  } else {
-    if (cancel) await page.keyboard.press("Escape");
-    await page.mouse.up();
-  }
-  await expect(preview).toHaveCount(0);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
 }
 
 test("swipes move one tab at a time, keeping tap, cancellation and the first boundary safe", async ({ page, isMobile }) => {
@@ -106,13 +76,17 @@ test("Learned requires a longer swipe and Undo preserves translations and saved 
 
 test("account deletes wait for Undo, then persist or restore a failed swipe", async ({ page, isMobile }) => {
   const user = { id: "learner", email: "practice@example.com", name: "Learner" };
-  const phrase = { id: "word", text: "saved word", status: "learnt", sourceType: "custom", translation: "слово" };
+  const phrase = { id: "word", text: "saved word", status: "learnt", sourceType: "custom", translation: "слово", context: "", updated_at: "2026-01-01T12:00:00.000Z" };
   const deletes: string[] = [];
   let firstDeleteAt = 0;
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases*", route => {
     const req = route.request();
     if (req.method() === "GET") return route.fulfill({ json: { user, phrases: [phrase] } });
+    expect(req.postDataJSON()).toEqual({ previous: {
+      text: phrase.text, status: phrase.status, translation: phrase.translation, context: "", updated_at: phrase.updated_at,
+      boardEvaluatedAt: reviewEvaluatedAt,
+    } });
     if (!firstDeleteAt) firstDeleteAt = Date.now();
     deletes.push(req.method() + " " + new URL(req.url()).searchParams.get("id"));
     if (deletes.length === 1) return route.fulfill({ status: 500, json: { error: "Delete failed" } });

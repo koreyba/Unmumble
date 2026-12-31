@@ -16,6 +16,13 @@ type CatalogCard = Pick<Card, "id" | "text"> & { analysis: { pattern: string; ip
 type Video = { id: string; videoId: string };
 type Clip = { id: string; phraseId: string };
 
+export async function stubPracticeSession(page: Page, user: { id: string }) {
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/practice-memory**", route => route.fulfill({
+    json: makeReviewBoard({ dueToday: [], problematic: [], upcoming: [] }),
+  }));
+}
+
 /** A signed-in workspace that survives navigation between the catalog, trainer and lists. */
 export async function stubAccount(page: Page, seed: {
   phrases?: Card[];
@@ -60,10 +67,7 @@ export async function stubAccount(page: Page, seed: {
     for (const clip of examples.filter(e => e.phraseId === id)) examples.splice(examples.indexOf(clip), 1);
   }
 
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
-  await page.route("**/api/practice-memory**", route => route.fulfill({
-    json: makeReviewBoard({ dueToday: [], problematic: [], upcoming: [] }),
-  }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases*", route => {
     const req = route.request();
     const id = new URL(req.url()).searchParams.get("id");

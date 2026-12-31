@@ -1,3 +1,4 @@
+import { practiceRequest } from "@/lib/vocabulary/review-request";
 import { cleanMetadata, cleanText, parseMetadata, validExampleId } from "@/lib/vocabulary/examples";
 import { activationGuard } from "@/lib/vocabulary/activation-guard";
 import { getD1 } from "@/db";
@@ -129,6 +130,8 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
+  const client = await practiceRequest(request, user.subject);
+  if (client instanceof Response) return client;
 
   try {
     const payload = (await request.json()) as Record<string, unknown>;

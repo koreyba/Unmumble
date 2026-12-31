@@ -8,46 +8,21 @@ import {
   type PointerEvent,
   type TouchEvent as ReactTouchEvent,
 } from "react";
+import { practiceTimeBucket, type PracticeTimeBucket } from "@/lib/practice-time-groups";
+import type { Phrase } from "./model";
+import { captureBucketZones, destinationAt } from "./practice-drop-zones";
 import {
-  isPracticeTimeBucket,
-  practiceTimeBucket,
-  type PracticeTimeBucket,
-} from "@/lib/practice-time-groups";
-import { practiceTabs, type Phrase, type PhraseStatus } from "./model";
+  sameTarget,
+  swipeAt,
+  type BucketZone,
+  type DragZoneHint,
+  type DropOrigin,
+  type PracticeDragTarget,
+  type PracticeMoveAction,
+  type Swipe,
+} from "./practice-drag-targets";
 
-type Destination = Exclude<PhraseStatus, "pick">;
-export type DropPosition = "before" | "after";
-export type DropOrigin = { x: number; y: number; swipeX?: number };
-export type DragZoneHint = "list" | "tab" | "dock";
-export type PracticeDragTarget =
-  | { kind: "tab"; status: Destination }
-  | { kind: "bucket"; bucket: PracticeTimeBucket }
-  | { kind: "row"; phraseId: string; bucket: PracticeTimeBucket; position: DropPosition };
-export type PracticeMoveAction =
-  | PracticeDragTarget
-  | { kind: "remove" };
-export type Swipe = {
-  phrase: Phrase;
-  direction: "left" | "right";
-  action: Destination | "remove";
-  label: string;
-  ready: boolean;
-};
-
-type RowSlot = {
-  id: string;
-  bucket: PracticeTimeBucket;
-  top: number;
-  bottom: number;
-  mid: number;
-};
-
-type BucketZone = {
-  bucket: PracticeTimeBucket;
-  top: number;
-  bottom: number;
-  slots: RowSlot[];
-};
+export type { DragZoneHint, DropOrigin, DropPosition, PracticeDragTarget, PracticeMoveAction, Swipe } from "./practice-drag-targets";
 
 type Gesture = {
   kind: "mouse" | "touch";
@@ -70,193 +45,12 @@ type Gesture = {
   mode: "pending" | "grip" | "swipe" | "drag";
 };
 
-const SWAP_HYSTERESIS_PX = 6;
 const MOUSE_DRAG_THRESHOLD_PX = 9;
 const TOUCH_HOLD_TOLERANCE_PX = 12;
 const LONG_PRESS_MS = 200;
 
-function swipeAt(start: Gesture, dx: number, dy: number, swipeOnly?: Swipe["direction"]): Swipe | null {
-  const { phrase, width } = start;
-  const index = practiceTabs.findIndex(tab => tab.id === phrase.status);
-  if (index < 0 || Math.abs(dx) <= 1.5 * Math.abs(dy)) return null;
-  const direction = dx > 0 ? "right" : "left";
-  if (swipeOnly && direction !== swipeOnly) return null;
-  const target = direction === "right" && phrase.status === "learnt"
-    ? { id: "remove" as const, label: "settings.delete" }
-    : practiceTabs[index + (dx > 0 ? 1 : -1)];
-  if (!target) return null;
-  // Deletion requires a more deliberate gesture than moving between queues.
-  const threshold = target.id === "remove"
-    ? Math.max(96, Math.min(width * .3, 120))
-    : Math.max(64, Math.min(width * .2, 84));
-  return { phrase, direction, action: target.id, label: target.label, ready: Math.abs(dx) >= threshold };
-}
-
 function resetSwipe(row: HTMLElement) {
   row.style.removeProperty("--swipe-x");
-}
-
-function sameTarget(a?: PracticeDragTarget, b?: PracticeDragTarget): boolean {
-  if (!a && !b) return true;
-  if (!a || !b || a.kind !== b.kind) return false;
-  if (a.kind === "tab" && b.kind === "tab") return a.status === b.status;
-  if (a.kind === "bucket" && b.kind === "bucket") return a.bucket === b.bucket;
-  if (a.kind === "row" && b.kind === "row") {
-    return a.phraseId === b.phraseId && a.bucket === b.bucket && a.position === b.position;
-  }
-  return false;
-}
-
-/**
- * Snapshots the untransformed rest geometry of every visible row grouped by
- * time bucket once when drag starts. Hit-testing exclusively against these
- * static coordinates prevents any oscillation while rows slide out of the way.
- */
-function captureBucketZones(container: HTMLElement, visible: Phrase[]): BucketZone[] {
-  const byId = new Map(visible.map((item) => [item.id, item]));
-  const scrollY = window.scrollY;
-  const slotsByBucket = new Map<PracticeTimeBucket, RowSlot[]>();
-  for (const el of container.querySelectorAll<HTMLElement>("[data-practice-id]")) {
-    const id = el.dataset.practiceId;
-    if (!id) continue;
-    const phrase = byId.get(id);
-    if (!phrase) continue;
-    const rect = el.getBoundingClientRect();
-    const bucket = practiceTimeBucket(phrase);
-    const list = slotsByBucket.get(bucket) ?? [];
-    list.push({
-      id,
-      bucket,
-      top: rect.top + scrollY,
-      bottom: rect.bottom + scrollY,
-      mid: (rect.top + rect.bottom) / 2 + scrollY,
-    });
-    slotsByBucket.set(bucket, list);
-  }
-
-  const zones: BucketZone[] = [];
-  for (const [bucket, slots] of slotsByBucket) {
-    if (slots.length === 0) continue;
-    slots.sort((a, b) => a.top - b.top);
-    zones.push({
-      bucket,
-      top: slots[0].top,
-      bottom: slots[slots.length - 1].bottom,
-      slots,
-    });
-  }
-  zones.sort((a, b) => a.top - b.top);
-  return zones;
-}
-
-function targetForBucketZone(
-  zone: BucketZone,
-  pointerDocY: number,
-  draggedId: string,
-  currentBucket: PracticeTimeBucket,
-  lastTarget?: PracticeDragTarget,
-): PracticeDragTarget | undefined {
-  const siblings = zone.slots.filter((slot) => slot.id !== draggedId);
-  if (siblings.length === 0) {
-    return zone.bucket === currentBucket ? undefined : { kind: "bucket", bucket: zone.bucket };
-  }
-
-  // Compute current insert index (0..siblings.length) monotonically from rest midpoints.
-  let previousIndex: number | null = null;
-  if (lastTarget?.kind === "row" && lastTarget.bucket === zone.bucket) {
-    const prevSibIdx = siblings.findIndex((slot) => slot.id === lastTarget.phraseId);
-    if (prevSibIdx !== -1) {
-      previousIndex = lastTarget.position === "before" ? prevSibIdx : prevSibIdx + 1;
-    }
-  } else if (zone.bucket === currentBucket) {
-    const origIdx = zone.slots.findIndex((slot) => slot.id === draggedId);
-    if (origIdx !== -1) previousIndex = origIdx;
-  }
-
-  let insertIndex = 0;
-  for (let i = 0; i < siblings.length; i += 1) {
-    let threshold = siblings[i].mid;
-    if (previousIndex !== null) {
-      // Hysteresis: require crossing slightly past the midpoint before flipping back.
-      threshold += i < previousIndex ? -SWAP_HYSTERESIS_PX : SWAP_HYSTERESIS_PX;
-    }
-    if (pointerDocY >= threshold) {
-      insertIndex = i + 1;
-    } else {
-      break;
-    }
-  }
-
-  if (zone.bucket === currentBucket) {
-    const origIdx = zone.slots.findIndex((slot) => slot.id === draggedId);
-    if (origIdx !== -1 && insertIndex === origIdx) return undefined;
-  }
-
-  if (insertIndex < siblings.length) {
-    return {
-      kind: "row",
-      phraseId: siblings[insertIndex].id,
-      bucket: zone.bucket,
-      position: "before",
-    };
-  }
-  return {
-    kind: "row",
-    phraseId: siblings[siblings.length - 1].id,
-    bucket: zone.bucket,
-    position: "after",
-  };
-}
-
-function destinationAt(
-  clientX: number,
-  clientY: number,
-  start: Gesture,
-  canReorder: boolean,
-  element: Element | null = document.elementFromPoint(clientX, clientY),
-): PracticeDragTarget | undefined {
-  const { phrase, bucket: currentBucket, zones, lastTarget } = start;
-  const tabBar = element?.closest<HTMLElement>(".practice-queues, .practice-tabs, .practice-chips");
-  if (tabBar) {
-    const tab = element?.closest<HTMLElement>("[data-practice-tab]");
-    const status = practiceTabs.find(({ id }) => id === tab?.dataset.practiceTab && id !== phrase.status)?.id;
-    return status ? { kind: "tab", status } : undefined;
-  }
-
-  if (!canReorder) return undefined;
-
-  const dockBar = element?.closest<HTMLElement>(".practice-bucket-dropbar");
-  if (dockBar) {
-    const dockBucket = element?.closest<HTMLElement>("[data-practice-bucket-dock]")?.dataset.practiceBucketDock;
-    return isPracticeTimeBucket(dockBucket) && dockBucket !== currentBucket
-      ? { kind: "bucket", bucket: dockBucket }
-      : undefined;
-  }
-
-  // If pointer is explicitly over a bucket heading (e.g. collapsed group or left sticky label),
-  // treat it as a bucket-level drop rather than a row insert.
-  const headingEl = element?.closest<HTMLElement>(".practice-time-group__heading");
-  if (headingEl) {
-    const groupBucket = headingEl.closest<HTMLElement>("[data-practice-bucket]")?.dataset.practiceBucket;
-    if (isPracticeTimeBucket(groupBucket) && groupBucket !== currentBucket) {
-      return { kind: "bucket", bucket: groupBucket };
-    }
-    return undefined;
-  }
-
-  // Pure static-slot hit-test across all expanded bucket zones (zero DOM transform feedback).
-  const pointerDocY = clientY + window.scrollY;
-  const zone = zones.find((candidate) => pointerDocY >= candidate.top - 8 && pointerDocY <= candidate.bottom + 8);
-  if (zone) {
-    return targetForBucketZone(zone, pointerDocY, phrase.id, currentBucket, lastTarget);
-  }
-
-  const bucketEl = element?.closest<HTMLElement>("[data-practice-bucket]");
-  const bucket = bucketEl?.dataset.practiceBucket;
-  if (isPracticeTimeBucket(bucket) && bucket !== currentBucket) {
-    return { kind: "bucket", bucket };
-  }
-  return undefined;
 }
 
 function findTouchById(list: TouchList, id: number): Touch | null {

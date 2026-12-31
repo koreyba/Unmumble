@@ -1,11 +1,11 @@
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
-import type { Phrase } from "./model";
+import type { Phrase, RemovalSnapshot } from "./model";
 
 export const UNDO_MS = 3000;
 
 /** Hide swiped rows until Undo expires, keeping translations and examples intact. */
-export function useSwipeRemoval(all: Phrase[], remove: (batch: Phrase[]) => Promise<void>) {
-  const [pending, setPending] = useState<Phrase[]>([]);
+export function useSwipeRemoval(all: Phrase[], boardEvaluatedAt: string | undefined, remove: (batch: RemovalSnapshot[]) => Promise<void>) {
+  const [pending, setPending] = useState<RemovalSnapshot[]>([]);
   const [deleting, setDeleting] = useState<Phrase[]>([]);
   const phrases = useMemo(() => {
     if (!pending.length && !deleting.length) return all;
@@ -48,7 +48,7 @@ export function useSwipeRemoval(all: Phrase[], remove: (batch: Phrase[]) => Prom
     phrases,
     pending,
     queueRemoval: (phrase: Phrase) => setPending(current =>
-      current.some(item => item.id === phrase.id) ? current : [...current, phrase]),
+      current.some(item => item.id === phrase.id) ? current : [...current, { ...phrase, boardEvaluatedAt }]),
     undoRemoval: (phrase?: Phrase) => setPending(current =>
       phrase ? current.filter(item => item.id !== phrase.id) : []),
   };

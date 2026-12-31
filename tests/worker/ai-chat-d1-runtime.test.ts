@@ -3,7 +3,8 @@
 import { env } from "cloudflare:workers";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createAiChatRepository } from "../../lib/ai-chat/repository.ts";
+import { AI_CHAT_PENDING_LEASE_MS, createAiChatRepository } from "../../lib/ai-chat/repository.ts";
+import { reportReply } from "../../lib/ai-chat/reports.ts";
 
 type WorkerTestEnv = {
   DB: D1Database;
@@ -11,6 +12,26 @@ type WorkerTestEnv = {
 };
 
 const testEnv = env as unknown as WorkerTestEnv;
+
+// Yield to a real competing request just before the target transaction starts.
+// In particular, beginTurn also runs unrelated statistics batches.
+function interleaveBeforeBatch(marker: string, action: () => Promise<void>) {
+  const db = testEnv.DB;
+  let armed = false;
+  return {
+    prepare(sql: string) {
+      if (sql.includes(marker)) armed = true;
+      return db.prepare(sql);
+    },
+    async batch(statements: D1PreparedStatement[]) {
+      if (armed) {
+        armed = false;
+        await action();
+      }
+      return db.batch(statements);
+    },
+  } as D1Database;
+}
 
 beforeAll(async () => {
   await applyD1Migrations(testEnv.DB, testEnv.TEST_MIGRATIONS);
@@ -86,6 +107,65 @@ describe("AI chat lifecycle in the production Workers runtime", () => {
       ["assistant", "pending"],
     ]);
   });
+  it("protects the entire chat and its report if a reply starts before the delete batch, until lease expiry", async () => {
+    const db = testEnv.DB;
+    let time = Date.parse("2026-09-01T10:30:00.000Z");
+    const now = () => new Date(time).toISOString();
+    const repository = createAiChatRepository(db, { now });
+    const chat = await repository.createChat("runtime-user", { openingMessage: "Flag this." });
+    const messageId = chat.messages[0].id;
+    const response = await reportReply(new Request("https://unmumble.test/api/ai/report", {
+      method: "POST",
+      headers: { Origin: "https://unmumble.test", "Content-Type": "application/json" },
+      body: JSON.stringify({ chatId: chat.id, messageId }),
+    }), db, "runtime-user");
+    const report = () => db.prepare("SELECT * FROM feedback_submissions WHERE id = ?")
+      .bind(`ai-report:${messageId}`).first();
+    expect(response.status).toBe(200);
+    const originalReport = await report();
+    expect(originalReport).toBeTruthy();
+
+    await expect(repository.deleteChat("someone-else", chat.id)).rejects.toMatchObject({ code: "not_found" });
+    expect(await report()).toEqual(originalReport);
+    const concurrent = interleaveBeforeBatch("DELETE FROM ai_chats", async () => {
+      const turn = await repository.beginTurn("runtime-user", chat.id, {
+        clientMessageId: "race-start", content: "Try again.", practiceContext: [],
+      });
+      expect(turn.state).toBe("created");
+    });
+    const deleting = createAiChatRepository(concurrent, { now });
+    await expect(deleting.deleteChat("runtime-user", chat.id)).rejects.toMatchObject({ code: "turn_in_progress" });
+    expect((await repository.getChat("runtime-user", chat.id))?.messages).toHaveLength(3);
+    expect(await db.prepare("SELECT status FROM ai_chat_assistant_attempts WHERE chat_id = ?")
+      .bind(chat.id).first("status")).toBe("pending");
+    expect(await report()).toEqual(originalReport);
+
+    time += AI_CHAT_PENDING_LEASE_MS - 1;
+    await expect(repository.deleteChat("runtime-user", chat.id)).rejects.toMatchObject({ code: "turn_in_progress" });
+    time++;
+    await repository.deleteChat("runtime-user", chat.id);
+    expect(await repository.getChat("runtime-user", chat.id)).toBeNull();
+    expect(await report()).toBeNull();
+    expect(await db.prepare("SELECT 1 FROM ai_chat_assistant_attempts WHERE chat_id = ?")
+      .bind(chat.id).first()).toBeNull();
+  });
+
+  it("reports not_found when deletion commits immediately before persisting a new turn", async () => {
+    const db = testEnv.DB;
+    const repository = createAiChatRepository(db);
+    const chat = await repository.createChat("runtime-user");
+    const concurrent = interleaveBeforeBatch("INSERT INTO ai_chat_assistant_attempts", () =>
+      repository.deleteChat("runtime-user", chat.id));
+    const starting = createAiChatRepository(concurrent);
+    await expect(starting.beginTurn("runtime-user", chat.id, {
+      clientMessageId: "race-delete", content: "Start.", practiceContext: [],
+    })).rejects.toMatchObject({ code: "not_found" });
+    expect(await repository.getChat("runtime-user", chat.id)).toBeNull();
+    for (const table of ["ai_chat_messages", "ai_chat_assistant_attempts"]) {
+      expect(await db.prepare(`SELECT 1 FROM ${table} WHERE chat_id = ?`).bind(chat.id).first()).toBeNull();
+    }
+  });
+
   it("renames, previews and deletes an owned chat with D1 enforcing the cascades", async () => {
     let nextId = 0;
     let nextTime = Date.parse("2026-09-01T11:00:00.000Z");

@@ -1,7 +1,9 @@
 import { isExerciseAnswer } from "../ai-chat/exercise/protocol.ts";
-import { matchVocabulary } from "./chat.ts";
+import { matchChatMessage, matchVocabulary } from "./chat.ts";
 import { milestone } from "./milestones.ts";
-import { awardsQuery, chatVocabulary, chatWindow, isSharedDemo } from "./store.ts";
+import { awardsQuery } from "./award-claims.ts";
+import { chatVocabulary, chatWindow } from "./chat-window.ts";
+import { isSharedDemo } from "./settings.ts";
 
 type Turn = { id: string; clientMessageId: string; content: string; createdAt: string };
 
@@ -55,8 +57,9 @@ export async function prepareChatUsage(db: D1Database, userId: string, turn: Tur
     `).bind(userId),
     chatVocabulary(db, userId, true),
   ]);
-  const match = matchVocabulary(cards.results as { text: string }[]);
-  if (!start.results.length) await startTracking(db, userId, day, match);
+  const saved = cards.results as { text: string }[];
+  const history = start.results.length ? null : matchVocabulary(saved);
+  if (history) await startTracking(db, userId, day, history);
 
   const writes: D1PreparedStatement[] = [];
   // Allow a full day for concurrent turns across midnight. Counting and clearing
@@ -74,7 +77,7 @@ export async function prepareChatUsage(db: D1Database, userId: string, turn: Tur
     );
   }
 
-  const today = new Set(match(turn.content));
+  const today = new Set(history ? history(turn.content) : matchChatMessage(saved, turn.content));
   if (today.size) {
     writes.push(db.prepare(`
       INSERT INTO progress_chat_words (user_id, day, fingerprint)

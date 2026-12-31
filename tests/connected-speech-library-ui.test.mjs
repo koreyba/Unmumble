@@ -104,38 +104,12 @@ test("To Learn cards move to Learning Now and remain removable", async () => {
   assert.match(row, /phrase\.status !== "pick" && \(\s*<Button[\s\S]*?quietDanger[\s\S]*?>\s*\{t\("videos\.remove"\)\}\s*<\/Button>/);
 });
 
-test("custom phrases are added from every Practice tab into To Learn", async () => {
-  const workspace = await readWorkspaceSource();
-
-  assert.match(workspace, /\{surface === "practice" && \(\s*<>\s*<PracticeForm[\s\S]*?onSubmit=\{addCustom\}/);
-  assert.doesNotMatch(workspace, /\{surface === "library" && \(\s*<>\s*<PracticeForm/);
-  assert.match(workspace, /const nextPhrase: Phrase = \{[\s\S]*?status: nextStatus,[\s\S]*?\};/);
-  assert.match(workspace, /selectPracticeTab\(nextStatus\)/);
-});
-
 test("Practice omits fabricated analysis placeholders for custom and legacy phrases", async () => {
   const workspace = await readWorkspaceSource();
 
   assert.doesNotMatch(workspace, /Transcription will appear later/);
   assert.match(workspace, /phrase\.analysis \?/);
   assert.match(workspace, /practice\.yours/);
-});
-
-test("account custom form keeps an existing catalog card analyzed when text already matches", async () => {
-  const workspace = await readFile(new URL("../app/components/phrase-workspace.tsx", import.meta.url), "utf8");
-
-  const reuseBranch = workspace.indexOf("if (data.created === false && data.id)");
-  const customProjection = workspace.indexOf("const nextPhrase: Phrase");
-  assert.ok(reuseBranch >= 0, "existing account phrases need a dedicated reuse branch");
-  assert.ok(reuseBranch < customProjection, "reuse must happen before projecting a new custom phrase");
-  assert.match(workspace.slice(reuseBranch, customProjection), /\.\.\.phrase,[\s\S]*?status: nextStatus/);
-});
-
-test("stored sorting is restored only when the current surface supports it", async () => {
-  const workspace = await readFile(new URL("../app/components/phrase-workspace.tsx", import.meta.url), "utf8");
-
-  assert.match(workspace, /const storedSortOptions = surface === "library" \? catalogSortOptions : practiceSortOptions/);
-  assert.match(workspace, /storedSortOptions\.some\(\(option\) => option\.value === stored\)/);
 });
 
 test("one SearchIcon from the UI kit serves Library and Practice with no legacy unicode search characters", async () => {
@@ -226,14 +200,6 @@ test("Practice cards and source badges use sourceType and safely handle legacy p
 
   // No unused shouldVirtualizePracticeList import.
   assert.doesNotMatch(workspace, /shouldVirtualizePracticeList/);
-});
-
-test("Removing a phrase does not trigger native browser window.confirm modal dialog", async () => {
-  const workspace = await readFile(new URL("../app/components/phrase-workspace.tsx", import.meta.url), "utf8");
-
-  const removePhraseFn = workspace.match(/async function removePhrase\([\s\S]*?\}\s*finally\s*\{[\s\S]*?\}\s*\}/)?.[0] || "";
-  assert.ok(removePhraseFn, "removePhrase function must exist");
-  assert.doesNotMatch(removePhraseFn, /window\.confirm/);
 });
 
 test("Moving phrases between Practice tabs preserves current tab and animates card transition", async () => {

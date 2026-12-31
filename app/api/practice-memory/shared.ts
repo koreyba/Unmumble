@@ -1,3 +1,4 @@
+import { practiceRequest } from "@/lib/vocabulary/review-request";
 import { hasSameOrigin } from "@/lib/ai-chat/contracts";
 import { parseTimeZone } from "@/lib/vocabulary/page-filters";
 import { cleanErrorContext, PRACTICE_RATINGS, type PracticeRating } from "@/lib/vocabulary/spaced-repetition";
@@ -41,4 +42,15 @@ export function readTimeZone(
   raw: unknown,
 ): { ok: true; value: string } | { ok: false; error: string } {
   return parseTimeZone(raw);
+}
+
+/** Older clients send neither header. A new client must never reconcile another account's board. */
+export async function reviewRequest(request: Request, subject: string) {
+  const client = await practiceRequest(request, subject);
+  if (client instanceof Response) return client;
+  const { requestId } = client;
+  if (requestId !== null && !readBoundedId(requestId)) {
+    return privateJson({ error: "Invalid review request ID." }, 400);
+  }
+  return { requestId };
 }

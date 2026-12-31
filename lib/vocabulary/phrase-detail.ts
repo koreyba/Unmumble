@@ -9,8 +9,8 @@ import {
   type VocabularyStatus,
 } from "./contracts.ts";
 import {
-  personalMeaningJoin, practiceContext, practiceMeaningId, practiceTranslation, selectionSnapshot,
-} from "./edit-practice-phrase.ts";
+  activeFields, personalMeaningJoin, practiceFields, practiceMeaningId, selectionSnapshot,
+} from "./card-projection.ts";
 import { meaningVersion } from "./meaning-selection.ts";
 
 // Inclusive key of the first personal meaning on the next page. A legacy
@@ -59,8 +59,7 @@ export async function readPhraseDetail(
     SELECT p.id, p.text, p.source_type, progress.status,
            progress.created_at AS added_at, progress.updated_at,
            p.translation AS legacy_translation, p.context AS legacy_context,
-           ${practiceTranslation} AS translation,
-           ${activeOnly ? `CASE WHEN progress.practice_meaning_id = '' THEN '' ELSE ${practiceContext} END` : practiceContext} AS context,
+           ${activeOnly ? activeFields : practiceFields},
            ${practiceMeaningId} AS personal_id,
            ${selectionSnapshot} AS selection_snapshot,
            analysis.kind AS analysis_kind, analysis.rank AS analysis_rank,

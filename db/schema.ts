@@ -135,6 +135,7 @@ export const phraseExamples = sqliteTable("phrase_examples", {
   metadata: text("metadata").notNull().default("{}"),
   createdAt: text("created_at").notNull(),
 }, (table) => [
+  index("idx_phrase_examples_phrase").on(table.phraseId),
   uniqueIndex("idx_phrase_examples_phrase_provider_external")
     .on(table.userId, table.phraseId, table.provider, table.externalId),
   index("idx_phrase_examples_user_phrase_created")
@@ -160,6 +161,7 @@ export const savedVideos = sqliteTable("saved_videos", {
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (table) => [
+  index("idx_saved_videos_origin").on(table.originPhraseId).where(sql`${table.originPhraseId} IS NOT NULL`),
   uniqueIndex("idx_saved_videos_user_youtube")
     .on(table.userId, table.youtubeVideoId),
   index("idx_saved_videos_user_updated")
@@ -192,6 +194,7 @@ export const phraseMeanings = sqliteTable("phrase_meanings", {
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (table) => [
+  index("idx_phrase_meanings_phrase").on(table.phraseId),
   index("idx_phrase_meanings_user_phrase_updated")
     .on(table.userId, table.phraseId, table.updatedAt),
   uniqueIndex("idx_phrase_meanings_user_phrase_normalized")
@@ -222,6 +225,8 @@ export const aiChatPracticeItems = sqliteTable("ai_chat_practice_items", {
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (table) => [
+  index("idx_chat_items_phrase").on(table.phraseId).where(sql`${table.phraseId} IS NOT NULL`),
+  index("idx_chat_items_meaning").on(table.selectedMeaningId).where(sql`${table.selectedMeaningId} IS NOT NULL`),
   index("idx_ai_chat_practice_items_chat_created").on(table.chatId, table.createdAt),
   check(
     "ai_chat_practice_items_meaning_mode_check",
@@ -245,7 +250,6 @@ export const aiChatMessages = sqliteTable("ai_chat_messages", {
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (table) => [
-  index("idx_ai_chat_messages_chat_sequence").on(table.chatId, table.sequence),
   uniqueIndex("idx_ai_chat_messages_chat_sequence_unique").on(table.chatId, table.sequence),
   uniqueIndex("idx_ai_chat_messages_chat_client_role")
     .on(table.chatId, table.clientMessageId, table.role),
@@ -279,6 +283,8 @@ export const aiChatAssistantAttempts = sqliteTable("ai_chat_assistant_attempts",
   updatedAt: text("updated_at").notNull(),
   completedAt: text("completed_at"),
 }, (table) => [
+  index("idx_chat_attempts_user_message").on(table.userMessageId),
+  index("idx_chat_attempts_chat").on(table.chatId),
   uniqueIndex("idx_ai_chat_assistant_attempts_message_number")
     .on(table.assistantMessageId, table.attemptNumber),
   uniqueIndex("idx_ai_chat_assistant_attempts_one_pending")
@@ -385,6 +391,8 @@ export const aiChatToolCalls = sqliteTable("ai_chat_tool_calls", {
   createdAt: text("created_at").notNull(),
   completedAt: text("completed_at"),
 }, (table) => [
+  index("idx_chat_tools_user_message").on(table.userMessageId),
+  index("idx_chat_tools_chat").on(table.chatId),
   uniqueIndex("idx_ai_chat_tool_calls_attempt_provider_call")
     .on(table.assistantAttemptId, table.providerToolCallId),
   index("idx_ai_chat_tool_calls_user_chat_created")

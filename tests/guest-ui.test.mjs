@@ -1,41 +1,12 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
-import { readVideosSource, readWorkspaceSource } from "./helpers/sources.mjs";
+import { readSettingsSource, readVideosSource, readWorkspaceSource } from "./helpers/sources.mjs";
 
-test("public library offers sign-in before adding any word", async () => {
-  const [page, account] = await Promise.all([
-    readWorkspaceSource(),
-    readFile(new URL("../app/components/default-account-widget.tsx", import.meta.url), "utf8"),
-  ]);
-
-  assert.match(page, /requestPhraseSave/);
-  assert.match(page, /<GuestPreview/);
-  assert.doesNotMatch(page, /addGuestPhrase|setGuestPhraseStatus/);
-  assert.match(page, /<GuestSignInLink returnTo=\{returnTo\} \/>/);
-  assert.match(account, /Sign in with Google/);
+test("the public workspace has no hidden reset of guest progress", async () => {
+  const page = await readWorkspaceSource();
   // Guest progress is never wiped from a hidden control: there is no "Clear guest data" action.
   assert.doesNotMatch(page, /Clear guest data|resetGuest/);
-});
-
-test("trainer derives account mode from the optional session and never sends guest mutations to user APIs", async () => {
-  const trainer = await readFile(new URL("../public/trainer.html", import.meta.url), "utf8");
-
-  assert.match(trainer, /GUEST_LIBRARY_STORAGE_KEY/);
-  assert.match(trainer, /isAuthenticated/);
-  assert.doesNotMatch(trainer, /toggleGuestSavedExample|saveGuestLibrary|addGuestPhrase/);
-  assert.match(trainer, /guestLibrary/);
-  assert.match(trainer, /Sign in with Google/);
-  assert.match(trainer, /localStorage/);
-  assert.match(trainer, /video-progress-sync\.js/);
-  assert.match(trainer, /youglish-video-restore\.js/);
-  assert.match(trainer, /accountVideoProgressSync/);
-
-  assert.doesNotMatch(trainer, /listen-to-learn-authenticated-v1/);
-  const sessionProbe = trainer.indexOf('fetch("/api/session"');
-  const accountProbe = trainer.lastIndexOf("fetch(`/api/phrases${query}`");
-  assert.ok(sessionProbe >= 0 && accountProbe > sessionProbe, "account data must follow verified session discovery");
-  assert.match(trainer, /if \(!isAuthenticated\) \{\s+return requestAccountSave/);
 });
 
 test("React learning surfaces use optional session discovery instead of a local auth hint", async () => {
@@ -58,7 +29,7 @@ test("only Settings shows the account email and links to the app sign-out flow",
   const [workspace, videos, settings, trainer, account] = await Promise.all([
     readWorkspaceSource(),
     readFile(new URL("../app/videos/page.tsx", import.meta.url), "utf8"),
-    readFile(new URL("../app/integrations/page.tsx", import.meta.url), "utf8"),
+    readSettingsSource(),
     readFile(new URL("../public/trainer.html", import.meta.url), "utf8"),
     readFile(new URL("../app/components/signed-in-site-account.tsx", import.meta.url), "utf8"),
   ]);
@@ -75,15 +46,16 @@ test("only Settings shows the account email and links to the app sign-out flow",
 });
 
 test("Settings stays guest after logout until the learner explicitly signs in", async () => {
-  const [settings, navigation, trainer, worker] = await Promise.all([
+  const [settings, accountSection, navigation, trainer, worker] = await Promise.all([
     readFile(new URL("../app/integrations/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/integrations/account-section.tsx", import.meta.url), "utf8"),
     readFile(new URL("../app/components/site-navigation.tsx", import.meta.url), "utf8"),
     readFile(new URL("../public/trainer.html", import.meta.url), "utf8"),
     readFile(new URL("../worker/index.ts", import.meta.url), "utf8"),
   ]);
 
   assert.match(settings, /accountSession/);
-  assert.match(settings, /signInHref\("\/settings"\)/);
+  assert.match(accountSection, /signInHref\("\/settings"\)/);
   assert.match(settings, /if \(!session\)/);
   const loadingBranch = settings.indexOf("if (loading)");
   const guestBranch = settings.indexOf("if (!session)");

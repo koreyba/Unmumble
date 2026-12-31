@@ -1,34 +1,7 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { center, drag as dragToTarget } from "./helpers/practice-drag";
+import { expect, test } from "@playwright/test";
 import { makeReviewBoard } from "./helpers/review";
-import { stubAccount } from "./helpers/account";
-
-async function center(locator: Locator) {
-  await expect(locator).toBeInViewport();
-  const box = (await locator.boundingBox())!;
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-}
-
-async function dragToTarget(page: Page, touch: boolean, text: string, destination: Locator) {
-  const row = page.locator(".phrase-row--practice").filter({ hasText: text });
-  const start = await center(row.locator(touch ? ".phrase-row__grip" : ".phrase-row__text"));
-  const end = await center(destination);
-  const preview = page.locator(".practice-drag-preview");
-  if (touch) {
-    const session = await page.context().newCDPSession(page);
-    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [start] });
-    await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [end] });
-    await expect(preview).toHaveText(text);
-    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await session.detach();
-  } else {
-    await page.mouse.move(start.x, start.y);
-    await page.mouse.down();
-    await page.mouse.move(end.x, end.y, { steps: 6 });
-    await expect(preview).toHaveText(text);
-    await page.mouse.up();
-  }
-  await expect(preview).toBeHidden();
-}
+import { stubAccount, stubPracticeSession } from "./helpers/account";
 
 function daysAgoIso(days: number) {
   const now = new Date();
@@ -101,8 +74,9 @@ test("signed-in account bucket drag persists updated_at and rolls back on failur
       translation: "", pattern: "", ipa: "", context: "", analysis: null,
     },
   ];
+  const original = phrases[1].updated_at;
   const patches: Array<{ id: string; status: string; updated_at?: string }> = [];
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases", route => {
     if (route.request().method() === "GET") return route.fulfill({ json: { user, phrases } });
     const body = route.request().postDataJSON();
@@ -131,7 +105,7 @@ test("signed-in account bucket drag persists updated_at and rolls back on failur
   await dragToTarget(page, isMobile, "vintage phrase", todayHeading);
   await expect(page.locator(".practice-time-group")).toHaveCount(0); // Only Today left -> silence threshold flattens!
   await expect(page.locator(".phrase-row__text")).toHaveText(["vintage phrase", "fresh phrase"]);
-  expect(patches[1]).toMatchObject({ id: "p-earlier", status: "learning_now" });
+  expect(patches[1]).toMatchObject({ id: "p-earlier", status: "learning_now", previous_updated_at: original });
   expect(typeof patches[1].updated_at).toBe("string");
 });
 

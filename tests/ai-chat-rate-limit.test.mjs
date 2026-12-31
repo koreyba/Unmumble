@@ -1,20 +1,8 @@
+import { limiter } from "./helpers/rate-limit.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 
 const rateLimitModule = await import("../lib/ai-chat/rate-limit.ts").catch(() => ({}));
-
-function limiter(success = true) {
-  const keys = [];
-  return {
-    keys,
-    binding: {
-      async limit({ key }) {
-        keys.push(key);
-        return { success };
-      },
-    },
-  };
-}
 
 test("generation rate limits use a hashed account key and a per-location aggregate edge key", async () => {
   assert.deepEqual(rateLimitModule.AI_CHAT_RATE_LIMIT_POLICY, {

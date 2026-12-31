@@ -75,24 +75,37 @@ type DeepLLanguage = {
   status?: unknown;
 };
 
-export async function listDeeplTargetLanguages(userId: string) {
-  const { apiKey } = await deeplApiKey(userId);
+// Keep the same deadline through body consumption. Explicitly reject the race
+// even if a transport accepts the abort but leaves its body promise pending.
+async function requestJson(url: string, init: RequestInit, signal?: AbortSignal) {
+  if (signal?.aborted) throw new DOMException("Cancelled", "AbortError");
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), DEEPL_TIMEOUT_MS);
-  let response: Response;
+  const stopped = Promise.withResolvers<never>();
+  const stop = () => {
+    stopped.reject(new DOMException("Cancelled", "AbortError"));
+    controller.abort();
+  };
+  const timeout = setTimeout(stop, DEEPL_TIMEOUT_MS);
+  signal?.addEventListener("abort", stop, { once: true });
   try {
-    response = await fetch(deeplEndpoint(apiKey, "/v3/languages?resource=translate_text"), {
-      headers: { Authorization: `DeepL-Auth-Key ${apiKey}` },
-      signal: controller.signal,
-    });
-  } catch {
-    throw new DeepLError("Could not load DeepL languages.", "upstream");
+    const read = async () => {
+      const response = await fetch(url, { ...init, signal: controller.signal });
+      const data: unknown = await response.json().catch(() => null);
+      return { response, data };
+    };
+    return await Promise.race([read(), stopped.promise]);
   } finally {
     clearTimeout(timeout);
+    signal?.removeEventListener("abort", stop);
   }
-  if (!response.ok) throw new DeepLError("Could not load DeepL languages.", "upstream");
-  const data: unknown = await response.json().catch(() => null);
-  if (!Array.isArray(data)) throw new DeepLError("Could not load DeepL languages.", "upstream");
+}
+
+export async function listDeeplTargetLanguages(userId: string) {
+  const { apiKey } = await deeplApiKey(userId);
+  const { response, data } = await requestJson(deeplEndpoint(apiKey, "/v3/languages?resource=translate_text"), {
+    headers: { Authorization: `DeepL-Auth-Key ${apiKey}` },
+  }).catch(() => { throw new DeepLError("Could not load DeepL languages.", "upstream"); });
+  if (!response.ok || !Array.isArray(data)) throw new DeepLError("Could not load DeepL languages.", "upstream");
   return data.filter((item: DeepLLanguage) =>
     item?.usable_as_target === true && item.status === "stable"
     && typeof item.lang === "string" && typeof item.name === "string"
@@ -104,7 +117,7 @@ export async function listDeeplTargetLanguages(userId: string) {
 export async function translateEnglishToNativeLanguage(
   texts: string[],
   context = "",
-  options: { request?: Request; targetLanguage?: string; preferQuality?: boolean; extension?: boolean } = {},
+  options: { request?: Request; targetLanguage?: string; preferQuality?: boolean; extension?: boolean; signal?: AbortSignal } = {},
 ): Promise<string[]> {
   const cleaned = texts.map(cleanTranslationText).filter(Boolean);
   if (!cleaned.length) return [];
@@ -114,7 +127,7 @@ export async function translateEnglishToNativeLanguage(
   const targetLanguage =
     options.targetLanguage || (user ? await getNativeLanguage(user.subject) : DEFAULT_NATIVE_LANGUAGE);
 
-  const translate = () => translateBatch(apiKey, targetLanguage, cleaned, context, options.preferQuality);
+  const translate = () => translateBatch(apiKey, targetLanguage, cleaned, context, options.preferQuality, options.signal);
   if (personal || mode(env) === "off") return translate();
   if (!user || !options.request) {
     if (mode(env) === "enforce") throw new DeepLError("Sign in to translate.", "plan_required");
@@ -135,36 +148,29 @@ export async function translateEnglishToNativeLanguage(
   }
 }
 
-async function translateBatch(apiKey: string, targetLanguage: string, cleaned: string[], context: string, preferQuality?: boolean) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), DEEPL_TIMEOUT_MS);
-  let response: Response;
-  try {
-    response = await fetch(deeplEndpoint(apiKey, "/v2/translate"), {
-      method: "POST",
-      headers: {
-        Authorization: `DeepL-Auth-Key ${apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        text: cleaned,
-        source_lang: "EN",
-        target_lang: targetLanguage,
-        ...(preferQuality ? { model_type: "prefer_quality_optimized" } : {}),
-        ...(cleanTranslationText(context) ? { context: cleanTranslationText(context) } : {}),
-      }),
-      signal: controller.signal,
-    });
-  } catch (error) {
+async function translateBatch(
+  apiKey: string, targetLanguage: string, cleaned: string[], context: string, preferQuality?: boolean, signal?: AbortSignal,
+) {
+  const { response, data: payload } = await requestJson(deeplEndpoint(apiKey, "/v2/translate"), {
+    method: "POST",
+    headers: {
+      Authorization: `DeepL-Auth-Key ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      text: cleaned,
+      source_lang: "EN",
+      target_lang: targetLanguage,
+      ...(preferQuality ? { model_type: "prefer_quality_optimized" } : {}),
+      ...(cleanTranslationText(context) ? { context: cleanTranslationText(context) } : {}),
+    }),
+  }, signal).catch(error => {
     const message = error instanceof DOMException && error.name === "AbortError"
       ? "DeepL did not respond in time."
       : "DeepL is temporarily unavailable.";
     throw new DeepLError(message, "upstream");
-  } finally {
-    clearTimeout(timeout);
-  }
-
-  const data = (await response.json().catch(() => null)) as TranslationResponse | null;
+  });
+  const data = payload as TranslationResponse | null;
   if (!response.ok) {
     // Speech supports more targets than translation. Handle a rejected
     // language from either sign-in or Settings without changing the account.

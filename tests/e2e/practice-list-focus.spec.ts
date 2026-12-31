@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { stubAccount } from "./helpers/account";
+import { stubAccount, stubPracticeSession } from "./helpers/account";
 import { catalogFixture, stubCatalog } from "./helpers/catalog";
 import { defaultDueItem, makeReviewBoard } from "./helpers/review";
 
@@ -206,7 +206,7 @@ test("signed-in lists keep translations, long rows and keyboard navigation at na
     sourceType: "custom", status: "learning_now", translation: `Translation ${index}`,
     pattern: "", ipa: "", context: "", analysis: null,
   }));
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases", route => route.fulfill({ json: { user, phrases } }));
   await page.setViewportSize({ width: isMobile ? 320 : 761, height: 740 });
   await page.goto("/practice?signedIn=1");
@@ -226,7 +226,7 @@ test("trainer and browser Back restore the originating Practice tab for each vis
     id: status, text: status, status, sourceType: "custom", translation: "",
     pattern: "", ipa: "", context: "", analysis: null,
   }));
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases", route => route.fulfill({ json: { user, phrases } }));
   await page.route("https://youglish.com/public/emb/widget.js", route => route.fulfill({
     contentType: "application/javascript", body: "",
@@ -272,7 +272,7 @@ test("Practice shows the saved sentence with its translation and expands only cl
     ...entry, id: `custom-${index}`, status: "learning_now", sourceType: "custom",
     pattern: "", ipa: "", analysis: null,
   }));
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await stubPracticeSession(page, user);
   await page.route("**/api/phrases", route => route.fulfill({ json: { user, phrases } }));
   if (isMobile) await page.setViewportSize({ width: 320, height: 720 });
   await page.goto("/practice");

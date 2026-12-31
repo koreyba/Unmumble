@@ -1,3 +1,4 @@
+import { expectReleased } from "./helpers/microphone";
 import { expect, test, type Page } from "@playwright/test";
 import { chatDetail, mockAuthenticatedChat } from "./helpers/chat";
 
@@ -81,11 +82,6 @@ async function testMic(page: Page, permission: "pending" | "denied" | "allowed" 
       return output.stream;
     };
   }, permission);
-}
-
-async function expectReleased(page: Page) {
-  await expect.poll(() => page.evaluate(() =>
-    (window as Window & { testStream?: MediaStream }).testStream?.active)).toBe(false);
 }
 
 test("cold download waits for a tap, allows edits and recovers from cancellation and corrupt data", async ({ page }) => {

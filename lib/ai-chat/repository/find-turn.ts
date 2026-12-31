@@ -1,7 +1,9 @@
 import { parseAiChatTerminalTelemetry } from "../terminal-telemetry.ts";
-import type { AiChatAssistantAttempt } from "./models.ts";
+import type { AiChatAssistantAttempt, AiChatTurn } from "./models.ts";
 import { mapMessage, messageColumns, type MessageRow } from "./messages.ts";
 import { repositoryError } from "./errors.ts";
+
+export type StoredTurn = Omit<AiChatTurn, "state">;
 
 type AttemptRow = {
   id: string;

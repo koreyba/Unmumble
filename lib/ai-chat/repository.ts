@@ -1,19 +1,14 @@
 import { AI_CHAT_LIMITS } from "./contracts.ts";
 import { createVocabularyPracticeReader } from "../vocabulary/practice-reader.ts";
-import { cleanSingleLine } from "./repository/chat-text.ts";
-import { touchChat } from "./repository/chat-activity.ts";
+import { beginTurn } from "./repository/begin-turn.ts";
 import { createChat } from "./repository/create-chat.ts";
 import { deleteChat } from "./repository/delete-chat.ts";
 import { renameChat } from "./repository/rename-chat.ts";
 import { replacePracticeItems } from "./repository/chat-targets.ts";
 import { parseAiChatTerminalTelemetry, serializeAiChatTerminalTelemetry } from "./terminal-telemetry.ts";
-import { voiceId } from "../dictation/draft.ts";
-import { markDictationSent } from "../dictation/usage.ts";
-import { prepareChatUsage } from "../progress/chat-usage.ts";
-import type { AiChatConfiguredProvenance, AiChatMessage, AiChatAssistantAttempt, AiChatTurn } from "./repository/models.ts";
+import type { AiChatTurn } from "./repository/models.ts";
 import type { RepositoryOptions } from "./repository/context.ts";
 import { repositoryError } from "./repository/errors.ts";
-import { hasActiveTurn, isOwnedChat, requireOwnedChat } from "./repository/chat-access.ts";
 import {
   getChatAfterRecovery,
   getChatSummary,
@@ -23,8 +18,7 @@ import {
 } from "./repository/chat-queries.ts";
 import { getCanonicalHistory } from "./repository/canonical-history.ts";
 import { findTurn } from "./repository/find-turn.ts";
-import { stalePendingTurnRecoveryStatements } from "./repository/recover-turns.ts";
-import { attemptLeaseExpiresAt, pendingTurnIsStale } from "./repository/turn-lease.ts";
+import { pendingTurnIsStale } from "./repository/turn-lease.ts";
 
 export { VOCABULARY_LEGACY_MEANING_ID as AI_CHAT_LEGACY_MEANING_ID } from "../vocabulary/contracts.ts";
 export { AI_CHAT_PREVIEW_CHARACTERS, toChatPreview } from "./preview.ts";
@@ -34,17 +28,6 @@ export { AI_CHAT_MESSAGE_LIST_LIMIT } from "./repository/messages.ts";
 export { AiChatRepositoryError, type AiChatRepositoryErrorCode } from "./repository/errors.ts";
 export type * from "./repository/models.ts";
 export { AI_CHAT_ACCOUNT_LIMIT } from "./repository/create-chat.ts";
-
-function cleanConfiguredProvenance(
-  value: AiChatConfiguredProvenance | undefined,
-): AiChatConfiguredProvenance {
-  const provider = cleanSingleLine(value?.provider || "");
-  const model = cleanSingleLine(value?.model || "");
-  return {
-    provider: provider && provider.length <= 80 ? provider : "unknown",
-    model: model && model.length <= 240 ? model : "unknown",
-  };
-}
 
 function defaultCreateId(kind: "chat" | "target" | "message" | "attempt") {
   return `${kind}-${crypto.randomUUID()}`;
@@ -60,244 +43,6 @@ export function createAiChatRepository(
     meaningsPerTarget: AI_CHAT_LIMITS.meaningsPerTarget,
   });
   const context = { db, now, createId, practiceReader, replySlotId: options.replySlotId };
-
-  async function reuseTurn(
-    userId: string,
-    chatId: string,
-    input: {
-      clientMessageId: string;
-      content: string;
-      configuredProvenance?: AiChatConfiguredProvenance;
-    },
-    turn: {
-      user: AiChatMessage;
-      assistant: AiChatMessage;
-      attempt: AiChatAssistantAttempt | null;
-    },
-  ): Promise<AiChatTurn> {
-    if (turn.user.content !== input.content) {
-      repositoryError("conflict", "Client message id was already used for different content.");
-    }
-    const timestamp = now();
-    const recoverablePending = turn.assistant.status === "pending"
-      && pendingTurnIsStale(
-        turn.attempt?.status === "pending"
-          ? turn.attempt.leaseExpiresAt
-          : attemptLeaseExpiresAt(turn.assistant.updatedAt),
-        timestamp,
-      );
-    if (turn.assistant.status !== "failed" && !recoverablePending) {
-      return { state: "existing", ...turn };
-    }
-    const previousStatus = turn.assistant.status;
-    const attemptId = createId("attempt");
-    const attemptNumber = (turn.attempt?.attemptNumber || 0) + 1;
-    const leaseExpiresAt = attemptLeaseExpiresAt(timestamp);
-    const configuredProvenance = cleanConfiguredProvenance(input.configuredProvenance);
-    let results: D1Result<unknown>[];
-    try {
-      results = await db.batch([
-        db.prepare(`
-          UPDATE ai_chat_assistant_attempts
-          SET status = 'expired', error_code = 'generation_interrupted',
-              terminal_json = ?,
-              updated_at = ?, completed_at = ?
-          WHERE id = ? AND status = 'pending'
-        `).bind(
-          serializeAiChatTerminalTelemetry({ termination: "lease_expired" }),
-          timestamp,
-          timestamp,
-          turn.attempt?.id || "",
-        ),
-        db.prepare(`
-          UPDATE ai_chat_messages
-          SET content = '', status = 'pending', provider = NULL, model = NULL,
-              usage_json = NULL, error_code = NULL, updated_at = ?
-          WHERE id = ? AND chat_id = ? AND status = ? AND updated_at = ?
-            AND EXISTS (
-              SELECT 1 FROM ai_chats WHERE ai_chats.id = ? AND ai_chats.user_id = ?
-            )
-        `).bind(
-          timestamp,
-          turn.assistant.id,
-          chatId,
-          previousStatus,
-          turn.assistant.updatedAt,
-          chatId,
-          userId,
-        ),
-        db.prepare(`
-          INSERT INTO ai_chat_assistant_attempts (
-            id, user_id, chat_id, user_message_id, assistant_message_id,
-            attempt_number, status, lease_expires_at, configured_provider,
-            configured_model, created_at, updated_at
-          )
-          SELECT ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?
-          WHERE EXISTS (
-            SELECT 1
-            FROM ai_chat_messages AS messages
-            JOIN ai_chats AS chats ON chats.id = messages.chat_id
-            WHERE messages.id = ? AND messages.chat_id = ?
-              AND messages.role = 'assistant' AND messages.status = 'pending'
-              AND messages.updated_at = ? AND chats.user_id = ?
-          )
-        `).bind(
-          attemptId,
-          userId,
-          chatId,
-          turn.user.id,
-          turn.assistant.id,
-          attemptNumber,
-          leaseExpiresAt,
-          configuredProvenance.provider,
-          configuredProvenance.model,
-          timestamp,
-          timestamp,
-          turn.assistant.id,
-          chatId,
-          timestamp,
-          userId,
-        ),
-        touchChat(db, userId, chatId, timestamp),
-      ]);
-    } catch {
-      const raced = await findTurn(db, userId, chatId, input.clientMessageId);
-      if (!raced) repositoryError("conflict", "Turn retry could not be persisted.");
-      if (
-        raced.user.id === turn.user.id
-        && raced.assistant.id === turn.assistant.id
-        && raced.assistant.status === "pending"
-        && raced.attempt?.id === attemptId
-        && raced.attempt.status === "pending"
-      ) {
-        return { state: "retrying", ...raced };
-      }
-      return { state: "existing", ...raced };
-    }
-    const retried = await findTurn(db, userId, chatId, input.clientMessageId);
-    if (!retried) repositoryError("conflict", "Turn retry could not be persisted.");
-    return Number(results[2]?.meta.changes || 0) === 1
-      ? { state: "retrying", ...retried }
-      : { state: "existing", ...retried };
-  }
-
-  async function beginTurn(
-    userId: string,
-    chatId: string,
-    input: {
-      clientMessageId: string;
-      content: string;
-      practiceContext: unknown;
-      configuredProvenance?: AiChatConfiguredProvenance;
-    },
-  ): Promise<AiChatTurn> {
-    await requireOwnedChat(db, userId, chatId);
-    const existing = await findTurn(db, userId, chatId, input.clientMessageId);
-    if (existing) return reuseTurn(userId, chatId, input, existing);
-
-    const timestamp = now();
-    const practiceContextJson = JSON.stringify(input.practiceContext ?? []);
-    const userMessageId = createId("message");
-    const assistantMessageId = createId("message");
-    const attemptId = createId("attempt");
-    const leaseExpiresAt = attemptLeaseExpiresAt(timestamp);
-    const configuredProvenance = cleanConfiguredProvenance(input.configuredProvenance);
-    const recoveryStatements = stalePendingTurnRecoveryStatements(db, userId, chatId, timestamp);
-    // A stats write must never roll back a message or prevent the tutor from replying.
-    const reportMiss = () => console.warn("Could not record chat vocabulary progress.");
-    const credit = await prepareChatUsage(db, userId, {
-      id: userMessageId, createdAt: timestamp, content: input.content, clientMessageId: input.clientMessageId,
-    }).catch(reportMiss);
-    const creditWords = () => credit?.().catch(reportMiss);
-    try {
-      await db.batch([
-        ...recoveryStatements,
-        db.prepare(`
-          INSERT INTO ai_chat_messages (
-            id, chat_id, role, sequence, content, status, practice_context_json,
-            client_message_id, created_at, updated_at
-          ) VALUES (
-            ?, ?, 'user',
-            (SELECT COALESCE(MAX(sequence), 0) + 1 FROM ai_chat_messages WHERE chat_id = ?),
-            ?, 'complete', ?, ?, ?, ?
-          )
-        `).bind(
-          userMessageId,
-          chatId,
-          chatId,
-          input.content,
-          practiceContextJson,
-          input.clientMessageId,
-          timestamp,
-          timestamp,
-        ),
-        db.prepare(`
-          INSERT INTO ai_chat_messages (
-            id, chat_id, role, sequence, content, status, practice_context_json,
-            client_message_id, created_at, updated_at
-          ) VALUES (
-            ?, ?, 'assistant',
-            (SELECT COALESCE(MAX(sequence), 0) + 1 FROM ai_chat_messages WHERE chat_id = ?),
-            '', 'pending', ?, ?, ?, ?
-          )
-        `).bind(
-          assistantMessageId,
-          chatId,
-          chatId,
-          practiceContextJson,
-          input.clientMessageId,
-          timestamp,
-          timestamp,
-        ),
-        db.prepare(`
-          INSERT INTO ai_chat_assistant_attempts (
-            id, user_id, chat_id, user_message_id, assistant_message_id,
-            attempt_number, status, lease_expires_at, configured_provider,
-            configured_model, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, 1, 'pending', ?, ?, ?, ?, ?)
-        `).bind(
-          attemptId,
-          userId,
-          chatId,
-          userMessageId,
-          assistantMessageId,
-          leaseExpiresAt,
-          configuredProvenance.provider,
-          configuredProvenance.model,
-          timestamp,
-          timestamp,
-        ),
-        ...(voiceId(input.clientMessageId)
-          ? [markDictationSent(db, userId, input.clientMessageId, timestamp, input.content)]
-          : []),
-        touchChat(db, userId, chatId, timestamp),
-      ]);
-    } catch (error) {
-      const raced = await findTurn(db, userId, chatId, input.clientMessageId);
-      if (!raced) {
-        const chat = await db.prepare(`
-          SELECT ${hasActiveTurn} AS active FROM ai_chats WHERE ${isOwnedChat}
-        `).bind(chatId, userId, timestamp).first<{ active: number }>();
-        if (!chat) repositoryError("not_found", "Chat not found.");
-        if (chat.active) repositoryError("turn_in_progress", "Another turn is already running.");
-        throw error;
-      }
-      if (
-        raced.user.id === userMessageId
-        && raced.assistant.id === assistantMessageId
-        && raced.assistant.status === "pending"
-        && raced.attempt?.id === attemptId
-        && raced.attempt.status === "pending"
-      ) {
-        await creditWords();
-        return { state: "created", ...raced };
-      }
-      return reuseTurn(userId, chatId, input, raced);
-    }
-    const [created] = await Promise.all([findTurn(db, userId, chatId, input.clientMessageId), creditWords()]);
-    if (!created) repositoryError("conflict", "Turn could not be persisted.");
-    return { state: "created", ...created };
-  }
 
   async function finishTurn(
     userId: string,
@@ -735,7 +480,7 @@ export function createAiChatRepository(
   }
 
   return {
-    beginTurn,
+    beginTurn: beginTurn.bind(null, context),
     cancelTurn,
     createChat: createChat.bind(null, context),
     deleteChat: deleteChat.bind(null, context),

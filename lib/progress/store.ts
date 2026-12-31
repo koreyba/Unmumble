@@ -203,14 +203,12 @@ export async function getProgress(
     newStars = await claimAwards(db, userId, createdAt, upgrades);
     // Reuse the authoritative snapshot, including retained stars. The collection
     // request only handles delivery, so it never scans the practice history again.
-    const eligible = eligibleSpecialBadges(personal, createdAt, now, timeZone);
-    if (eligible.length) {
-      try {
-        await grantAutomaticBadges(db, userId, eligible, now, createdAt);
-      } catch {
-        // The next claim retries. A badge outage must not block ordinary Progress.
-        console.warn("Special badge reconciliation failed");
-      }
+    try {
+      const eligible = eligibleSpecialBadges(personal, createdAt, now, timeZone);
+      await grantAutomaticBadges(db, userId, eligible, now, createdAt);
+    } catch {
+      // The next claim retries. A badge outage must not block ordinary Progress.
+      console.warn("Special badge reconciliation failed");
     }
   }
   return {

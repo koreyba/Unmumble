@@ -29,11 +29,10 @@ export default function ProgressPage() {
       </Notice>
     </div>
   );
+  const guestAccount = snapshot === null ? <GuestSignInLink returnTo="/progress" /> : null;
   return (
     <>
-      <SiteNavigation active="progress" focus account={snapshot
-        ? <SignedInSiteAccount progressActive />
-        : snapshot === null ? <GuestSignInLink returnTo="/progress" /> : null} />
+      <SiteNavigation active="progress" focus account={snapshot ? <SignedInSiteAccount progressActive /> : guestAccount} />
       <main className="page-shell progress-page">
         <div className="progress-heading">
           <h1>{t("progress.title")}</h1>

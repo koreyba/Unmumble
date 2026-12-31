@@ -1,7 +1,7 @@
 import { specialBadges, type SpecialBadgeId } from "@/lib/progress/special-badges";
 import { SpecialBadgeArt } from "./special-art";
 
-export function SpecialEmblem({ id, count }: { id: SpecialBadgeId; count: number }) {
+export function SpecialEmblem({ id, count }: Readonly<{ id: SpecialBadgeId; count: number }>) {
   return (
     <span className="special-emblem" aria-hidden="true" data-locked={!count || undefined}>
       <SpecialBadgeArt id={id} />

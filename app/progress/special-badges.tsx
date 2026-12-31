@@ -17,11 +17,16 @@ function collection(grants: SpecialGrant[]) {
   return { tiles, total: earned.length };
 }
 
-function BadgeTile({ tile: { id, grants }, open }: { tile: Tile; open: Open }) {
+function badgeState(t: ReturnType<typeof useTranslate>, id: SpecialBadgeId, count: number) {
+  if (!count) return t("special.locked");
+  return specialBadges[id].counted ? t("special.count", { count }) : t("special.earned");
+}
+
+function BadgeTile({ tile: { id, grants }, open }: Readonly<{ tile: Tile; open: Open }>) {
   const t = useTranslate();
   const count = grants.length;
   const name = t("special." + id);
-  const state = !count ? t("special.locked") : specialBadges[id].counted ? t("special.count", { count }) : t("special.earned");
+  const state = badgeState(t, id, count);
   return (
     <button className="special-tile" type="button" aria-label={name + " · " + state}
       data-badge={id} onClick={event => open(event, id)}>
@@ -31,7 +36,7 @@ function BadgeTile({ tile: { id, grants }, open }: { tile: Tile; open: Open }) {
   );
 }
 
-function BadgeDetail({ tile: { id, grants } }: { tile: Tile }) {
+function BadgeDetail({ tile: { id, grants } }: Readonly<{ tile: Tile }>) {
   const t = useTranslate();
   const lang = useInterfaceLanguage()?.lang;
   const date = new Intl.DateTimeFormat(lang, { dateStyle: "medium" });
@@ -41,23 +46,21 @@ function BadgeDetail({ tile: { id, grants } }: { tile: Tile }) {
       <h2>{t("special." + id)}</h2>
       <p>{t("special.hint." + id)}</p>
       {!specialBadges[id].automatic && <p>{t("special.byOwner")}</p>}
-      {grants.length === 0 ? <strong>{t("special.locked")}</strong> : (
-        <>
-          <strong>{specialBadges[id].counted ? t("special.count", { count: grants.length }) : t("special.earned")}</strong>
-          <ul aria-label={t("special.dates")}>
-            {grants.map(grant => (
-              <li key={grant.grantId}><time dateTime={grant.awardedAt}>{date.format(new Date(grant.awardedAt))}</time></li>
-            ))}
-          </ul>
-        </>
+      <strong>{badgeState(t, id, grants.length)}</strong>
+      {grants.length > 0 && (
+        <ul aria-label={t("special.dates")}>
+          {grants.map(grant => (
+            <li key={grant.grantId}><time dateTime={grant.awardedAt}>{date.format(new Date(grant.awardedAt))}</time></li>
+          ))}
+        </ul>
       )}
     </div>
   );
 }
 
-function CollectionSheet({ tiles, initial, close }: {
+function CollectionSheet({ tiles, initial, close }: Readonly<{
   tiles: Tile[]; initial?: SpecialBadgeId; close: () => void;
-}) {
+}>) {
   const t = useTranslate();
   const [selected, setSelected] = useState(initial);
   const tile = tiles.find(item => item.id === selected);
@@ -98,9 +101,9 @@ function CollectionSheet({ tiles, initial, close }: {
   );
 }
 
-export function SpecialBadges({ children, accountId, visit }: {
+export function SpecialBadges({ children, accountId, visit }: Readonly<{
   children: ReactNode; accountId?: string; visit: number;
-}) {
+}>) {
   const t = useTranslate();
   const { data, failed, paused, reload } = useSpecialBadges(accountId, visit);
   const [sheet, setSheet] = useState<{ initial?: SpecialBadgeId }>();

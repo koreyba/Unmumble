@@ -90,7 +90,7 @@ const pins = {
 
 const crest = "M41 5q7-3 14 0l27 13q7 3 6 11l-3 27Q83 77 48 90 13 77 11 56L8 29q-1-8 6-11Z";
 
-export function SpecialBadgeArt({ id }: { id: SpecialBadgeId }) {
+export function SpecialBadgeArt({ id }: Readonly<{ id: SpecialBadgeId }>) {
   const uid = useId();
   const { enamel: [light, mid, deep], symbol } = pins[id];
   return (

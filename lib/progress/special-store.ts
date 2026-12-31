@@ -26,22 +26,26 @@ const AWARD = "badge.awarded.v1";
 const REVOKE = "badge.revoked.v1";
 const GRANT_FIELDS = `g.event_id AS grantId, g.badge_id AS badgeId, g.created_at AS awardedAt,
   CASE WHEN g.actor IS NULL THEN 'automatic' ELSE 'owner' END AS source`;
-const ACTIVE = `g.event_type = '${AWARD}' AND NOT EXISTS (
+const REVOKED = `EXISTS (
   SELECT 1 FROM special_badge_events r WHERE r.reference_id = g.event_id AND r.event_type = '${REVOKE}'
 )`;
+const ACTIVE = `g.event_type = '${AWARD}' AND NOT ${REVOKED}`;
+
+function occurrenceKey(change: Change, audit?: Audit) {
+  if (change.action !== "grant") return null;
+  return audit && specialBadges[change.badgeId].counted ? audit.operationId : "once";
+}
 
 // Each award is a durable event. Its original key survives revocation. Each correction
 // references a specific grant and can happen only once, including under concurrent retries.
 function appendEvent(db: D1Database, target: Target, change: Change, at: string, audit?: Audit) {
   const grant = change.action === "grant";
   const revoke = change.action === "revoke";
-  const key = grant ? (audit && specialBadges[change.badgeId].counted ? audit.operationId : "once") : null;
   const badge = grant ? "?1" : "g.badge_id";
+  const correctionAllowed = revoke ? ACTIVE : `g.event_type = '${AWARD}' AND ${REVOKED}`;
   const eligible = grant
     ? `NOT EXISTS (SELECT 1 FROM special_badge_events WHERE user_id = u.id AND badge_id = ?1 AND occurrence = ?2)`
-    : `g.event_type = '${AWARD}' AND ${revoke ? "NOT" : ""} EXISTS (
-        SELECT 1 FROM special_badge_events WHERE reference_id = g.event_id AND event_type = '${REVOKE}'
-      )`;
+    : correctionAllowed;
   return db.prepare(`
     INSERT INTO special_badge_events
       (event_id, user_id, badge_id, event_type, created_at, count_after, occurrence, reference_id, operation_id, actor, reason)
@@ -53,7 +57,7 @@ function appendEvent(db: D1Database, target: Target, change: Change, at: string,
     ${grant ? "" : "JOIN special_badge_events g ON g.event_id = ?1 AND g.user_id = u.id"}
     WHERE u.id = ?10 AND u.created_at = ?11 AND u.id NOT GLOB 'demo:*' AND ${eligible}
     ON CONFLICT DO NOTHING
-  `).bind(grant ? change.badgeId : change.grantId, key, crypto.randomUUID(), revoke ? REVOKE : AWARD, at,
+  `).bind(grant ? change.badgeId : change.grantId, occurrenceKey(change, audit), crypto.randomUUID(), revoke ? REVOKE : AWARD, at,
     revoke ? -1 : 1, audit?.operationId ?? null, audit?.actor ?? null, audit?.reason ?? null, target.id, target.createdAt);
 }
 

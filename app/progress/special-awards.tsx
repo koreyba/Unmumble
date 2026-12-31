@@ -11,11 +11,11 @@ function visible(panel: HTMLElement) {
   return panel.contains(document.elementFromPoint(left + width / 2, top + height / 2));
 }
 
-export function SpecialAwards({ accountId, leaseId, awards, expires, paused, open, reload }: {
+export function SpecialAwards({ accountId, leaseId, awards, expires, paused, open, reload }: Readonly<{
   accountId: string; leaseId: string; awards: BadgeAward[]; expires: number; paused: boolean;
   open: (event: MouseEvent<HTMLButtonElement>, id: SpecialBadgeId) => void;
   reload: () => void;
-}) {
+}>) {
   const t = useTranslate();
   const panel = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
@@ -57,7 +57,7 @@ export function SpecialAwards({ accountId, leaseId, awards, expires, paused, ope
   const unique = [...new Set(awards.map(item => item.badgeId))];
   return (
     <div className="special-awards" ref={panel}>
-      <span className="special-announcement" role="status">{displayed > 0 && result}</span>
+      <output className="special-announcement">{displayed > 0 && result}</output>
       {award ? (
         <>
           <div className="special-stage" key={award.grantId} data-show={displayed > index}>

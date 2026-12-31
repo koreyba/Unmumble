@@ -29,7 +29,8 @@ function AwardSheet({ change, profile, badge, count, close }: Readonly<{
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const reason = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
+    const input = new FormData(event.currentTarget).get("reason");
+    const reason = typeof input === "string" ? input.trim() : "";
     if (!reason || busy) return;
     const command: OwnerBadgeCommand = {
       operationId, reason, target: { id: profile.id, createdAt: profile.createdAt },
@@ -116,9 +117,11 @@ export function AccountBadges({ profile, initialBadge, refreshAccount }: Readonl
     <h2 id="award-heading">{t("special.title")}</h2>
     <div className="access-stack">
       {conflict && <Notice tone="danger">{t("special.admin.conflict")}</Notice>}
-      {failed ? <Notice tone="danger" action={<Button onClick={() => setAttempt(attempt + 1)}>{t("repeat.retry")}</Button>}>
+      {failed && <Notice tone="danger" action={<Button onClick={() => setAttempt(attempt + 1)}>{t("repeat.retry")}</Button>}>
         {t("special.admin.error")}
-      </Notice> : !grants ? <Spinner /> : <>
+      </Notice>}
+      {!failed && !grants && <Spinner />}
+      {!failed && grants && <>
         <div className="access-actions member-award">
           <span className="member-badge"><SpecialBadgeArt id={badge} /></span>
           <SelectInput value={badge} aria-label={t("special.admin.badge")}

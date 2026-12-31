@@ -64,7 +64,7 @@ class SQLiteD1Statement {
 class SQLiteD1Database {
   constructor(database) {
     this.database = database;
-    this.throwAfterNextBatchCommit = false;
+    this.afterCommit = null;
     this.throwBeforeNextSqlContaining = null;
     this.lastPracticeItemRowCount = null;
   }
@@ -91,6 +91,21 @@ class SQLiteD1Database {
     );
   }
 
+  // Match durable state, so an unrelated batch (e.g. vocabulary tracking)
+  // cannot consume the simulated lost response.
+  loseResponseWhen(sql, ...bindings) {
+    const check = this.database.prepare(sql);
+    assert.equal(check.get(...bindings), undefined, "Expected a new write");
+    const fault = { hits: 0 };
+    this.afterCommit = () => {
+      if (!check.get(...bindings)) return;
+      this.afterCommit = null;
+      fault.hits++;
+      throw new Error("Simulated ambiguous response after D1 commit.");
+    };
+    return fault;
+  }
+
   async batch(statements) {
     this.database.exec("BEGIN IMMEDIATE");
     let results;
@@ -101,10 +116,7 @@ class SQLiteD1Database {
       this.database.exec("ROLLBACK");
       throw error;
     }
-    if (this.throwAfterNextBatchCommit) {
-      this.throwAfterNextBatchCommit = false;
-      throw new Error("Simulated ambiguous response after D1 commit.");
-    }
+    this.afterCommit?.();
     return results;
   }
 }
@@ -815,7 +827,7 @@ test("chat creation can persist a deterministic assistant opening without a mode
 
 test("chat creation recovers its exact committed payload after an ambiguous D1 response", async () => {
   const { database, repository, sqlite } = createFixture();
-  database.throwAfterNextBatchCommit = true;
+  const fault = database.loseResponseWhen("SELECT 1 FROM ai_chats WHERE user_id = 'user-a'");
 
   const chat = await repository.createChat("user-a", {
     targets: [
@@ -826,6 +838,7 @@ test("chat creation recovers its exact committed payload after an ambiguous D1 r
     openingMessage: "A deterministic opening.",
   });
 
+  assert.equal(fault.hits, 1);
   assert.equal(chat.id, "chat-1");
   assert.equal(chat.explanationLanguage, "uk");
   assert.deepEqual(chat.targets.map(({ id, phraseId, text, meaningMode }) => ({
@@ -1312,20 +1325,51 @@ test("beginTurn repairs an orphaned pending assistant from a previously expired 
 });
 
 test("beginTurn recovers its freshly committed turn after an ambiguous D1 response", async () => {
-  const { database, repository } = createFixture();
+  const { database, repository, sqlite } = createFixture();
   const chat = await repository.createChat("user-a");
-  database.throwAfterNextBatchCommit = true;
-
-  const recovered = await repository.beginTurn("user-a", chat.id, {
+  const input = {
     clientMessageId: "ambiguous-create",
     content: "Practice run.",
     practiceContext: [],
-  });
+  };
+  const fault = database.loseResponseWhen(
+    "SELECT 1 FROM ai_chat_assistant_attempts WHERE chat_id = ? AND status = 'pending'",
+    chat.id,
+  );
 
+  const recovered = await repository.beginTurn("user-a", chat.id, input);
+  assert.equal(fault.hits, 1);
   assert.equal(recovered.state, "created");
   assert.equal(recovered.assistant.status, "pending");
   assert.equal(recovered.attempt.status, "pending");
   assert.equal(recovered.attempt.attemptNumber, 1);
+
+  // The saved word "run" earns exactly one credit, including when the client retries.
+  const credits = sqlite.prepare("SELECT count(*) AS n FROM progress_chat_words WHERE user_id = 'user-a'");
+  assert.equal(credits.get().n, 1);
+  const replay = await repository.beginTurn("user-a", chat.id, input);
+  assert.deepEqual(replay, { ...recovered, state: "existing" });
+  assert.deepEqual(sqlite.prepare("SELECT id FROM ai_chat_messages WHERE chat_id = ? ORDER BY sequence")
+    .all(chat.id).map(row => row.id), [recovered.user.id, recovered.assistant.id]);
+  assert.deepEqual(sqlite.prepare("SELECT id FROM ai_chat_assistant_attempts WHERE chat_id = ?")
+    .all(chat.id).map(row => row.id), [recovered.attempt.id]);
+  assert.equal(credits.get().n, 1);
+});
+
+test("beginTurn keeps the turn when recording vocabulary credit fails", async (t) => {
+  const { database, repository, sqlite } = createFixture();
+  const chat = await repository.createChat("user-a");
+  const warn = t.mock.method(console, "warn", () => {});
+  database.throwBeforeNextSqlContaining = "INSERT INTO progress_chat_words";
+  const turn = await repository.beginTurn("user-a", chat.id, {
+    clientMessageId: "missing-credit", content: "Practice run.", practiceContext: [],
+  });
+  assert.equal(database.throwBeforeNextSqlContaining, null);
+  assert.equal(warn.mock.callCount(), 1);
+  assert.equal(turn.state, "created");
+  assert.equal(turn.attempt.status, "pending");
+  assert.equal((await repository.getChat("user-a", chat.id)).messages.length, 2);
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM progress_chat_words").get().n, 0);
 });
 
 test("finishTurn recovers its exact completion after an ambiguous D1 response", async () => {
@@ -1336,7 +1380,10 @@ test("finishTurn recovers its exact completion after an ambiguous D1 response", 
     content: "Give me a sentence.",
     practiceContext: [],
   });
-  database.throwAfterNextBatchCommit = true;
+  const fault = database.loseResponseWhen(
+    "SELECT 1 FROM ai_chat_assistant_attempts WHERE id = ? AND status = 'complete'",
+    started.attempt.id,
+  );
 
   const recovered = await repository.finishTurn("user-a", chat.id, "ambiguous-finish", {
     attemptId: started.attempt.id,
@@ -1353,6 +1400,7 @@ test("finishTurn recovers its exact completion after an ambiguous D1 response", 
     },
   });
 
+  assert.equal(fault.hits, 1);
   assert.equal(recovered.assistant.status, "complete");
   assert.equal(recovered.assistant.content, "I figured out the answer.");
   assert.equal(recovered.assistant.provider, "openrouter");
@@ -1612,7 +1660,10 @@ test("failed attempts retain configured provenance and recover an ambiguous comm
     configuredProvenance,
   });
   assert.deepEqual(started.attempt.configuredProvenance, configuredProvenance);
-  database.throwAfterNextBatchCommit = true;
+  const fault = database.loseResponseWhen(
+    "SELECT 1 FROM ai_chat_assistant_attempts WHERE id = ? AND status = 'failed'",
+    started.attempt.id,
+  );
 
   const recovered = await repository.failTurn(
     "user-a",
@@ -1629,6 +1680,7 @@ test("failed attempts retain configured provenance and recover an ambiguous comm
     },
   );
 
+  assert.equal(fault.hits, 1);
   assert.equal(recovered.assistant.status, "failed");
   assert.equal(recovered.assistant.errorCode, "provider_rate_limited");
   assert.equal(recovered.attempt.status, "failed");
@@ -1756,10 +1808,14 @@ test("retry recovers its freshly committed attempt after an ambiguous D1 respons
     "provider_timeout",
     started.attempt.id,
   );
-  database.throwAfterNextBatchCommit = true;
+  const fault = database.loseResponseWhen(
+    "SELECT 1 FROM ai_chat_assistant_attempts WHERE chat_id = ? AND attempt_number = 2",
+    chat.id,
+  );
 
   const recovered = await repository.beginTurn("user-a", chat.id, input);
 
+  assert.equal(fault.hits, 1);
   assert.equal(recovered.state, "retrying");
   assert.equal(recovered.assistant.id, started.assistant.id);
   assert.equal(recovered.assistant.status, "pending");

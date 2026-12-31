@@ -84,3 +84,14 @@ it("counts terminal attempts once by UTC completion, falls back to update time a
   expect((await costs()).mixed).toEqual(remaining);
   expect(await detail()).toEqual({ month: remaining, history: { usd: 6.125, attempts: 3, reported: 3 } });
 });
+
+it("searches a whole email as a substring, including display names and accounts sharing the address", async () => {
+  const email = "someone@example.org";
+  await db.batch([
+    profile("A", first, email), profile("B", first, email.toUpperCase()),
+    profile("C", first, "also-" + email), profile("D", first, "", "Contact: " + email),
+    profile("E", first, "", "somebody else"),
+  ]);
+  const result = await listAccounts(env, "SOMEONE@example.org", 0);
+  expect(result.users.map(member => member.id)).toEqual(["A", "B", "C", "D"]);
+});

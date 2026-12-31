@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { migrationNames } from "./helpers/migrations.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { migratedSqlite, SQLiteD1Database } from "./helpers/sqlite-d1.mjs";
 
 import { getTableName } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
@@ -14,81 +15,10 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const migrationsDir = join(root, "drizzle");
 const toolTraceModule = await import("../lib/ai-chat/tool-trace.ts").catch(() => ({}));
 
-class SQLiteD1Statement {
-  constructor(database, sql, bindings = []) {
-    this.database = database;
-    this.sql = sql;
-    this.bindings = bindings;
-  }
-
-  bind(...bindings) {
-    return new SQLiteD1Statement(this.database, this.sql, bindings);
-  }
-
-  execute() {
-    const statement = this.database.prepare(this.sql);
-    if (statement.columns().length > 0) {
-      return { results: statement.all(...this.bindings), success: true, meta: {} };
-    }
-    const result = statement.run(...this.bindings);
-    return { results: [], success: true, meta: { changes: Number(result.changes) } };
-  }
-
-  async first() {
-    return this.database.prepare(this.sql).get(...this.bindings) || null;
-  }
-
-  async all() {
-    return {
-      results: this.database.prepare(this.sql).all(...this.bindings),
-      success: true,
-      meta: {},
-    };
-  }
-
-  async run() {
-    return this.execute();
-  }
-}
-
-class SQLiteD1Database {
-  constructor(database) {
-    this.database = database;
-  }
-
-  prepare(sql) {
-    return new SQLiteD1Statement(this.database, sql);
-  }
-
-  async batch(statements) {
-    this.database.exec("BEGIN IMMEDIATE");
-    try {
-      const results = statements.map((statement) => statement.execute());
-      this.database.exec("COMMIT");
-      return results;
-    } catch (error) {
-      this.database.exec("ROLLBACK");
-      throw error;
-    }
-  }
-}
-
-function migrationNames() {
-  return readdirSync(migrationsDir)
-    .filter((name) => /^\d{4}_.+\.sql$/u.test(name))
-    .sort();
-}
-
 function traceMigrationName() {
   const matches = migrationNames().filter((name) => name.startsWith("0018_"));
   assert.equal(matches.length, 1, "exactly one append-only 0018 migration is required");
   return matches[0];
-}
-
-function applyMigrations(database) {
-  for (const name of migrationNames()) {
-    database.exec(readFileSync(join(migrationsDir, name), "utf8"));
-  }
 }
 
 function tableConfig(exportName, tableName) {
@@ -128,10 +58,8 @@ function assertRequiredColumns(config, names) {
   }
 }
 
-function createTraceFixture() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  applyMigrations(database);
+function createTraceFixture(t) {
+  const database = migratedSqlite(t);
   database.exec(`
     INSERT INTO users (id, email, display_name, created_at, updated_at)
     VALUES ('user-1', '', '', '2026-08-29T10:00:00Z', '2026-08-29T10:00:00Z');
@@ -149,8 +77,8 @@ function createTraceFixture() {
   return database;
 }
 
-function createTraceRepositoryFixture() {
-  const sqlite = createTraceFixture();
+function createTraceRepositoryFixture(t) {
+  const sqlite = createTraceFixture(t);
   insertAttempt(sqlite);
   const database = new SQLiteD1Database(sqlite);
   let currentTime = "2026-08-29T10:00:30Z";
@@ -321,7 +249,7 @@ test("trace schema models attempts, invocations, and mutation receipts separatel
   }
 });
 
-test("0018 is append-only and creates the durable trace ledger", () => {
+test("0018 is append-only and creates the durable trace ledger", (t) => {
   const name = traceMigrationName();
   const sql = readFileSync(join(migrationsDir, name), "utf8");
   for (const statement of sql.split("--> statement-breakpoint").map((part) => part.trim()).filter(Boolean)) {
@@ -329,7 +257,7 @@ test("0018 is append-only and creates the durable trace ledger", () => {
   }
   assert.match(sql, /idx_ai_chat_assistant_attempts_one_pending[\s\S]+WHERE[\s\S]+status[^;]+pending/iu);
 
-  const database = createTraceFixture();
+  const database = createTraceFixture(t);
   const tables = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
     .all().map((row) => row.name);
   for (const table of [
@@ -341,8 +269,8 @@ test("0018 is append-only and creates the durable trace ledger", () => {
   }
 });
 
-test("assistant retries create distinct immutable attempt identities with only one pending lease", () => {
-  const database = createTraceFixture();
+test("assistant retries create distinct immutable attempt identities with only one pending lease", (t) => {
+  const database = createTraceFixture(t);
   insertAttempt(database);
 
   assert.throws(
@@ -389,8 +317,8 @@ test("assistant retries create distinct immutable attempt identities with only o
   );
 });
 
-test("tool calls and mutation receipts reject duplicate logical executions and malformed payloads", () => {
-  const database = createTraceFixture();
+test("tool calls and mutation receipts reject duplicate logical executions and malformed payloads", (t) => {
+  const database = createTraceFixture(t);
   insertAttempt(database);
   insertReceipt(database);
   insertToolCall(database);
@@ -453,8 +381,8 @@ test("tool calls and mutation receipts reject duplicate logical executions and m
   );
 });
 
-test("a committed mutation receipt survives an assistant retry and can be replayed", () => {
-  const database = createTraceFixture();
+test("a committed mutation receipt survives an assistant retry and can be replayed", (t) => {
+  const database = createTraceFixture(t);
   insertAttempt(database);
   insertReceipt(database);
   insertToolCall(database);
@@ -496,8 +424,8 @@ test("a committed mutation receipt survives an assistant retry and can be replay
   );
 });
 
-test("deleting a chat cascades its attempts, calls, and receipts", () => {
-  const database = createTraceFixture();
+test("deleting a chat cascades its attempts, calls, and receipts", (t) => {
+  const database = createTraceFixture(t);
   insertAttempt(database);
   insertReceipt(database);
   insertToolCall(database);
@@ -520,8 +448,8 @@ test("tool trace executor exposes durable attempt, invocation, and receipt opera
   );
 });
 
-test("list continuation is owner-scoped, excludes failed turns and follows the latest list", async () => {
-  const fixture = createTraceRepositoryFixture();
+test("list continuation is owner-scoped, excludes failed turns and follows the latest list", async (t) => {
+  const fixture = createTraceRepositoryFixture(t);
   const executor = toolTraceModule.createAiChatToolExecutor(
     fixture.trace,
     fixture.context,
@@ -549,8 +477,8 @@ test("list continuation is owner-scoped, excludes failed turns and follows the l
   assert.equal(await read("foreign-user"), null);
 });
 
-test("a list that reached its last page has no continuation", async () => {
-  const fixture = createTraceRepositoryFixture();
+test("a list that reached its last page has no continuation", async (t) => {
+  const fixture = createTraceRepositoryFixture(t);
   const executor = toolTraceModule.createAiChatToolExecutor(fixture.trace, fixture.context);
   for (const [index, nextCursor] of [{ phraseId: "phrase-9" }, null].entries()) {
     fixture.setNow(`2026-08-29T10:00:3${index}Z`);
@@ -569,8 +497,8 @@ test("a list that reached its last page has no continuation", async () => {
   assert.equal(await fixture.trace.readLatestListContinuation("user-1", "chat-1"), null);
 });
 
-test("an expired pending lease cannot begin a tool invocation", async () => {
-  const fixture = createTraceRepositoryFixture();
+test("an expired pending lease cannot begin a tool invocation", async (t) => {
+  const fixture = createTraceRepositoryFixture(t);
   fixture.setNow("2026-08-29T10:01:00Z");
   const executor = toolTraceModule.createAiChatToolExecutor(
     fixture.trace,
@@ -590,8 +518,8 @@ test("an expired pending lease cannot begin a tool invocation", async () => {
   ).get().count, 0);
 });
 
-test("a tool result cannot finish after its attempt lease expires", async () => {
-  const fixture = createTraceRepositoryFixture();
+test("a tool result cannot finish after its attempt lease expires", async (t) => {
+  const fixture = createTraceRepositoryFixture(t);
   const executor = toolTraceModule.createAiChatToolExecutor(
     fixture.trace,
     fixture.context,

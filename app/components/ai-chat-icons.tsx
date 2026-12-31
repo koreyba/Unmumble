@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { TemplateId } from "@/lib/ai-chat/exercise/templates/contract";
 
 /**
  * Stroke icons used by the AI Chat surface. They match the navigation icon set
@@ -25,7 +26,17 @@ function ChatIcon({ children, size = 20 }: Readonly<{ children: ReactNode; size?
   );
 }
 
-export function ExerciseIcon() {
+const exercisePaths: Record<TemplateId, string> = {
+  "gap-select": "M5 4h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2ZM7 8.5h3m4-1 1.5 1.7L17 7.5M6 17h12M6 21h7",
+  "gap-buttons": "M4 5h16M4 10h10M4 15h6v5H4zM14 15h6v5h-6z",
+  "gap-input": "M4 5h16v14H4zM10 8h4m-2 0v8m-2 0h4",
+  "match-translations": "M3 8h17l-4-4m5 12H4l4 4",
+  flashcards: "M5 16 2.5 6a2 2 0 0 1 1.4-2.4L14 1.4M9 6h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2ZM11 12h6m-6 4h4",
+  "build-sentence": "M3 5h7v5H3zM14 5h7v5h-7zM3 14h12v5H3zM19 14v5",
+};
+
+export function ExerciseIcon({ template }: Readonly<{template?: TemplateId}>) {
+  if (template) return <ChatIcon><path d={exercisePaths[template]} /></ChatIcon>;
   return <ChatIcon><rect x="4" y="3" width="16" height="18" rx="3" /><path d="m8 9 1.3 1.3L12 7.5M14.5 9H16M8 15h8" /></ChatIcon>;
 }
 

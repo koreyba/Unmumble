@@ -303,6 +303,7 @@
   "exercise.retryItem": "Powtórz zadanie",
   "exercise.formatError": "Format ćwiczenia jest niepełny lub nieobsługiwany. Poproś o poprawienie ćwiczenia.",
   "exercise.picker": "Ćwiczenia",
+  "exercise.choose": "Wybierz",
   "exercise.gap-select": "Wybierz słowo z listy",
   "exercise.gap-buttons": "Dotknij odpowiedniego słowa",
   "exercise.gap-input": "Wpisz brakujące słowo",

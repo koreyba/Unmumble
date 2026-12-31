@@ -43,10 +43,11 @@ export function ChatExercise({ active, open, ...props }: Readonly<ExerciseProps 
   const structured = source.startsWith("{") || source.startsWith("[");
   const task = useMemo(() => active && structured ? parseActivity(source) : null, [active, structured, source]);
   const single = task?.sections.length === 1 ? task.sections[0] : null;
+  const template = single && "template" in single ? single.template : undefined;
   return (
     <Card as="section" flat className="chat-exercise" aria-label={t("exercise.title")} data-active={active}>
       <div className="exercise-heading">
-        <strong><ExerciseIcon />{t(single && "template" in single ? "exercise." + single.template : "exercise.title")}</strong>
+        <strong><ExerciseIcon template={template} />{t(template ? "exercise." + template : "exercise.title")}</strong>
         <Button size="sm" variant="ghost" icon={active && <RetryIcon />} onClick={active ? () => setAttempt(n => n + 1) : open}>
           {t(active ? "exercise.reset" : "exercise.open")}
         </Button>

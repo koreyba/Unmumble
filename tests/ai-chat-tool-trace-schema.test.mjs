@@ -1,24 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { migrationNames } from "./helpers/migrations.mjs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { singleMigration } from "./helpers/migration-checks.mjs";
 import { createTraceFixture } from "./helpers/tool-trace.mjs";
 
 import { getTableName } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
 
 import * as schema from "../db/schema.ts";
-
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const migrationsDir = join(root, "drizzle");
-
-function traceMigrationName() {
-  const matches = migrationNames().filter((name) => name.startsWith("0018_"));
-  assert.equal(matches.length, 1, "exactly one append-only 0018 migration is required");
-  return matches[0];
-}
 
 function tableConfig(exportName, tableName) {
   const table = schema[exportName];
@@ -136,8 +124,7 @@ test("trace schema models attempts, invocations, and mutation receipts separatel
 });
 
 test("0018 is append-only and creates the durable trace ledger", (t) => {
-  const name = traceMigrationName();
-  const sql = readFileSync(join(migrationsDir, name), "utf8");
+  const { name, sql } = singleMigration("0018");
   for (const statement of sql.split("--> statement-breakpoint").map((part) => part.trim()).filter(Boolean)) {
     assert.match(statement, /^CREATE (?:TABLE|(?:UNIQUE )?INDEX)\b/iu);
   }

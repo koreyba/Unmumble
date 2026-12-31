@@ -33,11 +33,11 @@ const USER = {
 };
 
 class CountingSQLiteD1Statement {
-  constructor(database, sql, bindings = [], counter) {
+  constructor(database, sql, bindings = [], statements) {
     this.database = database;
     this.sql = sql;
     this.bindings = bindings;
-    this.counter = counter;
+    this.statements = statements;
   }
 
   bind(...bindings) {
@@ -45,12 +45,12 @@ class CountingSQLiteD1Statement {
       this.database,
       this.sql,
       bindings,
-      this.counter,
+      this.statements,
     );
   }
 
   execute() {
-    this.counter.count += 1;
+    this.statements.push(this.sql);
     const statement = this.database.prepare(this.sql);
     if (statement.columns().length > 0) {
       return { results: statement.all(...this.bindings), success: true, meta: {} };
@@ -64,12 +64,12 @@ class CountingSQLiteD1Statement {
   }
 
   async first() {
-    this.counter.count += 1;
+    this.statements.push(this.sql);
     return this.database.prepare(this.sql).get(...this.bindings) || null;
   }
 
   async all() {
-    this.counter.count += 1;
+    this.statements.push(this.sql);
     return {
       results: this.database.prepare(this.sql).all(...this.bindings),
       success: true,
@@ -85,20 +85,20 @@ class CountingSQLiteD1Statement {
 class CountingSQLiteD1Database {
   constructor(database) {
     this.database = database;
-    this.counter = { count: 0 };
+    this.statements = [];
     this.throwAfterNextBatchCommit = false;
   }
 
   get statementCount() {
-    return this.counter.count;
+    return this.statements.length;
   }
 
   resetStatementCount() {
-    this.counter.count = 0;
+    this.statements.length = 0;
   }
 
   prepare(sql) {
-    return new CountingSQLiteD1Statement(this.database, sql, [], this.counter);
+    return new CountingSQLiteD1Statement(this.database, sql, [], this.statements);
   }
 
   async batch(statements) {
@@ -184,6 +184,38 @@ async function ensureUserOnColdPath(database) {
   `).bind(USER.subject, USER.email, USER.name, now, now).run();
 }
 
+async function prepareGeneration(fixture, sharedTools) {
+  let generationInput;
+  const generation = await prepareAiChatGeneration({
+    userId: USER.subject,
+    chatId: "chat-a",
+    message: { clientMessageId: "turn-budget", content: "Покажи последние десять слов." },
+    serverConfig: { apiKey: "test", model: "test/model" },
+    chatRepository: fixture.chatRepository,
+    toolTraceRepository: fixture.toolTraceRepository,
+    sharedTools,
+  }, {
+    createRuntime: () => ({
+      ok: true,
+      value: {
+        model: {},
+        provenance: { provider: "openrouter", model: "test/model" },
+        timeoutMs: 20_000,
+        maxOutputTokens: 800,
+      },
+    }),
+    buildPrompt: () => ({ id: "unmumble.vocabulary-practice", version: "3", system: "system", messages: [] }),
+    createTools: createAiChatTools,
+    recordOperationalEvent() {},
+    startGeneration(input) {
+      generationInput = input;
+      return { kind: "test-stream" };
+    },
+  });
+  assert.equal(generation.ok, true);
+  return generationInput;
+}
+
 async function runFullToolBudget({ terminal = "complete" } = {}) {
   const fixture = await createFixture();
   for (let index = 0; index < 10; index += 1) {
@@ -213,35 +245,7 @@ async function runFullToolBudget({ terminal = "complete" } = {}) {
   assert.deepEqual(resolved, USER);
   await ensureUserOnColdPath(fixture.database);
 
-  let generationInput;
-  const generation = await prepareAiChatGeneration({
-    userId: USER.subject,
-    chatId: "chat-a",
-    message: { clientMessageId: "turn-budget", content: "Покажи последние десять слов." },
-    serverConfig: { apiKey: "test", model: "test/model" },
-    chatRepository: fixture.chatRepository,
-    toolTraceRepository: fixture.toolTraceRepository,
-    sharedTools: [listPhrases(fixture.vocabularyRepository)],
-  }, {
-    createRuntime: () => ({
-      ok: true,
-      value: {
-        model: {},
-        provenance: { provider: "openrouter", model: "test/model" },
-        timeoutMs: 20_000,
-        maxOutputTokens: 800,
-      },
-    }),
-    buildPrompt: () => ({ id: "unmumble.vocabulary-practice", version: "3", system: "system", messages: [] }),
-    createTools: createAiChatTools,
-    recordOperationalEvent() {},
-    startGeneration(input) {
-      generationInput = input;
-      return { kind: "test-stream" };
-    },
-  });
-  assert.equal(generation.ok, true);
-
+  const generationInput = await prepareGeneration(fixture, [listPhrases(fixture.vocabularyRepository)]);
   const read = (toolCallId) => generationInput.tools.list_phrases.execute({ limit: 10 }, {
     toolCallId,
     messages: [],
@@ -277,6 +281,43 @@ async function runFullToolBudget({ terminal = "complete" } = {}) {
   ).get().count, AI_CHAT_MAX_TOOL_CALLS_PER_TURN);
   return fixture;
 }
+
+function summaryWork(statements) {
+  const sql = statements.join("\n");
+  return {
+    messages: (sql.match(/COUNT\s*\(\*\)\s+FROM\s+ai_chat_messages\b/giu) ?? []).length,
+    targets: (sql.match(/COUNT\s*\(\*\)\s+FROM\s+ai_chat_practice_items\b/giu) ?? []).length,
+    previews: (sql.match(/substr\s*\(\s*\w+\.content\b/giu) ?? []).length,
+  };
+}
+
+test("ordinary generation skips full chat counts and previews, while summaries still include them", async (t) => {
+  const fixture = await createFixture();
+  const { database, sqlite, chatRepository } = fixture;
+  t.after(() => sqlite.close());
+  sqlite.exec(`
+    WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 2000)
+    INSERT INTO ai_chat_messages (
+      id, chat_id, role, sequence, content, status, practice_context_json,
+      client_message_id, created_at, updated_at
+    )
+    SELECT 'message-' || n, 'chat-a', CASE WHEN n % 2 = 1 THEN 'user' ELSE 'assistant' END,
+      n, 'Part ' || n, 'complete', '[]', 'old-' || ((n + 1) / 2),
+      '2026-08-29T10:00:00.000Z', '2026-08-29T10:00:00.000Z'
+    FROM seq
+  `);
+  const summary = await chatRepository.getChatSummary(USER.subject, "chat-a");
+  assert.equal(summary.messageCount, 2000);
+  assert.equal(summary.preview, "Part 2000");
+  assert.deepEqual(summaryWork(database.statements), { messages: 1, targets: 1, previews: 1 });
+  database.resetStatementCount();
+
+  const generation = await prepareGeneration(fixture, []);
+  assert.ok(generation.pendingAssistant.id);
+  t.diagnostic(`Generation preparation used ${database.statementCount} SQL statements`);
+  assert.ok(database.statementCount <= 23, "A first turn should not add SQL requests");
+  assert.deepEqual(summaryWork(database.statements), { messages: 0, targets: 0, previews: 0 });
+});
 
 test("a full tool budget and an uncertain failure stay far below D1 Free's query limit", async () => {
   for (const terminal of ["complete", "failed"]) {

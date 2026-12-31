@@ -1141,6 +1141,26 @@ test("canonical history is ordered, bounded, and excludes unfinished assistant r
   assert.equal(bounded.at(-1).content, "answer 45");
 });
 
+test("generation reads current preferences and keeps every ownership check on the public methods", async () => {
+  const { repository, sqlite } = createFixture();
+  const chat = await repository.createChat("user-a", { explanationLanguage: "de" });
+  const input = { clientMessageId: "private", content: "Try.", practiceContext: [] };
+  assert.deepEqual(await repository.getGenerationSettings("user-a", chat.id), {
+    explanationLanguage: "de", preferredName: "A",
+  });
+  sqlite.exec("UPDATE users SET preferred_name = 'Alex' WHERE id = 'user-a'");
+  assert.equal((await repository.getGenerationSettings("user-a", chat.id)).preferredName, "Alex");
+  assert.equal(await repository.getGenerationSettings("user-b", chat.id), null);
+  assert.equal(await repository.getChatSummary("user-b", chat.id), null);
+  for (const [user, id] of [["user-b", chat.id], ["user-a", "missing"]]) {
+    await assert.rejects(repository.getCurrentPracticeItems(user, id), hasCode("not_found"));
+    await assert.rejects(repository.replacePracticeItems(user, id, []), hasCode("not_found"));
+    await assert.rejects(repository.getCanonicalHistory(user, id), hasCode("not_found"));
+    await assert.rejects(repository.beginTurn(user, id, input), hasCode("not_found"));
+  }
+  assert.equal((await repository.getChatSummary("user-a", chat.id)).messageCount, 0);
+});
+
 test("beginTurn atomically creates one ordered pair and reuses a client id", async () => {
   const { repository, sqlite } = createFixture();
   const chat = await repository.createChat("user-a");

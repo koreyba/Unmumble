@@ -349,9 +349,9 @@ export function createAiChatRepository(
   }
 
   async function requireOwnedChat(userId: string, chatId: string) {
-    const chat = await ownedChat(userId, chatId);
+    const chat = await db.prepare(`SELECT 1 FROM ai_chats WHERE ${isOwnedChat}`)
+      .bind(chatId, userId).first();
     if (!chat) repositoryError("not_found", "Chat not found.");
-    return chat;
   }
 
   async function resolveTarget(userId: string, input: AiChatTargetInput): Promise<TargetDraft> {

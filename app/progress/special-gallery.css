@@ -1,0 +1,84 @@
+.special-tile, .special-summary button {
+  border: none;
+  border-radius: var(--radius-lg);
+  font: inherit;
+  color: var(--ink);
+  background: transparent;
+  cursor: pointer;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px;
+  font-size: 13px;
+  font-weight: 570;
+  letter-spacing: -.012em;
+  hyphens: auto;
+  text-wrap: balance;
+  @media (max-width: 360px) { font-size: 12px; }
+  line-height: 1.25;
+  gap: 7px;
+  overflow-wrap: anywhere;
+  &:disabled { cursor: default; }
+  &:focus-visible { outline: 2px solid var(--accent-ink); }
+}
+.special-emblem {
+  display: block;
+  width: min(100%, 64px);
+  aspect-ratio: 1;
+  position: relative;
+  > svg { display: block; filter: drop-shadow(0 3px 4px #15102b1a); }
+  b {
+    position: absolute;
+    bottom: 0;
+    right: -4px;
+    padding: 3px 5px;
+    background: var(--ink);
+    color: var(--paper);
+    font-size: 12px;
+    line-height: 1.2;
+    border-radius: 40px;
+    box-shadow: 0 0 0 2px var(--paper);
+    overflow-wrap: normal;
+  }
+  &[data-locked] {
+    b { background: var(--paper); color: var(--ink); padding: 4px; }
+    b svg { display: block; }
+  }
+}
+/* Only the resting tile is muted. The lock stays visible during a preview. */
+.special-tile:not(:hover, :focus-visible, :active) .special-emblem[data-locked] > svg {
+  filter: drop-shadow(0 3px 4px #15102b1a) grayscale(.85);
+  opacity: .46;
+}
+.special-sheet {
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    /* Keep hover lift and keyboard outlines inside the scrollable sheet. */
+    margin: 6px 0 8px;
+    .ui-button:first-child { white-space: normal; margin-inline-start: -10px; }
+    .ui-button:first-child svg { transform: rotate(180deg); }
+    .ui-button:last-child { flex: none; }
+  }
+  h2 { margin: 0; font-size: 21px; line-height: 1.15; letter-spacing: -.03em; }
+}
+.special-gallery {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  @media (max-width: 360px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .special-tile { padding: 12px 3px; background: var(--wash); }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .special-tile .special-emblem, .special-summary .special-emblem { transition: transform var(--duration-base) var(--ease-spring); }
+  .special-tile:enabled:hover .special-emblem, .special-summary button:hover .special-emblem { transform: translateY(-3px) rotate(-5deg); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .special-tile .special-emblem[data-locked] > svg {
+    transition: opacity var(--duration-base) var(--ease-out), filter var(--duration-base) var(--ease-out);
+  }
+}

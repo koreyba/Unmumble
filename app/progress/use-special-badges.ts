@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { SPECIAL_BADGE_LEASE_MS, isSpecialBadgeId, specialBadgeIds, type SpecialCollection } from "@/lib/progress/special-badges";
 
 const endpoint = "/api/progress/badges";
@@ -47,7 +47,8 @@ function reconcile(current: Collection | undefined, next: Collection | undefined
   // A correction to an earlier grant can lower the count of an active award.
   const pending = current.pending.map(award => {
     const same = next.grants.filter(grant => grant.badgeId === award.badgeId);
-    return { ...award, count: same.length - same.findIndex(grant => grant.grantId === award.grantId) };
+    const count = same.length - same.findIndex(grant => grant.grantId === award.grantId);
+    return count === award.count ? award : { ...award, count };
   });
   return { ...current, grants: next.grants, pending };
 }
@@ -58,34 +59,81 @@ export function useSpecialBadges(accountId: string | undefined, visit: number) {
   const [data, setData] = useState<Collection>();
   const [paused, setPaused] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
-  const reload = useCallback(() => setRetry(value => value + 1), []);
+  const request = useRef<(verified?: boolean) => void>(undefined);
+  const refresh = useCallback(() => request.current?.(), []);
+
   useEffect(() => {
-    if (!accountId || accountId.startsWith("demo:") || document.visibilityState !== "visible") return;
+    if (!accountId || accountId.startsWith("demo:")) return;
     const controller = new AbortController();
     const { signal } = controller;
-    // Wait for the next verified session and collection before resuming the queue.
+    let timer: number;
+    let loading = false;
+    let waitingForSession = false;
+    let revisit = false;
+
+    async function load() {
+      if (!accountId || waitingForSession || document.visibilityState !== "visible") return;
+      loading = true;
+      try {
+        const next = await claim(accountId, signal);
+        if (signal.aborted) return;
+        const now = Date.now();
+        setData(current => reconcile(current, next, now));
+        setFailed(false);
+        if (!waitingForSession && !revisit) setPaused(false);
+      } catch {
+        // A temporary outage must not discard an active lease or close the sheet.
+        // Auth failures return undefined from claim and clear the collection above.
+        if (!signal.aborted) setFailed(true);
+      } finally {
+        loading = false;
+        if (revisit && !signal.aborted) {
+          revisit = false;
+          void load();
+        }
+      }
+    }
+
+    // One claim can reserve the whole queue. Never cancel it just to start
+    // another on focus, re-connection, or a concurrent return from the background.
+    function schedule(verified = false) {
+      if (verified) waitingForSession = false;
+      if (waitingForSession || document.visibilityState !== "visible") return;
+      if (loading) {
+        // A grant or account switch can postdate the in-flight snapshot.
+        // Coalesce all such signals into one follow-up read.
+        revisit = true;
+        return;
+      }
+      window.clearTimeout(timer);
+      if (verified) void load();
+      else timer = window.setTimeout(load, 100);
+    }
     function pause() {
-      controller.abort();
+      window.clearTimeout(timer);
+      waitingForSession = true;
       setPaused(true);
     }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) refresh();
+    }
+    request.current = schedule;
     document.addEventListener("visibilitychange", pause);
-    void claim(accountId, signal).then(next => {
-      if (signal.aborted) return;
-      const now = Date.now();
-      setData(current => reconcile(current, next, now));
-      setFailed(false);
-      setPaused(false);
-    }).catch(() => {
-      if (signal.aborted) return;
-      setData(undefined);
-      setFailed(true);
-    });
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    window.addEventListener("pageshow", restore);
     return () => {
       controller.abort();
+      window.clearTimeout(timer);
+      request.current = undefined;
       document.removeEventListener("visibilitychange", pause);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("pageshow", restore);
     };
-  }, [accountId, visit, retry]);
+  }, [accountId, refresh]);
 
-  return { data, failed, paused, reload };
+  useEffect(() => { request.current?.(true); }, [accountId, visit]);
+
+  return { data, failed: failed && !data, paused, reload: refresh };
 }

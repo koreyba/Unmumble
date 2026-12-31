@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
 import { useTranslate } from "@/app/components/interface-language";
-import { BottomSheet, Button, Field, Notice, SelectInput, Spinner, TextInput } from "@/app/components/ui";
+import { BottomSheet, Button, Field, Notice, PlusIcon, Spinner, TextInput } from "@/app/components/ui";
+import { BadgeSheet, BadgeTile } from "@/app/progress/special-gallery";
 import { SpecialBadgeArt } from "@/app/progress/special-art";
 import { specialBadgeIds, specialBadges, type SpecialBadgeId } from "@/lib/progress/special-badges";
 import type { OwnerBadgeCommand, OwnerGrant } from "@/lib/progress/special-store";
@@ -10,6 +11,7 @@ import type { Profile } from "@/lib/subscriptions/directory";
 import { AdminConflict, requestAdmin } from "./request";
 
 type Change = { action: "grant" } | { action: "revoke" | "reissue"; grant: OwnerGrant };
+type Panel = "picker" | { badge: SpecialBadgeId; change?: Change };
 type Outcome = "cancel" | "refresh" | "conflict";
 
 function stamp(iso: string) {
@@ -55,13 +57,17 @@ function AwardSheet({ change, profile, badge, count, close }: Readonly<{
   return <BottomSheet open onClose={cancel} title={t("special.admin." + label)}
     subtitle={[profile.email || profile.name, profile.id].filter(Boolean).join(" · ")}>
     <form className="access-stack" onSubmit={submit}>
-      <div>
-        <strong>{t("special." + badge)}</strong>
-        {change.action !== "grant" && <p className="access-note">{stamp(change.grant.awardedAt)} · {change.grant.reason ?? t("special.admin.automatic")}</p>}
-        <p>{t("special.admin.result", { count: count + (revoke ? -1 : 1) })}</p>
+      <div className="access-actions member-award">
+        <span className="member-badge"><SpecialBadgeArt id={badge} /></span>
+        <div>
+          <strong>{t("special." + badge)}</strong>
+          {change.action !== "grant" && <p className="access-note">{stamp(change.grant.awardedAt)} · {change.grant.reason ?? t("special.admin.automatic")}</p>}
+          <p>{t("special.admin.result", { count: count + (revoke ? -1 : 1) })}</p>
+        </div>
       </div>
       <Field label={t("special.admin.reason")} htmlFor="award-reason">
-        <TextInput id="award-reason" name="reason" required maxLength={240} pattern=".*\S.*" readOnly={busy || retry} />
+        <TextInput id="award-reason" name="reason" required maxLength={240} pattern=".*\S.*" readOnly={busy || retry}
+          defaultValue={change.action === "grant" ? t("special.admin.manual") : ""} />
       </Field>
       {retry && <Notice tone="danger">{t("special.admin.retry")}</Notice>}
       <div className="ui-sheet__actions">
@@ -74,41 +80,116 @@ function AwardSheet({ change, profile, badge, count, close }: Readonly<{
   </BottomSheet>;
 }
 
+function AwardHistory({ history, change }: Readonly<{
+  history: OwnerGrant[]; change: (command: Change) => void;
+}>) {
+  const t = useTranslate();
+  return <ol className="access-stack member-award-history">
+    {history.map(grant => <li className="access-actions member-award" key={grant.grantId}>
+      <div>
+        <strong>{stamp(grant.awardedAt)}</strong>
+        <p>{grant.reason ?? t("special.admin.automatic")}</p>
+        {grant.source === "owner" && <small className="access-note">{grant.actor}</small>}
+        {grant.revokedAt && <>
+          <p>{t("special.admin.revoked")} · {stamp(grant.revokedAt)} · {grant.revokeReason}</p>
+          <small className="access-note">{grant.revokedBy}</small>
+        </>}
+      </div>
+      {!grant.revokedAt && <Button size="sm" quietDanger onClick={() => change({ action: "revoke", grant })}>
+        {t("special.admin.revoke")}
+      </Button>}
+      {grant.revokedAt && !grant.replaced && <Button size="sm" onClick={() => change({ action: "reissue", grant })}>
+        {t("special.admin.reissue")}
+      </Button>}
+    </li>)}
+  </ol>;
+}
+
+function BadgeControls({ profile, grants, initialBadge, panel, show, close, updating }: Readonly<{
+  profile: Profile; grants: OwnerGrant[]; initialBadge?: SpecialBadgeId;
+  panel?: Panel; show: (panel: Panel) => void; close: (outcome: Outcome) => void; updating: boolean;
+}>) {
+  const t = useTranslate();
+  const counts = new Map<SpecialBadgeId, number>();
+  for (const grant of grants) {
+    if (!grant.revokedAt) counts.set(grant.badgeId, (counts.get(grant.badgeId) ?? 0) + 1);
+  }
+  // Pin the directory filter without hiding the rest of the learner's collection.
+  const owned = [...counts];
+  owned.sort(([a], [b]) => Number(b === initialBadge) - Number(a === initialBadge));
+
+  function open(event: MouseEvent<HTMLButtonElement>, next: Panel) {
+    event.currentTarget.focus({ preventScroll: true });
+    show(next);
+  }
+
+  function pick(badge: SpecialBadgeId) {
+    const revoked = !counts.has(badge) && grants.some(grant => grant.badgeId === badge);
+    show(revoked ? { badge } : { badge, change: { action: "grant" } });
+  }
+  const cancel = () => close("cancel");
+  const selected = panel === "picker" ? undefined : panel;
+  return <>
+    <Button size="sm" variant="primary" disabled={updating} onClick={event => open(event, "picker")}>
+      <PlusIcon size={16} />{t("special.admin.add")}
+    </Button>
+    {owned.length > 0 && <div className="special-gallery member-collection" aria-busy={updating}>
+      {owned.map(([id, count]) => (
+        <BadgeTile key={id} id={id} count={count} disabled={updating} onClick={event => open(event, { badge: id })} />
+      ))}
+    </div>}
+    {panel === "picker" && <BadgeSheet title={t("special.admin.add")} close={cancel}>
+      <div className="special-gallery member-picker">
+        {specialBadgeIds.map(id => <BadgeTile picker key={id} id={id} count={counts.get(id) ?? 0} onClick={() => pick(id)} />)}
+      </div>
+    </BadgeSheet>}
+    {selected && !selected.change && <BadgeSheet title={t("special." + selected.badge)} close={cancel}>
+      <div className="access-stack">
+        <div className="access-actions">
+          <span className="member-badge"><SpecialBadgeArt id={selected.badge} /></span>
+          {specialBadges[selected.badge].counted && <Button size="sm"
+            onClick={() => show({ badge: selected.badge, change: { action: "grant" } })}>
+            {t("special.admin.again")}
+          </Button>}
+        </div>
+        <AwardHistory history={grants.filter(grant => grant.badgeId === selected.badge)}
+          change={change => show({ badge: selected.badge, change })} />
+      </div>
+    </BadgeSheet>}
+    {selected?.change && <AwardSheet profile={profile} badge={selected.badge} count={counts.get(selected.badge) ?? 0}
+      change={selected.change} close={close} />}
+  </>;
+}
+
 export function AccountBadges({ profile, initialBadge, refreshAccount }: Readonly<{
   profile: Profile; initialBadge?: SpecialBadgeId; refreshAccount: () => void;
 }>) {
   const t = useTranslate();
-  const [badge, setBadge] = useState<SpecialBadgeId>(initialBadge ?? "betaTester");
   const [grants, setGrants] = useState<OwnerGrant[]>();
-  const [change, setChange] = useState<Change>();
+  const [panel, setPanel] = useState<Panel>();
+  const [updating, setUpdating] = useState(false);
   const [failed, setFailed] = useState(false);
   const [conflict, setConflict] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (change) return;
+    if (panel) return;
     const controller = new AbortController();
     const target = { id: profile.id, createdAt: profile.createdAt };
     requestAdmin<{ grants: OwnerGrant[] }>("badges", { action: "detail", target }, controller.signal)
       .then(data => {
         if (controller.signal.aborted) return;
         setGrants(data.grants);
+        setUpdating(false);
         setFailed(false);
       })
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
-  }, [profile, change, attempt]);
+  }, [profile, panel, attempt]);
 
-  const counts = new Map<SpecialBadgeId, number>();
-  for (const grant of grants ?? []) {
-    if (!grant.revokedAt) counts.set(grant.badgeId, (counts.get(grant.badgeId) ?? 0) + 1);
-  }
-  const count = counts.get(badge) ?? 0;
-  const history = grants?.filter(grant => grant.badgeId === badge) ?? [];
-  const canGrant = specialBadges[badge].counted || !history.length;
   function close(outcome: Outcome) {
-    setChange(undefined);
-    if (outcome !== "cancel") setGrants(undefined);
+    setPanel(undefined);
+    setUpdating(outcome !== "cancel");
     setConflict(outcome === "conflict");
     if (outcome === "conflict") refreshAccount();
   }
@@ -121,36 +202,8 @@ export function AccountBadges({ profile, initialBadge, refreshAccount }: Readonl
         {t("special.admin.error")}
       </Notice>}
       {!failed && !grants && <Spinner />}
-      {!failed && grants && <>
-        <div className="access-actions member-award">
-          <span className="member-badge"><SpecialBadgeArt id={badge} /></span>
-          <SelectInput value={badge} aria-label={t("special.admin.badge")}
-            onChange={event => setBadge(event.target.value as SpecialBadgeId)}>
-            {specialBadgeIds.map(id => <option value={id} key={id}>
-              {t("special." + id)}{counts.has(id) && (specialBadges[id].counted ? " ×" + counts.get(id) : " ✓")}
-            </option>)}
-          </SelectInput>
-          <Button size="sm" variant="primary" disabled={!canGrant} onClick={() => setChange({ action: "grant" })}>
-            {t(count && canGrant ? "special.admin.again" : "special.admin.grant")}
-          </Button>
-        </div>
-        {!!history.length && <ol className="access-stack">
-          {history.map(grant => <li className="access-actions member-award" key={grant.grantId}>
-            <div>
-              <strong>{stamp(grant.awardedAt)}</strong>
-              <p className="access-note">{grant.source === "automatic" ? t("special.admin.automatic")
-                : [grant.actor, grant.reason].join(" · ")}</p>
-              {grant.revokedAt && <p className="access-note">
-                {[t("special.admin.revoked"), stamp(grant.revokedAt), grant.revokedBy, grant.revokeReason].join(" · ")}
-              </p>}
-            </div>
-            {grant.revokedAt ? !grant.replaced &&
-              <Button size="sm" onClick={() => setChange({ action: "reissue", grant })}>{t("special.admin.reissue")}</Button>
-              : <Button size="sm" quietDanger onClick={() => setChange({ action: "revoke", grant })}>{t("special.admin.revoke")}</Button>}
-          </li>)}
-        </ol>}
-      </>}
+      {!failed && grants && <BadgeControls profile={profile} initialBadge={initialBadge} grants={grants}
+        panel={panel} show={setPanel} close={close} updating={updating} />}
     </div>
-    {change && <AwardSheet profile={profile} badge={badge} count={count} change={change} close={close} />}
   </section>;
 }

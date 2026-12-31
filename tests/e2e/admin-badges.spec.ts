@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { build } from "esbuild";
+import { specialBadgeIds } from "../../lib/progress/special-badges";
 
 const target = { id: "student", createdAt: "2026-02-01T10:00:00Z" };
 const profile = { ...target, name: "Student", email: "student@example.org" };
@@ -11,6 +12,7 @@ const award = {
 // The Worker authenticates /admin before any browser mocks run. Exercise its
 // gate in subscriptions.test.ts and mount the real client here with local data.
 let client: string;
+let css: string | undefined;
 test.beforeAll(async () => {
   const bundle = await build({
     stdin: { resolveDir: process.cwd(), loader: "tsx", contents: `
@@ -18,9 +20,11 @@ test.beforeAll(async () => {
       import Admin from "./app/admin/page";
       createRoot(document.getElementById("root")).render(<Admin />);
     ` },
-    bundle: true, write: false, jsx: "automatic", define: { "process.env": "{}", "process.env.NODE_ENV": '"production"' },
+    bundle: true, write: false, outdir: "memory", jsx: "automatic",
+    define: { "process.env": "{}", "process.env.NODE_ENV": '"production"' },
   });
-  client = bundle.outputFiles[0].text;
+  client = bundle.outputFiles.find(file => file.path.endsWith(".js"))!.text;
+  css = bundle.outputFiles.find(file => file.path.endsWith(".css"))?.text;
 });
 
 async function openDirectory(page: Page) {
@@ -29,6 +33,7 @@ async function openDirectory(page: Page) {
       <link rel="stylesheet" href="/app/globals.css?direct"><div id="root"></div>`,
   }));
   await page.goto("/directory-fixture");
+  if (css) await page.addStyleTag({ content: css });
   await page.addScriptTag({ content: client });
 }
 
@@ -48,57 +53,139 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-async function confirm(page: Page, count: number, reason: string) {
+async function confirm(page: Page, count: number, reason?: string) {
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(profile.email);
   await expect(dialog).toContainText("Awards after change · " + count);
-  await dialog.getByLabel("Private reason").fill(reason);
+  const field = dialog.getByLabel("Private reason");
+  if (reason) await field.fill(reason);
+  else await expect(field).toHaveValue("Manual award");
   await dialog.getByRole("button", { name: "Confirm change" }).click();
 }
 
-test("owner confirms a single grant, retries a lost reply and corrects that exact award", async ({ page }) => {
+test("owner adds two badges, retries a lost reply and corrects only the selected badge", async ({ page }) => {
   const revoked = { ...award, revokedAt: "2026-12-02T09:00:00Z", revokedBy: "owner", revokeReason: "Mistake" };
   const fresh = { ...award, reason: "Confirmed", grantId: crypto.randomUUID() };
-  const snapshots = [[], [award], [revoked], [fresh, { ...revoked, replaced: true }]];
+  const explorer = { ...award, badgeId: "explorer", grantId: crypto.randomUUID(), reason: "Manual award" };
+  const snapshots = [[], [award], [explorer, award], [explorer, revoked], [fresh, explorer, { ...revoked, replaced: true }]];
+  const commands = [
+    { action: "grant", badgeId: "betaTester", reason: "Beta" },
+    { action: "grant", badgeId: "explorer", reason: explorer.reason },
+    { action: "revoke", grantId: award.grantId, reason: "Mistake" },
+    { action: "reissue", grantId: award.grantId, reason: "Confirmed" },
+  ];
   let accepted = 0;
+  const operations = new Set<string>();
   let retry: unknown;
   await page.route("**/api/admin/badges", route => {
     const input = route.request().postDataJSON();
     expect(input.target).toEqual(target);
     if (input.action === "detail") return route.fulfill({ json: { grants: snapshots[accepted] } });
-    if (!retry) {
-      expect(input).toMatchObject({ action: "grant", badgeId: "betaTester", reason: "Beta", operationId: expect.any(String) });
-      retry = input;
-      return route.abort();
+    if (retry) {
+      expect(input).toEqual(retry);
+      retry = undefined;
+    } else {
+      expect(input).toEqual({ ...commands[accepted], target, operationId: expect.any(String) });
+      expect(operations.has(input.operationId)).toBe(false);
+      operations.add(input.operationId);
+      accepted++;
+      if (accepted === 1) {
+        // The server accepted the grant, but its response never arrived.
+        retry = input;
+        return route.abort();
+      }
     }
-    if (accepted === 0) expect(input).toEqual(retry);
-    else expect(input).toMatchObject({ action: accepted === 1 ? "revoke" : "reissue",
-      grantId: award.grantId, reason: accepted === 1 ? "Mistake" : "Confirmed" });
-    accepted++;
     return route.fulfill({ json: { ok: true } });
   });
   await openDirectory(page);
   await page.getByRole("link", { name: /student@example.org/ }).click();
   const panel = page.getByRole("region", { name: "Special badges" });
-  const button = panel.getByRole("button", { name: "Award badge" });
+  const button = panel.getByRole("button", { name: "Add badge" });
+  const dialog = page.getByRole("dialog");
+  const beta = panel.locator('button[data-badge="betaTester"]');
+  const other = panel.locator('button[data-badge="explorer"]');
+  const chooseBeta = dialog.locator('button[data-badge="betaTester"]');
   await button.click();
+  const gallery = dialog.locator("button.special-tile");
+  await expect(gallery).toHaveCount(10);
+  await expect(gallery.locator(".special-emblem > svg")).toHaveCount(10);
+  expect(await gallery.evaluateAll(tiles => tiles.map(tile => tile.getAttribute("data-badge")).sort()))
+    .toEqual([...specialBadgeIds].sort());
+  await chooseBeta.click();
+  await expect(dialog.getByLabel("Private reason")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(button).toBeFocused();
   expect(accepted).toBe(0);
   await button.click();
-  await expect(page.getByRole("dialog")).toContainText("Beta Tester");
+  await chooseBeta.click();
+  await expect(dialog).toContainText("Beta Tester");
   await confirm(page, 1, "Beta");
   await expect(page.getByLabel("Private reason")).toHaveJSProperty("readOnly", true);
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(button).toBeDisabled();
-  await panel.getByRole("button", { name: "Revoke award" }).click();
+  await expect(beta).toBeVisible();
+
+  await button.click();
+  await expect(chooseBeta).toBeDisabled();
+  await dialog.locator('button[data-badge="explorer"]').click();
+  await confirm(page, 1);
+  await expect(other).toBeVisible();
+  await expect(beta).toBeVisible();
+  await expect(panel.locator("button[data-badge]")).toHaveCount(2);
+
+  await beta.click();
+  await expect(dialog).not.toContainText(explorer.reason);
+  await dialog.getByRole("button", { name: "Revoke award" }).click();
   await confirm(page, 0, "Mistake");
-  await panel.getByRole("button", { name: "Reissue award" }).click();
+  await expect(beta).toHaveCount(0);
+  await expect(other).toBeVisible();
+  await button.click();
+  await chooseBeta.click();
+  await dialog.getByRole("button", { name: "Reissue award" }).click();
   await confirm(page, 1, "Confirmed");
-  await expect(panel).toContainText("Confirmed");
-  await expect(panel).toContainText("Mistake");
-  await expect(panel.getByRole("button", { name: "Reissue award" })).toHaveCount(0);
-  expect(accepted).toBe(3);
+  await expect(beta).toBeVisible();
+  await expect(other).toBeVisible();
+  await beta.click();
+  await expect(dialog).toContainText("Confirmed");
+  await expect(dialog).toContainText("Mistake");
+  await expect(dialog.getByRole("button", { name: "Reissue award" })).toHaveCount(0);
+  expect(accepted).toBe(commands.length);
+});
+
+test("owner sees the whole collection and can revoke just one counted occurrence", async ({ page }) => {
+  const all = specialBadgeIds.map(badgeId => ({ ...award, badgeId, grantId: crypto.randomUUID(), reason: "Original" }));
+  const extra = { ...award, badgeId: "coCreator", reason: "Second idea", awardedAt: "2026-12-02T09:00:00Z" };
+  let revoked = false;
+  await page.route("**/api/admin/badges", route => {
+    const input = route.request().postDataJSON();
+    if (input.action === "detail") {
+      const current = revoked ? { ...extra, revokedAt: "2026-12-03T09:00:00Z", revokedBy: "owner", revokeReason: "Duplicate" } : extra;
+      return route.fulfill({ json: { grants: [current, ...all] } });
+    }
+    expect(input).toMatchObject({ target, action: "revoke", grantId: extra.grantId, reason: "Duplicate" });
+    revoked = true;
+    return route.fulfill({ json: { ok: true } });
+  });
+  await openDirectory(page);
+  await page.getByRole("link", { name: /student@example.org/ }).click();
+  const panel = page.getByRole("region", { name: "Special badges" });
+  const owned = panel.locator("button[data-badge]:visible");
+  await expect(owned).toHaveCount(10);
+  const counted = panel.locator('button[data-badge="coCreator"]');
+  await expect(counted).toContainText("×2");
+  const history = page.getByRole("dialog");
+  await panel.getByRole("button", { name: "Add badge" }).click();
+  await expect(history.locator("button.special-tile:disabled")).toHaveCount(8);
+  await expect(history.locator('button[data-badge="coCreator"]')).toBeEnabled();
+  await expect(history.locator('button[data-badge="bugHunter"]')).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await counted.click();
+  await expect(history.getByRole("button", { name: "Revoke award" })).toHaveCount(2);
+  await history.getByRole("listitem").filter({ hasText: "Second idea" }).getByRole("button", { name: "Revoke award" }).click();
+  await confirm(page, 1, "Duplicate");
+  await expect(counted).toContainText("×1");
+  await expect(owned).toHaveCount(10);
+  expect(await owned.evaluateAll(tiles => tiles.map(tile => tile.getAttribute("data-badge")).sort()))
+    .toEqual([...specialBadgeIds].sort());
 });
 
 test("owner browses counted holders, refreshes a conflicting award and returns to the same page", async ({ page }) => {
@@ -124,11 +211,15 @@ test("owner browses counted holders, refreshes a conflicting award and returns t
   await filter.selectOption("bugHunter");
   await page.getByRole("button", { name: "Next" }).click();
   await page.getByRole("link", { name: /student@example.org/ }).click();
-  await expect(page.getByRole("combobox", { name: "Badge" })).toHaveValue("bugHunter");
+  const tile = page.getByRole("region", { name: "Special badges" }).locator('button[data-badge="bugHunter"]');
+  await tile.click();
   await page.getByRole("button", { name: "Award again" }).click();
   await confirm(page, 2, "Report");
   await expect(page.getByText(/account or award changed/)).toBeVisible();
+  await expect(tile).toContainText("×2");
+  await tile.click();
   await expect(page.getByText(/Latest report/)).toBeVisible();
+  await page.keyboard.press("Escape");
   await page.getByRole("link", { name: "Users" }).click();
   await expect(filter).toHaveValue("bugHunter");
   await expect(page.getByText("2 / 2")).toBeVisible();

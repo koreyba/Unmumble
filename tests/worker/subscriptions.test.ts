@@ -2,6 +2,10 @@
 import { createAiChatRepository } from "@/lib/ai-chat/repository";
 import { env } from "cloudflare:workers";
 import { applyD1Migrations, createExecutionContext, type D1Migration } from "cloudflare:test";
+import { POST as progress } from "@/app/api/progress/route";
+import { POST as studentBadges } from "@/app/api/progress/badges/route";
+import { specialBadgeIds, type SpecialCollection, type SpecialGrant } from "@/lib/progress/special-badges";
+import type { OwnerGrant } from "@/lib/progress/special-store";
 import { GET as vocabulary, POST as addWord } from "@/app/api/phrases/route";
 import { POST as translate } from "@/app/api/translate/route";
 import { GET as chatDetail } from "@/app/api/ai/chats/[chatId]/route";
@@ -20,7 +24,17 @@ import worker from "../../worker/index";
 import { subscriptionRequest } from "../../worker/subscriptions";
 import { createHash } from "node:crypto";
 
-vi.mock("vinext/server/app-router-entry", () => ({ default: { fetch: () => new Response("app") } }));
+// Route the authenticated learner requests to the actual handlers against the Owner's D1.
+vi.mock("vinext/server/app-router-entry", () => ({
+  default: {
+    fetch(request: Request) {
+      const path = new URL(request.url).pathname;
+      if (path === "/api/progress") return progress(request);
+      if (path === "/api/progress/badges") return studentBadges(request);
+      return new Response("app");
+    },
+  },
+}));
 const origin = "http://localhost:5173";
 const bindings = { ...env, BILLING_UI: "on" as "on" | "off", BILLING_MODE: "enforce", BILLING_ADMIN_ID: "owner", BILLING_MOCK: "local" };
 const api = "/api/subscription";
@@ -178,6 +192,74 @@ it("grants a secret badge by account, records corrections and lists active holde
     { revokedBy: "owner", revokeReason: "Correction", replaced: true },
   ]);
   expect((await inspect()).history).toHaveLength(0);
+});
+
+async function visitProgress(accountId: string) {
+  const snapshot = await send("/api/progress?timeZone=UTC&milestones=2", { accountId, claim: true });
+  expect(snapshot.status).toBe(200);
+  const response = await send("/api/progress/badges", { accountId, action: "claim", supported: specialBadgeIds });
+  expect(response.status).toBe(200);
+  return response.json<SpecialCollection>();
+}
+
+it("shows both grants immediately even when the previous celebration is still open", async () => {
+  const { target } = await inspect();
+  const grant = (badgeId: string) => send(badges, {
+    action: "grant", target, badgeId, reason: "Contribution", operationId: crypto.randomUUID(),
+  }, "owner");
+  expect((await grant("betaTester")).status).toBe(200);
+  const first = await visitProgress(target.id);
+  expect(first.pending).toMatchObject([{ badgeId: "betaTester" }]);
+  expect((await grant("bugHunter")).status).toBe(200);
+  const second = await visitProgress(target.id);
+  expect(second.grants).toMatchObject([{ badgeId: "bugHunter" }, first.grants[0]]);
+  expect(second.pending).toEqual([]);
+
+  const ack = await send("/api/progress/badges", {
+    accountId: target.id, action: "ack", leaseId: first.leaseId, grantId: first.pending[0].grantId,
+  });
+  expect(ack.status).toBe(200);
+  const next = await visitProgress(target.id);
+  expect(next.grants).toEqual(second.grants);
+  expect(next.pending).toEqual([{ ...second.grants[0], count: 1 }]);
+});
+
+it("keeps every distinct Owner grant on the same learner through subsequent grants and a targeted revoke", async () => {
+  const { target } = await inspect();
+  const accountId = target.id;
+  const adminAction = async (input: object) => {
+    const response = await send(badges, { target, ...input }, "owner");
+    expect(response.status).toBe(200);
+    return response;
+  };
+  const history = async () => {
+    const response = await adminAction({ action: "detail" });
+    return (await response.json<{ grants: OwnerGrant[] }>()).grants;
+  };
+
+  const expected: SpecialGrant[] = [];
+  for (const badgeId of specialBadgeIds) {
+    await adminAction({ action: "grant", badgeId, reason: "Contribution", operationId: crypto.randomUUID() });
+    const records = await history();
+    const { grantId, awardedAt } = records[0];
+    const grant: SpecialGrant = { badgeId, grantId, awardedAt, source: "owner" };
+    expected.unshift(grant);
+    expect(records).toMatchObject(expected.map(item => ({ ...item, revokedAt: null })));
+
+    const collection = await visitProgress(accountId);
+    expect(collection.grants).toEqual(expected);
+    expect(collection.pending).toEqual([{ ...grant, count: 1 }]);
+    const ack = await send("/api/progress/badges", { accountId, action: "ack", leaseId: collection.leaseId, grantId });
+    expect(ack.status).toBe(200);
+  }
+
+  const removed = expected.find(g => g.badgeId === "earlyAdopter")!;
+  await adminAction({ action: "revoke", grantId: removed.grantId, reason: "Correction", operationId: crypto.randomUUID() });
+  const retained = expected.filter(g => g.grantId !== removed.grantId);
+  const records = await history();
+  expect(records.filter(g => g.revokedAt)).toMatchObject([{ ...removed, revokedBy: "owner" }]);
+  expect(records.filter(g => !g.revokedAt)).toMatchObject(retained);
+  expect(await visitProgress(accountId)).toEqual({ grants: retained, pending: [] });
 });
 
 it("pins admin access to the configured subject, ignoring local overrides outside loopback", async () => {

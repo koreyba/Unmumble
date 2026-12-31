@@ -34,8 +34,8 @@ Use the [UI kit](../../ui-kit.md) in both themes and [Progress motion](../../../
 
 ## Owner controls on the web
 
-1. **Grant** — Open a learner from the [directory](../../../app/admin/page.tsx). In [Special badges](../../../app/admin/badges.tsx), select any released badge, including automatic and secret ones. Duplicate one-time grants are disabled. Counted badges offer **Award again**.
-2. **Revoke** — Select the mistaken occurrence by date and source. Preview the resulting count. Removing the last occurrence removes ownership. A deliberate reissue gets a fresh celebration.
+1. **Grant** — Open a learner from the [directory](../../../app/admin/page.tsx). Choose **Add badge** in [Special badges](../../../app/admin/badges.tsx). The [Progress picker](../../../app/progress/special-gallery.tsx) shows every released badge in colour, including automatic and secret ones. A check marks a one-time award the learner already has and prevents another grant. Counted badges show their current total. Confirm the selected badge with the editable private reason prefilled.
+2. **Revoke** — The account displays all owned badges together. Click one to see its history and, for counted badges, **Award again**. Select the mistaken occurrence by date and source. Preview the resulting count. Removing the last occurrence removes ownership. Open a fully revoked badge via **Add badge** to reissue it with a fresh celebration.
 3. **View holders** — Filter the directory by badge. Each current holder appears once with count and latest award date. Return to the same directory page from the account.
 
 For changes, confirm the account, badge, resulting count and private reason. Disable resubmission while saving. On conflict, refresh before confirming again. No count editor, badge creation, image upload or availability controls.

@@ -21,6 +21,10 @@ The [client](../../../app/progress/use-special-badges.ts) posts the account ID, 
 
 ## Owner flow
 
-Open **Admin → user → Special badges** and select a badge. Check the email, account ID, badge and resulting count. Enter a private reason and confirm. For a correction select the exact dated award, then **Revoke award**. **Reissue award** restores that occurrence. Retry an unconfirmed operation in the same sheet so it retains its original operation ID. The directory's badge filter lists current holders.
+Open **Admin → user → Special badges → Add badge**. Pick a badge from the [same gallery as Progress](../../../app/progress/special-gallery.tsx). Check the email, account ID, badge and resulting count. Accept or replace the private **Manual award** reason and confirm. All active badges remain visible together on the account. The directory's badge filter lists current holders.
+
+Open an owned badge for its dated history. Choose **Revoke award** on the exact occurrence to correct a mistake. If the last occurrence was revoked, find the badge under **Add badge** to reach **Reissue award**. Corrections require a reason. Retry an unconfirmed operation in the same sheet so it retains its original operation ID.
+
+Verify the result in **Progress → View all** or **Explore badges** on the same account and deployment. Preview and production have separate databases. Opening the gallery, returning focus, restoring the page from browser history or reconnecting refreshes ownership without repeating the full Progress claim. Other devices can see the new badge even while its celebration is reserved elsewhere.
 
 The [Owner UI](../../../app/admin/badges.tsx) posts to `/api/admin/badges` via the [existing Owner gate](../../../worker/subscriptions.ts). [Storage](../../../lib/progress/special-store.ts) derives the count from the journal. Both write paths use the same occurrence and correction rules. The client never sets a count.

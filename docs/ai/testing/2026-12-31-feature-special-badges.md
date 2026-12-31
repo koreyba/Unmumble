@@ -44,11 +44,16 @@ Stage 1 has automated coverage. Stages 2 and 3 describe future acceptance criter
 
 ### Owner and persistence
 
+- Grant Beta Tester and then Early Adopter to the same account. Verify both tiles after closing the picker. Add the remaining eight badges. Compare all grant IDs after each write via Owner detail and learner Progress against the same migrated D1. Revoke Early Adopter and verify the other nine IDs survive on both sides.
+- In the picker, check that previously awarded one-time badges are disabled and repeatable badges remain selectable. Cancel via Escape, check focus returns and confirm no write. Accept the default reason for a grant. Edit it for another. Select one dated repeat to revoke and restore it from history.
+
 - Grant and revoke any enabled badge through the web Owner panel. Include automatic and secret badges. Browse holders across pages with duplicate emails. Verify account ID, count and private audit reason. Ordinary users, guests, shared demos and stale sessions cannot administer badges or browse holders.
 - Retry a lost response with the same operation ID. Reject a changed payload. Concurrent duplicates produce one grant and one private `badge.awarded.v1` event keyed by `grantId`. A failed transaction produces neither. Revoke one occurrence twice. Expect one `badge.revoked.v1` referencing the grant. Other grants survive. Replaying a revoked trigger cannot restore it. An explicit Owner reissue creates one fresh grant.
 - Delete and recreate the account. No ownership, pending reveal or delayed award transfers. Badge records and events contain no raw chat text, audio or transcript. Learner responses omit owner notes, holder identities and unearned secrets. Acknowledging a reveal leaves the award event available for a future consumer. No notifications are sent.
 
 ### Learner experience
+
+- Keep Progress open during an Owner grant. Reopen the gallery, refocus the window, restore the page or reconnect. Check that the collection refreshes without reclaiming XP or interrupting an active celebration. Delay one request, grant another badge and open the gallery before the response arrives. One follow-up read must include both badges. Temporary network failure preserves the open collection. A session mismatch removes it.
 
 - Open Progress after a first grant and a counted repeat. Both show the award animation. The repeat animates the count on one tile. Queue multiple awards, dismiss midway and return. Only revealed awards are acknowledged. Withdrawn grants stay silent. Switching accounts clears pending UI.
 - Race two tabs and another device. Only one holds the display lease. Recover unacknowledged grants after expiry. Retrying acknowledgement, refreshing and reopening the collection cannot replay acknowledged celebrations.

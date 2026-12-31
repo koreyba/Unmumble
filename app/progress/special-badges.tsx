@@ -1,9 +1,10 @@
 import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useInterfaceLanguage, useTranslate } from "@/app/components/interface-language";
-import { BottomSheet, Button, ChevronRightIcon, CloseIcon, IconButton } from "@/app/components/ui";
+import { Button, ChevronRightIcon } from "@/app/components/ui";
 import { specialBadges, specialBadgeIds, type SpecialBadgeId, type SpecialGrant } from "@/lib/progress/special-badges";
 import { SpecialAwards } from "./special-awards";
 import { SpecialEmblem } from "./special-emblem";
+import { BadgeSheet, BadgeTile, badgeState } from "./special-gallery";
 import { useSpecialBadges } from "./use-special-badges";
 import "./special-badges.css";
 
@@ -15,25 +16,6 @@ function collection(grants: SpecialGrant[]) {
   const locked = specialBadgeIds.filter(id => !specialBadges[id].secret && !earned.includes(id));
   const tiles = [...earned, ...locked].map(id => ({ id, grants: grants.filter(grant => grant.badgeId === id) }));
   return { tiles, total: earned.length };
-}
-
-function badgeState(t: ReturnType<typeof useTranslate>, id: SpecialBadgeId, count: number) {
-  if (!count) return t("special.locked");
-  return specialBadges[id].counted ? t("special.count", { count }) : t("special.earned");
-}
-
-function BadgeTile({ tile: { id, grants }, open }: Readonly<{ tile: Tile; open: Open }>) {
-  const t = useTranslate();
-  const count = grants.length;
-  const name = t("special." + id);
-  const state = badgeState(t, id, count);
-  return (
-    <button className="special-tile" type="button" aria-label={name + " · " + state}
-      data-badge={id} onClick={event => open(event, id)}>
-      <SpecialEmblem id={id} count={count} />
-      {name}
-    </button>
-  );
 }
 
 function BadgeDetail({ tile: { id, grants } }: Readonly<{ tile: Tile }>) {
@@ -84,20 +66,14 @@ function CollectionSheet({ tiles, initial, close }: Readonly<{
     });
   }
   return (
-    <BottomSheet open onClose={close} label={tile ? t("special." + tile.id) : t("special.title")}>
-      <div className="special-sheet" ref={body}>
-        <header>
-          {tile ? <Button variant="ghost" pill onClick={back}><ChevronRightIcon size={16} />{t("special.back")}</Button>
-            : <h2>{t("special.title")}</h2>}
-          <IconButton variant="ghost" pill label={t("common.close")} onClick={close}><CloseIcon /></IconButton>
-        </header>
-        {tile ? <BadgeDetail tile={tile} /> : (
-          <div className="special-gallery">
-            {tiles.map(item => <BadgeTile key={item.id} tile={item} open={show} />)}
-          </div>
-        )}
-      </div>
-    </BottomSheet>
+    <BadgeSheet title={tile ? t("special." + tile.id) : t("special.title")} close={close}
+      panelRef={body} back={tile ? back : undefined}>
+      {tile ? <BadgeDetail tile={tile} /> : (
+        <div className="special-gallery">
+          {tiles.map(({ id, grants }) => <BadgeTile key={id} id={id} count={grants.length} onClick={event => show(event, id)} />)}
+        </div>
+      )}
+    </BadgeSheet>
   );
 }
 
@@ -109,6 +85,7 @@ export function SpecialBadges({ children, accountId, visit }: Readonly<{
   const [sheet, setSheet] = useState<{ initial?: SpecialBadgeId }>();
   const open: Open = (event, initial) => {
     event.currentTarget.focus({ preventScroll: true });
+    if (!initial) reload();
     setSheet({ initial });
   };
   const { tiles, total } = collection(data?.grants ?? []);
@@ -133,7 +110,9 @@ export function SpecialBadges({ children, accountId, visit }: Readonly<{
           </div>
           {total > 0 && (
             <div className="special-recent">
-              {tiles.slice(0, Math.min(3, total)).map(tile => <BadgeTile key={tile.id} tile={tile} open={open} />)}
+              {tiles.slice(0, Math.min(3, total)).map(({ id, grants }) => (
+                <BadgeTile key={id} id={id} count={grants.length} onClick={event => open(event, id)} />
+              ))}
             </div>
           )}
           <Button pill variant="soft" onClick={event => open(event)}>

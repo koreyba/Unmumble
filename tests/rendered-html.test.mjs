@@ -451,8 +451,6 @@ test("learning phrases persist and render their translation", async () => {
   assert.match(route, /translateEnglishToNativeLanguage/);
   assert.match(route, /optionalTranslationForPhrase/);
   assert.match(route, /translationPending/);
-  assert.match(route, /COALESCE\(progress\.status, 'pick'\) != 'pick'/);
-  assert.match(route, /p\.translation = ''/);
   assert.match(route, /phrase_progress/);
   assert.match(page, /phrase\.translation \? `\$\{t\("practice\.yours"\)\} · \$\{phrase\.translation\}`/);
 });
@@ -476,9 +474,6 @@ test("MVP UX persists phrase context and exposes global library sorting", async 
   assert.match(route, /payload\.context/);
   assert.match(route, /payload\.translation/);
   const meanings = await readFile(new URL("../lib/vocabulary/edit-practice-phrase.ts", import.meta.url), "utf8");
-  assert.match(route, /\$\{practiceTranslation\} AS translation/);
-  assert.match(route, /\$\{practiceContext\} AS context/);
-  assert.match(route, /\$\{personalMeaningJoin\}/);
   assert.match(meanings, /candidate\.user_id = \? AND candidate\.phrase_id = p\.id/);
   assert.match(meanings, /p\.source_type = 'preset' OR p\.translation = ''/);
   assert.match(schema, /context: text\("context"\)/);

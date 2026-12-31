@@ -1,12 +1,13 @@
 import { getD1 } from "@/db";
-import { getCurrentUser, LEGACY_OWNER_EMAIL, unauthorizedResponse } from "@/lib/auth";
-import { mapPhraseRows, type CatalogJoinedRow } from "@/lib/catalog/catalog-api";
+import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
+import { readPhraseDetail, readPhraseList } from "@/lib/vocabulary/phrase-list-query";
+import { detailResponse, listResponse } from "./phrase-response";
 import {
   createVocabularyRepository,
   VocabularyRepositoryError,
 } from "@/lib/vocabulary/repository";
 import { normalizeVocabularyMeaning, VOCABULARY_LIMITS } from "@/lib/vocabulary/contracts";
-import { cardGroupGuard, editPracticePhrase, personalMeaningJoin, practiceContext, practiceTranslation, readPracticePhrase } from "@/lib/vocabulary/edit-practice-phrase";
+import { cardGroupGuard, editPracticePhrase, readPracticePhrase } from "@/lib/vocabulary/edit-practice-phrase";
 import { readPracticeCards, savePracticeCards } from "@/lib/vocabulary/practice-cards";
 import { findCard, storageKey } from "@/lib/vocabulary/card-match";
 import { DeepLError, translateEnglishToNativeLanguage } from "@/lib/deepl";
@@ -15,107 +16,6 @@ import { cleanText, parseClientUpdatedAt, practiceStatuses } from "@/lib/vocabul
 import { parsePracticeMoves, reorderPracticeCards } from "@/lib/vocabulary/practice-order";
 
 export const dynamic = "force-dynamic";
-
-type EmbeddedExampleRow = {
-  example_id: string | null;
-  example_phrase_id: string | null;
-  example_provider: "youglish" | "tatoeba" | null;
-  example_external_id: string | null;
-  example_query: string | null;
-  example_caption: string | null;
-  example_accent: string | null;
-  example_metadata: string | null;
-  example_created_at: string | null;
-};
-
-type ExampleMetadata = {
-  sentenceId?: string;
-  author?: string;
-  license?: string;
-  attributionUrl?: string;
-};
-
-function parseExampleMetadata(value: string | null): ExampleMetadata {
-  if (!value) return {};
-  try {
-    const parsed = JSON.parse(value) as Record<string, unknown>;
-    return {
-      ...(typeof parsed.sentenceId === "string" ? { sentenceId: parsed.sentenceId } : {}),
-      ...(typeof parsed.author === "string" ? { author: parsed.author } : {}),
-      ...(typeof parsed.license === "string" ? { license: parsed.license } : {}),
-      ...(typeof parsed.attributionUrl === "string" ? { attributionUrl: parsed.attributionUrl } : {}),
-    };
-  } catch {
-    return {};
-  }
-}
-
-function publicUser(user: Awaited<ReturnType<typeof getCurrentUser>>) {
-  if (!user) return null;
-  return {
-    id: user.subject,
-    email: user.email,
-    name: user.name,
-    legacyStateAvailable: user.email === LEGACY_OWNER_EMAIL,
-  };
-}
-
-function embeddedExamples(rows: EmbeddedExampleRow[]) {
-  return rows.flatMap((row) => row.example_id && row.example_phrase_id && row.example_provider && row.example_external_id && row.example_query
-    ? [{
-        id: row.example_id,
-        phrase_id: row.example_phrase_id,
-        provider: row.example_provider,
-        external_id: row.example_external_id,
-        query: row.example_query,
-        caption: row.example_caption || "",
-        accent: row.example_accent || "",
-        metadata: parseExampleMetadata(row.example_metadata),
-        created_at: row.example_created_at || "",
-      }]
-    : []);
-}
-
-export async function backfillTranslations(userId: string, request: Request) {
-  try {
-    const db = getD1();
-    const missing = await db.prepare(`
-      SELECT p.id, p.text, p.source_type
-      FROM phrases AS p
-      LEFT JOIN phrase_progress AS progress
-        ON progress.phrase_id = p.id AND progress.user_id = ?
-      WHERE (p.source_type = 'preset' OR p.owner_id = ?)
-        AND COALESCE(progress.status, 'pick') != 'pick'
-        AND progress.practice_meaning_id IS NULL
-        AND p.translation = ''
-        AND NOT EXISTS (
-          SELECT 1
-          FROM phrase_meanings AS meaning
-          WHERE meaning.user_id = ? AND meaning.phrase_id = p.id
-        )
-      ORDER BY p.updated_at ASC
-    `).bind(userId, userId, userId).all<{
-      id: string;
-      text: string;
-      source_type: "preset" | "custom";
-    }>();
-    if (!missing.results.length) return;
-
-    for (let offset = 0; offset < missing.results.length; offset += 50) {
-      const rows = missing.results.slice(offset, offset + 50);
-      const translations = await translateEnglishToNativeLanguage(rows.map((row) => row.text), "", { request });
-      for (const [index, row] of rows.entries()) {
-        await savePracticeCards(db, userId, [{
-          text: row.text, translation: translations[index], automatic: true, sourceId: row.id,
-        }]);
-      }
-    }
-  } catch (error) {
-    if (error instanceof DeepLError && (error.code === "plan_required" || error.code === "quota_exhausted"
-      || error.code === "unsupported_language")) return;
-    console.error("Phrase translation backfill failed:", error);
-  }
-}
 
 async function translationForPhrase(text: string, existing = "", request?: Request) {
   if (existing) return existing;
@@ -149,34 +49,6 @@ function containsCatalogMetadata(payload: Record<string, unknown>) {
   return catalogMetadataFields.some((field) => Object.hasOwn(payload, field));
 }
 
-const phraseProjection = `
-  SELECT
-    p.id, p.text, p.pattern, p.ipa,
-    ${practiceTranslation} AS translation,
-    ${practiceContext} AS context,
-    p.source_type, p.catalog_order,
-    COALESCE(progress.status, 'pick') AS status, progress.practice_meaning_id,
-    p.created_at, COALESCE(progress.updated_at, p.updated_at) AS updated_at,
-    analysis.kind AS analysis_kind,
-    analysis.rank AS analysis_rank,
-    analysis.pattern AS analysis_pattern,
-    analysis.ipa AS analysis_ipa,
-    analysis.search_query AS analysis_search_query,
-    analysis.alternate_query AS analysis_alternate_query,
-    CASE WHEN count(mechanisms.mechanism) > 0
-      THEN json_group_array(json_array(mechanisms.mechanism, mechanisms.display_order))
-      ELSE '[]'
-    END AS mechanisms_json
-  FROM phrases AS p
-  LEFT JOIN phrase_progress AS progress
-    ON progress.phrase_id = p.id AND progress.user_id = ?
-  ${personalMeaningJoin}
-  LEFT JOIN catalog_phrase_analysis AS analysis
-    ON analysis.phrase_id = p.id AND analysis.active = 1
-  LEFT JOIN phrase_mechanisms AS mechanisms
-    ON mechanisms.phrase_id = p.id
-`;
-
 export async function GET(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
@@ -185,70 +57,11 @@ export async function GET(request: Request) {
     const db = getD1();
     const phraseId = cleanText(new URL(request.url).searchParams.get("id")).slice(0, 120);
     if (phraseId) {
-      const result = await db.prepare(`${phraseProjection}
-        WHERE p.id = ? AND (p.source_type = 'preset' OR p.owner_id = ?)
-        GROUP BY p.id
-      `).bind(user.subject, user.subject, phraseId, user.subject).all<CatalogJoinedRow>();
-      const examples = await db.prepare(`
-        SELECT
-          id AS example_id,
-          phrase_id AS example_phrase_id,
-          provider AS example_provider,
-          external_id AS example_external_id,
-          query AS example_query,
-          caption AS example_caption,
-          accent AS example_accent,
-          metadata AS example_metadata,
-          created_at AS example_created_at
-        FROM phrase_examples
-        WHERE user_id = ? AND phrase_id = ?
-        ORDER BY created_at DESC
-      `).bind(user.subject, phraseId).all<EmbeddedExampleRow>();
-      return Response.json({
-        phrases: mapPhraseRows(result.results),
-        examples: embeddedExamples(examples.results),
-        user: publicUser(user),
-      });
+      const { rows, examples } = await readPhraseDetail(db, user.subject, phraseId);
+      return detailResponse(user, rows, examples);
     }
-
-    const result = await db.prepare(`${phraseProjection}
-      WHERE p.source_type = 'preset' OR p.owner_id = ?
-      GROUP BY p.id
-      ORDER BY
-        CASE WHEN COALESCE(progress.status, 'pick') = 'pick' THEN 0 ELSE 1 END,
-        CASE WHEN COALESCE(progress.status, 'pick') = 'pick' THEN p.catalog_order END ASC,
-        p.updated_at DESC
-    `).bind(user.subject, user.subject, user.subject).all<CatalogJoinedRow & { practice_meaning_id: string | null }>();
-    const phrases = mapPhraseRows(result.results);
-    if (new URL(request.url).searchParams.get("export") === "words") {
-      const words = phrases.filter(row => row.status !== "pick")
-        .map(({ text, translation, context, status }) => ({ text, translation, context, status }));
-      return Response.json({ words }, { headers: {
-        "Cache-Control": "private, no-store",
-        "Content-Disposition": 'attachment; filename="unmumble-words.json"',
-      } });
-    }
-    const needsBackfill = result.results.some((row) =>
-      row.status !== "pick" && !row.translation && row.practice_meaning_id === null);
-    const body = JSON.stringify({ phrases, user: publicUser(user) });
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
-    const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);
-    const etag = `W/"phrases-${user.subject}-${hash}"`;
-    const cacheHeaders: Record<string, string> = {
-      "Cache-Control": "private, no-cache",
-      ETag: etag,
-    };
-    if (needsBackfill) {
-      cacheHeaders["X-Unmumble-Backfill"] = "1";
-    } else if (request.headers.get("if-none-match") === etag) {
-      return new Response(null, { status: 304, headers: cacheHeaders });
-    }
-    return new Response(body, {
-      headers: {
-        ...cacheHeaders,
-        "Content-Type": "application/json",
-      },
-    });
+    const rows = await readPhraseList(db, user.subject);
+    return await listResponse(request, user, rows);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Could not load phrases.";
     return Response.json({ error: message }, { status: 500 });

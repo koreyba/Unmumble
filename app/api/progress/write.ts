@@ -1,4 +1,4 @@
-import { readBoundedJsonObject } from "@/lib/ai-chat/contracts";
+import { hasJsonContentType, readBoundedJsonObject } from "@/lib/http/request";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
 import { isSharedDemo } from "@/lib/progress/store";
 import { privateJson, requireSameOrigin } from "../practice-memory/shared";
@@ -9,7 +9,7 @@ export async function readProgressWrite(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
   if (isSharedDemo(user.subject)) return privateJson({ error: "Shared demo is read-only." }, 403);
-  if (!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type") ?? "")) {
+  if (!hasJsonContentType(request)) {
     return privateJson({ error: "JSON required." }, 415);
   }
   const body = await readBoundedJsonObject(request, 2048);

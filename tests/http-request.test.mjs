@@ -1,14 +1,32 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { AI_CHAT_LIMITS, readBoundedJsonObject } from "../lib/ai-chat/contracts.ts";
+import * as chat from "../lib/ai-chat/contracts.ts";
+import { hasJsonContentType, hasSameOrigin, readBoundedJsonObject } from "../lib/http/request.ts";
 
 const request = (body, headers) => new Request("https://example.test/", {
   method: "POST", body, headers, duplex: "half",
 });
 const tooLarge = { ok: false, error: { code: "request_too_large", status: 413 } };
 
+test("the chat contract exposes the same HTTP functions as other endpoints", () => {
+  assert.equal(chat.readBoundedJsonObject, readBoundedJsonObject);
+  assert.equal(chat.hasSameOrigin, hasSameOrigin);
+});
+
+test("accepts application/json with optional parameters but no other media types", () => {
+  for (const [type, accepted] of [
+    ["application/json", true],
+    ["Application/JSON; charset=utf-8", true],
+    ["application/json-patch+json", false],
+    ["application/json ; charset=utf-8", false],
+    ["text/plain", false],
+  ]) {
+    assert.equal(hasJsonContentType(request("{}", { "Content-Type": type })), accepted, type);
+  }
+});
+
 test("the chat reader keeps its byte limit and rejects an oversized declaration before consuming the body", async () => {
-  const body = "{}".padEnd(AI_CHAT_LIMITS.bodyBytes, " ");
+  const body = "{}".padEnd(chat.AI_CHAT_LIMITS.bodyBytes, " ");
   assert.deepEqual(await readBoundedJsonObject(request(body)), { ok: true, value: {} });
   assert.deepEqual(await readBoundedJsonObject(request(body + " ")), tooLarge);
   const declared = request("{}", { "Content-Length": "4097" });

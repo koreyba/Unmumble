@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { appSessionCookie, hashAppSessionToken, issueAppSession, resolveAppSession } from "@/lib/app-session";
 import { d1AppSessionStore } from "@/lib/d1-app-sessions";
-import { readBoundedJsonObject } from "@/lib/ai-chat/contracts";
+import { hasJsonContentType, hasSameOrigin, readBoundedJsonObject } from "@/lib/http/request";
 
 const token = /^[a-zA-Z0-9_-]{43}$/;
 const encoder = new TextEncoder();
@@ -14,8 +14,7 @@ export async function demoAccess(request: Request, db: D1Database, expected?: st
   const headers = { "Cache-Control": "no-store" };
   const reject = (status: number) => Response.json({ error: "Demo sign-in unavailable" }, { headers, status });
   if (!expected || !token.test(expected)) return reject(404);
-  if (request.method !== "POST" || request.headers.get("Origin") !== new URL(request.url).origin
-    || !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type") || "")) return reject(403);
+  if (request.method !== "POST" || !hasSameOrigin(request) || !hasJsonContentType(request)) return reject(403);
   const body = await readBoundedJsonObject(request, 512);
   if (!body.ok) return reject(body.error.status);
   const input = body.value;

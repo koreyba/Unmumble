@@ -1,5 +1,5 @@
 import { getD1 } from "@/db";
-import { readBoundedJsonObject } from "@/lib/ai-chat/contracts";
+import { readBoundedJsonObject } from "@/lib/http/request";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
 import { normalizeName, preferredName, type NameFields } from "@/lib/preferred-name";
 import { privateJson, requireSameOrigin } from "../../practice-memory/shared";

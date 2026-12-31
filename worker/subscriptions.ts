@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { readBoundedJsonObject } from "@/lib/ai-chat/contracts";
+import { hasJsonContentType, hasSameOrigin, readBoundedJsonObject } from "@/lib/http/request";
 import { isSpecialBadgeId, type SpecialBadgeId } from "@/lib/progress/special-badges";
 import { BADGE_HOLDER_PAGE_SIZE, changeOwnerBadge, listBadgeHolders, readOwnerBadges } from "@/lib/progress/special-store";
 import { accountAiCosts } from "@/lib/subscriptions/ai-costs";
@@ -226,8 +226,7 @@ async function checkExample(env: BillingEnv, user: string, body: Record<string, 
 
 async function subscriptionPost(request: Request, url: URL, env: BillingEnv, user: string, mock: boolean) {
   if (request.method !== "POST") return reject(405, "POST required.");
-  if (request.headers.get("Origin") !== url.origin ||
-      !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type") || "")) return reject(403, "Invalid origin or content type.");
+  if (!hasSameOrigin(request) || !hasJsonContentType(request)) return reject(403, "Invalid origin or content type.");
   const data = await readBoundedJsonObject(request, 4096);
   if (!data.ok) return reject(data.error.status, "Invalid request.");
   if (url.pathname === adminPath) return admin(env, user, data.value, mock);

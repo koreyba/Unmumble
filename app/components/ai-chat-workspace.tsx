@@ -53,7 +53,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
     }
     document.addEventListener("keydown", closeSidebarOnEscape);
     return () => document.removeEventListener("keydown", closeSidebarOnEscape);
-  }, [sidebarOpen]);
+  }, [sidebarOpen, setSidebarOpen]);
 
   // Stop capture before navigation or an overlay hides its controls.
   const composerCovered = sidebarOpen || creating || Boolean(openingChatId) || Boolean(manage);

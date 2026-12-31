@@ -12,6 +12,9 @@ const chatComponentUrls = [
   new URL("../app/components/ai-chat/use-chat-navigation.ts", import.meta.url),
   new URL("../app/components/ai-chat/use-chat-actions.ts", import.meta.url),
   new URL("../app/components/ai-chat/chat-list.tsx", import.meta.url),
+  new URL("../app/components/ai-chat/use-turn-recovery.ts", import.meta.url),
+  new URL("../app/components/ai-chat/use-turn-state.ts", import.meta.url),
+  new URL("../app/components/ai-chat/use-turn-transport.ts", import.meta.url),
   new URL("../lib/ai-chat/client-http.ts", import.meta.url),
 ];
 const selectionActionsUrl = new URL("../app/components/ai-chat-selection-actions.tsx", import.meta.url);

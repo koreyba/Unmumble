@@ -61,14 +61,19 @@ export function useWorkspaceData({
       if (controller.signal.aborted) return;
       setViewer(data.viewer);
       setPhrases(data.phrases);
-      if (surface === "practice") void loadReviewBoard();
     } catch (reason) {
       if (controller.signal.aborted) return;
-      if (reason instanceof Error && reason.message === "repeat.accountChanged") onAccountChange();
-      else setError(reason instanceof Error ? reason.message : "Could not load account phrases.");
+      if (reason instanceof Error && reason.message === "repeat.accountChanged") {
+        onAccountChange();
+        return;
+      }
+      setError(reason instanceof Error ? reason.message : "Could not load account phrases.");
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
+    // A tab switch during this request waits for the account check. Review
+    // can still serve the queue if only the phrase list was unavailable.
+    if (surface === "practice") void loadReviewBoard();
   }, [accountFetch, loadReviewBoard, onAccountChange, surface]);
 
   useEffect(() => {

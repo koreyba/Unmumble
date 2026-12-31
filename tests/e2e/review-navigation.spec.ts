@@ -82,3 +82,29 @@ test("opening Review while the badge is loading keeps the newer board", async ({
   await expect(page.locator(".repeat-due .repeat-rating-btn")).toHaveCount(4);
   expect(loads).toEqual(["count-v1", "queue-v1"]);
 });
+
+test("Review still loads when the phrase list fails while the learner switches tabs", async ({ page }) => {
+  await stubAccount(page);
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  await page.route("**/api/phrases", async route => {
+    started.resolve();
+    await release.promise;
+    return route.fulfill({ status: 503, json: { error: "List unavailable" } });
+  });
+  const calls: string[] = [];
+  await page.route("**/api/practice-memory**", route => {
+    calls.push(route.request().headers()["x-practice-board"]);
+    return route.fulfill({ json: makeReviewBoard({ problematic: [], upcoming: [] }) });
+  });
+  await page.goto("/practice?tab=learning_now");
+  await started.promise;
+  try {
+    await page.getByRole("tab", { name: /Review/ }).click();
+  } finally {
+    release.resolve();
+  }
+  await expect(page.getByRole("alert")).toContainText("List unavailable");
+  await expect(page.locator(".repeat-due [data-phrase-id='p-due']")).toBeVisible();
+  expect(calls).toEqual(["queue-v1"]);
+});

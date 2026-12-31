@@ -70,4 +70,14 @@ it("reloads the learner's queue once, without traversing review history or other
   expect(result.results).toEqual([{ n: board.dueToday.length }]);
   expect(result.meta.rows_written).toBe(0);
   expect(result.meta.rows_read).toBeLessThanOrEqual(4);
+
+  const due = await recordPracticeReviews(db, "queue", [
+    { phraseId: "a01", rating: "good" }, { phraseId: "a02", rating: "again" },
+  ], new Date("2025-12-30T12:00:00Z"));
+  expect(due.recorded).toBe(2);
+  await db.prepare("UPDATE phrase_progress SET status = 'learnt' WHERE user_id = 'queue' AND phrase_id = 'a02'").run();
+  const active = await reviewCountQuery(db, "queue", snapshot.today).all<{ n: number }>();
+  expect(active.results).toEqual([{ n: 1 }]);
+  expect(active.meta.rows_read).toBeLessThanOrEqual(12);
+  expect(active.meta.rows_written).toBe(0);
 });

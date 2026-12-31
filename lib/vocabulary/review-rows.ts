@@ -21,13 +21,17 @@ export const scheduleKeys = [
 ] as const satisfies readonly (keyof PracticeStateRow)[];
 
 export const stateKeys = [...scheduleKeys, "fsrs_stability", "fsrs_difficulty"] as const;
-export type CandidateRow = QueueCard & PracticeStateRow;
 
-export function rowToState(row: CandidateRow): PracticeStateRow {
-  if (stateKeys.some(key => row[key] == null)) {
+export type ScheduledRow = QueueCard & { schedule: string; fsrs_stability: number; fsrs_difficulty: number };
+
+export function unpackSchedule(row: ScheduledRow) {
+  const values = JSON.parse(row.schedule) as unknown[];
+  if (values.length !== scheduleKeys.length || values.includes(null) || row.fsrs_stability == null || row.fsrs_difficulty == null) {
     throw new Error(`Corrupt phrase_practice_state row for ${row.phrase_id}.`);
   }
-  return row;
+  const state = { fsrs_stability: row.fsrs_stability, fsrs_difficulty: row.fsrs_difficulty } as PracticeStateRow;
+  for (const [i, key] of scheduleKeys.entries()) (state as Record<string, unknown>)[key] = values[i];
+  return state;
 }
 
 export function rowToCard(row: QueueCard): ReviewCard {

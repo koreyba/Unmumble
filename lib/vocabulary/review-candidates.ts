@@ -3,7 +3,7 @@ import { clampLimit, isFirstLearningState, presentPracticeSummary, type Practice
 import { localDayBoundsIso } from "./page-filters.ts";
 import { compareDueItems, type PracticeReviewCategory } from "./review-board.ts";
 import { practicedRowsQuery, unpracticedCountQuery, unpracticedRowsQuery } from "./review-queries.ts";
-import { rowToState, type CandidateRow, type QueueCard } from "./review-rows.ts";
+import { unpackSchedule, type ScheduledRow, type QueueCard } from "./review-rows.ts";
 
 type PracticeCandidateReason = "recent_again" | "due" | "due_learned" | "new";
 
@@ -34,6 +34,34 @@ function projectCandidate(
     reason,
     practice,
   };
+}
+
+type RankedCard = {
+  row: QueueCard;
+  phraseId: string;
+  category: PracticeReviewCategory;
+  practice: PracticeSummary;
+  firstLearning: boolean;
+};
+
+function compare(a: RankedCard, b: RankedCard) {
+  if (a.category !== b.category) return a.category === "learning" ? -1 : 1;
+  return compareDueItems(a, b);
+}
+
+// At most 20 ranked items. Keep the existing comparator and insert after
+// ties. A SQL LIMIT here would lose high-priority cards later in the scan.
+function keepBest(best: RankedCard[], item: RankedCard, limit: number) {
+  if (best.length === limit && compare(item, best[limit - 1]) >= 0) return;
+  let index = best.length;
+  while (index && compare(item, best[index - 1]) < 0) index--;
+  best.splice(index, 0, item);
+  if (best.length > limit) best.pop();
+}
+
+function asCandidate({ row, category, practice }: RankedCard) {
+  const reason = category === "learned" ? "due_learned" : practice.lastRating === "again" ? "recent_again" : "due";
+  return projectCandidate(row, category, reason, practice);
 }
 
 export async function getReviewCandidates(
@@ -86,34 +114,21 @@ export async function getReviewCandidates(
     ? await db.batch([dueQuery, newCountQuery, newRowsQuery])
     : await db.batch([dueQuery, newCountQuery]);
 
-  const dueLearning: Array<{ candidate: ReviewCandidate; phraseId: string; practice: PracticeSummary; firstLearning: boolean }> = [];
-  const dueLearned: Array<{ candidate: ReviewCandidate; phraseId: string; practice: PracticeSummary; firstLearning: boolean }> = [];
-
-  for (const row of dueResult.results as CandidateRow[]) {
+  const best: RankedCard[] = [];
+  let dueLearning = 0;
+  let dueLearned = 0;
+  for (const row of dueResult.results as ScheduledRow[]) {
     const mappedCategory = vocabularyCategoryFromStatus(row.status);
     if (mappedCategory === "to_learn") continue;
-    const state = rowToState(row);
-    const summary = presentPracticeSummary(state, now);
-    const firstLearning = isFirstLearningState(state);
-    if (mappedCategory === "learning") {
-      dueLearning.push({
-        candidate: projectCandidate(row, "learning", state.last_rating === "again" ? "recent_again" : "due", summary),
-        phraseId: row.phrase_id,
-        practice: summary,
-        firstLearning,
-      });
-    } else {
-      dueLearned.push({
-        candidate: projectCandidate(row, "learned", "due_learned", summary),
-        phraseId: row.phrase_id,
-        practice: summary,
-        firstLearning,
-      });
-    }
+    if (mappedCategory === "learning") dueLearning++;
+    else dueLearned++;
+    const state = unpackSchedule(row);
+    keepBest(best, {
+      row, category: mappedCategory, phraseId: row.phrase_id,
+      practice: presentPracticeSummary(state, now),
+      firstLearning: isFirstLearningState(state),
+    }, limit);
   }
-
-  dueLearning.sort(compareDueItems);
-  dueLearned.sort(compareDueItems);
 
   const newTotal = Number((newCountResult.results[0] as { n: number } | undefined)?.n ?? 0);
   const newCandidates: ReviewCandidate[] = includeNew && newRowsResult
@@ -124,13 +139,12 @@ export async function getReviewCandidates(
   return {
     evaluatedAt: nowIso,
     candidates: [
-      ...dueLearning.map(entry => entry.candidate),
-      ...dueLearned.map(entry => entry.candidate),
+      ...best.map(asCandidate),
       ...newCandidates,
     ].slice(0, limit),
     counts: {
-      dueLearning: dueLearning.length,
-      dueLearned: dueLearned.length,
+      dueLearning,
+      dueLearned,
       newLearning: category === "learned" ? 0 : newTotal,
       ...(category === "learned" ? { newLearned: newTotal } : {}),
     },

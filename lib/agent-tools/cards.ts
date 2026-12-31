@@ -3,8 +3,8 @@ import {
   VOCABULARY_LEGACY_MEANING_ID, type VocabularyCategory, type VocabularyPageCursor, type VocabularyStatus,
 } from "@/lib/vocabulary/contracts";
 import {
-  personalMeaningJoin, practiceContext, practiceMeaningId, practiceTranslation,
-} from "@/lib/vocabulary/edit-practice-phrase";
+  activeFields, personalMeaningJoin, practiceMeaningId,
+} from "@/lib/vocabulary/card-projection";
 import { pageFilterSql, type PageFilters } from "@/lib/vocabulary/page-filters";
 import { readPhraseDetail } from "@/lib/vocabulary/phrase-detail";
 import { getPracticeSummary } from "@/lib/vocabulary/spaced-repetition";
@@ -40,8 +40,7 @@ export async function readCardPage(db: D1Database, userId: string, input: CardPa
     WITH cards AS (
       SELECT p.id AS phraseId, p.text, p.source_type AS sourceType, progress.status,
              progress.created_at AS addedAt, progress.updated_at AS updatedAt,
-             ${practiceTranslation} AS translation,
-             CASE WHEN progress.practice_meaning_id = '' THEN '' ELSE ${practiceContext} END AS context,
+             ${activeFields},
              ${practiceMeaningId} AS personalId,
              fallback_meaning.normalized_translation AS normalized, p.pattern, p.ipa
       FROM phrase_progress progress JOIN phrases p ON p.id = progress.phrase_id

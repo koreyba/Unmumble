@@ -4,7 +4,7 @@ import {
 } from "./contracts.ts";
 import { findCard, storageKey, translationKey, translationMatch, type TranslationMatch } from "./card-match.ts";
 import { cardGroupGuard, readPracticeCards, type PracticeCard } from "./edit-practice-phrase.ts";
-import { VocabularyRepositoryError } from "./repository.ts";
+import { VocabularyRepositoryError } from "./repository-validation.ts";
 
 export { readPracticeCards };
 export type CardInput = {

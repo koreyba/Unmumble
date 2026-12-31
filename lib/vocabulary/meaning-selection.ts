@@ -1,5 +1,5 @@
 import { scopedLegacyMeaningId, VOCABULARY_LEGACY_MEANING_ID, type VocabularyEntry } from "./contracts.ts";
-import { personalMeaningJoin, practiceMeaningId, selectionSnapshot } from "./edit-practice-phrase.ts";
+import { personalMeaningJoin, practiceMeaningId, selectionSnapshot } from "./card-projection.ts";
 
 type Target = { id: string; translation: string; context: string };
 

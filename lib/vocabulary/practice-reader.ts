@@ -1,3 +1,4 @@
+import { visiblePhrase, type MeaningRow } from "./saved-meanings.ts";
 import {
   VOCABULARY_LEGACY_MEANING_ID,
   normalizeVocabularyMeaning,
@@ -46,19 +47,6 @@ type VocabularyPracticeReaderOptions = {
   meaningsPerTarget: number;
 };
 
-type PhraseRow = {
-  id: string;
-  text: string;
-  translation: string;
-  context: string;
-};
-
-type MeaningRow = {
-  id: string;
-  translation: string;
-  context: string;
-};
-
 type PracticeItemRow = {
   item_id: string;
   phrase_id: string | null;
@@ -83,20 +71,11 @@ export function createVocabularyPracticeReader(
   db: D1Database,
   options: VocabularyPracticeReaderOptions,
 ) {
-  async function visiblePhrase(userId: string, phraseId: string) {
-    return db.prepare(`
-      SELECT id, text, translation, context
-      FROM phrases
-      WHERE id = ? AND (source_type = 'preset' OR owner_id = ?)
-      LIMIT 1
-    `).bind(phraseId, userId).first<PhraseRow>();
-  }
-
   async function resolveSavedTarget(
     userId: string,
     input: VocabularySavedPracticeTarget,
   ): Promise<VocabularyPracticeTargetDraft> {
-    const phrase = await visiblePhrase(userId, input.phraseId);
+    const phrase = await visiblePhrase(db, userId, input.phraseId);
     if (!phrase) invalidTarget("Saved target is not visible.");
     if (input.meaningMode !== "selected") {
       return {

@@ -2,7 +2,7 @@ import { getD1 } from "@/db";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
 import { getTodayProgress } from "@/lib/progress/today";
 import { INVALID_TIME_ZONE_ERROR } from "@/lib/vocabulary/page-filters";
-import { getReviewBoard, recordPracticeReviews } from "@/lib/vocabulary/spaced-repetition";
+import { recordPracticeReviews } from "@/lib/vocabulary/spaced-repetition";
 import { boardAfterCommit } from "./after-commit";
 import { isRating, privateJson, readBoundedId, readErrorContext, readTimeZone, requireSameOrigin, reviewRequest } from "./shared";
 
@@ -24,8 +24,7 @@ export async function GET(request: Request) {
       return privateJson({ error: timeZone.error }, 400);
     }
 
-    const board = await getReviewBoard(getD1(), user.subject, new Date(), timeZone.value);
-    return privateJson(board);
+    return privateJson(await client.readBoard(getD1(), user.subject, new Date(), timeZone.value));
   } catch (error) {
     console.error("Practice memory GET failed:", error);
     return privateJson({ error: "Could not load review queue." }, 500);
@@ -71,7 +70,7 @@ export async function POST(request: Request) {
       return privateJson({ error: item?.error || "Could not save review." }, status);
     }
     const [board, progress] = await Promise.all([
-      boardAfterCommit(db, user.subject, now, timeZone.value, client.requestId),
+      boardAfterCommit(db, user.subject, now, timeZone.value, client),
       // The review is already saved. Optional feedback must never turn it into a failed write.
       getTodayProgress(db, user.subject, item, timeZone.value, now).catch(() => undefined),
     ]);

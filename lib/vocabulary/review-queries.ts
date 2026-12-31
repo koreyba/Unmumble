@@ -23,6 +23,27 @@ export function queueRowsQuery(db: D1Database, userId: string) {
   `).bind(userId, userId);
 }
 
+const practicedCards = `
+    FROM phrase_practice_state AS state
+    JOIN phrase_progress AS progress
+      ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
+    JOIN phrases AS p ON p.id = progress.phrase_id`;
+const dueFilter = `
+    WHERE state.user_id = ?
+      AND state.next_review_at < ?
+      AND state.last_practiced_at < ?
+      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)`;
+
+// Other Practice tabs only show the due badge. No card text, meanings or history.
+export function reviewCountQuery(db: D1Database, userId: string, today: { startIso: string; endIso: string }) {
+  return db.prepare(`
+    SELECT COUNT(*) AS n
+    ${practicedCards}
+    ${dueFilter}
+      AND progress.status = 'learning_now'
+  `).bind(userId, today.endIso, today.startIso);
+}
+
 export function practicedRowsQuery(
   db: D1Database,
   userId: string,
@@ -33,15 +54,9 @@ export function practicedRowsQuery(
   return db.prepare(`
     SELECT ${cardFields}, state.fsrs_stability, state.fsrs_difficulty,
            json_array(${scheduleSql}) AS schedule
-    FROM phrase_practice_state AS state
-    JOIN phrase_progress AS progress
-      ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
-    JOIN phrases AS p ON p.id = progress.phrase_id
+    ${practicedCards}
     ${personalMeaningJoin}
-    WHERE state.user_id = ?
-      AND state.next_review_at < ?
-      AND state.last_practiced_at < ?
-      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+    ${dueFilter}
       AND progress.status IN (${placeholders})
   `).bind(
     userId,

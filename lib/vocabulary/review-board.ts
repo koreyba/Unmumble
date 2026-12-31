@@ -6,10 +6,9 @@ import {
   presentPracticeSummary,
   previewNextReviewDays,
   type PracticeRating,
-  type PracticeStateRow,
+  type ReviewState,
   type PracticeSummary,
 } from "./fsrs-engine.ts";
-import { localDayBoundsIso } from "./page-filters.ts";
 
 const PRACTICE_DEBOUNCE_MS = 20 * 60 * 1000;
 
@@ -72,19 +71,19 @@ export function compareDueItems(
 }
 
 // Exclude cards already practiced today so 25h/26h DST fall-back days do not keep rated cards in Review today.
-export function isDueToday(state: PracticeStateRow, today: { startIso: string; endIso: string }): boolean {
+export function isDueToday(state: ReviewState, today: { startIso: string; endIso: string }): boolean {
   return state.next_review_at < today.endIso && state.last_practiced_at < today.startIso;
 }
 
 /** Sorts saved cards into the Review sections. `unpracticed` keeps the order it is given in. */
-export function buildReviewBoard({ practiced, unpracticed, autoMoveToLearned, now, timeZone }: {
-  practiced: ReadonlyArray<{ card: ReviewCard; state: PracticeStateRow }>;
+export function buildReviewBoard({ practiced, unpracticed, autoMoveToLearned, now, today, deferPreviews }: {
+  practiced: ReadonlyArray<{ card: ReviewCard; state: ReviewState }>;
   unpracticed: readonly ReviewCard[];
   autoMoveToLearned: boolean;
   now: Date;
-  timeZone: string;
+  today: { startIso: string; endIso: string };
+  deferPreviews?: boolean;
 }): ReviewBoard {
-  const dueWindow = localDayBoundsIso(timeZone, now);
   const dueTodayEntries: Array<{ item: ReviewBoardItem; phraseId: string; practice: PracticeSummary; firstLearning: boolean }> = [];
   const problematic: ReviewBoardItem[] = [];
   const upcoming: ReviewBoardItem[] = [];
@@ -92,7 +91,7 @@ export function buildReviewBoard({ practiced, unpracticed, autoMoveToLearned, no
   // Every first learning card is previewed from the same fresh FSRS state.
   // Cache only within this board and give each caller its own values.
   let initialDays: ReviewBoardItem["nextDays"];
-  function preview(state: PracticeStateRow, firstLearning: boolean) {
+  function preview(state: ReviewState, firstLearning: boolean) {
     if (!firstLearning) return previewNextReviewDays(state, now);
     if (isSamePracticeSession(state.last_practiced_at, now)) return { again: 1, hard: 1, good: 1, easy: 1 };
     initialDays ??= previewNextReviewDays(state, now);
@@ -109,10 +108,18 @@ export function buildReviewBoard({ practiced, unpracticed, autoMoveToLearned, no
       ...card,
       category,
       problematic: isProblematic,
-      nextDays: preview(state, firstLearning),
+      nextDays: deferPreviews ? undefined : preview(state, firstLearning),
       practice,
     };
-    if (isDueToday(state, dueWindow)) {
+    if (deferPreviews) {
+      // All four buttons share one projection, calculated on reveal in the browser.
+      let days: ReviewBoardItem["nextDays"];
+      Object.defineProperty(item, "nextDays", {
+        enumerable: true,
+        get: () => days ??= preview(state, firstLearning),
+      });
+    }
+    if (isDueToday(state, today)) {
       dueTodayEntries.push({ item, phraseId: card.phraseId, practice, firstLearning });
     } else if (isProblematic) {
       problematic.push(item);

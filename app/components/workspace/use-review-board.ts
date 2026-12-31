@@ -1,12 +1,18 @@
-import { reviewAccountHeaders } from "@/lib/vocabulary/review-request";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { reviewAccountHeaders, type ReviewCount } from "@/lib/vocabulary/review-request";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { PhraseChange } from "./review-action-types";
 import { readReviewPosition, type ReviewMove } from "./review-position";
-import { getBrowserTimeZone, practiceMemoryUrl, requestPracticeJson } from "./practice-memory-client";
+import { readReviewBoard, readReviewCount } from "./review-board-client";
+import { requestPracticeJson } from "./practice-memory-client";
 import type { ReviewBoard } from "@/lib/vocabulary/spaced-repetition";
 
-export function useReviewBoard(accountId: string | undefined, onAccountChange: () => void) {
-  const [reviewBoard, setReviewBoard] = useState<ReviewBoard | null>(null);
+export function useReviewBoard(accountId: string | undefined, onAccountChange: () => void, reviewOpen: boolean) {
+  const [reviewData, setReviewBoard] = useState<ReviewBoard | ReviewCount | null>(null);
+  const reviewBoard = reviewData && "dueToday" in reviewData ? reviewData : null;
+  const reviewCount = reviewData && "dueCount" in reviewData ? reviewData.dueCount : reviewBoard?.dueToday.length;
+  // A save started on another tab may finish after the learner opens Review.
+  const reviewOpenRef = useRef(reviewOpen);
+  useLayoutEffect(() => { reviewOpenRef.current = reviewOpen; }, [reviewOpen]);
   const [reviewLoading, setReviewLoading] = useState(false);
   const [reviewError, setReviewError] = useState("");
   const [writing, setWriting] = useState(false);
@@ -29,7 +35,7 @@ export function useReviewBoard(accountId: string | undefined, onAccountChange: (
     return true;
   }, [onAccountChange]);
 
-  const loadReviewBoard = useCallback(async () => {
+  const loadReviewBoard = useCallback(async (mode?: "open") => {
     if (!mounted.current) return;
     boardAbortRef.current?.abort();
     const controller = new AbortController();
@@ -43,10 +49,15 @@ export function useReviewBoard(accountId: string | undefined, onAccountChange: (
         cache: "no-store", signal: controller.signal,
         headers: accountId ? reviewAccountHeaders(accountId) : undefined,
       } as const;
-      const data = await requestPracticeJson<ReviewBoard>(practiceMemoryUrl(getBrowserTimeZone()), init, "repeat.loadError");
-      if (!Array.isArray(data.dueToday)) {
-        throw new Error("repeat.loadError");
+      if (accountId && mode !== "open" && !reviewOpenRef.current && !pendingMove.current) {
+        const count = await readReviewCount(init, accountId);
+        if (seq !== boardRequestSeqRef.current) return;
+        if (!reviewOpenRef.current) {
+          setReviewBoard(count);
+          return;
+        }
       }
+      const data = await readReviewBoard(init, accountId);
       if (seq !== boardRequestSeqRef.current) return;
       const card = pendingMove.current;
       if (card) {
@@ -100,7 +111,7 @@ export function useReviewBoard(accountId: string | undefined, onAccountChange: (
   }, []);
 
   const patchReviewBoard = useCallback((patch: (current: ReviewBoard) => ReviewBoard) => {
-    setReviewBoard((current) => current && patch(current));
+    setReviewBoard(current => current && "dueToday" in current ? patch(current) : current);
     // A load that started before this change may not include it, so ask again.
     if (boardLoadingRef.current) void loadReviewBoard();
   }, [loadReviewBoard]);
@@ -115,7 +126,7 @@ export function useReviewBoard(accountId: string | undefined, onAccountChange: (
   }, []);
 
   return {
-    reviewBoard, reviewError, reviewLoading, handleReviewBoardChange, loadReviewBoard,
+    reviewBoard, reviewCount, evaluatedAt: reviewData?.evaluatedAt, reviewError, reviewLoading, handleReviewBoardChange, loadReviewBoard,
     patchReviewBoard, requestReview, writing, invalidateReview, setReviewBoard, setReviewError,
   };
 }

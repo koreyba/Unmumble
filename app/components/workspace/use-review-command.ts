@@ -2,16 +2,18 @@ import { useEffect, useRef, useState } from "react";
 import type { InvalidateReview, PhraseChange } from "./review-action-types";
 import { readReviewPosition, type ReviewMove } from "./review-position";
 import type { TodayProgress } from "@/lib/progress/today";
-import { reviewAccountHeaders, REVIEW_REQUEST_HEADER } from "@/lib/vocabulary/review-request";
+import { reviewAccountHeaders, reviewBoardHeaders, REVIEW_REQUEST_HEADER } from "@/lib/vocabulary/review-request";
 import type { PracticeRating, ReviewBoard } from "@/lib/vocabulary/spaced-repetition";
+import type { ReviewSnapshot } from "@/lib/vocabulary/review-snapshot";
+import { decodeReviewReply } from "./review-board-client";
 import { getBrowserTimeZone, practiceMemoryUrl, PracticeRequestError, type requestPracticeJson } from "./practice-memory-client";
 
 export type EventSnapshot = { rating: PracticeRating; errorContext: string };
 
-type Reply = {
+type Reply<Board = ReviewBoard> = {
   receipt?: { requestId: string };
   refreshBoard?: boolean;
-  board?: ReviewBoard;
+  board?: Board;
   progress?: TodayProgress;
   result?: {
     debounced?: boolean;
@@ -57,15 +59,16 @@ export function useReviewCommand(
     const path = method === "POST" ? "/api/practice-memory" : "/api/practice-memory/history";
     let reply: Reply | undefined;
     try {
-      reply = await request<Reply>(path, {
+      const response = await request<Reply<ReviewBoard | ReviewSnapshot>>(path, {
         // A tab change may cancel reconciliation, never an already dispatched write.
         method,
         headers: {
-          ...headers, "Content-Type": "application/json",
+          ...(accountId && reviewBoardHeaders(accountId)), "Content-Type": "application/json",
           ...(requestId ? { [REVIEW_REQUEST_HEADER]: requestId } : {}),
         },
         body: JSON.stringify(body),
       }, error);
+      reply = await decodeReviewReply(response);
     } catch (reason) {
       const rejected = reason instanceof PracticeRequestError
         && reason.status >= 400 && reason.status < 500 && reason.status !== 408;
@@ -96,6 +99,7 @@ export function useReviewCommand(
       let position;
       try {
         const init = { cache: "no-store", signal, headers } as const;
+        // Use the full response for recovery, even when the queue decoder failed to load.
         board = await request<ReviewBoard>(practiceMemoryUrl(getBrowserTimeZone()), init, error);
         if (!Array.isArray(board.dueToday)) throw new Error(error);
         if (signal.aborted) return;

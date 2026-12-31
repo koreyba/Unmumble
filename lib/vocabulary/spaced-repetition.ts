@@ -5,7 +5,7 @@ export { listPracticeHistory, deletePracticeEvent, restorePracticeEvent,
   type PracticeHistoryEntry, type PracticeHistoryCursor } from "./practice-history.ts";
 
 export { getReviewCandidates } from "./review-candidates.ts";
-export { getReviewBoard } from "./review-queue.ts";
+export { getReviewBoard, getReviewCount, getReviewSnapshot } from "./review-queue.ts";
 export { getUpcomingReviews, type UpcomingReviewCursor } from "./upcoming-reviews.ts";
 export type { ReviewBoard, ReviewBoardItem, ReviewNewItem } from "./review-board.ts";
 

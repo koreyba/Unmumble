@@ -29,8 +29,8 @@ beforeEach(() => {
   upstream = { headers: { "Cache-Control": "public, max-age=0", ETag: '"v1"' } };
 });
 
-function send(path: string, init?: RequestInit) {
-  return worker.fetch(new Request(origin + path, init), bindings, createExecutionContext());
+function send(path: string, init?: RequestInit, config = bindings) {
+  return worker.fetch(new Request(origin + path, init), config, createExecutionContext());
 }
 
 it("revalidates public HTML and caches only the designated asset classes", async () => {
@@ -94,6 +94,9 @@ it("applies the same HTTP validation before dispatching either Owner API", async
   for (const path of ["/api/admin/subscriptions", "/api/admin/badges"]) {
     const headers = { cookie, origin, "Content-Type": "application/json; charset=utf-8" };
     expect((await send(path)).status, path).toBe(401);
+    const denied = await send(path, { headers }, { ...bindings, BILLING_ADMIN_ID: "another" });
+    expect(denied.status, path).toBe(403);
+    expect(await denied.json()).toEqual({ error: "Owner access required." });
     expect((await send(path, { headers })).status, path).toBe(405);
     const post = (body: string, extra: Record<string, string> = {}) => send(path, { method: "POST", headers: { ...headers, ...extra }, body });
     expect((await post("{}", { "Content-Type": "text/plain" })).status, path).toBe(403);

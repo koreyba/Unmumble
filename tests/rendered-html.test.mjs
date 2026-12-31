@@ -2,6 +2,7 @@ import english from "../locales/en.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
+import { JSDOM } from "jsdom";
 import { readGlobalStyles } from "./helpers/styles.mjs";
 import { readSettingsSource, readVideosSource, readWorkspaceSource } from "./helpers/sources.mjs";
 
@@ -136,8 +137,9 @@ test("YouGlish uses a direct phrase query and Tatoeba tracks stay random", async
   assert.match(schema, /export const phraseExamples/);
   assert.match(schema, /metadata: text\("metadata"\)/);
   assert.match(page, /buildTrainerHref\(phrase\.id, phrase\.text/);
-  const inlineScript = trainer.match(/<script>([\s\S]+)<\/script>/)?.[1];
-  assert.ok(inlineScript);
+  const { document } = new JSDOM(trainer).window;
+  const inlineScript = document.querySelector("script:not([src]):not([type])")?.textContent;
+  assert.ok(inlineScript?.includes("fetchYouglish("));
   assert.doesNotThrow(() => new Function(inlineScript));
 });
 

@@ -3,54 +3,40 @@
 import "../styles/workspace.css";
 import "../styles/library-focus.css";
 import "../styles/repeat.css";
-import { LockedFeature } from "@/app/components/subscription-panel";
-import { useTranslate } from "@/app/components/interface-language";
-import { type CSSProperties, useEffect, useRef, useState } from "react";
-import { GuestSignInLink } from "@/app/components/default-account-widget";
-import { PracticePhraseGrid } from "@/app/components/practice-phrase-grid";
-import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
-import { SiteNavigation } from "@/app/components/site-navigation";
-import { Button, ButtonLink, ChipButton, CloseIcon, EmptyState, ListSkeleton, Notice, PlayIcon } from "@/app/components/ui";
-import { CatalogGroup } from "@/app/components/workspace/catalog-group";
-import { FilterPanel, FocusSortButton, MechanismHelp, mechanismChips } from "@/app/components/workspace/filter-panel";
-import { LibraryToolbar } from "@/app/components/workspace/library-toolbar";
-import {
-  buildTrainerHref,
-  phraseDetail,
-  practiceTabs,
-  type Phrase,
-  type PhraseStatus,
-} from "@/app/components/workspace/model";
-import { PhraseOptionsSheet } from "@/app/components/workspace/phrase-options-sheet";
-import { PhraseEditor } from "@/app/components/workspace/phrase-editor";
-import { usePhraseSpeech } from "@/app/components/workspace/use-phrase-speech";
-import { PhraseRow } from "@/app/components/workspace/phrase-row";
-import { PracticeEmpty } from "@/app/components/workspace/practice-empty";
-import { PracticeForm } from "@/app/components/workspace/practice-form";
-import { currentTourStep, PracticeTour, swipeDirection } from "@/app/components/workspace/practice-tour";
-import { useWorkspaceEntry } from "@/app/components/workspace/practice-onboarding";
-import { PracticeTabs } from "@/app/components/workspace/practice-tabs";
-import { RepeatPanel } from "@/app/components/workspace/repeat-panel";
-import { GuestPreview } from "@/app/components/guest-preview";
-import { saveReturnTo } from "@/lib/pending-save";
-import { getBrowserTimeZone } from "@/app/components/workspace/practice-memory-client";
-import { usePracticeMotion } from "@/app/components/workspace/use-practice-motion";
-import { UNDO_MS } from "@/app/components/workspace/use-swipe-removal";
-import { PRACTICE_FORMATS } from "@/lib/catalog/connected-speech-catalog";
-import type { AccountSessionUser } from "@/lib/client-session";
+import { FilterPanel } from "./workspace/filter-panel";
+import { GuestPractice } from "./workspace/guest-practice";
+import { LibraryView } from "./workspace/library-view";
+import type { Phrase, PhraseStatus, Surface } from "./workspace/model";
+import { PhraseEditor } from "./workspace/phrase-editor";
+import { PhraseOptionsSheet } from "./workspace/phrase-options-sheet";
+import { PhraseRow } from "./workspace/phrase-row";
+import { useWorkspaceEntry } from "./workspace/practice-onboarding";
 import { resultCount } from "./workspace/practice-selectors";
-import { useWorkspaceData } from "./workspace/use-workspace-data";
+import { currentTourStep, PracticeTour, swipeDirection } from "./workspace/practice-tour";
+import { PracticeView } from "./workspace/practice-view";
+import { useCardMoves } from "./workspace/use-card-moves";
+import { usePhraseEditor } from "./workspace/use-phrase-editor";
+import { usePracticeMotion } from "./workspace/use-practice-motion";
 import { useReviewBoard } from "./workspace/use-review-board";
 import { useTourReview } from "./workspace/use-tour-review";
-import { useWorkspacePreferences } from "./workspace/use-workspace-preferences";
-import { useCardMoves } from "./workspace/use-card-moves";
-import { useWorkspaceRemoval, removalActions } from "./workspace/use-workspace-removal";
-import { usePhraseEditor } from "./workspace/use-phrase-editor";
+import { useWorkspaceData } from "./workspace/use-workspace-data";
 import { useWorkspaceFilters } from "./workspace/use-workspace-filters";
-import { WorkspaceFilterButton, WorkspaceFilterSheet } from "./workspace/workspace-filters";
 import { useWorkspaceGestures } from "./workspace/use-workspace-gestures";
+import { useWorkspacePlayback } from "./workspace/use-workspace-playback";
+import { useWorkspacePreferences } from "./workspace/use-workspace-preferences";
+import { useWorkspaceRemoval, removalActions } from "./workspace/use-workspace-removal";
+import { WorkspaceFilterSheet } from "./workspace/workspace-filters";
+import { WorkspaceNotices } from "./workspace/workspace-notices";
+import { WorkspaceReview } from "./workspace/workspace-review";
+import { GuestSignInLink } from "@/app/components/default-account-widget";
+import { useTranslate } from "@/app/components/interface-language";
+import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
+import { SiteNavigation } from "@/app/components/site-navigation";
+import { PRACTICE_FORMATS } from "@/lib/catalog/connected-speech-catalog";
+import type { AccountSessionUser } from "@/lib/client-session";
+import { useEffect, useRef, useState } from "react";
 
-type WorkspaceProps = { surface: "library" | "practice"; focus?: boolean; tour?: boolean };
+type WorkspaceProps = { surface: Surface; focus?: boolean; tour?: boolean };
 
 export function PhraseWorkspace({ surface, focus, tour: replay = false }: WorkspaceProps) {
   const { entry, exitTour } = useWorkspaceEntry(surface === "practice", replay);
@@ -65,22 +51,13 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
 }) {
   const t = useTranslate();
   const preferences = useWorkspacePreferences(surface, tour);
-  const {
-    activeTab, reviewOpen, selectTab, tabResolved, restorePractice, phraseSort, setPhraseSort,
-    collapsedByTab, collapsedBuckets, toggleTimeBucket, expandTimeBuckets,
-  } = preferences;
+  const { activeTab, reviewOpen, selectTab, restorePractice, phraseSort, collapsedByTab, expandTimeBuckets } = preferences;
   const review = useReviewBoard();
-  const {
-    reviewBoard, reviewError, reviewLoading, handleReviewBoardChange, loadReviewBoard,
-    patchReviewBoard, requestReview, setReviewBoard,
-  } = review;
+  const { reviewBoard, loadReviewBoard, setReviewBoard } = review;
   const data = useWorkspaceData({ surface, tour, sessionUser, loadReviewBoard, restorePractice, selectTab });
-  const {
-    allPhrases, catalogCards, pendingSaveItem, viewer, loading, returnTo,
-    busyId, error, noticeText, setNotice,
-  } = data;
+  const { allPhrases, catalogCards, pendingSaveItem, viewer, loading, returnTo, busyId, error, noticeText, setNotice } = data;
   const demo = useTourReview(tour, allPhrases, review);
-  const { tourRevealed, setTourRevealed, loadTourReview, onTourBoardChange, requestTourReview } = demo;
+  const { tourRevealed, loadTourReview } = demo;
   const [restored, setRestored] = useState(false);
   const [openMenuPhraseId, setOpenMenuPhraseId] = useState<string | null>(null);
   const practiceSectionRef = useRef<HTMLElement | null>(null);
@@ -99,31 +76,13 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
 
   const filters = useWorkspaceFilters({ surface, focus, preferences, phrases, catalogCards });
   const {
-    lists, activeFormat, setActiveFormat, selectedMechanisms, toggleMechanism,
-    openHelpKey, setOpenHelpKey, getMechanismExample, filterPanelProps,
-    practiceSources, setPracticeSources, catalogSearch, setCatalogSearch,
-    practiceSearch, setPracticeSearch, resetFilters, sortOptions, practiceFiltered,
+    activeFormat, filterPanelProps, practiceSearch, setPracticeSearch,
+    lists: { counts, visible, canGroupByTime, timeGroups },
   } = filters;
-  const { counts, formatCounts, visible, libraryGroups, canGroupByTime, timeGroups } = lists;
-  const speech = usePhraseSpeech(surface === "practice" ? (reviewOpen ? "review" : activeTab) : activeFormat, reportListen);
-
-  async function reportListen(phraseId: string) {
-    if (tour || !viewer?.id || viewer.id.startsWith("demo:")) return;
-    try {
-      await fetch("/api/progress/playback", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ accountId: viewer.id, timeZone: getBrowserTimeZone() ?? "UTC", phraseId }),
-        keepalive: true,
-      });
-    } catch { /* Pronunciation still works offline. */ }
-  }
-
+  const list = surface === "practice" ? (reviewOpen ? "review" : activeTab) : activeFormat;
+  const { speech, openPhrase } = useWorkspacePlayback(list, surface, tour, viewer);
   const motion = usePracticeMotion(practiceSectionRef, timeGroups.grouped, [visible, phraseSort, collapsedByTab]);
-  const {
-    landedPhraseId, restoredPhraseIds, pulseTabId, pulseBucketId, flyPill, deleteGhosts,
-    captureFlipSnapshot, launchRowGhost,
-  } = motion;
+  const { landedPhraseId, restoredPhraseIds, launchRowGhost } = motion;
   const moves = useCardMoves({
     surface, focus, data, phrases, visible, motion, phraseSort, expandTimeBuckets, loadReviewBoard,
   });
@@ -159,14 +118,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     tour, direction, data, visible, canGroupByTime, phraseSort, motion, moves,
     scheduleRemoval, selectPracticeTab, setRestored, setReviewBoard,
   });
-  const { drag, swipe, handlers, previewRef, dragShifts } = gestures;
-
-  function openPhrase(phrase: Phrase) {
-    speech.stop();
-    if (tour) return;
-    // /trainer is a static public HTML application outside the Next.js router
-    window.location.assign(buildTrainerHref(phrase.id, phrase.text, surface === "practice"));
-  }
+  const { drag, swipe, handlers, dragShifts } = gestures;
 
   useEffect(() => {
     if (!notice) return;
@@ -174,6 +126,12 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     return () => window.clearTimeout(timer);
   }, [focus, notice, setNotice]);
 
+  const cardActions = {
+    focus,
+    onChangeStatus: changeStatus,
+    onEdit: (phrase: Phrase) => setEditor({ phrase }),
+    onRemove: surface === "practice" ? scheduleRemoval : removeNow,
+  };
   const renderRow = (phrase: Phrase) => (
     <PhraseRow
       busy={focus && surface === "practice" ? Boolean(busyId) : busyId === phrase.id}
@@ -183,54 +141,24 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
       landed={landedPhraseId === phrase.id}
       restored={restoredPhraseIds.has(phrase.id)}
       swipe={swipe?.phrase.id === phrase.id ? swipe : undefined}
-      focus={focus}
+      {...cardActions}
       key={phrase.id}
       moving={false}
-      onChangeStatus={changeStatus}
-      onEdit={phrase => setEditor({ phrase })}
       onOpen={openPhrase}
       onSpeak={speech.toggle}
       speaking={speech.speakingId === phrase.id}
       onOpenMenu={(id) => setOpenMenuPhraseId(openMenuPhraseId === id ? null : id)}
-      onRemove={surface === "practice" ? scheduleRemoval : removeNow}
       phrase={phrase}
       surface={surface}
     />
   );
 
-  const filterButton = <WorkspaceFilterButton filters={filters} />;
-  const practiceSortButton = focus && surface === "practice" ? (
-    <FocusSortButton
-      onClick={() => {
-        captureFlipSnapshot();
-        setPhraseSort((current) => current === "added_asc" ? "added_desc" : "added_asc");
-      }}
-      reversed={phraseSort === "added_asc"}
-    />
-  ) : undefined;
-  const anyPhrases = practiceTabs.some(({ id }) => counts[id] > 0);
-  const showPracticeTools = !reviewOpen && (!focus || anyPhrases || practiceFiltered);
-  const dragDetail = drag ? phraseDetail(drag.phrase) : "";
-
   if (surface === "practice" && !viewer && !tour) {
-    const tab = reviewOpen ? "review" : activeTab;
     return (
-      <>
-        <SiteNavigation active="practice" focus account={
-          <GuestSignInLink returnTo={pendingSaveItem ? saveReturnTo(pendingSaveItem) : returnTo} />
-        } />
-        <main className="library-shell library-focus" data-surface="practice">
-          <div className="library-toolbar preview-toolbar">
-            <h1>{t("library.practice")}</h1>
-            {!loading && <span className="preview-label">{t("preview.label")}</span>}
-          </div>
-          <PracticeTabs active={tabResolved ? tab : null} counts={counts} focus onChange={selectPracticeTab} pulseId={null} />
-          {speech.failed && <Notice className="phrase-speech-error" tone="warning">{t("phrase.speechError")}</Notice>}
-          {loading
-            ? <ListSkeleton label={t("auth.checking")} rows={3} />
-            : <GuestPreview tab={tab === "pick" ? "learning_now" : tab} speech={speech} pending={pendingSaveItem} />}
-        </main>
-      </>
+      <GuestPractice
+        loading={loading} pendingSaveItem={pendingSaveItem} returnTo={returnTo} preferences={preferences}
+        speech={speech} counts={counts} selectPracticeTab={selectPracticeTab}
+      />
     );
   }
 
@@ -256,42 +184,11 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
           </header>
         )}
 
-        <div className="workspace-notices">
-          {tourSaveFailed && <Notice tone="warning">{t("tour.saveFailed")}</Notice>}
-          {error && <Notice tone="danger">{t(error)}</Notice>}
-          {speech.failed && <Notice className="phrase-speech-error" tone="warning">{t("phrase.speechError")}</Notice>}
-          {pending.length > 0 && (
-            <Notice
-              className="practice-undo"
-              tone="success"
-              action={
-                <button
-                  type="button"
-                  onClick={() => handleUndoRemoval()}
-                  onPointerUp={event => {
-                    // A tap immediately after a swipe can end without a synthesized click.
-                    if (event.pointerType !== "touch" || !event.isPrimary) return;
-                    const hit = document.elementFromPoint(event.clientX, event.clientY);
-                    if (event.currentTarget.contains(hit)) handleUndoRemoval();
-                  }}
-                >
-                  {t("library.undo")}
-                </button>
-              }
-            >
-              {pending.length === 1 ? t("practice.removed") : t("vocabulary.removedMany", { count: pending.length })}
-              <span aria-hidden="true" key={pending.length} style={{ animationDuration: `${UNDO_MS}ms` }} />
-            </Notice>
-          )}
-          {notice && surface !== "library" && (
-            <Notice
-              action={recentlyAdded ? <Button onClick={undoAdded} size="sm" variant="ghost">{t("library.undo")}</Button> : undefined}
-              tone="success"
-            >
-              {t(notice)}
-            </Notice>
-          )}
-        </div>
+        <WorkspaceNotices
+          tourSaveFailed={tourSaveFailed} error={error} speechFailed={speech.failed}
+          pending={pending} handleUndoRemoval={handleUndoRemoval} surface={surface} notice={notice}
+          recentlyAdded={recentlyAdded} undoAdded={undoAdded}
+        />
 
         <div className="workspace-layout">
           {!focus && (
@@ -318,240 +215,21 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
             )}
 
             {surface === "library" && (
-              <>
-                <LibraryToolbar
-                  focus={focus ? {
-                    counts: formatCounts,
-                    onFormatChange: (format) => {
-                      setActiveFormat(format);
-                      setOpenHelpKey(null);
-                      window.scrollTo(0, 0);
-                    },
-                  } : undefined}
-                  filterButton={filterButton}
-                  format={activeFormat}
-                  onClearAll={resetFilters}
-                  onSearchChange={setCatalogSearch}
-                  onSortChange={setPhraseSort}
-                  onToggleMechanism={toggleMechanism}
-                  search={catalogSearch}
-                  selectedMechanisms={selectedMechanisms}
-                  sort={phraseSort}
-                  sortOptions={sortOptions}
-                />
-
-                <div className="catalog-groups">
-                  {loading ? (
-                    <ListSkeleton label={t("library.loading")} rows={5} />
-                  ) : libraryGroups.length === 0 ? (
-                    <EmptyState
-                      action={<Button onClick={resetFilters} variant="soft">{t("library.reset")}</Button>}
-                      description={t("library.adjust")}
-                      title={focus ? t("library.noPhrases") : t("library.noCards")}
-                    />
-                  ) : (
-                    libraryGroups.map((group) => (
-                      <CatalogGroup
-                        count={group.rows.length}
-                        help={group.mechanismKey ? (
-                          <MechanismHelp
-                            example={getMechanismExample(group.mechanismKey)}
-                            helpKey={`group:${group.key}`}
-                            label={t(group.title)}
-                            mechanism={group.mechanismKey}
-                            onOpenChange={setOpenHelpKey}
-                            openKey={openHelpKey}
-                          />
-                        ) : null}
-                        helpOpen={openHelpKey === `group:${group.key}`}
-                        hint={t(group.hint)}
-                        key={group.key}
-                        title={t(group.title)}
-                      >
-                        {group.rows.map(renderRow)}
-                      </CatalogGroup>
-                    ))
-                  )}
-                </div>
-              </>
+              <LibraryView filters={filters} preferences={preferences} loading={loading} renderRow={renderRow} />
             )}
-
             {surface === "practice" && (
-              <>
-                <PracticeForm
-                  busy={focus ? loading || Boolean(busyId) : busyId === "new"}
-                  focus={focus}
-                  filterButton={showPracticeTools ? filterButton : null}
-                  onChange={setPracticeSearch}
-                  onSortChange={setPhraseSort}
-                  onSubmit={addCustom}
-                  sort={phraseSort}
-                  sortButton={showPracticeTools ? practiceSortButton : undefined}
-                  sortOptions={sortOptions}
-                  value={practiceSearch}
+              <PracticeView
+                filters={filters} preferences={preferences} gestures={gestures} motion={motion}
+                tour={tour} loading={loading} busyId={busyId} addCustom={addCustom}
+                selectPracticeTab={selectPracticeTab} renderRow={renderRow} reviewCount={reviewBoard?.dueToday.length}
+              >
+                <WorkspaceReview
+                  review={review} demo={demo} speech={speech} tour={tour} sessionUser={sessionUser}
+                  viewer={viewer} loading={loading} practiceSearch={practiceSearch}
+                  launchRowGhost={launchRowGhost} applyReviewChange={applyReviewChange}
                 />
-
-                <PracticeTabs
-                  active={tabResolved ? (reviewOpen ? "review" : activeTab) : null}
-                  bucketDropBar={drag && canGroupByTime ? {
-                    originBucket: drag.bucket,
-                    dropTarget: drag.target?.kind === "bucket" ? drag.target.bucket : undefined,
-                    reverse: phraseSort === "added_asc",
-                  } : undefined}
-                  counts={counts}
-                  dropTarget={drag?.target?.kind === "tab" ? drag.target.status : undefined}
-                  focus={focus}
-                  onChange={selectPracticeTab}
-                  pulseId={pulseTabId}
-                  reviewCount={reviewBoard?.dueToday.length}
-                />
-                <div
-                  aria-hidden="true"
-                  className="practice-drag-card"
-                  data-active={drag ? true : undefined}
-                  data-compact={drag && drag.zone !== "list" ? drag.zone : undefined}
-                  data-ready={drag?.target?.kind === "tab" || drag?.target?.kind === "bucket" ? true : undefined}
-                  ref={previewRef}
-                >
-                  <span className="practice-drag-card__play">
-                    <PlayIcon size={14} />
-                  </span>
-                  <div className="practice-drag-card__body">
-                    <span className="practice-drag-preview" lang="en">
-                      {drag?.phrase.text}
-                    </span>
-                    {dragDetail && (
-                      <span className="practice-drag-card__sub">
-                        {dragDetail}
-                      </span>
-                    )}
-                  </div>
-                </div>
-                {flyPill && (
-                  <span
-                    aria-hidden="true"
-                    className="practice-fly-pill"
-                    key={flyPill.key}
-                    lang="en"
-                    style={{
-                      "--fly-from-x": `${flyPill.fromX}px`,
-                      "--fly-from-y": `${flyPill.fromY}px`,
-                      "--fly-to-x": `${flyPill.toX}px`,
-                      "--fly-to-y": `${flyPill.toY}px`,
-                    } as CSSProperties}
-                  >
-                    {flyPill.text}
-                  </span>
-                )}
-                {deleteGhosts.map((ghost) => (
-                  <div
-                    aria-hidden="true"
-                    className="practice-delete-ghost"
-                    data-kind={ghost.kind && ghost.kind !== "delete" ? ghost.kind : undefined}
-                    data-swiped={ghost.fromX !== 0 ? true : undefined}
-                    key={ghost.key}
-                    style={{
-                      top: `${ghost.top}px`,
-                      left: `${ghost.left}px`,
-                      width: `${ghost.width}px`,
-                      minHeight: `${ghost.height}px`,
-                      "--delete-from-x": `${ghost.fromX}px`,
-                    } as CSSProperties}
-                  >
-                    <span className="practice-delete-ghost__play">
-                      <PlayIcon size={14} />
-                    </span>
-                    <div className="practice-delete-ghost__body">
-                      <span className="practice-delete-ghost__text" lang="en">{ghost.text}</span>
-                      {ghost.sub && <span className="practice-delete-ghost__sub">{ghost.sub}</span>}
-                    </div>
-                  </div>
-                ))}
-
-                {reviewOpen && reviewError === "billing.studyLocked" && (
-                  <LockedFeature visible={sessionUser?.subscriptionsVisible} message="billing.studyLocked" />
-                )}
-                {reviewOpen && reviewError !== "billing.studyLocked" && (
-                  <RepeatPanel
-                    key={tour ? reviewBoard?.dueToday[0]?.practice.practiceCount ?? 0 : undefined}
-                    onReveal={tour ? () => setTourRevealed(true) : undefined}
-                    request={tour ? requestTourReview : requestReview}
-                    showProgress={!tour && Boolean(viewer)}
-                    board={reviewBoard}
-                    error={reviewError ? t(reviewError) : ""}
-                    loading={reviewLoading || loading}
-                    onBoardChange={tour ? onTourBoardChange : handleReviewBoardChange}
-                    onBoardPatch={patchReviewBoard}
-                    onDepartGhost={launchRowGhost}
-                    onPhraseChange={applyReviewChange}
-                    onPrepareOpen={speech.stop}
-                    onRetry={tour ? loadTourReview : loadReviewBoard}
-                    onSpeak={speech.toggle}
-                    searchQuery={practiceSearch}
-                    speakingId={speech.speakingId}
-                  />
-                )}
-                {!reviewOpen && (
-                  <>
-                {focus && practiceFiltered && (
-                  <div className="filter-chips">
-                    {practiceSources.size < 2 && (
-                      <ChipButton
-                        active
-                        aria-label={t("library.removeSource")}
-                        onClick={() => setPracticeSources(new Set(["catalog", "custom"]))}
-                      >
-                        {practiceSources.has("custom") ? t("library.yourPhrases") : t("library.fromCatalog")}
-                        <CloseIcon size={12} />
-                      </ChipButton>
-                    )}
-                    {mechanismChips(t, selectedMechanisms, toggleMechanism)}
-                  </div>
-                )}
-
-                {loading ? (
-                  <ListSkeleton label={t("library.loadingPhrases")} rows={4} />
-                ) : tour && !visible.length ? null : focus && !visible.length ? (
-                  <PracticeEmpty
-                    active={activeTab}
-                    filtered={practiceFiltered}
-                    hasPhrases={anyPhrases}
-                    hasToLearn={counts.to_learn > 0}
-                    onReset={resetFilters}
-                    onTabChange={selectPracticeTab}
-                    search={practiceSearch}
-                  />
-                ) : visible.length === 0 ? (
-                  <EmptyState
-                    action={!anyPhrases ? (
-                      <ButtonLink href="/library" variant="primary">{t("library.browse")}</ButtonLink>
-                    ) : undefined}
-                    description={activeTab === "learning_now"
-                      ? t("library.startHint")
-                      : activeTab === "to_learn"
-                      ? t("library.saveHint")
-                      : t("library.completedHint")}
-                    title={t("library.empty")}
-                  />
-                ) : (
-                  <PracticePhraseGrid
-                    collapsedBuckets={collapsedBuckets}
-                    dragOriginBucket={drag && canGroupByTime ? drag.bucket : undefined}
-                    dropTargetBucket={drag?.target?.kind === "bucket" ? drag.target.bucket : undefined}
-                    groups={timeGroups.grouped
-                      ? timeGroups.groups.map((group) => ({ id: group.id, label: t(group.labelKey), items: group.items }))
-                      : undefined}
-                    items={visible}
-                    onToggleBucket={toggleTimeBucket}
-                    pulseBucketId={pulseBucketId}
-                    renderItem={renderRow}
-                  />
-                )}
-                  </>
-                )}
-              </>
+              </PracticeView>
             )}
-
           </section>
         </div>
 
@@ -560,11 +238,8 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
         {!editor && renderTour(setPracticeSearch)}
         <PhraseOptionsSheet
           busy={busyId === openMenuPhraseId}
-          focus={focus}
-          onChangeStatus={changeStatus}
+          {...cardActions}
           onClose={() => setOpenMenuPhraseId(null)}
-          onEdit={phrase => setEditor({ phrase })}
-          onRemove={surface === "practice" ? scheduleRemoval : removeNow}
           phrase={openMenuPhraseId ? phrases.find((phrase) => phrase.id === openMenuPhraseId) ?? null : null}
         />
         {editor && (

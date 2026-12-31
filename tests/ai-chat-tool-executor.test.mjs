@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
-import { dirname, join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { migratedSqlite, SQLiteD1Database } from "./helpers/sqlite-d1.mjs";
 
 import {
   canonicalTraceJson,
@@ -12,101 +9,8 @@ import {
   sha256Hex,
 } from "../lib/ai-chat/tool-trace.ts";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-
-class SQLiteD1Statement {
-  constructor(database, sql, bindings = [], hooks = null) {
-    this.database = database;
-    this.sql = sql;
-    this.bindings = bindings;
-    this.hooks = hooks;
-  }
-
-  bind(...bindings) {
-    return new SQLiteD1Statement(this.database, this.sql, bindings, this.hooks);
-  }
-
-  execute() {
-    const statement = this.database.prepare(this.sql);
-    if (statement.columns().length > 0) {
-      return { results: statement.all(...this.bindings), success: true, meta: {} };
-    }
-    const result = statement.run(...this.bindings);
-    return {
-      results: [],
-      success: true,
-      meta: { changes: Number(result.changes) },
-    };
-  }
-
-  async first() {
-    return this.database.prepare(this.sql).get(...this.bindings) || null;
-  }
-
-  async all() {
-    return {
-      results: this.database.prepare(this.sql).all(...this.bindings),
-      success: true,
-      meta: {},
-    };
-  }
-
-  async run() {
-    const result = this.execute();
-    if (this.hooks?.throwAfterNextRunCommit) {
-      this.hooks.throwAfterNextRunCommit = false;
-      throw new Error("Simulated ambiguous response after D1 statement commit.");
-    }
-    return result;
-  }
-}
-
-class SQLiteD1Database {
-  constructor(database) {
-    this.database = database;
-    this.throwBeforeNextBatch = false;
-    this.throwAfterNextBatchCommit = false;
-    this.throwAfterNextRunCommit = false;
-  }
-
-  prepare(sql) {
-    return new SQLiteD1Statement(this.database, sql, [], this);
-  }
-
-  async batch(statements) {
-    if (this.throwBeforeNextBatch) {
-      this.throwBeforeNextBatch = false;
-      throw new Error("Simulated transient D1 failure before execution.");
-    }
-    this.database.exec("BEGIN IMMEDIATE");
-    let results;
-    try {
-      results = statements.map((statement) => statement.execute());
-      this.database.exec("COMMIT");
-    } catch (error) {
-      this.database.exec("ROLLBACK");
-      throw error;
-    }
-    if (this.throwAfterNextBatchCommit) {
-      this.throwAfterNextBatchCommit = false;
-      throw new Error("Simulated ambiguous response after D1 commit.");
-    }
-    return results;
-  }
-}
-
-function applyMigrations(sqlite) {
-  for (const migration of readdirSync(join(root, "drizzle"))
-    .filter((name) => /^\d{4}_.+\.sql$/u.test(name))
-    .sort()) {
-    sqlite.exec(readFileSync(join(root, "drizzle", migration), "utf8"));
-  }
-}
-
 function createFixture() {
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec("PRAGMA foreign_keys = ON");
-  applyMigrations(sqlite);
+  const sqlite = migratedSqlite();
   sqlite.exec(`
     INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES
       ('user-a', 'a@example.com', 'A', '2026-08-29T10:00:00Z', '2026-08-29T10:00:00Z'),
@@ -141,7 +45,7 @@ function createFixture() {
       '2026-08-29T10:00:00Z', '2026-08-29T10:00:00Z'
     );
   `);
-  const database = new SQLiteD1Database(sqlite);
+  const database = new SQLiteD1Database(sqlite, { faults: true });
   let id = 0;
   const options = {
     createId: (kind) => `${kind}-${++id}`,
@@ -223,7 +127,7 @@ test("every read and policy rejection leaves a bounded invocation record", async
 
 test("an ambiguous begin-call commit is recovered and the terminal result replays", async () => {
   const fixture = createFixture();
-  fixture.database.throwAfterNextRunCommit = true;
+  fixture.database.faults.loseNextCommit = "run";
   let runs = 0;
   const invocation = {
     providerToolCallId: "read-ambiguous-begin",
@@ -263,7 +167,7 @@ test("ambiguous begin-call recovery never adopts a generated-id collision", asyn
       '2026-08-29T10:00:00Z'
     )
   `).run(argsJson, argsSha256);
-  fixture.database.throwAfterNextRunCommit = true;
+  fixture.database.faults.loseNextCommit = "run";
   let runs = 0;
 
   const result = await fixture.executor.execute({

@@ -3,6 +3,7 @@ import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
 import { getTodayProgress } from "@/lib/progress/today";
 import { INVALID_TIME_ZONE_ERROR } from "@/lib/vocabulary/page-filters";
 import { getReviewBoard, recordPracticeReviews } from "@/lib/vocabulary/spaced-repetition";
+import { boardAfterCommit } from "./after-commit";
 import { isRating, privateJson, readBoundedId, readErrorContext, readTimeZone, requireSameOrigin } from "./shared";
 
 export const dynamic = "force-dynamic";
@@ -66,11 +67,11 @@ export async function POST(request: Request) {
       return privateJson({ error: item?.error || "Could not save review." }, status);
     }
     const [board, progress] = await Promise.all([
-      getReviewBoard(db, user.subject, now, timeZone.value),
+      boardAfterCommit(db, user.subject, now, timeZone.value),
       // The review is already saved. Optional feedback must never turn it into a failed write.
       getTodayProgress(db, user.subject, item, timeZone.value, now).catch(() => undefined),
     ]);
-    return privateJson({ result: item, board, progress });
+    return privateJson({ result: item, ...board, progress });
   } catch (error) {
     console.error("Practice memory POST failed:", error);
     return privateJson({ error: "Could not save review." }, 500);

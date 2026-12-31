@@ -3,12 +3,12 @@ import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
 import {
   clampLimit,
   deletePracticeEvent,
-  getReviewBoard,
   isPracticeTimestamp,
   listPracticeHistory,
   PRACTICE_READ_LIMIT,
   restorePracticeEvent,
 } from "@/lib/vocabulary/spaced-repetition";
+import { boardAfterCommit } from "../after-commit";
 import { isRating, privateJson, readBoundedId, readErrorContext, readTimeZone, requireSameOrigin } from "../shared";
 
 export const dynamic = "force-dynamic";
@@ -73,8 +73,8 @@ export async function DELETE(request: Request) {
     if (!deleted) {
       return privateJson({ error: "Practice event not found." }, 404);
     }
-    const board = await getReviewBoard(db, user.subject, now, timeZone.value);
-    return privateJson({ ...deleted, board });
+    const board = await boardAfterCommit(db, user.subject, now, timeZone.value);
+    return privateJson({ ...deleted, ...board });
   } catch (error) {
     console.error("Practice history DELETE failed:", error);
     return privateJson({ error: "Could not delete practice entry." }, 500);
@@ -129,8 +129,8 @@ export async function PATCH(request: Request) {
         restored.reason === "conflict" ? 409 : 404,
       );
     }
-    const board = await getReviewBoard(db, user.subject, now, timeZone.value);
-    return privateJson({ restored: true, phraseId: restored.phraseId, eventId: restored.eventId, practice: restored.practice, board });
+    const board = await boardAfterCommit(db, user.subject, now, timeZone.value);
+    return privateJson({ restored: true, phraseId: restored.phraseId, eventId: restored.eventId, practice: restored.practice, ...board });
   } catch (error) {
     console.error("Practice history PATCH failed:", error);
     return privateJson({ error: "Could not restore practice entry." }, 500);

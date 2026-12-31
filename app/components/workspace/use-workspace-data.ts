@@ -111,8 +111,14 @@ export function useWorkspaceData({
     };
   }, [loadAccount, loadGuestCatalog, restorePractice, returnTo, selectTab, surface, tour, sessionUser]);
 
+  function isCurrentAccount() {
+    return Boolean(viewer && viewer.id === owner.current?.id);
+  }
+
   return {
-    allPhrases, setPhrases, catalogCards, pendingSaveItem, viewer, loading, loadAccount, returnTo,
+    isCurrentAccount, allPhrases, setPhrases, catalogCards, pendingSaveItem, viewer, loading, loadAccount, returnTo,
     busyId, setBusyId, error, setError, noticeText, setNotice,
   };
 }
+
+export type WorkspaceData = ReturnType<typeof useWorkspaceData>;

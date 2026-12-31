@@ -11,32 +11,39 @@ export function leagueQuery(db: D1Database, userId: string, now: Date) {
   start.setUTCHours(0, 0, 0, 0);
   start.setUTCDate(start.getUTCDate() - (start.getUTCDay() + 6) % 7); // Monday, 00:00 UTC.
   // Drive the join from the viewer so non-members skip the league entirely.
-  // The ten-byte UTC date prefix makes each card worth one point per day.
+  // Count each UTC date + card in the member's indexed week, once per snapshot.
   return db.prepare(`
-    WITH scores AS (
+    WITH scores AS MATERIALIZED (
       SELECT member.league_alias AS alias, member.user_id = viewer.user_id AS me,
-             count(DISTINCT substr(event.practiced_at, 1, 10) || event.phrase_id) AS points
+        (SELECT count(DISTINCT substr(event.practiced_at, 1, 10) || event.phrase_id)
+         FROM phrase_practice_events AS event
+         WHERE event.user_id = member.user_id AND event.practiced_at BETWEEN ?2 AND ?3) AS points
       FROM progress_settings AS viewer
       CROSS JOIN progress_settings AS member
-      LEFT JOIN phrase_practice_events AS event
-        ON event.user_id = member.user_id AND event.practiced_at BETWEEN ?2 AND ?3
       WHERE viewer.user_id = ?1 AND viewer.league_alias IS NOT NULL AND member.league_alias IS NOT NULL
-      GROUP BY member.league_alias
-    ), ranked AS (
-      SELECT alias, me, points, rank() OVER (ORDER BY points DESC) AS rank,
-             count(*) OVER () AS participants, max(CASE WHEN me THEN points END) OVER () AS my_points
+    ), stats AS (
+      SELECT count(*) AS participants, max(CASE WHEN me THEN points END) AS my_points
       FROM scores
+    ), score_counts AS (
+      SELECT points, count(*) AS players FROM scores GROUP BY points
     ), leaders AS (
-      SELECT alias, me, points, rank, participants FROM ranked
-      ORDER BY rank, alias LIMIT 3
+      SELECT alias, me, points FROM scores
+      ORDER BY points DESC, alias LIMIT 3
     ), nearest AS (
-      SELECT alias, me, points, rank, participants FROM ranked
-      ORDER BY me DESC, abs(points - my_points), rank, alias LIMIT 5
+      SELECT alias, me, points FROM scores CROSS JOIN stats
+      ORDER BY me DESC, abs(points - my_points), points DESC, alias LIMIT 5
+    ), visible AS (
+      SELECT * FROM leaders UNION SELECT * FROM nearest
     )
-    SELECT visible.*, member.league_share_name, profile.given_name, profile.preferred_name,
+    -- Rank only visible rows. Tied players all outrank the next lower score.
+    SELECT visible.*, 1 + coalesce((
+             SELECT sum(players) FROM score_counts WHERE points > visible.points
+           ), 0) AS rank,
+           stats.participants, member.league_share_name, profile.given_name, profile.preferred_name,
            coalesce(profile.display_name, '') AS display_name,
-           (SELECT min(points - my_points) FROM ranked WHERE points > my_points AND my_points > 0) AS gap
-    FROM (SELECT * FROM leaders UNION SELECT * FROM nearest) AS visible
+           (SELECT min(points - my_points) FROM score_counts CROSS JOIN stats
+            WHERE points > my_points AND my_points > 0) AS gap
+    FROM visible CROSS JOIN stats
     JOIN progress_settings AS member ON member.league_alias = visible.alias
     LEFT JOIN users AS profile ON profile.id = member.user_id
       AND (visible.me OR (visible.points > 0 AND member.league_share_name = 1))

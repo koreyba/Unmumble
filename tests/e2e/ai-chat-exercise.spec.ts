@@ -648,7 +648,7 @@ test("short dropdown sentences use the whole row and typing keeps Check beside i
   expect(await line.evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true);
 });
 
-test("opening a past exercise keeps the jump action outside the scrolling answers", async ({page}) => {
+test("the jump action floats near the bottom while scrolling through a past exercise", async ({page}) => {
   const history = Array.from({length:12},(_,i)=>message("Example number "+i+".",i+2));
   const latest = message(block(JSON.stringify({template:"gap-select",items:[gap]})),14);
   await load(page,[template("gap-select",Array(6).fill(gap)),...history,latest]);
@@ -657,10 +657,16 @@ test("opening a past exercise keeps the jump action outside the scrolling answer
   const jump = page.locator(".ai-chat-jump-latest");
   await expect(jump).toBeVisible();
   const log = page.getByRole("log");
-  await expect.poll(async () => {
-    const rect = (await log.boundingBox())!;
-    return (await jump.boundingBox())!.y - rect.y - rect.height;
-  }).toBeGreaterThanOrEqual(-1);
+  const rect = (await log.boundingBox())!;
+  const button = (await jump.boundingBox())!;
+  const bottomGap = rect.y + rect.height - button.y - button.height;
+  expect(bottomGap).toBeGreaterThanOrEqual(0);
+  expect(bottomGap).toBeLessThan(16);
+  const top = (await exercise.boundingBox())!.y;
+  await log.evaluate(el => { el.scrollTop += 100; });
+  await expect.poll(async () => (await exercise.boundingBox())!.y).toBeLessThan(top);
+  const after = (await jump.boundingBox())!;
+  expect(after.y + after.height / 2).toBeCloseTo(button.y + button.height / 2, 0);
   await jump.click();
   await expect(jump).toBeHidden();
   await expect(page.getByRole("article").last()).toBeInViewport();

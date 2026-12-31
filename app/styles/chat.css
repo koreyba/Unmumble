@@ -269,16 +269,22 @@
 
 /* ───────────── Messages ───────────── */
 
-/* Reserve the jump row so showing or hiding it cannot move an answer under a tap. */
 .ai-chat-log {
+  position: relative;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) var(--control-md);
-  row-gap: 6px;
   min-height: 0;
 }
 
-.ai-chat-jump-latest {
-  justify-self: center;
+/* Float over the log without resizing it or moving an answer under a tap. */
+.ai-chat-log .ai-chat-jump-latest {
+  position: absolute;
+  inset-inline: 0;
+  margin-inline: auto;
+  bottom: 6px;
+  --ui-bg: color-mix(in srgb, var(--color-surface-raised), var(--color-text-primary) 6%);
+  --ui-button-border: 1px solid var(--color-border-strong);
+  --ui-shadow: 0 2px 10px #0002;
+  --ui-shadow-hover: var(--ui-shadow);
   animation: ai-chat-pop var(--duration-base) var(--ease-out) both;
 }
 

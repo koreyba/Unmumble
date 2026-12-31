@@ -148,3 +148,36 @@ test("MCP uses the learner's local midnight across daylight saving and the date 
     practiceDateRange("last_30_days", "UTC", now).updatedFrom);
   assert.throws(() => practiceDateRange("today", "bad-zone", now), RangeError);
 });
+
+test("time collisions adjust the smallest local window without moving distant cards", () => {
+  const now = new Date(2026, 11, 17, 14, 30);
+  for (const sort of ["added_asc", "added_desc"]) {
+    const dates = [1, 2, 2, 2, 3, 4, 5];
+    if (sort === "added_desc") dates.reverse();
+    const group = dates.map((day, i) => ({ id: String(i), updated_at: localIso(2025, 1, day) }));
+    const target = dates.indexOf(2) + 1;
+    const updates = planPracticeTimeReorder("earlier", group, "6", target, sort, now);
+    assert.ok(updates.length <= 4);
+    const ids = group.slice(0, -1).map(item => item.id);
+    ids.splice(target, 0, "6");
+    assert.deepEqual(applyAndSort(group, updates, sort).map(item => item.id), ids);
+  }
+});
+
+test("reordering at both ends of a dense group keeps every item inside the bucket", () => {
+  const now = new Date(2026, 11, 17, 14, 30);
+  const { minMs, maxMs } = practiceTimeBucketBounds("today", now);
+  for (const sort of ["added_asc", "added_desc"]) {
+    for (const first of [true, false]) {
+      const ms = (sort === "added_asc") === first ? minMs : maxMs;
+      const group = Array.from({ length: 1000 }, (_, i) => ({ id: String(i).padStart(4, "0"), updated_at: new Date(ms).toISOString() }));
+      const expected = group.map(item => item.id);
+      const dragged = first ? expected.pop() : expected.shift();
+      const position = first ? 0 : expected.length;
+      expected.splice(position, 0, dragged);
+      const updates = planPracticeTimeReorder("today", group, dragged, position, sort, now);
+      assert.ok(updates.every(item => practiceTimeBucket(item, now) === "today"));
+      assert.deepEqual(applyAndSort(group, updates, sort).map(item => item.id), expected);
+    }
+  }
+});

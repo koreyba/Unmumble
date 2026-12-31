@@ -40,6 +40,7 @@ yarn-error.log*
 next-env.d.ts
 /tsconfig.tsbuildinfo
 /dist/
+/public/trainer-core.js
 /.wrangler/
 /.sites-runtime/
 /outputs/

@@ -7,7 +7,9 @@
   },
   "scripts": {
     "install:ci": "bash scripts/install-ci.sh",
+    "predev": "node scripts/trainer-bundle.mjs",
     "dev": "WRANGLER_LOG_PATH=.wrangler/wrangler.log vite",
+    "prebuild": "node scripts/trainer-bundle.mjs",
     "build": "bash scripts/build-verified.sh",
     "deploy:branch-preview": "node scripts/deploy-worker.mjs branch-preview",
     "deploy:preview": "node scripts/deploy-worker.mjs preview",

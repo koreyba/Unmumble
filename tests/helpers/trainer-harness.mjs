@@ -1,7 +1,10 @@
+import { trainerSource as compileTrainer } from "../../scripts/trainer-bundle.mjs";
+import { trainerClock } from "./trainer-clock.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { JSDOM, VirtualConsole } from "jsdom";
 
+let bundle;
 const trainerPath = new URL("../../public/trainer.html", import.meta.url);
 const navigationPath = new URL("../../public/caption-navigation.js", import.meta.url);
 const videoRestorePath = new URL("../../public/youglish-video-restore.js", import.meta.url);
@@ -19,28 +22,18 @@ export async function liveTraceScenario(id) {
   return scenario;
 }
 
-function overrideConstants(source, constants) {
-  let result = source;
-  for (const [name, value] of Object.entries(constants)) {
-    const pattern = new RegExp(`const ${name} = [^;]+;`);
-    assert.match(result, pattern, `trainer source must declare ${name}`);
-    result = result.replace(pattern, `const ${name} = ${value};`);
-  }
-  return result;
-}
-
 /**
  * Loads public/trainer.html in jsdom with a fake YouGlish widget.
  *
  * `fetchImpl` replaces the default `fetch` (which answers every request with an empty JSON body, i.e. a guest).
- *
- * `constants` overrides `const NAME = value;` declarations in the trainer
- * script, for example timeouts that would otherwise slow down tests.
+ * `tailSeconds` sets the Repeat factory margin without rewriting the page.
  */
 export async function createTrainer({
   autoPlayerReady = true,
-  constants = {},
-  controlledTimeoutMs = null,
+  beforeStart,
+  virtualTimers = false,
+  controlledTimeoutMs,
+  tailSeconds,
   fetchImpl = null,
   playError = null,
   requireReadyAndPlayingForMove = false,
@@ -48,29 +41,15 @@ export async function createTrainer({
   trace = false,
   url = "",
 } = {}) {
+  const core = await (bundle ??= compileTrainer());
   let nowMs = 1_000;
-  const [rawTrainerSource, navigationSource, videoRestoreSource, videoProgressSyncSource] = await Promise.all([
+  let tick;
+  const [html, navigationSource, videoRestoreSource, videoProgressSyncSource] = await Promise.all([
     readFile(trainerPath, "utf8"),
     readFile(navigationPath, "utf8"),
     readFile(videoRestorePath, "utf8"),
     readFile(videoProgressSyncPath, "utf8"),
   ]);
-  const overrides = { ...constants };
-  if (controlledTimeoutMs !== null) overrides.CONTROLLED_CAPTION_TIMEOUT_MS = controlledTimeoutMs;
-  const trainerSource = overrideConstants(rawTrainerSource, overrides);
-  const html = trainerSource
-    .replace(
-      '<script src="/caption-navigation.js"></script>',
-      `<script>${navigationSource}</script>`,
-    )
-    .replace(
-      '<script src="/youglish-video-restore.js"></script>',
-      `<script>${videoRestoreSource}</script>`,
-    )
-    .replace(
-      '<script src="/video-progress-sync.js"></script>',
-      `<script>${videoProgressSyncSource}</script>`,
-    );
   const widgetCalls = {
     close: 0,
     commands: [],
@@ -146,6 +125,16 @@ export async function createTrainer({
 
   const dom = new JSDOM(html, {
     beforeParse(window) {
+      for (const source of [core, navigationSource, videoRestoreSource, videoProgressSyncSource]) window.eval(source);
+      if (tailSeconds !== undefined || controlledTimeoutMs !== undefined) {
+        const trainer = window.UnmumbleTrainer;
+        window.UnmumbleTrainer = {
+          ...trainer,
+          createCaptionWait: expire => trainer.createCaptionWait(expire, { clock: window, controlledTimeoutMs }),
+          createRepeat: player => trainer.createRepeat(player, { clock: window, tailSeconds }),
+        };
+      }
+      if (virtualTimers) tick = trainerClock(window);
       Object.defineProperty(window.performance, "now", {
         configurable: true,
         value: () => nowMs,
@@ -165,6 +154,7 @@ export async function createTrainer({
         "connected-speech-trainer-v1:anonymous",
         JSON.stringify({ source: "youglish", exampleOrder: "ordered" }),
       );
+      beforeStart?.(window);
     },
     pretendToBeVisual: true,
     runScripts: "dangerously",
@@ -203,6 +193,7 @@ export async function createTrainer({
   };
 
   return {
+    tick,
     advanceTime: milliseconds => { nowMs += milliseconds; },
     close: () => dom.window.close(),
     controls,

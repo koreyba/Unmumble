@@ -213,6 +213,12 @@ databases.
 Guest mode works locally without Cloudflare Access. Google sign-in and
 server-side integrations require additional Cloudflare configuration.
 
+The standalone Trainer loads one classic script built from `lib/trainer/entry.ts`.
+Both `npm run dev` and `npm run build` generate `public/trainer-core.js` at startup.
+After editing its TypeScript dependencies during development, rerun
+`node scripts/trainer-bundle.mjs` and reload the page. The mobile build
+compiles the same entry directly into `mobile/www`.
+
 ## AI Chat dictation
 
 TinyASR v10 transcribes up to 30 seconds locally. Auto detects English or the

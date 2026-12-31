@@ -1,0 +1,13 @@
+// Exposed to the standalone Trainer as one synchronous classic script.
+export { readMigratedStorage, writeMigratedStorage } from "../browser-storage.ts";
+export {
+  createGuestLibrary, GUEST_LIBRARY_STORAGE_KEY, LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
+} from "../guest-library.ts";
+export { parseVideoTime } from "../video-time.ts";
+export { guestPhraseKey, guestCards, loadGuestLibrary } from "./guest.ts";
+export { saveReturnTo, storePendingSave } from "../pending-save.ts";
+export { createTranslationLookup, savePhrase } from "./selection.ts";
+export { createVideoProgress, cleanFullVideoText } from "./video-progress.ts";
+export { createVideoResume } from "./video-resume.ts";
+export { createRepeat, nextLanding } from "./repeat.ts";
+export { createCaptionWait } from "./caption-wait.ts";

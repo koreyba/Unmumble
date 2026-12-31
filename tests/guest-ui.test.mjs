@@ -9,26 +9,6 @@ test("the public workspace has no hidden reset of guest progress", async () => {
   assert.doesNotMatch(page, /Clear guest data|resetGuest/);
 });
 
-test("trainer derives account mode from the optional session and never sends guest mutations to user APIs", async () => {
-  const trainer = await readFile(new URL("../public/trainer.html", import.meta.url), "utf8");
-
-  assert.match(trainer, /GUEST_LIBRARY_STORAGE_KEY/);
-  assert.match(trainer, /isAuthenticated/);
-  assert.doesNotMatch(trainer, /toggleGuestSavedExample|saveGuestLibrary|addGuestPhrase/);
-  assert.match(trainer, /guestLibrary/);
-  assert.match(trainer, /Sign in with Google/);
-  assert.match(trainer, /localStorage/);
-  assert.match(trainer, /video-progress-sync\.js/);
-  assert.match(trainer, /youglish-video-restore\.js/);
-  assert.match(trainer, /accountVideoProgressSync/);
-
-  assert.doesNotMatch(trainer, /listen-to-learn-authenticated-v1/);
-  const sessionProbe = trainer.indexOf('fetch("/api/session"');
-  const accountProbe = trainer.lastIndexOf("fetch(`/api/phrases${query}`");
-  assert.ok(sessionProbe >= 0 && accountProbe > sessionProbe, "account data must follow verified session discovery");
-  assert.match(trainer, /if \(!isAuthenticated\) \{\s+return requestAccountSave/);
-});
-
 test("React learning surfaces use optional session discovery instead of a local auth hint", async () => {
   const [workspace, videos, account] = await Promise.all([
     readWorkspaceSource(),

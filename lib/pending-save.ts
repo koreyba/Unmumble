@@ -11,13 +11,18 @@ export type PendingSave = {
 
 const key = "unmumble.pendingSave";
 
+export function storePendingSave(selection: Omit<PendingSave, "expires">) {
+  const item: PendingSave = { ...selection, expires: Date.now() + 10 * 60_000 };
+  sessionStorage.setItem(key, JSON.stringify(item));
+  return item;
+}
+
 export function requestPhraseSave(text: string) {
   let target = "/practice";
   try {
-    const item: PendingSave = {
-      id: crypto.randomUUID(), destination: "/practice", expires: Date.now() + 10 * 60_000, payload: { text },
-    };
-    sessionStorage.setItem(key, JSON.stringify(item));
+    const item = storePendingSave({
+      id: crypto.randomUUID(), destination: "/practice", payload: { text },
+    });
     target = saveReturnTo(item);
   } catch {
     // Without tab storage, still show the sign-in prompt.
@@ -50,7 +55,7 @@ export function pendingSave(destination: SaveDestination, signedIn: boolean) {
   return { save, unavailable: Boolean(signedIn && id && !save) };
 }
 
-export function saveReturnTo(item: PendingSave) {
+export function saveReturnTo(item: Pick<PendingSave, "id" | "destination">) {
   return item.destination + "?save=" + encodeURIComponent(item.id);
 }
 

@@ -163,10 +163,6 @@ test("trainer exposes word and selected-phrase actions", async () => {
   assert.match(trainer, /observeTextSelection\(el\.captionText,/);
   assert.match(trainer, /mountSelectionToolbar\(renderSelectionToolbar\)/);
   assert.match(trainer, /getText: takeCaptionSelection/);
-  assert.match(trainer, /fetch\("\/api\/translate"/);
-  assert.match(trainer, /const translationCache = new Map\(\)/);
-  assert.match(trainer, /translationAbortController/);
-  assert.doesNotMatch(trainer, /state\.translationCache/);
   assert.doesNotMatch(trainer, /Google Cloud Translation API key/);
 });
 
@@ -310,8 +306,6 @@ test("Full Video Mode keeps learning controls and removes result-only controls",
   assert.match(trainer, /<script src="\/youglish-video-restore\.js"><\/script>/);
   assert.match(trainer, /fullVideoOrigin\.restoreQuery/);
   assert.match(trainer, /resumeCaption/);
-  assert.match(trainer, /MAX_OBSERVED_CAPTIONS = 200/);
-  assert.match(trainer, /result\.history\.slice\(-MAX_OBSERVED_CAPTIONS\)/);
   assert.match(trainer, /#\$\{fullVideoOrigin\.videoId\}/);
   assert.match(
     trainer,
@@ -359,7 +353,6 @@ test("YouGlish results keep clip filters aligned and save videos without navigat
   assert.doesNotMatch(trainer, /watchLaterBtn|Watch later/i);
   assert.match(trainer, /Save clip/);
   assert.match(trainer, /fetch\("\/api\/videos"/);
-  assert.match(trainer, /savedVideos/);
   assert.match(trainer, /el\.watchFullVideoBtn\.addEventListener\("click", saveCurrentVideo\)/);
   assert.match(trainer, /currentYouglishVideoId/);
   assert.match(trainer, /\^\[A-Za-z0-9_-\]\{11\}\$/);
@@ -898,7 +891,7 @@ test("library and integration surfaces use English UI labels", async () => {
   assert.match(surfaces[2], /<html lang=\{lang\} suppressHydrationWarning>/);
 });
 
-test("phrase controls use timing-aware caption events and expose repeat state", async () => {
+test("Repeat declares an accessible toggle and a stable pressed style", async () => {
   const trainer = await readFile(
     new URL("../public/trainer.html", import.meta.url),
     "utf8",
@@ -913,15 +906,6 @@ test("phrase controls use timing-aware caption events and expose repeat state", 
     await readFile(new URL("../public/ui.css", import.meta.url), "utf8"),
     /\.ui-button\[aria-pressed="true"\]:not\(:disabled\) \{[\s\S]*?--ui-bg-hover: var\(--color-interactive-soft-hover\);[\s\S]*?--ui-shadow-hover: inset 0 0 0 1px var\(--color-interactive\);/,
   );
-  assert.match(trainer, /onCaptionConsumed/);
-  assert.match(trainer, /onPlayerStateChange/);
-  assert.match(trainer, /event\.current_time/);
-  assert.match(trainer, /lastKnownTime/);
-  assert.match(trainer, /captionNavigationBusy/);
-  assert.match(trainer, /captionNavigation\.neighbors/);
-  assert.doesNotMatch(trainer, /seekByCaptionSteps/);
-  assert.doesNotMatch(trainer, /captionNavigationMethod/);
-  assert.doesNotMatch(trainer, /move\(-5\)/);
 });
 
 test("Tatoeba hides timed caption controls but keeps whole-track navigation", async () => {

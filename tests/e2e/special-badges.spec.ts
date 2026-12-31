@@ -51,6 +51,8 @@ test("browse locked badges, return to the tile and keep secrets undiscoverable",
   await expect(sheet.locator(".special-tile")).toHaveCount(8);
   await expect(sheet).not.toContainText(/Explorer|Happy Anniversary/);
   const tile = sheet.getByRole("button", { name: "Beta Tester · Locked" });
+  await expect(tile.getByText("Help test the beta version of Unmumble.")).toBeVisible();
+  await expect(tile).toHaveAccessibleDescription("Help test the beta version of Unmumble.");
   await tile.click();
   await expect(sheet).toContainText("Help test the beta version of Unmumble.");
   await expect(sheet).toContainText("Awarded by the Unmumble team");
@@ -68,7 +70,10 @@ test("reveal each occurrence, offer the correct detail and keep one tile with it
   const state = await progress(page, [first, second, secret], [first, second]);
   await page.goto("/progress");
   const banner = page.locator(".special-awards");
+  const hint = "Report a bug the team can confirm. Each confirmed bug counts.";
   await expect(banner).toContainText("You earned Bug Hunter!");
+  await expect(banner.getByText(hint)).toBeVisible();
+  await expect(page.locator(".special-recent").getByText(hint)).toBeVisible();
   await expect(banner.locator("b")).toHaveText("×1");
   await expect.poll(() => state.ack).toEqual(["1"]);
   // The server returns ownership without another lease while this queue is active.
@@ -79,6 +84,7 @@ test("reveal each occurrence, offer the correct detail and keep one tile with it
   await expect(banner.locator("b")).toHaveText("×2");
   await expect.poll(() => state.ack).toEqual(["1", "2"]);
   await expect(banner.getByRole("button", { name: "Bug Hunter" })).toBeVisible();
+  await expect(banner.getByRole("button", { name: "Bug Hunter" }).getByText(hint)).toBeVisible();
   await banner.getByRole("button", { name: "Bug Hunter" }).click();
   const sheet = page.getByRole("dialog");
   await expect(sheet.getByRole("heading", { name: "Bug Hunter" })).toBeVisible();
@@ -91,6 +97,7 @@ test("reveal each occurrence, offer the correct detail and keep one tile with it
   await page.getByRole("button", { name: "View all", exact: true }).click();
   await expect(sheet.getByRole("button", { name: "Bug Hunter · Times earned · 2" })).toHaveCount(1);
   await expect(sheet.getByRole("button", { name: "Explorer · Earned" })).toBeVisible();
+  await expect(sheet.getByText("Earn at least one star on each of the six achievement tracks.")).toBeVisible();
   await expect(sheet).not.toContainText("Happy Anniversary");
   await expect(banner).toHaveCount(0);
   expect(state.ack).toEqual(["1", "2"]);

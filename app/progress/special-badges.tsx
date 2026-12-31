@@ -108,16 +108,16 @@ export function SpecialBadges({ children, accountId, visit }: Readonly<{
             <h2>{t("special.title")} <span>{total}</span></h2>
             {!total && <p>{t("special.firstGoal")}</p>}
           </div>
+          <Button pill variant="soft" onClick={event => open(event)}>
+            {t(total ? "special.viewAll" : "special.explore")} <ChevronRightIcon size={16} />
+          </Button>
           {total > 0 && (
-            <div className="special-recent">
+            <div className="special-gallery special-recent">
               {tiles.slice(0, Math.min(3, total)).map(({ id, grants }) => (
                 <BadgeTile key={id} id={id} count={grants.length} onClick={event => open(event, id)} />
               ))}
             </div>
           )}
-          <Button pill variant="soft" onClick={event => open(event)}>
-            {t(total ? "special.viewAll" : "special.explore")} <ChevronRightIcon size={16} />
-          </Button>
         </section>
       )}
       {sheet && data && <CollectionSheet tiles={tiles} initial={sheet.initial} close={() => setSheet(undefined)} />}

@@ -1,24 +1,33 @@
-.special-tile, .special-summary button {
-  border: none;
+.special-tile {
+  border: 0;
   border-radius: var(--radius-lg);
   font: inherit;
   color: var(--ink);
-  background: transparent;
+  background: var(--wash);
   cursor: pointer;
   min-width: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  padding: 6px;
-  font-size: 13px;
-  font-weight: 570;
+  text-align: start;
+  gap: 14px;
+  padding: 12px;
+  font-size: 15px;
+  font-weight: 620;
   letter-spacing: -.012em;
-  hyphens: auto;
-  text-wrap: balance;
-  @media (max-width: 360px) { font-size: 12px; }
   line-height: 1.25;
-  gap: 7px;
   overflow-wrap: anywhere;
+  .special-emblem { flex: 0 0 52px; }
+  small {
+    display: block;
+    color: var(--quiet);
+    margin-top: 4px;
+    font-weight: 450;
+    font-size: 13px;
+    line-height: 1.35;
+    letter-spacing: normal;
+    text-wrap: pretty;
+  }
+  &[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--accent-ink); }
   &:disabled { cursor: default; }
   &:focus-visible { outline: 2px solid var(--accent-ink); }
 }
@@ -51,6 +60,9 @@
   filter: drop-shadow(0 3px 4px #15102b1a) grayscale(.85);
   opacity: .46;
 }
+body:has(.site-navigation[data-focus]) .ui-sheet:has(.special-gallery) {
+  width: min(736px, 100% - 24px);
+}
 .special-sheet {
   overflow-wrap: anywhere;
   color: var(--ink);
@@ -58,8 +70,11 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    /* Keep hover lift and keyboard outlines inside the scrollable sheet. */
-    margin: 6px 0 8px;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--paper);
+    padding-block: 6px 10px;
     .ui-button:first-child { white-space: normal; margin-inline-start: -10px; }
     .ui-button:first-child svg { transform: rotate(180deg); }
     .ui-button:last-child { flex: none; }
@@ -68,14 +83,13 @@
 }
 .special-gallery {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  @media (max-width: 360px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .special-tile { padding: 12px 3px; background: var(--wash); }
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 268px), 1fr));
+  gap: 10px;
+  .special-tile { scroll-margin-block: 68px 8px; }
 }
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .special-tile .special-emblem, .special-summary .special-emblem { transition: transform var(--duration-base) var(--ease-spring); }
-  .special-tile:enabled:hover .special-emblem, .special-summary button:hover .special-emblem { transform: translateY(-3px) rotate(-5deg); }
+  .special-tile .special-emblem { transition: transform var(--duration-base) var(--ease-spring); }
+  .special-tile:enabled:hover .special-emblem { transform: translateY(-3px) rotate(-5deg); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .special-tile .special-emblem[data-locked] > svg {

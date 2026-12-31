@@ -5,6 +5,8 @@ import {
   type AiChatMeaningMode,
   type AiChatTargetInput,
 } from "./contracts.ts";
+import { deleteOwnedChat } from "./delete-chat.ts";
+import { hasActiveTurn, isOwnedChat } from "./chat-write-guards.ts";
 import {
   VOCABULARY_LEGACY_MEANING_ID,
   type VocabularyMeaning,
@@ -740,29 +742,10 @@ export function createAiChatRepository(
     return summary;
   }
 
-  /**
-   * Deletes one owned chat. Messages, targets, attempts, tool traces and write
-   * proposals go with it through their ON DELETE CASCADE keys; vocabulary the
-   * person already confirmed stays untouched. Refused while a reply is being
-   * generated so an in-flight turn is never orphaned.
-   */
   async function deleteChat(userId: string, chatId: string) {
-    await requireOwnedChat(userId, chatId);
-    const active = await db.prepare(`
-      SELECT 1 AS active
-      FROM ai_chat_assistant_attempts
-      WHERE chat_id = ? AND user_id = ? AND status = 'pending' AND lease_expires_at > ?
-      LIMIT 1
-    `).bind(chatId, userId, now()).first<{ active: number }>();
-    if (active) repositoryError("turn_in_progress", "A reply is still being generated.");
-    const [, result] = await db.batch([
-      db.prepare(`DELETE FROM feedback_submissions WHERE id IN (
-        SELECT 'ai-report:' || m.id FROM ai_chat_messages m JOIN ai_chats c ON m.chat_id = c.id
-        WHERE c.id = ? AND c.user_id = ?
-      )`).bind(chatId, userId),
-      db.prepare("DELETE FROM ai_chats WHERE id = ? AND user_id = ?").bind(chatId, userId),
-    ]);
-    if (Number(result.meta.changes || 0) === 0) repositoryError("not_found", "Chat not found.");
+    const outcome = await deleteOwnedChat(db, userId, chatId, now());
+    if (outcome === "not_found") repositoryError("not_found", "Chat not found.");
+    if (outcome === "turn_in_progress") repositoryError("turn_in_progress", "A reply is still being generated.");
   }
 
   async function createChat(
@@ -1212,16 +1195,11 @@ export function createAiChatRepository(
     } catch (error) {
       const raced = await findTurn(userId, chatId, input.clientMessageId);
       if (!raced) {
-        const active = await db.prepare(`
-          SELECT 1 AS active
-          FROM ai_chat_assistant_attempts AS attempts
-          JOIN ai_chats AS chats ON chats.id = attempts.chat_id
-          WHERE attempts.user_id = ? AND attempts.chat_id = ?
-            AND attempts.status = 'pending' AND attempts.lease_expires_at > ?
-            AND chats.user_id = ?
-          LIMIT 1
-        `).bind(userId, chatId, timestamp, userId).first<{ active: number }>();
-        if (active) repositoryError("turn_in_progress", "Another turn is already running.");
+        const chat = await db.prepare(`
+          SELECT ${hasActiveTurn} AS active FROM ai_chats WHERE ${isOwnedChat}
+        `).bind(chatId, userId, timestamp).first<{ active: number }>();
+        if (!chat) repositoryError("not_found", "Chat not found.");
+        if (chat.active) repositoryError("turn_in_progress", "Another turn is already running.");
         throw error;
       }
       if (

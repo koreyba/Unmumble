@@ -1,12 +1,8 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
-import { dirname, join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { migratedSqlite, SQLiteD1Database } from "./helpers/sqlite-d1.mjs";
 
 const mutationsModule = await import("../lib/vocabulary/mutations.ts").catch(() => ({}));
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 class CapturedStatement {
   constructor(sql, bindings = []) {
@@ -33,73 +29,8 @@ class CapturingDatabase {
   }
 }
 
-class SQLiteD1Statement {
-  constructor(database, sql, bindings = []) {
-    this.database = database;
-    this.sql = sql;
-    this.bindings = bindings;
-  }
-
-  bind(...bindings) {
-    return new SQLiteD1Statement(this.database, this.sql, bindings);
-  }
-
-  execute() {
-    const statement = this.database.prepare(this.sql);
-    if (/^\s*(?:SELECT|WITH|PRAGMA)\b/iu.test(this.sql)) {
-      return { results: statement.all(...this.bindings), success: true, meta: {} };
-    }
-    const result = statement.run(...this.bindings);
-    return {
-      results: [],
-      success: true,
-      meta: { changes: Number(result.changes) },
-    };
-  }
-
-  async first() {
-    return this.database.prepare(this.sql).get(...this.bindings) || null;
-  }
-
-  async all() {
-    return {
-      results: this.database.prepare(this.sql).all(...this.bindings),
-      success: true,
-      meta: {},
-    };
-  }
-}
-
-class SQLiteD1Database {
-  constructor(database) {
-    this.database = database;
-  }
-
-  prepare(sql) {
-    return new SQLiteD1Statement(this.database, sql);
-  }
-
-  async batch(statements) {
-    this.database.exec("BEGIN IMMEDIATE");
-    try {
-      const results = statements.map((statement) => statement.execute());
-      this.database.exec("COMMIT");
-      return results;
-    } catch (error) {
-      this.database.exec("ROLLBACK");
-      throw error;
-    }
-  }
-}
-
 function createSqliteFixture() {
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec("PRAGMA foreign_keys = ON");
-  for (const migration of readdirSync(join(root, "drizzle"))
-    .filter((name) => /^\d{4}_.+\.sql$/u.test(name))
-    .sort()) {
-    sqlite.exec(readFileSync(join(root, "drizzle", migration), "utf8"));
-  }
+  const sqlite = migratedSqlite();
   sqlite.exec(`
     CREATE TABLE mutation_receipts (
       id TEXT PRIMARY KEY NOT NULL,

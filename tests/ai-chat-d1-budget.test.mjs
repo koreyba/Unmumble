@@ -1,9 +1,6 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
-import { dirname, join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import { migratedSqlite, SQLiteD1Database } from "./helpers/sqlite-d1.mjs";
 import { z } from "zod";
 
 import {
@@ -21,7 +18,6 @@ import { AI_CHAT_MAX_TOOL_CALLS_PER_TURN, createAiChatTools } from "../lib/ai-ch
 import { d1AppSessionStore } from "../lib/d1-app-sessions.ts";
 import { createVocabularyRepository } from "../lib/vocabulary/repository.ts";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 // https://developers.cloudflare.com/d1/platform/limits/ — a batch counts as one query,
 // so the statement counts below are an upper bound for the queries of one invocation.
 const D1_FREE_QUERIES_PER_INVOCATION = 1_000;
@@ -32,105 +28,8 @@ const USER = {
   name: "A",
 };
 
-class CountingSQLiteD1Statement {
-  constructor(database, sql, bindings = [], statements) {
-    this.database = database;
-    this.sql = sql;
-    this.bindings = bindings;
-    this.statements = statements;
-  }
-
-  bind(...bindings) {
-    return new CountingSQLiteD1Statement(
-      this.database,
-      this.sql,
-      bindings,
-      this.statements,
-    );
-  }
-
-  execute() {
-    this.statements.push(this.sql);
-    const statement = this.database.prepare(this.sql);
-    if (statement.columns().length > 0) {
-      return { results: statement.all(...this.bindings), success: true, meta: {} };
-    }
-    const result = statement.run(...this.bindings);
-    return {
-      results: [],
-      success: true,
-      meta: { changes: Number(result.changes) },
-    };
-  }
-
-  async first() {
-    this.statements.push(this.sql);
-    return this.database.prepare(this.sql).get(...this.bindings) || null;
-  }
-
-  async all() {
-    this.statements.push(this.sql);
-    return {
-      results: this.database.prepare(this.sql).all(...this.bindings),
-      success: true,
-      meta: {},
-    };
-  }
-
-  async run() {
-    return this.execute();
-  }
-}
-
-class CountingSQLiteD1Database {
-  constructor(database) {
-    this.database = database;
-    this.statements = [];
-    this.throwAfterNextBatchCommit = false;
-  }
-
-  get statementCount() {
-    return this.statements.length;
-  }
-
-  resetStatementCount() {
-    this.statements.length = 0;
-  }
-
-  prepare(sql) {
-    return new CountingSQLiteD1Statement(this.database, sql, [], this.statements);
-  }
-
-  async batch(statements) {
-    this.database.exec("BEGIN IMMEDIATE");
-    let results;
-    try {
-      results = statements.map((statement) => statement.execute());
-      this.database.exec("COMMIT");
-    } catch (error) {
-      this.database.exec("ROLLBACK");
-      throw error;
-    }
-    if (this.throwAfterNextBatchCommit) {
-      this.throwAfterNextBatchCommit = false;
-      throw new Error("Simulated ambiguous response after D1 batch commit.");
-    }
-    return results;
-  }
-}
-
-function applyMigrations(sqlite) {
-  for (const migration of readdirSync(join(root, "drizzle"))
-    .filter((name) => /^\d{4}_.+\.sql$/u.test(name))
-    .sort()) {
-    sqlite.exec(readFileSync(join(root, "drizzle", migration), "utf8"));
-  }
-}
-
 async function createFixture() {
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec("PRAGMA foreign_keys = ON");
-  applyMigrations(sqlite);
+  const sqlite = migratedSqlite();
   sqlite.exec(`
     INSERT INTO users (id, email, display_name, created_at, updated_at)
     VALUES ('user-a', 'a@example.com', 'A',
@@ -144,7 +43,7 @@ async function createFixture() {
     VALUES (?, 'user-a', '2026-08-29T10:00:00.000Z', '2030-08-29T10:00:00.000Z')
   `).run(await hashAppSessionToken(SESSION_TOKEN));
 
-  const database = new CountingSQLiteD1Database(sqlite);
+  const database = new SQLiteD1Database(sqlite, { faults: true, metrics: true });
   let id = 0;
   let timestamp = Date.parse("2026-08-29T10:00:01.000Z");
   const options = {
@@ -235,7 +134,7 @@ async function runFullToolBudget({ terminal = "complete" } = {}) {
       ) VALUES (?, 'user-a', ?, ?, ?, '', ?, ?)
     `).run(`meaning-read-${index}`, `phrase-read-${index}`, `значение ${index}`, `значение ${index}`, at, at);
   }
-  fixture.database.resetStatementCount();
+  fixture.database.metrics.reset();
 
   const resolved = await resolveAppSession(new Request("https://unmumble.online/", {
     headers: { Cookie: `${APP_SESSION_COOKIE}=${SESSION_TOKEN}` },
@@ -256,13 +155,13 @@ async function runFullToolBudget({ terminal = "complete" } = {}) {
     assert.equal(result.ok, true);
     assert.equal(result.entries.length, 10);
   }
-  const countBeforeRejectedCall = fixture.database.statementCount;
+  const countBeforeRejectedCall = fixture.database.metrics.statementCount;
   assert.equal((await read("over-budget-call")).error, "tool_rejected");
-  assert.equal(fixture.database.statementCount, countBeforeRejectedCall);
+  assert.equal(fixture.database.metrics.statementCount, countBeforeRejectedCall);
 
   if (terminal === "failed") {
     // The response is lost after the batch, so the repository has to read the outcome back.
-    fixture.database.throwAfterNextBatchCommit = true;
+    fixture.database.faults.loseNextCommit = "batch";
     await generationInput.repository.failPendingAssistant({
       assistantId: generationInput.pendingAssistant.id,
       errorCode: "provider_failed",
@@ -309,21 +208,21 @@ test("ordinary generation skips full chat counts and previews, while summaries s
   const summary = await chatRepository.getChatSummary(USER.subject, "chat-a");
   assert.equal(summary.messageCount, 2000);
   assert.equal(summary.preview, "Part 2000");
-  assert.deepEqual(summaryWork(database.statements), { messages: 1, targets: 1, previews: 1 });
-  database.resetStatementCount();
+  assert.deepEqual(summaryWork(database.metrics.statements), { messages: 1, targets: 1, previews: 1 });
+  database.metrics.reset();
 
   const generation = await prepareGeneration(fixture, []);
   assert.ok(generation.pendingAssistant.id);
-  t.diagnostic(`Generation preparation used ${database.statementCount} SQL statements`);
-  assert.ok(database.statementCount <= 23, "A first turn should not add SQL requests");
-  assert.deepEqual(summaryWork(database.statements), { messages: 0, targets: 0, previews: 0 });
+  t.diagnostic(`Generation preparation used ${database.metrics.statementCount} SQL statements`);
+  assert.ok(database.metrics.statementCount <= 23, "A first turn should not add SQL requests");
+  assert.deepEqual(summaryWork(database.metrics.statements), { messages: 0, targets: 0, previews: 0 });
 });
 
 test("a full tool budget and an uncertain failure stay far below D1 Free's query limit", async () => {
   for (const terminal of ["complete", "failed"]) {
     const fixture = await runFullToolBudget({ terminal });
     // Shared tools may use more queries than this list, so keep a wide margin.
-    assert.ok(fixture.database.statementCount <= D1_FREE_QUERIES_PER_INVOCATION / 10, String(fixture.database.statementCount));
+    assert.ok(fixture.database.metrics.statementCount <= D1_FREE_QUERIES_PER_INVOCATION / 10, String(fixture.database.metrics.statementCount));
     fixture.sqlite.close();
   }
 });
@@ -336,7 +235,7 @@ test("turn cancellation is a separate five-statement repository invocation", asy
     practiceContext: [],
   });
   assert.equal(started.assistant.status, "pending");
-  fixture.database.resetStatementCount();
+  fixture.database.metrics.reset();
 
   const cancelled = await fixture.chatRepository.cancelTurn(
     "user-a",
@@ -346,8 +245,8 @@ test("turn cancellation is a separate five-statement repository invocation", asy
 
   assert.equal(cancelled.assistant.errorCode, "generation_cancelled");
   assert.equal(cancelled.attempt.errorCode, "generation_cancelled");
-  assert.equal(fixture.database.statementCount, 5);
-  assert.ok(fixture.database.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
+  assert.equal(fixture.database.metrics.statementCount, 5);
+  assert.ok(fixture.database.metrics.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
   fixture.sqlite.close();
 });
 
@@ -381,7 +280,7 @@ test("ambiguous max-target chat creation recovers within D1 Free's query limit",
       selectedMeaningId: meaningId,
     });
   }
-  fixture.database.resetStatementCount();
+  fixture.database.metrics.reset();
 
   const resolved = await resolveAppSession(new Request("https://unmumble.online/", {
     headers: { Cookie: `${APP_SESSION_COOKIE}=${SESSION_TOKEN}` },
@@ -390,7 +289,7 @@ test("ambiguous max-target chat creation recovers within D1 Free's query limit",
   });
   assert.deepEqual(resolved, USER);
   await ensureUserOnColdPath(fixture.database);
-  fixture.database.throwAfterNextBatchCommit = true;
+  fixture.database.faults.loseNextCommit = "batch";
 
   const chat = await createChatWithVocabularyOpening({
     chatRepository: fixture.chatRepository,
@@ -401,8 +300,8 @@ test("ambiguous max-target chat creation recovers within D1 Free's query limit",
 
   assert.equal(chat.targets.length, 12);
   assert.equal(chat.messages.length, 1);
-  assert.equal(fixture.database.statementCount, 49);
-  assert.ok(fixture.database.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
+  assert.equal(fixture.database.metrics.statementCount, 49);
+  assert.ok(fixture.database.metrics.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
   assert.equal(fixture.sqlite.prepare(
     "SELECT COUNT(*) AS count FROM ai_chats WHERE user_id = 'user-a'",
   ).get().count, 2);

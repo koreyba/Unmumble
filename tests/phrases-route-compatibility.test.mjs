@@ -1,92 +1,20 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { migratedSqlite, SQLiteD1Database } from "./helpers/sqlite-d1.mjs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-class SQLiteD1Statement {
-  constructor(database, sql, bindings = []) {
-    this.database = database;
-    this.sql = sql;
-    this.bindings = bindings;
-  }
-
-  bind(...bindings) {
-    return new SQLiteD1Statement(this.database, this.sql, bindings);
-  }
-
-  execute() {
-    const statement = this.database.prepare(this.sql);
-    if (/^\s*(?:SELECT|WITH|PRAGMA)\b/iu.test(this.sql)) {
-      return { results: statement.all(...this.bindings), success: true, meta: {} };
-    }
-    const result = statement.run(...this.bindings);
-    return {
-      results: [],
-      success: true,
-      meta: { changes: Number(result.changes) },
-    };
-  }
-
-  async all() {
-    return this.execute();
-  }
-
-  async first() {
-    return this.database.prepare(this.sql).get(...this.bindings) || null;
-  }
-
-  async run() {
-    return this.execute();
-  }
-}
-
-class SQLiteD1Database {
-  constructor(database) {
-    this.database = database;
-    this.failAtBatchIndex = null;
-  }
-
-  prepare(sql) {
-    return new SQLiteD1Statement(this.database, sql);
-  }
-
-  async batch(statements) {
-    this.database.exec("BEGIN IMMEDIATE");
-    try {
-      const results = statements.map((statement, index) => {
-        if (index === this.failAtBatchIndex) {
-          throw new Error("Simulated D1 batch failure.");
-        }
-        return statement.execute();
-      });
-      this.database.exec("COMMIT");
-      return results;
-    } catch (error) {
-      this.database.exec("ROLLBACK");
-      throw error;
-    }
-  }
-}
-
 function createFixture() {
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec("PRAGMA foreign_keys = ON");
-  for (const migration of readdirSync(join(root, "drizzle"))
-    .filter((name) => /^\d{4}_.+\.sql$/u.test(name))
-    .sort()) {
-    sqlite.exec(readFileSync(join(root, "drizzle", migration), "utf8"));
-  }
+  const sqlite = migratedSqlite();
   sqlite.exec(`
     INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES
       ('user-a', 'a@example.com', 'A', '2026-08-29T10:00:00.000Z', '2026-08-29T10:00:00.000Z'),
       ('user-b', 'b@example.com', 'B', '2026-08-29T10:00:00.000Z', '2026-08-29T10:00:00.000Z');
   `);
-  const database = new SQLiteD1Database(sqlite);
+  const database = new SQLiteD1Database(sqlite, { faults: true });
   globalThis.__phrasesRouteDatabase = database;
   globalThis.__phrasesRouteUser = {
     subject: "user-a",
@@ -581,7 +509,7 @@ test("PATCH commits preset meaning and status atomically", async () => {
   seedPhrase(sqlite, { id: "preset-run", text: "run" });
   seedProgress(sqlite, "user-a", "preset-run", "to_learn");
   globalThis.__phrasesRouteTranslations = ["управлять"];
-  database.failAtBatchIndex = 1;
+  database.faults.failAtBatchIndex(1);
 
   const response = await route.PATCH(new Request("http://local.test/api/phrases", {
     method: "PATCH",
@@ -784,7 +712,7 @@ test("PUT rejects invalid, inaccessible, duplicate or removed phrases and rolls 
   assert.equal((await edit("shared", previous, { text: " " })).status, 400);
   assert.equal((await edit("shared", previous, { text: "x".repeat(241) })).status, 400);
   assert.equal((await edit("shared", previous, { text: "OTHER WORDING" })).status, 409);
-  database.failAtBatchIndex = 1;
+  database.faults.failAtBatchIndex(1);
   assert.equal((await edit("shared", previous, changes)).status, 500);
   assert.equal(sqlite.prepare("SELECT id FROM phrases WHERE text = ?").get(changes.text), undefined);
   assert.equal((await practicePhrase("shared")).translation, previous.translation);

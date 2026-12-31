@@ -1,36 +1,20 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { migratedSqlite, SQLiteD1Database } from "./helpers/sqlite-d1.mjs";
 import { build } from "esbuild";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-class Statement {
-  constructor(database, sql, values = []) {
-    this.database = database;
-    this.sql = sql;
-    this.values = values;
-  }
-  bind(...values) { return new Statement(this.database, this.sql, values); }
-  async first() { return this.database.prepare(this.sql).get(...this.values) || null; }
-  async run() { return this.database.prepare(this.sql).run(...this.values); }
-}
-
 function fixture() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  for (const name of readdirSync(join(root, "drizzle")).filter((item) => /^\d{4}_.+\.sql$/.test(item)).sort()) {
-    database.exec(readFileSync(join(root, "drizzle", name), "utf8"));
-  }
+  const database = migratedSqlite();
   database.exec(`
     INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES
       ('user-a', 'a@example.com', 'A', '2026-09-27', '2026-09-27'),
       ('user-b', 'b@example.com', 'B', '2026-09-27', '2026-09-27');
   `);
-  globalThis.__nativeLanguageDatabase = { prepare: (sql) => new Statement(database, sql) };
+  globalThis.__nativeLanguageDatabase = new SQLiteD1Database(database);
   globalThis.__nativeLanguageUser = { subject: "user-a", email: "a@example.com", name: "A" };
   globalThis.__nativeLanguageDeeplKey = "shared-test-key:fx";
   return database;

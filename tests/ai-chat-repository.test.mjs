@@ -1,131 +1,10 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { migratedSqlite, SQLiteD1Database } from "./helpers/sqlite-d1.mjs";
 import { reportReply } from "../lib/ai-chat/reports.ts";
 
 const repositoryModule = await import("../lib/ai-chat/repository.ts").catch(() => ({}));
 const vocabularyModule = await import("../lib/vocabulary/repository.ts").catch(() => ({}));
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-
-class SQLiteD1Statement {
-  constructor(database, sql, bindings = [], observeRows = () => {}, beforeExecute = () => {}) {
-    this.database = database;
-    this.sql = sql;
-    this.bindings = bindings;
-    this.observeRows = observeRows;
-    this.beforeExecute = beforeExecute;
-  }
-
-  bind(...bindings) {
-    return new SQLiteD1Statement(
-      this.database,
-      this.sql,
-      bindings,
-      this.observeRows,
-      this.beforeExecute,
-    );
-  }
-
-  execute() {
-    this.beforeExecute(this.sql);
-    const statement = this.database.prepare(this.sql);
-    if (/^\s*(?:SELECT|WITH|PRAGMA)\b/iu.test(this.sql)) {
-      return { results: statement.all(...this.bindings), success: true, meta: {} };
-    }
-    const result = statement.run(...this.bindings);
-    return {
-      results: [],
-      success: true,
-      meta: { changes: Number(result.changes) },
-    };
-  }
-
-  async first() {
-    return this.database.prepare(this.sql).get(...this.bindings) || null;
-  }
-
-  async all() {
-    const results = this.database.prepare(this.sql).all(...this.bindings);
-    this.observeRows(this.sql, results);
-    return {
-      results,
-      success: true,
-      meta: {},
-    };
-  }
-
-  async run() {
-    return this.execute();
-  }
-}
-
-class SQLiteD1Database {
-  constructor(database) {
-    this.database = database;
-    this.afterCommit = null;
-    this.throwBeforeNextSqlContaining = null;
-    this.lastPracticeItemRowCount = null;
-  }
-
-  prepare(sql) {
-    return new SQLiteD1Statement(
-      this.database,
-      sql,
-      [],
-      (executedSql, rows) => {
-        if (executedSql.includes("items.id AS item_id")) {
-          this.lastPracticeItemRowCount = rows.length;
-        }
-      },
-      (executedSql) => {
-        if (
-          this.throwBeforeNextSqlContaining
-          && executedSql.includes(this.throwBeforeNextSqlContaining)
-        ) {
-          this.throwBeforeNextSqlContaining = null;
-          throw new Error("Simulated D1 statement failure before commit.");
-        }
-      },
-    );
-  }
-
-  // Match durable state, so an unrelated batch (e.g. vocabulary tracking)
-  // cannot consume the simulated lost response.
-  loseResponseWhen(sql, ...bindings) {
-    const check = this.database.prepare(sql);
-    assert.equal(check.get(...bindings), undefined, "Expected a new write");
-    const fault = { hits: 0 };
-    this.afterCommit = () => {
-      if (!check.get(...bindings)) return;
-      this.afterCommit = null;
-      fault.hits++;
-      throw new Error("Simulated ambiguous response after D1 commit.");
-    };
-    return fault;
-  }
-
-  async batch(statements) {
-    if (this.interleave && statements.some(({ sql }) => sql.includes(this.interleave.marker))) {
-      const { action } = this.interleave;
-      this.interleave = null;
-      await action();
-    }
-    this.database.exec("BEGIN IMMEDIATE");
-    let results;
-    try {
-      results = statements.map((statement) => statement.execute());
-      this.database.exec("COMMIT");
-    } catch (error) {
-      this.database.exec("ROLLBACK");
-      throw error;
-    }
-    this.afterCommit?.();
-    return results;
-  }
-}
 
 function createFixture({ replySlotId } = {}) {
   assert.equal(
@@ -133,14 +12,7 @@ function createFixture({ replySlotId } = {}) {
     "function",
     "lib/ai-chat/repository.ts must export createAiChatRepository",
   );
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec("PRAGMA foreign_keys = ON");
-  const migrations = readdirSync(join(root, "drizzle"))
-    .filter((name) => /^\d{4}_.+\.sql$/.test(name))
-    .sort();
-  for (const migration of migrations) {
-    sqlite.exec(readFileSync(join(root, "drizzle", migration), "utf8"));
-  }
+  const sqlite = migratedSqlite();
   sqlite.exec(`
     INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES
       ('user-a', 'a@example.com', 'A', '2026-08-29T10:00:00.000Z', '2026-08-29T10:00:00.000Z'),
@@ -161,7 +33,7 @@ function createFixture({ replySlotId } = {}) {
 
   let id = 0;
   let milliseconds = Date.parse("2026-08-29T11:00:00.000Z");
-  const database = new SQLiteD1Database(sqlite);
+  const database = new SQLiteD1Database(sqlite, { faults: true, metrics: true });
   const options = {
     createId: (kind) => `${kind}-${++id}`,
     now: () => new Date(milliseconds++).toISOString(),
@@ -833,7 +705,7 @@ test("chat creation can persist a deterministic assistant opening without a mode
 
 test("chat creation recovers its exact committed payload after an ambiguous D1 response", async () => {
   const { database, repository, sqlite } = createFixture();
-  const fault = database.loseResponseWhen("SELECT 1 FROM ai_chats WHERE user_id = 'user-a'");
+  const fault = database.faults.loseResponseWhen("SELECT 1 FROM ai_chats WHERE user_id = 'user-a'");
 
   const chat = await repository.createChat("user-a", {
     targets: [
@@ -1008,7 +880,7 @@ test("practice-item persistence reads bound all-saved meanings and fetch only th
     allSaved.targets[0].knownMeanings.map(({ id }) => id),
     ["legacy", ...Array.from({ length: 11 }, (_, index) => `bounded-meaning-${index}`)],
   );
-  assert.equal(database.lastPracticeItemRowCount, 11);
+  assert.equal(database.metrics.lastRowCount("items.id AS item_id"), 11);
 
   const selected = await repository.createChat("user-a", {
     targets: [{
@@ -1020,7 +892,7 @@ test("practice-item persistence reads bound all-saved meanings and fetch only th
   });
   assert.equal(selected.targets[0].selectedMeaning.id, "bounded-meaning-17");
   assert.equal(selected.targets[0].selectedMeaning.context, "context 17");
-  assert.equal(database.lastPracticeItemRowCount, 1);
+  assert.equal(database.metrics.lastRowCount("items.id AS item_id"), 1);
 });
 
 test("selected meaning accepts the explicit legacy sentinel without creating a personal row", async () => {
@@ -1275,7 +1147,7 @@ test("stale lease recovery is atomic when D1 fails between cleanup statements", 
     SET lease_expires_at = '2026-08-29T10:00:00.000Z'
     WHERE id = ?
   `).run(first.attempt.id);
-  database.throwBeforeNextSqlContaining = "UPDATE ai_chat_messages";
+  database.faults.beforeSql = "UPDATE ai_chat_messages";
 
   await assert.rejects(
     repository.beginTurn("user-a", chat.id, {
@@ -1358,7 +1230,7 @@ test("beginTurn recovers its freshly committed turn after an ambiguous D1 respon
     content: "Practice run.",
     practiceContext: [],
   };
-  const fault = database.loseResponseWhen(
+  const fault = database.faults.loseResponseWhen(
     "SELECT 1 FROM ai_chat_assistant_attempts WHERE chat_id = ? AND status = 'pending'",
     chat.id,
   );
@@ -1386,11 +1258,11 @@ test("beginTurn keeps the turn when recording vocabulary credit fails", async (t
   const { database, repository, sqlite } = createFixture();
   const chat = await repository.createChat("user-a");
   const warn = t.mock.method(console, "warn", () => {});
-  database.throwBeforeNextSqlContaining = "INSERT INTO progress_chat_words";
+  database.faults.beforeSql = "INSERT INTO progress_chat_words";
   const turn = await repository.beginTurn("user-a", chat.id, {
     clientMessageId: "missing-credit", content: "Practice run.", practiceContext: [],
   });
-  assert.equal(database.throwBeforeNextSqlContaining, null);
+  assert.equal(database.faults.beforeSql, null);
   assert.equal(warn.mock.callCount(), 1);
   assert.equal(turn.state, "created");
   assert.equal(turn.attempt.status, "pending");
@@ -1406,7 +1278,7 @@ test("finishTurn recovers its exact completion after an ambiguous D1 response", 
     content: "Give me a sentence.",
     practiceContext: [],
   });
-  const fault = database.loseResponseWhen(
+  const fault = database.faults.loseResponseWhen(
     "SELECT 1 FROM ai_chat_assistant_attempts WHERE id = ? AND status = 'complete'",
     started.attempt.id,
   );
@@ -1457,7 +1329,7 @@ test("reply quota and completion roll back together and settle once after a lost
   });
   const counters = "SELECT used FROM usage_counters WHERE user_id = 'user-a' AND metric = 'turns' AND period = 1";
   const slot = sqlite.prepare("SELECT attempt_id FROM ai_reply_slots WHERE id = 'reply-1'");
-  database.throwBeforeNextSqlContaining = "DELETE FROM ai_reply_slots";
+  database.faults.beforeSql = "DELETE FROM ai_reply_slots";
   await assert.rejects(finish(), /Simulated D1 statement failure/);
   assert.equal(sqlite.prepare(counters).get(), undefined);
   assert.equal(slot.get().attempt_id, started.attempt.id);
@@ -1465,7 +1337,7 @@ test("reply quota and completion roll back together and settle once after a lost
   assert.equal(sqlite.prepare("SELECT status FROM ai_chat_assistant_attempts WHERE id = ?")
     .get(started.attempt.id).status, "pending");
 
-  const lost = database.loseResponseWhen(counters);
+  const lost = database.faults.loseResponseWhen(counters);
   const completed = await finish();
   assert.equal(lost.hits, 1);
   assert.equal(completed.assistant.content, "Done.");
@@ -1481,12 +1353,12 @@ test("cancellation recovers a lost commit response and wins against an in-flight
   const started = await repository.beginTurn("user-a", chat.id, {
     clientMessageId: "stop-race", content: "Try.", practiceContext: [],
   });
-  const lost = database.loseResponseWhen(
+  const lost = database.faults.loseResponseWhen(
     "SELECT 1 FROM ai_chat_assistant_attempts WHERE id = ? AND error_code = 'generation_cancelled'",
     started.attempt.id,
   );
   let cancelled;
-  database.interleave = {
+  database.faults.interleave = {
     marker: "UPDATE ai_chat_messages",
     action: async () => {
       cancelled = await repository.cancelTurn("user-a", chat.id, "stop-race");
@@ -1745,7 +1617,7 @@ test("failed attempts retain configured provenance and recover an ambiguous comm
     configuredProvenance,
   });
   assert.deepEqual(started.attempt.configuredProvenance, configuredProvenance);
-  const fault = database.loseResponseWhen(
+  const fault = database.faults.loseResponseWhen(
     "SELECT 1 FROM ai_chat_assistant_attempts WHERE id = ? AND status = 'failed'",
     started.attempt.id,
   );
@@ -1893,7 +1765,7 @@ test("retry recovers its freshly committed attempt after an ambiguous D1 respons
     "provider_timeout",
     started.attempt.id,
   );
-  const fault = database.loseResponseWhen(
+  const fault = database.faults.loseResponseWhen(
     "SELECT 1 FROM ai_chat_assistant_attempts WHERE chat_id = ? AND attempt_number = 2",
     chat.id,
   );
@@ -2189,7 +2061,7 @@ test("a turn committed immediately before deletion preserves the chat, attempt a
   const { chat, report } = await reportedChat(fixture);
   const originalReport = report();
   let started;
-  database.interleave = {
+  database.faults.interleave = {
     marker: "DELETE FROM ai_chats",
     action: async () => {
       started = await repository.beginTurn("user-a", chat.id, {
@@ -2216,14 +2088,14 @@ test("deletion after beginTurn checks ownership prevents the write and any vocab
   const fixture = createFixture();
   const { database, repository, sqlite } = fixture;
   const { chat, report } = await reportedChat(fixture);
-  database.interleave = {
+  database.faults.interleave = {
     marker: "INSERT INTO ai_chat_assistant_attempts",
     action: () => repository.deleteChat("user-a", chat.id),
   };
   await assert.rejects(repository.beginTurn("user-a", chat.id, {
     clientMessageId: "race-delete", content: "Practice run.", practiceContext: [],
   }), hasCode("not_found"));
-  assert.equal(database.interleave, null);
+  assert.equal(database.faults.interleave, null);
   assert.equal(await repository.getChat("user-a", chat.id), null);
   assert.equal(report(), undefined);
   for (const table of ["ai_chat_messages", "ai_chat_assistant_attempts", "progress_chat_words"]) {
@@ -2236,7 +2108,7 @@ test("a failure deleting the chat rolls back removal of its report", async () =>
   const { database, repository } = fixture;
   const { chat, report } = await reportedChat(fixture);
   const originalReport = report();
-  database.throwBeforeNextSqlContaining = "DELETE FROM ai_chats";
+  database.faults.beforeSql = "DELETE FROM ai_chats";
   await assert.rejects(repository.deleteChat("user-a", chat.id), /Simulated D1 statement failure/);
   assert.ok(await repository.getChat("user-a", chat.id));
   assert.deepEqual(report(), originalReport);

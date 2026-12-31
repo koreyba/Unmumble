@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { migrationNames } from "./helpers/migrations.mjs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { migratedSqlite, SQLiteD1Database } from "./helpers/sqlite-d1.mjs";
 
 import { getTableName } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
@@ -14,81 +15,10 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const migrationsDir = join(root, "drizzle");
 const toolTraceModule = await import("../lib/ai-chat/tool-trace.ts").catch(() => ({}));
 
-class SQLiteD1Statement {
-  constructor(database, sql, bindings = []) {
-    this.database = database;
-    this.sql = sql;
-    this.bindings = bindings;
-  }
-
-  bind(...bindings) {
-    return new SQLiteD1Statement(this.database, this.sql, bindings);
-  }
-
-  execute() {
-    const statement = this.database.prepare(this.sql);
-    if (statement.columns().length > 0) {
-      return { results: statement.all(...this.bindings), success: true, meta: {} };
-    }
-    const result = statement.run(...this.bindings);
-    return { results: [], success: true, meta: { changes: Number(result.changes) } };
-  }
-
-  async first() {
-    return this.database.prepare(this.sql).get(...this.bindings) || null;
-  }
-
-  async all() {
-    return {
-      results: this.database.prepare(this.sql).all(...this.bindings),
-      success: true,
-      meta: {},
-    };
-  }
-
-  async run() {
-    return this.execute();
-  }
-}
-
-class SQLiteD1Database {
-  constructor(database) {
-    this.database = database;
-  }
-
-  prepare(sql) {
-    return new SQLiteD1Statement(this.database, sql);
-  }
-
-  async batch(statements) {
-    this.database.exec("BEGIN IMMEDIATE");
-    try {
-      const results = statements.map((statement) => statement.execute());
-      this.database.exec("COMMIT");
-      return results;
-    } catch (error) {
-      this.database.exec("ROLLBACK");
-      throw error;
-    }
-  }
-}
-
-function migrationNames() {
-  return readdirSync(migrationsDir)
-    .filter((name) => /^\d{4}_.+\.sql$/u.test(name))
-    .sort();
-}
-
 function traceMigrationName() {
   const matches = migrationNames().filter((name) => name.startsWith("0018_"));
   assert.equal(matches.length, 1, "exactly one append-only 0018 migration is required");
   return matches[0];
-}
-
-function applyMigrations(database) {
-  for (const name of migrationNames()) {
-    database.exec(readFileSync(join(migrationsDir, name), "utf8"));
-  }
 }
 
 function tableConfig(exportName, tableName) {
@@ -129,9 +59,7 @@ function assertRequiredColumns(config, names) {
 }
 
 function createTraceFixture() {
-  const database = new DatabaseSync(":memory:");
-  database.exec("PRAGMA foreign_keys = ON");
-  applyMigrations(database);
+  const database = migratedSqlite();
   database.exec(`
     INSERT INTO users (id, email, display_name, created_at, updated_at)
     VALUES ('user-1', '', '', '2026-08-29T10:00:00Z', '2026-08-29T10:00:00Z');

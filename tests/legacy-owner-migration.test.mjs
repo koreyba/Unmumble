@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
 import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import { migratedSqlite, SQLiteD1Database } from "./helpers/sqlite-d1.mjs";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
@@ -15,88 +15,8 @@ const CURRENT_USER = {
   name: "Legacy owner",
 };
 
-class CountingSQLiteD1Statement {
-  constructor(database, sql, bindings = [], counter) {
-    this.database = database;
-    this.sql = sql;
-    this.bindings = bindings;
-    this.counter = counter;
-  }
-
-  bind(...bindings) {
-    return new CountingSQLiteD1Statement(
-      this.database,
-      this.sql,
-      bindings,
-      this.counter,
-    );
-  }
-
-  execute() {
-    this.counter.count += 1;
-    const statement = this.database.prepare(this.sql);
-    if (statement.columns().length > 0) {
-      return { results: statement.all(...this.bindings), success: true, meta: {} };
-    }
-    const result = statement.run(...this.bindings);
-    return {
-      results: [],
-      success: true,
-      meta: { changes: Number(result.changes) },
-    };
-  }
-
-  async first() {
-    this.counter.count += 1;
-    return this.database.prepare(this.sql).get(...this.bindings) || null;
-  }
-
-  async run() {
-    return this.execute();
-  }
-}
-
-class CountingSQLiteD1Database {
-  constructor(database) {
-    this.database = database;
-    this.counter = { count: 0 };
-    this.failAtBatchIndex = null;
-  }
-
-  get statementCount() {
-    return this.counter.count;
-  }
-
-  prepare(sql) {
-    return new CountingSQLiteD1Statement(this.database, sql, [], this.counter);
-  }
-
-  async batch(statements) {
-    this.database.exec("BEGIN IMMEDIATE");
-    try {
-      const results = statements.map((statement, index) => {
-        if (index === this.failAtBatchIndex) {
-          throw new Error("Simulated legacy migration batch failure.");
-        }
-        return statement.execute();
-      });
-      this.database.exec("COMMIT");
-      return results;
-    } catch (error) {
-      this.database.exec("ROLLBACK");
-      throw error;
-    }
-  }
-}
-
 function createFixture() {
-  const sqlite = new DatabaseSync(":memory:");
-  sqlite.exec("PRAGMA foreign_keys = ON");
-  for (const migration of readdirSync(join(root, "drizzle"))
-    .filter((name) => /^\d{4}_.+\.sql$/u.test(name))
-    .sort()) {
-    sqlite.exec(readFileSync(join(root, "drizzle", migration), "utf8"));
-  }
+  const sqlite = migratedSqlite();
   sqlite.exec(`
     UPDATE users
     SET email = '${LEGACY_EMAIL}', display_name = 'Legacy owner',
@@ -141,7 +61,7 @@ function createFixture() {
       '2026-08-23T10:00:00.000Z', '2026-08-23T10:00:00.000Z'
     );
   `);
-  const database = new CountingSQLiteD1Database(sqlite);
+  const database = new SQLiteD1Database(sqlite, { faults: true, metrics: true });
   globalThis.__legacyOwnerMigrationDatabase = database;
   return { database, sqlite };
 }
@@ -184,7 +104,7 @@ test("ordinary ensureUser stays a single-statement upsert and leaves legacy data
 
   await auth.ensureUser(CURRENT_USER);
 
-  assert.equal(database.statementCount, 1);
+  assert.equal(database.metrics.statementCount, 1);
   assert.equal(
     sqlite.prepare("SELECT owner_id FROM phrases WHERE id = 'legacy-phrase'").get().owner_id,
     LEGACY_ID,
@@ -197,7 +117,7 @@ test("the explicit legacy-owner migration moves all legacy data once and is idem
   await auth.ensureUser(CURRENT_USER);
 
   assert.equal(await auth.migrateLegacyOwnerData(CURRENT_USER), true);
-  assert.equal(database.statementCount, 12);
+  assert.equal(database.metrics.statementCount, 12);
   assert.equal(sqlite.prepare("SELECT owner_id FROM phrases WHERE id = 'legacy-phrase'").get().owner_id, CURRENT_USER.subject);
   assert.equal(sqlite.prepare("SELECT user_id FROM phrase_progress WHERE phrase_id = 'legacy-phrase'").get().user_id, CURRENT_USER.subject);
   assert.equal(sqlite.prepare("SELECT user_id FROM phrase_examples WHERE id = 'migrated-legacy-example'").get().user_id, CURRENT_USER.subject);
@@ -206,7 +126,7 @@ test("the explicit legacy-owner migration moves all legacy data once and is idem
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM users WHERE id = ?").get(LEGACY_ID).count, 0);
 
   assert.equal(await auth.migrateLegacyOwnerData(CURRENT_USER), false);
-  assert.equal(database.statementCount, 13);
+  assert.equal(database.metrics.statementCount, 13);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM phrase_examples").get().count, 1);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM saved_videos").get().count, 1);
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM integration_secrets").get().count, 1);
@@ -215,7 +135,7 @@ test("the explicit legacy-owner migration moves all legacy data once and is idem
 test("a failed explicit migration rolls back without deleting legacy data", async () => {
   const { database, sqlite } = createFixture();
   await auth.ensureUser(CURRENT_USER);
-  database.failAtBatchIndex = 5;
+  database.faults.failAtBatchIndex(5, "Simulated legacy migration batch failure.");
 
   await assert.rejects(
     auth.migrateLegacyOwnerData(CURRENT_USER),

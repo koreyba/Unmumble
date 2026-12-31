@@ -4,7 +4,8 @@ import { fileURLToPath } from "node:url";
 import { nativeVersion } from "./native-versions.mjs";
 
 const app = "/androidpublisher/v3/applications/online.unmumble.app";
-const track = "alpha";
+// "beta" is Play's open track. The second closed track has a custom ID.
+const closedTracks = ["alpha", "group-beta"];
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
 
 export function verifyReleaseMerge(prs, sha, version) {
@@ -57,36 +58,57 @@ const submitted = new Set([
   "RELEASE_LIFECYCLE_STATE_APPROVED_NOT_PUBLISHED",
 ]);
 
-function checkReleases(releases, name, code) {
-  const includes = release => release.activeArtifacts?.some(artifact => artifact.versionCode === code);
-  if (releases.some(r => r.releaseName === name && includes(r) && submitted.has(r.releaseLifecycleState))) {
-    return false;
+async function readReleases(request, track) {
+  const { releases = [] } = await request("GET", "/tracks/" + track + "/releases");
+  if (!releases.length || releases.some(release => release.track !== track)) {
+    throw new Error(`Expected an existing closed track with releases: ${track}.`);
   }
-  if (releases.some(r => r.releaseLifecycleState !== published || !r.activeArtifacts?.length ||
-      r.activeArtifacts.some(artifact => artifact.versionCode >= code))) {
-    throw new Error("Alpha has a pending release or an equal/newer version code. Check Publishing overview.");
+  return releases;
+}
+
+function alreadySubmitted(track, releases, name, code) {
+  let found = false;
+  for (const { releaseName, releaseLifecycleState, activeArtifacts } of releases) {
+    if (releaseName === name && submitted.has(releaseLifecycleState) &&
+        activeArtifacts?.length === 1 && activeArtifacts[0].versionCode === code) {
+      found = true;
+      continue;
+    }
+    if (releaseLifecycleState !== published || !activeArtifacts?.length ||
+        activeArtifacts.some(a => !Number.isInteger(a.versionCode) || a.versionCode >= code)) {
+      throw new Error(`${track} has a pending release or conflicting version code. Check Publishing overview.`);
+    }
   }
-  return true;
+  return found;
 }
 
 function checkTracks(tracks, code) {
-  const alpha = tracks.find(item => item.track === track);
-  const hasDraft = tracks.some(item => item.releases?.some(r => r.status === "draft"));
-  if (hasDraft || !alpha?.releases?.length || alpha.releases.some(r =>
-    r.status !== "completed" || !r.versionCodes?.length || r.versionCodes.some(v => Number(v) >= code))) {
-    throw new Error("Check Play drafts, active rollouts and version codes before retrying.");
+  if (tracks.some(item => item.releases?.some(r => r.status === "draft"))) {
+    throw new Error("Check Play drafts before retrying.");
+  }
+  for (const track of closedTracks) {
+    const releases = tracks.find(item => item.track === track)?.releases;
+    if (!releases?.length || releases.some(r => r.status !== "completed" || !r.versionCodes?.length ||
+        r.versionCodes.some(v => !/^[1-9]\d*$/.test(v) || Number(v) >= code))) {
+      throw new Error(`Check Play drafts, active rollouts and version codes for ${track} before retrying.`);
+    }
   }
 }
 
-export async function publishAlpha({ request, bundle, version, code }) {
-  const { releases = [] } = await request("GET", "/tracks/alpha/releases");
-  if (!releases.length || releases.some(release => release.track !== track)) {
-    throw new Error("Expected an existing closed alpha track with releases.");
-  }
-  if (!bundle) return "Play access verified for alpha. No changes made.";
-  if (!bundle.length) throw new Error("Empty Play bundle.");
+export async function publishClosedTracks({ request, bundle, version, code }) {
   const name = `${version} (${code})`;
-  if (!checkReleases(releases, name, Number(code))) return "Already submitted to alpha: " + name;
+  const existing = [];
+  for (const track of closedTracks) {
+    const releases = await readReleases(request, track);
+    if (bundle && alreadySubmitted(track, releases, name, Number(code))) existing.push(track);
+  }
+  const targets = closedTracks.join(", ");
+  if (!bundle) return "Play access verified for " + targets + ". No changes made.";
+  if (!bundle.length) throw new Error("Empty Play bundle.");
+  if (existing.length === closedTracks.length) return "Already submitted to " + targets + ": " + name;
+  if (existing.length) {
+    throw new Error(`${name} exists only on ${existing.join(", ")}. Check both tracks in Play Console before retrying.`);
+  }
 
   const release = { name, versionCodes: [code], status: "completed", releaseNotes: releaseNotes() };
   const { id } = await request("POST", "/edits", {});
@@ -101,7 +123,10 @@ export async function publishAlpha({ request, bundle, version, code }) {
     if (String(uploaded.versionCode) !== code || uploaded.sha256 !== createHash("sha256").update(bundle).digest("hex")) {
       throw new Error("Play bundle version or checksum differs from the signed build.");
     }
-    await request("PUT", edit + "/tracks/alpha", { track, releases: [release] });
+    // Keep both changes in one edit so Play receives one review request.
+    for (const track of closedTracks) {
+      await request("PUT", edit + "/tracks/" + track, { track, releases: [release] });
+    }
     await request("POST", edit + ":validate");
     // The API default cancels an existing review and submits again.
     await request("POST", edit + ":commit?changesInReviewBehavior=ERROR_IF_IN_REVIEW");
@@ -109,7 +134,7 @@ export async function publishAlpha({ request, bundle, version, code }) {
     await request("DELETE", edit).catch(() => console.warn("Could not delete the uncommitted Play edit."));
     throw error;
   }
-  return "Submitted to Google Play closed alpha: " + name;
+  return "Submitted to Google Play " + targets + ": " + name;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -118,7 +143,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     verifyReleaseMerge(JSON.parse(readFileSync(0, "utf8")), process.env.GITHUB_SHA, nativeVersion().version);
   } else if (mode === "check" || mode === "submit") {
     const bundle = mode === "submit" ? readFileSync(new URL("../release/mobile/unmumble.aab", import.meta.url)) : null;
-    console.log(await publishAlpha({ request: playClient(process.env.PLAY_TOKEN), bundle, ...nativeVersion() }));
+    console.log(await publishClosedTracks({ request: playClient(process.env.PLAY_TOKEN), bundle, ...nativeVersion() }));
   } else {
     throw new Error("Expected verify-merge, check or submit.");
   }

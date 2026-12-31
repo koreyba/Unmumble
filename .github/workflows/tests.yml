@@ -88,7 +88,7 @@ jobs:
           previous="$(git show HEAD^:mobile/package.json | jq -r .version)"
           if [[ "$(jq -r .version mobile/package.json)" != "$previous" ]]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
-          elif ! git diff --quiet HEAD^ HEAD -- mobile/scripts/play-alpha.mjs .github/workflows/tests.yml; then
+          elif ! git diff --quiet HEAD^ HEAD -- mobile/scripts/play-closed-tracks.mjs .github/workflows/tests.yml; then
             echo "check_play_access=true" >> "$GITHUB_OUTPUT"
           fi
       - run: npm ci --ignore-scripts && npm ci --prefix mobile --ignore-scripts
@@ -185,8 +185,8 @@ jobs:
     with:
       android-artifact: ${{ needs.mobile_release.outputs.android_artifact }}
 
-  play_alpha:
-    name: Google Play closed alpha
+  play_closed_tracks:
+    name: Google Play alpha and group-beta
     needs: [mobile_release, release_assets]
     if: >-
       ${{ !cancelled() && github.repository == 'koreyba/Unmumble' && github.event_name == 'push' &&
@@ -218,7 +218,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" | node mobile/scripts/play-alpha.mjs verify-merge
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" | node mobile/scripts/play-closed-tracks.mjs verify-merge
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.mobile_release.outputs.version_changed == 'true'
         with:
@@ -235,13 +235,13 @@ jobs:
           token_format: access_token
           access_token_scopes: https://www.googleapis.com/auth/androidpublisher
           access_token_lifetime: 300s
-      - name: Check Play access without creating an edit
+      - name: Check both closed tracks without creating a Play edit
         if: needs.mobile_release.outputs.check_play_access == 'true'
         env:
           PLAY_TOKEN: ${{ steps.play.outputs.access_token }}
-        run: node mobile/scripts/play-alpha.mjs check
-      - name: Submit the signed bundle to closed testing
+        run: node mobile/scripts/play-closed-tracks.mjs check
+      - name: Submit the signed bundle to alpha and group-beta in one edit
         if: needs.mobile_release.outputs.version_changed == 'true' && needs.release_assets.result == 'success'
         env:
           PLAY_TOKEN: ${{ steps.play.outputs.access_token }}
-        run: node mobile/scripts/play-alpha.mjs submit
+        run: node mobile/scripts/play-closed-tracks.mjs submit

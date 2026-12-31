@@ -10,8 +10,13 @@ import { readProgressWrite } from "./write";
 export const dynamic = "force-dynamic";
 
 function parseChange(body: Record<string, unknown>): ProgressChange | null {
-  if (Object.keys(body).length !== 1) return null;
+  const keys = Object.keys(body).length;
+  if (keys === 2 && body.joined === true && typeof body.shareName === "boolean") {
+    return { joined: true, shareName: body.shareName };
+  }
+  if (keys !== 1) return null;
   if (body.claim === true) return { claim: true };
+  if (typeof body.shareName === "boolean") return { shareName: body.shareName };
   if (typeof body.joined === "boolean") return { joined: body.joined };
   const goal = GOALS.find(value => value === body.goal);
   return goal === undefined ? null : { goal };

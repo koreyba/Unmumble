@@ -5,6 +5,8 @@ export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
   email: text("email").notNull().default(""),
   displayName: text("display_name").notNull().default(""),
+  givenName: text("given_name"),
+  preferredName: text("preferred_name"),
   nativeLanguage: text("native_language").notNull().default("ru"),
   autoMoveToLearned: integer("auto_move_to_learned", { mode: "boolean" }).notNull().default(true),
   practiceTour: text("practice_tour", { enum: ["pending", "skipped", "completed"] }).notNull().default("pending"),
@@ -585,9 +587,11 @@ export const progressSettings = sqliteTable("progress_settings", {
   userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   goal: integer("goal").notNull().default(5),
   leagueAlias: text("league_alias"),
+  leagueShareName: integer("league_share_name", { mode: "boolean" }).notNull().default(false),
 }, table => [
   uniqueIndex("idx_progress_settings_alias").on(table.leagueAlias).where(sql`${table.leagueAlias} IS NOT NULL`),
   check("progress_goal", sql`${table.goal} IN (5, 10, 20)`),
+  check("progress_league_share_name", sql`${table.leagueShareName} IN (0, 1)`),
   check("progress_personal", sql`${table.userId} NOT GLOB 'demo:*'`),
 ]);
 

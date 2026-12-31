@@ -28,7 +28,7 @@ beforeEach(async () => {
   await env.DB.prepare("DELETE FROM users").run();
   await env.DB.batch([...members, demo].map(id => env.DB.prepare(`
     INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES (?, ?, ?, 'x', 'x')
-  `).bind(id, id + "@example.org", id)));
+  `).bind(id, id + "@example.org", id === alice ? "Alice Smith" : id === bob ? "Bob Brown" : id)));
 });
 
 function request(subject: string, body?: unknown, suffix = "", source = origin, contentType = "application/json") {
@@ -57,7 +57,8 @@ it("rejects unauthenticated, stale-account, cross-origin and invalid updates bef
   expect((await request(alice, { goal: "x".repeat(2048) })).status).toBe(413);
   for (const body of [{}, { joined: 1 }, { goal: 7 }, { goal: "10" }, { claim: false }, { claim: 1 },
     { claim: true, stars: 3 }, { claim: true, goal: 10 }, { claim: true, track: "words" },
-    { joined: true, goal: 5 }, { joined: true, alias: "mine" }, { goal: 5, userId: bob }]) {
+    { joined: true, goal: 5 }, { joined: true, alias: "mine" }, { goal: 5, userId: bob },
+    { shareName: 1 }, { joined: false, shareName: true }, { joined: true, shareName: "yes" }]) {
     expect((await request(alice, { accountId: alice, ...body })).status).toBe(400);
   }
   for (const query of ["?timeZone=", "?timeZone=Bad/Zone", "?timeZone=UTC&timeZone=UTC"]) {
@@ -81,14 +82,15 @@ it("keeps opt-in private by default, preserves goals on exit and discards the al
   expect(await progress(alice, { goal: 10 })).toMatchObject({ personal: { goal: 10 }, league: null });
   const joined = await progress(alice, { joined: true });
   expect(joined.personal.goal).toBe(10);
-  expect(joined.league).toEqual({ participants: 1, rows: [
-    { alias: expect.stringMatching(/^[A-HJ-NP-Z2-9]{8}$/), me: true, points: 0, rank: 1 },
+  expect(joined.league).toEqual({ participants: 1, shareName: false, rows: [
+    { alias: expect.stringMatching(/^[A-HJ-NP-Z2-9]{8}$/), name: "Alice", me: true, points: 0, rank: 1 },
   ] });
   expect((await progress(alice, { joined: true })).league).toEqual(joined.league);
   expect((await progress(alice, { goal: 20 })).league).toEqual(joined.league);
   expect(await progress(bob)).toMatchObject({ personal: { goal: 5 }, league: null });
   expect((await progress(bob, { joined: true })).league?.participants).toBe(2);
   expect(await progress(alice, { joined: false })).toMatchObject({ personal: { goal: 20 }, league: null });
+  expect(await progress(alice, { shareName: true })).toMatchObject({ personal: { goal: 20 }, league: null });
   expect(await env.DB.prepare("SELECT league_alias FROM progress_settings WHERE user_id = ?")
     .bind(alice).first()).toEqual({ league_alias: null });
   expect((await progress(bob)).league?.participants).toBe(1);
@@ -103,6 +105,37 @@ function event(userId: string, card: string, time: string) {
   `).bind(crypto.randomUUID(), userId, card, time);
 }
 
+it("keeps earlier members private and shows only a shared first name on scored rows", async () => {
+  await env.DB.prepare("INSERT INTO progress_settings (user_id, league_alias) VALUES (?, 'EXISTING')").bind(alice).run();
+  await env.DB.prepare("UPDATE users SET given_name = 'Élodie' WHERE id = ?").bind(alice).run();
+  const self = await progress(alice);
+  expect(self.league).toMatchObject({ shareName: false, rows: [{ alias: "EXISTING", name: "Élodie" }] });
+  const joined = await progress(bob, { joined: true, shareName: true });
+  expect(joined.league?.shareName).toBe(true);
+  expect(JSON.stringify((await progress(alice)).league)).not.toContain("Bob");
+  const today = new Date();
+  today.setUTCMilliseconds(0);
+  await env.DB.batch([event(alice, cards[0], today.toISOString()), event(bob, cards[0], today.toISOString())]);
+  const peer = async () => (await progress(bob)).league?.rows.find(row => !row.me);
+  expect(await peer()).toEqual({ alias: "EXISTING", rank: 1, points: 1, me: false });
+  expect((await progress(alice)).league?.rows.find(row => !row.me)?.name).toBe("Bob");
+  expect((await progress(alice, { shareName: true })).league?.shareName).toBe(true);
+  expect(await peer()).toEqual({ alias: "EXISTING", name: "Élodie", rank: 1, points: 1, me: false });
+  await env.DB.prepare("UPDATE users SET preferred_name = 'Ellie' WHERE id = ?").bind(alice).run();
+  expect((await peer())?.name).toBe("Ellie");
+  await progress(alice, { shareName: false });
+  expect(await peer()).not.toHaveProperty("name");
+  await progress(alice, { joined: true, shareName: true });
+  expect(await peer()).not.toHaveProperty("name");
+  await progress(alice, { shareName: true });
+  await env.DB.prepare("UPDATE users SET preferred_name = '' WHERE id = ?").bind(alice).run();
+  expect(await peer()).not.toHaveProperty("name");
+  expect((await progress(alice)).league?.rows.find(row => row.me)).not.toHaveProperty("name");
+  await progress(alice, { joined: false });
+  expect(await peer()).toBeUndefined();
+  expect((await progress(alice, { joined: true })).league?.shareName).toBe(false);
+});
+
 it("combines the top three and four nearest scores without duplicates, including ties and zeroes", async () => {
   const points = [4, 0, 1, 1, 3, 5, 8];
   await env.DB.batch(members.flatMap((id, i) => [
@@ -111,10 +144,10 @@ it("combines the top three and four nearest scores without duplicates, including
   ]));
   const snapshot = await getProgress(env.DB, alice, "UTC", now);
   expect(snapshot.personal.practice).toBe(4);
-  expect(snapshot.league).toEqual({ participants: 7, gap: 1, rows: [
+  expect(snapshot.league).toEqual({ participants: 7, shareName: false, gap: 1, rows: [
     { alias: "ALIAS6", rank: 1, points: 8, me: false },
     { alias: "ALIAS5", rank: 2, points: 5, me: false },
-    { alias: "ALIAS0", rank: 3, points: 4, me: true },
+    { alias: "ALIAS0", name: "Alice", rank: 3, points: 4, me: true },
     { alias: "ALIAS4", rank: 4, points: 3, me: false },
     { alias: "ALIAS2", rank: 5, points: 1, me: false },
     { alias: "ALIAS3", rank: 5, points: 1, me: false },
@@ -128,7 +161,7 @@ it("combines the top three and four nearest scores without duplicates, including
   const tied = await getProgress(env.DB, alice, "UTC", now);
   expect(tied.league?.rows.find(row => row.me)?.rank).toBe(4);
   expect(tied.league?.gap).toBe(1);
-  expect(last.league?.rows.at(-1)).toEqual({ alias: "ALIAS1", rank: 7, points: 0, me: true });
+  expect(last.league?.rows.at(-1)).toEqual({ alias: "ALIAS1", name: "Bob", rank: 7, points: 0, me: true });
 });
 
 it("breaks a four-way tie by alias for the podium and keeps the viewer in a full list", async () => {

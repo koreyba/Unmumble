@@ -34,7 +34,9 @@ a focused loop for closing that gap:
 - **Practice** — choose a phrase, listen to real examples, reveal captions,
   slow playback, and repeat.
 - **Videos** — save YouTube videos and continue from a remembered position.
-- **Settings** — manage account data and optional integrations.
+- **Settings** — choose what the AI tutor calls you and manage optional integrations.
+  The name defaults to your Google first name when available. Edit it under
+  **Account** or clear the field and save to leave it out of future prompts.
 
 Anyone can browse the Library, listen to sample words on all four Practice tabs
 and preview Videos and AI Chat. Search in the trainer, saving, review sessions

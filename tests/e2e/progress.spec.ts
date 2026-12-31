@@ -10,10 +10,10 @@ const leaderboard = {
   participants: 4,
   gap: 3,
   rows: [
-    { alias: "A52WFB6F", rank: 1, points: 9, me: false },
-    { alias: "BNV7RT24", rank: 2, points: 6, me: true },
+    { alias: "A52WFB6F", name: "Леся", rank: 1, points: 9, me: false },
+    { alias: "BNV7RT24", name: "Denys", rank: 2, points: 6, me: true },
     { alias: "NY73YQ5W", rank: 2, points: 6, me: false },
-    { alias: "ZCH6D7TM", rank: 4, points: 5, me: false },
+    { alias: "ZCH6D7TM", name: "A".repeat(60), rank: 4, points: 5, me: false },
   ],
 };
 
@@ -26,7 +26,7 @@ test.beforeEach(async ({ page, isMobile }) => {
 
 async function stubProgress(page: Page, events: ProgressEvent[] = []) {
   const account = {
-    awards: false, waiting: 0, joined: false, goal: 5, offline: false, writes: [] as unknown[],
+    awards: false, waiting: 0, joined: false, shareName: false, goal: 5, offline: false, writes: [] as unknown[],
     chat: { words: 0, withVoice: 0 }, messages: 0, solo: false,
   };
   await page.route(/\/api\/progress(?:\?.*)?$/, route => {
@@ -39,6 +39,7 @@ async function stubProgress(page: Page, events: ProgressEvent[] = []) {
       else account.writes.push(body);
       if ("goal" in body) account.goal = body.goal;
       if ("joined" in body) account.joined = body.joined;
+      if ("shareName" in body) account.shareName = body.shareName;
     }
     const json: ProgressResponse = {
       ...(account.awards ? { newStars: { saved: 1 } } : {}),
@@ -48,8 +49,8 @@ async function stubProgress(page: Page, events: ProgressEvent[] = []) {
         learned: 0, chat: account.chat, messages: account.messages, listened: 0, videos: 0,
       }),
       league: !account.joined ? null : account.solo
-        ? { participants: 1, rows: [{ ...leaderboard.rows[1], rank: 1, points: 0 }] }
-        : leaderboard,
+        ? { participants: 1, shareName: account.shareName, rows: [{ ...leaderboard.rows[1], rank: 1, points: 0 }] }
+        : { ...leaderboard, shareName: account.shareName },
     };
     account.awards = false;
     return route.fulfill({ json });
@@ -173,9 +174,17 @@ test("joining shows nearby learners and a shared rank, leaving hides the leaderb
   await join.click();
   await expect(main).toContainText("Rank 2 of 4");
   await expect(main).toContainText("Points to catch the next learner · 3");
+  await expect(main.locator(".progress-league li[data-me=true]")).toContainText("Denys (BNV7RT24)");
+  await expect(main.locator(".progress-league li").first()).toContainText("Леся (A52WFB6F)");
+  await expect(main.locator(".progress-league li").nth(2)).not.toContainText("(NY73YQ5W)");
+  const sharing = main.getByRole("switch", { name: "Show my first name to other participants" });
+  await expect(sharing).toBeChecked();
+  await sharing.click();
+  await expect(sharing).not.toBeChecked();
   for (const { alias } of leaderboard.rows) await expect(main).toContainText(alias);
   await page.reload();
   await expect(leave).toBeVisible();
+  await expect(sharing).not.toBeChecked();
   await page.evaluate(() => document.fonts.ready);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   account.offline = true;
@@ -185,8 +194,26 @@ test("joining shows nearby learners and a shared rank, leaving hides the leaderb
   account.offline = false;
   await leave.click();
   await expect(join).toBeVisible();
+  await expect(sharing).not.toBeChecked();
   await expect(main).not.toContainText("A52WFB6F");
-  expect(account.writes).toEqual([{ accountId: "learner", joined: true }, { accountId: "learner", joined: false }]);
+  expect(account.writes).toEqual([
+    { accountId: "learner", joined: true, shareName: true }, { accountId: "learner", shareName: false },
+    { accountId: "learner", joined: false },
+  ]);
+});
+
+test("joining with a private name still shows my first name to me", async ({ page }) => {
+  await stubAccount(page);
+  const account = await stubProgress(page);
+  await page.goto("/progress");
+  const sharing = page.locator(".progress-league").getByRole("switch");
+  await sharing.click();
+  await expect(sharing).not.toBeChecked();
+  expect(account.writes).toEqual([]);
+  await page.getByRole("button", { name: "Join leaderboard" }).click();
+  await expect(page.locator(".progress-league li[data-me=true]")).toContainText("Denys (BNV7RT24)");
+  await expect(sharing).not.toBeChecked();
+  expect(account.writes).toEqual([{ accountId: "learner", joined: true, shareName: false }]);
 });
 
 test("a failed load can be retried without changing a preference", async ({ page }) => {
@@ -463,7 +490,7 @@ test("the chat target caps its steps at three and a solo learner gets a next act
   await expect(chat.locator("dd")).toHaveText(["50", "0"]);
   await expect(chat.getByRole("link")).toHaveAttribute("href", "/chat");
   await expect(league).toContainText("Practise a card to get a rank");
-  await expect(league).toContainText("BNV7RT24");
+  await expect(league).toContainText("Denys (BNV7RT24)");
   await expect(league.getByRole("list")).toHaveCount(0);
   await expect(league.getByRole("link")).toHaveAttribute("href", "/practice?tab=review");
   await expect(league.getByRole("button", { name: "Leave leaderboard" })).toBeVisible();

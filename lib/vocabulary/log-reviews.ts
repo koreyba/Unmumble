@@ -8,7 +8,8 @@ import {
 } from "./practice-events.ts";
 import { isSamePracticeSession } from "./review-board.ts";
 import { autoMoveStatement, undoAutoMoveStatement } from "./review-moves.ts";
-import { readPhraseAndState, upsertStateStatement } from "./practice-state.ts";
+import { reviewInputs } from "./review-inputs.ts";
+import { upsertStateStatement } from "./practice-state.ts";
 
 type PracticeLogEntryInput = {
   phraseId: string;
@@ -43,19 +44,20 @@ export async function recordPracticeReviews(
 }> {
   const nowIso = now.toISOString();
   const results: PracticeLogEntryResult[] = [];
-  const cache = new Map<string, Awaited<ReturnType<typeof readPhraseAndState>>>();
+  const notes = entries.map(entry => cleanErrorContext(entry.rating, entry.errorContext));
+  const ids = new Set(entries.filter((_, index) => notes[index].ok).map(entry => entry.phraseId));
+  const cache = await reviewInputs(db, userId, [...ids]);
   let recorded = 0;
   let updated = 0;
   let failed = 0;
 
-  async function logOne(entry: PracticeLogEntryInput, index: number, errorContext: string, hasExplicitContext: boolean) {
+  async function logOne(entry: PracticeLogEntryInput, errorContext: string, hasExplicitContext: boolean) {
     for (let attempt = 0; attempt <= MAX_CONCURRENCY_RETRIES; attempt += 1) {
-      let current = cache.get(entry.phraseId);
-      if (!current || attempt > 0) {
-        current = await readPhraseAndState(db, userId, entry.phraseId);
-        cache.set(entry.phraseId, current);
-      }
-      if (!current.active) {
+      const current = attempt === 0
+        ? cache.get(entry.phraseId)
+        : (await reviewInputs(db, userId, [entry.phraseId])).get(entry.phraseId);
+      if (!current) {
+        cache.delete(entry.phraseId);
         return { ok: false as const, error: "Phrase not found or not saved in Practice." };
       }
       const { latest, state, eventCount } = current;
@@ -77,13 +79,13 @@ export async function recordPracticeReviews(
         const learned = hasReachedLearned(nextState);
         const [eventWrite, , moveWrite] = await db.batch([
           updateEventStatement(db, userId, entry.phraseId, target.id, entry.rating, nextNote, eventSnapshot(events)),
-          upsertStateStatement(db, userId, entry.phraseId, nextState, true),
+          upsertStateStatement(db, userId, entry.phraseId, nextState),
           learned
             ? autoMoveStatement(db, userId, entry.phraseId, target.practiced_at)
             : undoAutoMoveStatement(db, userId, entry.phraseId, target.practiced_at, nowIso),
         ]);
         if (eventWrite.meta.changes !== 1) continue;
-        cache.set(entry.phraseId, { active: true, state: nextState, latest: nextEvent, eventCount: nextEvents.length });
+        cache.set(entry.phraseId, { state: nextState, latest: nextEvent, eventCount: nextEvents.length });
         return {
           ok: true as const,
           debounced: true,
@@ -134,11 +136,11 @@ export async function recordPracticeReviews(
           entry.phraseId,
           latestSnapshot(latest),
         ),
-        upsertStateStatement(db, userId, entry.phraseId, nextState, true),
+        upsertStateStatement(db, userId, entry.phraseId, nextState),
         ...(hasReachedLearned(nextState) ? [autoMoveStatement(db, userId, entry.phraseId, nowIso)] : []),
       ]);
       if (eventWrite.meta.changes !== 1) continue;
-      cache.set(entry.phraseId, { active: true, state: nextState, latest: newEvent, eventCount: eventCount + 1 });
+      cache.set(entry.phraseId, { state: nextState, latest: newEvent, eventCount: eventCount + 1 });
       return {
         ok: true as const,
         debounced: false,
@@ -147,19 +149,19 @@ export async function recordPracticeReviews(
         ...(moveWrite?.meta.changes === 1 ? { movedToLearned: true as const } : {}),
       };
     }
-    void index;
+    cache.delete(entry.phraseId);
     return { ok: false as const, error: "Practice card changed while logging. Retry." };
   }
 
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index];
-    const cleaned = cleanErrorContext(entry.rating, entry.errorContext);
+    const cleaned = notes[index];
     if (!cleaned.ok) {
       failed += 1;
       results.push({ index, phraseId: entry.phraseId, ok: false, error: cleaned.error });
       continue;
     }
-    const outcome = await logOne(entry, index, cleaned.value, entry.errorContext != null);
+    const outcome = await logOne(entry, cleaned.value, entry.errorContext != null);
     if (!outcome.ok) {
       failed += 1;
       results.push({ index, phraseId: entry.phraseId, ok: false, error: outcome.error });

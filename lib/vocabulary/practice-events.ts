@@ -2,6 +2,7 @@ import type { PracticeRating, PracticeEventRow } from "./fsrs-engine.ts";
 
 export const MAX_CONCURRENCY_RETRIES = 2;
 export const ACTIVE_STATUS_SQL = "'to_learn', 'learning_now', 'learnt', 'learned'";
+
 export function eventSnapshot(events: readonly PracticeEventRow[]): string {
   return JSON.stringify(events.map(event => [event.id, event.rating, event.error_context, event.practiced_at]));
 }

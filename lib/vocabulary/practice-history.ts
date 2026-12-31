@@ -105,7 +105,7 @@ export async function deletePracticeEvent(
           AND ${EVENT_SNAPSHOT_SQL} = ?
       `).bind(eventId, userId, phraseId, userId, phraseId, userId, phraseId, eventSnapshot(events)),
       recomputed
-        ? upsertStateStatement(db, userId, phraseId, recomputed, true)
+        ? upsertStateStatement(db, userId, phraseId, recomputed)
         : db.prepare(`
           DELETE FROM phrase_practice_state
           WHERE user_id = ? AND phrase_id = ? AND changes() = 1
@@ -168,7 +168,7 @@ export async function restorePracticeEvent(
     const recomputed = replayPracticeEvents(updatedEvents, phraseId, nowIso);
     const [updated] = await db.batch([
       updateEventStatement(db, userId, phraseId, eventId, rating, cleaned.value, eventSnapshot(events)),
-      upsertStateStatement(db, userId, phraseId, recomputed, true),
+      upsertStateStatement(db, userId, phraseId, recomputed),
       ...undoAutoMoveUnlessLearned(db, userId, phraseId, undoMove ? null : recomputed, latest, nowIso),
     ]);
     if (updated.meta.changes === 1) {

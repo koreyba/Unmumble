@@ -219,7 +219,6 @@ async function compileRoute(entry = "app/api/phrases/route.ts") {
 }
 
 const route = await compileRoute();
-const { backfillTranslations } = await compileRoute("worker/schedule-backfill.ts");
 
 test("GET uses the current user's first personal meaning for an untranslated preset", async () => {
   const { sqlite } = createFixture();
@@ -385,8 +384,8 @@ test("GET backfill stores a personal preset meaning and remains idempotent", asy
 
   const firstGet = await route.GET(new Request("http://local.test/api/phrases"));
   assert.equal(firstGet.headers.get("X-Unmumble-Backfill"), "1");
-  await backfillTranslations("user-a", new Request("http://local.test/api/phrases"));
-  await backfillTranslations("user-a", new Request("http://local.test/api/phrases"));
+  await route.backfillTranslations("user-a", new Request("http://local.test/api/phrases"));
+  await route.backfillTranslations("user-a", new Request("http://local.test/api/phrases"));
 
   assert.deepEqual({ ...sqlite.prepare(`
     SELECT translation, context, updated_at
@@ -806,7 +805,7 @@ test("clearing a translation survives backfill, re-adding the same text and movi
   const cleared = await route.GET(new Request(url));
   assert.equal(cleared.headers.get("X-Unmumble-Backfill"), null);
   assert.equal((await cleared.json()).phrases.find(item => item.id === "awe").translation, "");
-  await backfillTranslations("user-a", new Request(url));
+  await route.backfillTranslations("user-a", new Request(url));
   const move = await route.PATCH(new Request(url, {
     method: "PATCH", body: JSON.stringify({ id: "awe", status: "learnt" }),
   }));

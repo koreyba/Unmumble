@@ -5,7 +5,7 @@ import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/phrases/route";
 import { DeepLError, translateEnglishToNativeLanguage } from "@/lib/deepl";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context";
-import { createBackfillHistory } from "../../worker/backfill-history";
+import { createBackfillHistory } from "@/lib/vocabulary/backfill-history";
 import { fillMissingTranslations } from "@/lib/vocabulary/backfill-translations";
 import { scheduleBackfill } from "../../worker/schedule-backfill";
 

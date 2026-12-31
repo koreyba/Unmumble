@@ -1,4 +1,4 @@
-import type { BackfillHistory } from "@/lib/vocabulary/backfill-translations";
+import type { BackfillHistory } from "./backfill-translations";
 
 const retryMs = 30_000;
 const coveredSeconds = 86_400;

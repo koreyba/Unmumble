@@ -13,6 +13,8 @@ import { isSwipedCard, removeSwipedCard } from "@/lib/vocabulary/swipe-removal";
 import { cleanText, parseClientUpdatedAt, practiceStatuses } from "@/lib/vocabulary/practice-input";
 import { parsePracticeMoves, reorderPracticeCards } from "@/lib/vocabulary/practice-order";
 
+// Keep the existing callable entry point. The Worker schedules the task directly.
+export { backfillTranslations } from "@/lib/vocabulary/backfill-task";
 export const dynamic = "force-dynamic";
 
 const catalogMetadataFields = [
@@ -67,7 +69,7 @@ export async function POST(request: Request) {
     if (!text) return Response.json({ error: "Enter a phrase." }, { status: 400 });
     if (text.length > 240) return Response.json({ error: "The phrase is too long." }, { status: 400 });
 
-    const card = await saveCard(getD1(), user.subject, request, { text, context, suppliedTranslation });
+    const card = await saveCard(getD1(), user, request, { text, context, suppliedTranslation });
     if (!card) return Response.json({ error: "Card changed while saving." }, { status: 409 });
     return Response.json(card, { status: card.created ? 201 : 200 });
   } catch (error) {

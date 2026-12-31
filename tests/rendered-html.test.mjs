@@ -435,21 +435,37 @@ test("DeepL credentials stay in the shared server helper", async () => {
   assert.match(helper, /request\?: Request/);
 });
 
+async function phraseSources(...paths) {
+  return (await Promise.all(paths.map(path => readFile(new URL(path, import.meta.url), "utf8")))).join("\n");
+}
+
 test("learning phrases persist and render their translation", async () => {
+  const route = await phraseSources(
+    "../lib/vocabulary/save-card.ts",
+    "../lib/vocabulary/translate-card.ts",
+  );
   const repository = await readFile(
     new URL("../lib/vocabulary/repository.ts", import.meta.url),
     "utf8",
   );
   const page = await readWorkspaceSource();
+  assert.match(route, /savePracticeCards\(db, user.subject/);
   assert.match(repository, /createVocabularyMutationPlanner/);
   assert.match(repository, /await db\.batch\(plan\.statements\)/);
+  assert.match(route, /translateEnglishToNativeLanguage/);
+  assert.match(route, /optionalTranslationForPhrase/);
+  assert.match(route, /translationPending/);
+  const backfill = await readFile(new URL("../lib/vocabulary/backfill-translations.ts", import.meta.url), "utf8");
+  assert.match(backfill, /progress\.status != 'pick'/);
+  assert.match(backfill, /p\.translation = ''/);
+  assert.match(backfill, /phrase_progress/);
   assert.match(page, /phrase\.translation \? `\$\{t\("practice\.yours"\)\} · \$\{phrase\.translation\}`/);
 });
 
 test("MVP UX persists phrase context and exposes global library sorting", async () => {
-  const route = await readFile(
-    new URL("../app/api/phrases/route.ts", import.meta.url),
-    "utf8",
+  const route = await phraseSources(
+    "../app/api/phrases/route.ts",
+    "../lib/vocabulary/phrase-list-query.ts",
   );
   const schema = await readFile(
     new URL("../db/schema.ts", import.meta.url),
@@ -465,6 +481,9 @@ test("MVP UX persists phrase context and exposes global library sorting", async 
   assert.match(route, /payload\.context/);
   assert.match(route, /payload\.translation/);
   const meanings = await readFile(new URL("../lib/vocabulary/edit-practice-phrase.ts", import.meta.url), "utf8");
+  assert.match(route, /\$\{practiceTranslation\} AS translation/);
+  assert.match(route, /\$\{practiceContext\} AS context/);
+  assert.match(route, /\$\{personalMeaningJoin\}/);
   assert.match(meanings, /candidate\.user_id = \? AND candidate\.phrase_id = p\.id/);
   assert.match(meanings, /p\.source_type = 'preset' OR p\.translation = ''/);
   assert.match(schema, /context: text\("context"\)/);

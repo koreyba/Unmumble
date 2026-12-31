@@ -991,6 +991,7 @@
   </dialog>
 
   <script type="text/javascript">window.unmumbleLanguage?.bindStatic(document.querySelector("main"));</script>
+  <script src="/trainer-core.js"></script>
   <script src="/caption-navigation.js"></script>
   <script src="/youglish-player.js"></script>
   <script src="/youglish-video-restore.js"></script>
@@ -1040,80 +1041,10 @@
     const LEGACY_GUEST_TRAINER_STORAGE_KEYS = ["connected-speech-trainer-v1:anonymous"];
     const MAX_OBSERVED_CAPTIONS = 200;
 
-    function readMigratedStorage(currentKey, legacyKeys = []) {
-      const currentValue = localStorage.getItem(currentKey);
-      if (currentValue !== null) return currentValue;
-      for (const legacyKey of legacyKeys) {
-        const legacyValue = localStorage.getItem(legacyKey);
-        if (legacyValue === null) continue;
-        localStorage.setItem(currentKey, legacyValue);
-        return legacyValue;
-      }
-      return null;
-    }
-
-    function writeMigratedStorage(currentKey, legacyKeys, value) {
-      localStorage.setItem(currentKey, value);
-      legacyKeys.forEach(legacyKey => localStorage.setItem(legacyKey, value));
-    }
-
-    function removeMigratedStorage(currentKey, legacyKeys) {
-      localStorage.removeItem(currentKey);
-      legacyKeys.forEach(legacyKey => localStorage.removeItem(legacyKey));
-    }
-
-    const BASE_PHRASES = [
-      {"q":"I don't know if it's","p":"[I don't know] [if it's]","ipa":"aɪɾəˈnoʊ ɪfɪts","tag":"negation"},
-      {"q":"you know what I mean","p":"[you know] [what I mean]","ipa":"jənoʊ wʌɾaɪ miːn","tag":"chunks"},
-      {"q":"all you have to do is","p":"[all you] [have to] [do is]","ipa":"ɔːljə hæftə duːɪz","tag":"semi-modal"},
-      {"q":"I didn't know that it was","p":"[I didn't know] [that it was]","ipa":"aɪ dɪdn̩ noʊ ðəɾɪwəz","tag":"negation"},
-      {"q":"it's going to be a","p":"[it's] [going to be a]","ipa":"ɪts gənə biːə","tag":"function words"},
-      {"q":"there's a lot of it","p":"[there's a lot of it]","ipa":"ðərzəlɑɾəvɪt","tag":"function words"},
-      {"q":"you're gonna have to do it","p":"[you're gonna] [have to] [do it]","ipa":"jərgənə hæftə duːɪt","tag":"semi-modal"},
-      {"q":"at the end of the day","p":"[at the end of the day]","ipa":"əɾðiɛndəvðədeɪ","tag":"function words"},
-      {"q":"I would have thought that","p":"[I would have] [thought that]","ipa":"aɪwʊɾə θɔːtðət","tag":"modal+have"},
-      {"q":"what do you want me to do","p":"[what do you] [want me to] [do]","ipa":"wʌɾəjə wʌnmɪɾə duː","tag":"+you"},
-      {"q":"it should have been a","p":"[it should have been a]","ipa":"ɪtʃʊɾəbɪnə","tag":"modal+have"},
-      {"q":"I don't know what to do","p":"[I don't know] [what to do]","ipa":"aɪɾənoʊ wʌɾəduː","tag":"negation"},
-      {"q":"there have been a lot of","p":"[there have been a] [lot of]","ipa":"ðərəvbɪnə lɑɾəv","tag":"contractions"},
-      {"q":"you don't have to do that","p":"[you don't] [have to] [do that]","ipa":"jədoʊn hæftə duːðæt","tag":"semi-modal"},
-      {"q":"did you tell him about it","p":"[did you] [tell him] [about it]","ipa":"dɪdʒə tɛlɪm əbaʊɾɪt","tag":"h-drop"},
-      {"q":"it used to be a lot","p":"[it used to be a] [lot]","ipa":"ɪtjuːstəbiːə lɑt","tag":"semi-modal"},
-      {"q":"I'll let you know if","p":"[I'll let you know] [if]","ipa":"aɪl lɛtʃə noʊ ɪf","tag":"+you"},
-      {"q":"that's what I'm talking about","p":"[that's] [what I'm] [talking about]","ipa":"ðæts wʌɾaɪm tɔːkɪŋəbaʊt","tag":"chunks"},
-      {"q":"we should have done it","p":"[we should have] [done it]","ipa":"wiʃʊɾə dʌnɪt","tag":"modal+have"},
-      {"q":"what have you been up to","p":"[what have you] [been up to]","ipa":"wʌɾəvjə bɪnʌptə","tag":"contractions"},
-      {"q":"you would have had to","p":"[you would have] [had to]","ipa":"jəwʊɾə hæɾə","tag":"modal+have"},
-      {"q":"I couldn't get a hold of him","p":"[I couldn't] [get a hold of him]","ipa":"aɪkʊdn̩ gɛɾəhoʊldəvɪm","tag":"negation"},
-      {"q":"there could have been a","p":"[there could have been a]","ipa":"ðərkʊɾəbɪnə","tag":"modal+have"},
-      {"q":"why don't you just ask her","p":"[why don't you] [just ask her]","ipa":"waɪdoʊntʃə dʒəstæskər","tag":"+you"},
-      {"q":"it doesn't have to be that","p":"[it doesn't] [have to be] [that]","ipa":"ɪtdʌzn̩ hæftəbi ðæt","tag":"negation"},
-      {"q":"he must have been the one","p":"[he must have been] [the one]","ipa":"imʌstəbɪn ðəwʌn","tag":"modal+have"},
-      {"q":"I don't know about that","p":"[I don't know] [about that]","ipa":"aɪɾənoʊ əbaʊðæt","tag":"negation"},
-      {"q":"that'll have to do for now","p":"[that'll] [have to do] [for now]","ipa":"ðæɾl̩ hæftəduː fərnaʊ","tag":"contractions"},
-      {"q":"it wasn't supposed to be","p":"[it wasn't] [supposed to be]","ipa":"ɪtwʌzn̩ spoʊstəbi","tag":"semi-modal"},
-      {"q":"I should have known that","p":"[I should have known] [that]","ipa":"aɪʃʊɾənoʊn ðət","tag":"modal+have"},
-      {"q":"what would you do if","p":"[what would you] [do if]","ipa":"wʌwʊdʒə duːɪf","tag":"+you"},
-      {"q":"so what do you do","p":"[so] [what do you do]","ipa":"soʊ wʌɾəjəduː","tag":"+you"},
-      {"q":"could you give me a","p":"[could you] [give me a]","ipa":"kʊdʒə gɪmiə","tag":"+you"},
-      {"q":"what did he say","p":"[what did he say]","ipa":"wʌɾɪɾiseɪ","tag":"h-drop"},
-      {"q":"how was he supposed to","p":"[how was he] [supposed to]","ipa":"haʊwəzi spoʊstə","tag":"h-drop"},
-      {"q":"just give 'em a","p":"[just give 'em a]","ipa":"dʒəsgɪvəmə","tag":"h-drop"},
-      {"q":"I did it for her","p":"[I did it] [for her]","ipa":"aɪdɪɾɪt fərər","tag":"h-drop"},
-      {"q":"and that'll be the","p":"[and that'll be] [the]","ipa":"ənðæɾl̩bi ðə","tag":"contractions"},
-      {"q":"I think there'll be a","p":"[I think] [there'll be a]","ipa":"aɪθɪŋk ðɛrl̩biə","tag":"contractions"},
-      {"q":"if there'd been","p":"[if there'd been]","ipa":"ɪfðərdbɪn","tag":"contractions"},
-      {"q":"I'm gonna have to","p":"[I'm gonna] [have to]","ipa":"aɪmgənə hæftə","tag":"semi-modal"},
-      {"q":"there used to be a","p":"[there used to be a]","ipa":"ðərjuːstəbiːə","tag":"semi-modal"},
-      {"q":"you didn't have to","p":"[you didn't] [have to]","ipa":"jədɪdn̩ hæftə","tag":"negation"},
-      {"q":"that's it, isn't it","p":"[that's it] [isn't it]","ipa":"ðætsɪt ɪnɪt","tag":"negation"},
-      {"q":"get out of it","p":"[get out of it]","ipa":"gɛɾaʊɾəvɪt","tag":"function words"},
-      {"q":"an hour and a half","p":"[an hour and a half]","ipa":"ənaʊrənəhæf","tag":"function words"},
-      {"q":"it's kind of a","p":"[it's kind of a]","ipa":"ɪtskaɪndəvə","tag":"function words"},
-      {"q":"not at all","p":"[not at all]","ipa":"nɑɾəɾɔːl","tag":"function words"},
-      {"q":"let me know what you","p":"[let me know] [what you]","ipa":"lɛmiːnoʊ wʌtʃə","tag":"chunks"},
-      {"q":"d'you know what I mean","p":"[d'you know] [what I mean]","ipa":"dʒənoʊ wʌɾaɪmiːn","tag":"chunks"}
-    ].map((item, i) => ({ ...item, id: `base-${i}` }));
+    const {
+      createGuestLibrary, GUEST_LIBRARY_STORAGE_KEY, LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
+      guestPhraseKey, guestCards, loadGuestLibrary, parseVideoTime,
+    } = window.UnmumbleTrainer;
 
     let STORAGE_KEY = GUEST_TRAINER_STORAGE_KEY;
     let LEGACY_STORAGE_KEYS = [...LEGACY_GUEST_TRAINER_STORAGE_KEYS];
@@ -1192,7 +1123,6 @@
     const REPEAT_MAX_CORRECTIONS = 2;
     const REPEAT_APPROACH_WINDOW_SECONDS = 3;
     const FULL_VIDEO_RESUME_MAX_MOVE_ATTEMPTS = 3;
-    const MAX_VIDEO_PROGRESS_SECONDS = 604_800;
     let activeTranslation = null;
     let pronunciation = null;
     const translationCache = new Map();
@@ -1238,14 +1168,6 @@
     let fullVideoResumeMoveAwaitingConfirmation = false;
     let fullVideoResumeMoveAttempts = 0;
     let fullVideoResumeProgressBlocked = false;
-    function normalizeFullVideoRestoreAnchorTime(value) {
-      if (value === null || value === undefined
-          || (typeof value === "string" && !value.trim())) return null;
-      const seconds = Number(value);
-      return Number.isFinite(seconds) && seconds >= 0 && seconds <= MAX_VIDEO_PROGRESS_SECONDS
-        ? seconds
-        : null;
-    }
     let fullVideoOrigin = {
       videoId: (initialViewerParams.get("video") || "").trim(),
       originPhraseId: (initialViewerParams.get("phraseId") || "").trim().slice(0, 120),
@@ -1255,7 +1177,7 @@
       resumeCaptionId: (initialViewerParams.get("resumeCaptionId") || "").trim().slice(0, 160),
       resumeCaption: (initialViewerParams.get("resumeCaption") || "").trim().replace(/\s+/g, " ").slice(0, 1000),
       resumeTime: Number(initialViewerParams.get("resumeTime") || 0),
-      restoreAnchorTime: normalizeFullVideoRestoreAnchorTime(initialViewerParams.get("restoreAnchorTime")),
+      restoreAnchorTime: parseVideoTime(initialViewerParams.get("restoreAnchorTime")),
       language: (initialViewerParams.get("language") || "english").trim().toLowerCase().slice(0, 20),
       accent: (initialViewerParams.get("accent") || "").trim().toLowerCase().slice(0, 20)
     };
@@ -1436,7 +1358,7 @@
 
     function safeLoad() {
       try {
-        const raw = readMigratedStorage(STORAGE_KEY, LEGACY_STORAGE_KEYS);
+        const raw = window.UnmumbleTrainer.readMigratedStorage(localStorage, STORAGE_KEY, LEGACY_STORAGE_KEYS);
         if (!raw) return cloneDefaultState();
         const parsed = JSON.parse(raw);
         return normalizeState(parsed);
@@ -1458,199 +1380,8 @@
       return s;
     }
 
-    const GUEST_LIBRARY_STORAGE_KEY = "unmumble-guest-library-v1";
-    const LEGACY_GUEST_LIBRARY_STORAGE_KEYS = ["listen-to-learn-guest-library-v1"];
-    const GUEST_STATUSES = new Set(["pick", "to_learn", "learning_now", "learnt"]);
-    const GUEST_PROVIDERS = new Set(["youglish", "tatoeba"]);
-
-    function createGuestLibrary() {
-      return { version: 2, statuses: {}, statusUpdatedAt: {}, catalogTranslations: {}, customPhrases: [], savedExamples: [], savedVideos: [] };
-    }
-
-    function guestText(value, limit) {
-      return typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, limit) : "";
-    }
-
-    function guestTimestamp(value) {
-      return typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : new Date().toISOString();
-    }
-
-    function safeLoadGuestLibrary() {
-      const empty = createGuestLibrary();
-      try {
-        const raw = readMigratedStorage(GUEST_LIBRARY_STORAGE_KEY, LEGACY_GUEST_LIBRARY_STORAGE_KEYS);
-        if (!raw) return empty;
-        const parsed = JSON.parse(raw) || {};
-        const statuses = {};
-        const statusUpdatedAt = {};
-        const catalogTranslations = {};
-        Object.entries(parsed.statuses && typeof parsed.statuses === "object" ? parsed.statuses : {})
-          .slice(0, 500)
-          .forEach(([key, value]) => {
-            const id = guestText(key, 120);
-            if (!id || !GUEST_STATUSES.has(value)) return;
-            statuses[id] = value;
-            const time = parsed.statusUpdatedAt?.[id];
-            if (typeof time === "string" && Number.isFinite(Date.parse(time))) statusUpdatedAt[id] = time;
-            const translation = guestText(parsed.catalogTranslations?.[id], 1_000);
-            if (translation) catalogTranslations[id] = translation;
-          });
-        const customPhrases = Array.isArray(parsed.customPhrases)
-          ? parsed.customPhrases.slice(0, 200).flatMap((item) => {
-              if (!item || typeof item !== "object") return [];
-              const id = guestText(item.id, 120);
-              const text = guestText(item.text, 240);
-              if (!id || !text) return [];
-              return [{
-                id,
-                text,
-                pattern: guestText(item.pattern, 600) || `[${text}]`,
-                ipa: guestText(item.ipa, 240),
-                context: guestText(item.context, 1_000),
-                translation: guestText(item.translation, 1_000),
-                status: GUEST_STATUSES.has(item.status) ? item.status : "to_learn",
-                createdAt: guestTimestamp(item.createdAt),
-                updatedAt: guestTimestamp(item.updatedAt)
-              }];
-            })
-          : [];
-        const savedExamples = Array.isArray(parsed.savedExamples)
-          ? parsed.savedExamples.slice(0, 500).flatMap((item) => {
-              if (!item || typeof item !== "object") return [];
-              const id = guestText(item.id, 160);
-              const phraseId = guestText(item.phraseId, 120);
-              const provider = item.provider;
-              const externalId = guestText(item.externalId, 120);
-              const query = guestText(item.query, 240);
-              if (!id || !phraseId || !GUEST_PROVIDERS.has(provider) || !externalId || !query) return [];
-              const metadata = {};
-              if (item.metadata && typeof item.metadata === "object") {
-                Object.entries(item.metadata).slice(0, 8).forEach(([key, value]) => {
-                  const safeKey = guestText(key, 80);
-                  const safeValue = guestText(value, 500);
-                  if (safeKey && safeValue) metadata[safeKey] = safeValue;
-                });
-              }
-              return [{
-                id,
-                phraseId,
-                provider,
-                externalId,
-                query,
-                caption: guestText(item.caption, 1_000),
-                accent: guestText(item.accent, 20),
-                metadata,
-                createdAt: guestTimestamp(item.createdAt)
-              }];
-            })
-          : [];
-        const savedVideos = Array.isArray(parsed.savedVideos)
-          ? parsed.savedVideos.slice(0, 200).flatMap((item) => {
-              if (!item || typeof item !== "object") return [];
-              const id = guestText(item.id, 160);
-              const videoId = guestText(item.videoId, 20);
-              const originQuery = guestText(item.originQuery, 240);
-              const restoreQuery = guestText(item.restoreQuery, 240);
-              const restoreAnchorTime = normalizeFullVideoRestoreAnchorTime(item.restoreAnchorTime);
-              if (!id || !/^[A-Za-z0-9_-]{11}$/.test(videoId) || !originQuery || !restoreQuery
-                  || restoreAnchorTime === null) return [];
-              return [{
-                id,
-                videoId,
-                originPhraseId: guestText(item.originPhraseId, 120),
-                originQuery,
-                restoreQuery,
-                restoreAnchorTime,
-                originCaption: guestText(item.originCaption, 1_000),
-                language: "english",
-                accent: ["us", "uk"].includes(guestText(item.accent, 20).toLowerCase())
-                  ? guestText(item.accent, 20).toLowerCase()
-                  : "",
-                createdAt: guestTimestamp(item.createdAt),
-                updatedAt: guestTimestamp(item.updatedAt)
-              }];
-            })
-          : [];
-        return { version: 2, statuses, statusUpdatedAt, catalogTranslations, customPhrases, savedExamples, savedVideos };
-      } catch (error) {
-        console.warn("Could not read guest library:", error);
-        return empty;
-      }
-    }
-
-    function guestPhraseRecord(id) {
-      const phraseId = guestText(id, 120);
-      const presetMatch = /^(?:preset|base)-(\d+)$/.exec(phraseId);
-      if (presetMatch) {
-        const index = Number(presetMatch[1]);
-        const phrase = BASE_PHRASES[index];
-        if (phrase) {
-          const presetId = `preset-${index}`;
-          // Practice uses preset-N. Older trainer saves and their clips can still use base-N.
-          const storedId = guestLibrary.statuses[phrase.id] && !guestLibrary.statuses[presetId] ? phrase.id : presetId;
-          return { ...phrase, id: storedId, translation: guestLibrary.catalogTranslations[storedId] || phrase.translation, source: "preset" };
-        }
-      }
-      const custom = guestLibrary.customPhrases.find((phrase) => phrase.id === phraseId);
-      // Current catalog cards live in Practice, outside the legacy BASE_PHRASES list.
-      if (!custom && phraseId && phraseId === VIEWER_PHRASE_ID && GUEST_STATUSES.has(guestLibrary.statuses[phraseId])) {
-        return { id: phraseId, q: VIEWER_PHRASE, translation: guestLibrary.catalogTranslations[phraseId], source: "preset" };
-      }
-      return custom ? {
-        id: custom.id,
-        q: custom.text,
-        p: custom.pattern,
-        ipa: custom.ipa,
-        context: custom.context,
-        translation: custom.translation,
-        status: custom.status,
-        custom: true,
-        source: "custom"
-      } : null;
-    }
-
-    function guestPhraseKey(value) {
-      return guestText(value, 240).normalize("NFC").replace(/[A-Z]/g, c => c.toLowerCase());
-    }
-
-    function guestPhraseByText(text, translation = "", activeMatchOnly = false) {
-      const normalized = guestPhraseKey(text);
-      if (!normalized) return null;
-      const current = guestPhraseRecord(VIEWER_PHRASE_ID);
-      const candidates = guestLibrary.customPhrases.filter(phrase => guestPhraseKey(phrase.text) === normalized);
-      const index = BASE_PHRASES.findIndex(phrase => guestPhraseKey(phrase.q) === normalized);
-      if (index >= 0) candidates.push(guestPhraseRecord(`preset-${index}`));
-      if (current && guestPhraseKey(current.q) === normalized && !candidates.some(item => item.id === current.id)) {
-        candidates.push(current);
-      }
-      const active = candidates.filter(item => guestPhraseStatus(item.id) !== "pick");
-      if (!translation && !activeMatchOnly) {
-        const existing = active.find(item => item.id === VIEWER_PHRASE_ID) || active[0] || candidates[0];
-        return existing ? guestPhraseRecord(existing.id) : null;
-      }
-      // Mirror guestPhraseForSave in the standalone trainer. Match within a single card.
-      const alternatives = value => new Set((value || "").normalize("NFKC").replace(/\s+/gu, " ")
-        .toLowerCase().split(",").map(part => part.trim()).filter(Boolean));
-      const wanted = alternatives(translation);
-      function findMatch(items) {
-        const matches = items.filter(item => {
-          const saved = alternatives(item.translation);
-          return wanted.size ? [...wanted].every(part => saved.has(part)) : !saved.size;
-        });
-        return matches.find(item => alternatives(item.translation).size === wanted.size) || matches[0];
-      }
-      const existing = findMatch(active) || (!activeMatchOnly && (
-        findMatch(candidates.filter(item => guestPhraseStatus(item.id) === "pick"))
-        || active.find(item => !item.translation)
-        || (!active.length && index >= 0 ? guestPhraseRecord(`preset-${index}`) : null)
-      ));
-      return existing ? guestPhraseRecord(existing.id) : null;
-    }
-
-    function guestPhraseStatus(phraseId) {
-      const phrase = guestPhraseRecord(phraseId);
-      if (!phrase) return "";
-      return phrase.source === "custom" ? phrase.status : guestLibrary.statuses[phrase.id] || "pick";
+    function currentGuestCards() {
+      return guestCards(guestLibrary, VIEWER_PHRASE_ID, VIEWER_PHRASE);
     }
 
     function guestSavedExamplesForCurrentPhrase() {
@@ -1680,7 +1411,7 @@
     function saveState() {
       if (tourMode) return;
       try {
-        writeMigratedStorage(STORAGE_KEY, LEGACY_STORAGE_KEYS, JSON.stringify({ ...state, ...storedPreferences }));
+        window.UnmumbleTrainer.writeMigratedStorage(localStorage, STORAGE_KEY, LEGACY_STORAGE_KEYS, JSON.stringify({ ...state, ...storedPreferences }));
       } catch (err) {
         showExampleMessage("Could not save to this browser's storage.", "error");
       }
@@ -1853,7 +1584,8 @@
     let guestCatalogRequest;
     async function savedGuestCatalogPhrase(text) {
       const { statuses } = guestLibrary;
-      if (!Object.keys(statuses).some(id => statuses[id] !== "pick" && !guestPhraseRecord(id))) return null;
+      const saved = currentGuestCards();
+      if (!Object.keys(statuses).some(id => statuses[id] !== "pick" && !saved.record(id))) return null;
       try {
         guestCatalogRequest ??= fetch("/api/catalog").then(async response => {
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -1875,22 +1607,15 @@
     async function resolveGuestViewerPhrase() {
       const phraseAtRequest = VIEWER_PHRASE;
       const idAtRequest = VIEWER_PHRASE_ID;
-      const requested = guestPhraseRecord(idAtRequest);
-      const normalized = phraseAtRequest.toLocaleLowerCase("en");
-      let phrase = requested && requested.q.toLocaleLowerCase("en") === normalized
-        ? requested
-        : guestPhraseByText(phraseAtRequest);
-      if (phrase && guestPhraseStatus(phrase.id) === "pick") {
-        // Saving an example promotes its card. Prefer an existing matching card.
-        phrase = guestPhraseByText(phraseAtRequest, phrase.translation, true) || phrase;
-      }
-      if (!fullVideoMode && !requested && (!phrase || guestPhraseStatus(phrase.id) === "pick")) {
+      const { card, checkCatalog } = currentGuestCards().resolve();
+      let phrase = card;
+      if (!fullVideoMode && checkCatalog) {
         phrase = await savedGuestCatalogPhrase(phraseAtRequest) || phrase;
       }
       if (phraseAtRequest !== VIEWER_PHRASE || idAtRequest !== VIEWER_PHRASE_ID) return;
 
       VIEWER_PHRASE_ID = phrase ? phrase.id : "";
-      VIEWER_PHRASE_STATUS = phrase ? guestPhraseStatus(phrase.id) : "";
+      VIEWER_PHRASE_STATUS = currentGuestCards().record(VIEWER_PHRASE_ID)?.status || "";
       const url = new URL(window.location.href);
       if (VIEWER_PHRASE_ID) url.searchParams.set("phraseId", VIEWER_PHRASE_ID);
       else url.searchParams.delete("phraseId");
@@ -3768,7 +3493,7 @@
       if (!/^[A-Za-z0-9_-]{11}$/.test(videoId) || !Number.isFinite(seconds)) return null;
       try {
         const parsed = JSON.parse(
-          readMigratedStorage(YOUTUBE_PROGRESS_STORAGE_KEY, LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS) || "null"
+          window.UnmumbleTrainer.readMigratedStorage(localStorage, YOUTUBE_PROGRESS_STORAGE_KEY, LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS) || "null"
         );
         const videos = parsed && parsed.videos && typeof parsed.videos === "object" ? parsed.videos : {};
         const progress = {
@@ -3781,7 +3506,7 @@
         const newest = Object.entries(videos)
           .sort((left, right) => Date.parse(right[1].updatedAt || 0) - Date.parse(left[1].updatedAt || 0))
           .slice(0, 200);
-        writeMigratedStorage(
+        window.UnmumbleTrainer.writeMigratedStorage(localStorage,
           YOUTUBE_PROGRESS_STORAGE_KEY,
           LEGACY_YOUTUBE_PROGRESS_STORAGE_KEYS,
           JSON.stringify({ version: 1, videos: Object.fromEntries(newest) })
@@ -5001,7 +4726,7 @@
           resumeCaptionId: cleanFullVideoText(params.get("resumeCaptionId"), 160),
           resumeCaption: cleanFullVideoText(params.get("resumeCaption"), 1000),
           resumeTime: Number(params.get("resumeTime") || 0),
-          restoreAnchorTime: normalizeFullVideoRestoreAnchorTime(params.get("restoreAnchorTime")),
+          restoreAnchorTime: parseVideoTime(params.get("restoreAnchorTime")),
           language: cleanFullVideoText(params.get("language"), 20) || "english",
           accent: cleanFullVideoText(params.get("accent"), 20)
         };
@@ -5052,8 +4777,8 @@
     window.addEventListener("storage", event => {
       if (!trainerReady || isAuthenticated) return;
       if ([GUEST_LIBRARY_STORAGE_KEY, ...LEGACY_GUEST_LIBRARY_STORAGE_KEYS].includes(event.key)) {
-        guestLibrary = safeLoadGuestLibrary();
-        VIEWER_PHRASE_STATUS = guestPhraseStatus(VIEWER_PHRASE_ID);
+        guestLibrary = loadGuestLibrary();
+        VIEWER_PHRASE_STATUS = currentGuestCards().record(VIEWER_PHRASE_ID)?.status || "";
         void loadSavedExamples();
         renderExampleTools();
       } else if (
@@ -5254,7 +4979,7 @@
       if (!isAuthenticated) {
         STORAGE_KEY = GUEST_TRAINER_STORAGE_KEY;
         LEGACY_STORAGE_KEYS = [...LEGACY_GUEST_TRAINER_STORAGE_KEYS];
-        guestLibrary = safeLoadGuestLibrary();
+        guestLibrary = loadGuestLibrary();
         state = safeLoad();
         exampleMode = state.exampleMode;
         savedExampleSequenceKey = "";

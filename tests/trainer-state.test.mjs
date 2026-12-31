@@ -124,3 +124,22 @@ test("repeat timers respect the real tail and cancel stale work when the video c
   assert.equal(trainer.widgetCalls.move.length, 1);
   assert.equal(trainer.controls.captionText.textContent, "unrelated");
 });
+
+test("a legacy base card keeps its ID and updates when another tab edits storage", async t => {
+  const key = "unmumble-guest-library-v1";
+  const trainer = await createTrainer({
+    url: origin + "?phrase=you+know+what+I+mean&phraseId=preset-1",
+    beforeStart(window) {
+      window.localStorage.setItem(key, JSON.stringify({ statuses: { "base-1": "learning_now" } }));
+    },
+  });
+  t.after(trainer.close);
+  const win = trainer.document.defaultView;
+  const button = trainer.document.getElementById("addViewerPhraseBtn");
+  assert.equal(new URL(trainer.location()).searchParams.get("phraseId"), "base-1");
+  assert.equal(button.disabled, true);
+  win.localStorage.removeItem(key);
+  win.dispatchEvent(new win.StorageEvent("storage", { key }));
+  assert.equal(button.disabled, false);
+  assert.deepEqual(trainer.scriptErrors, []);
+});

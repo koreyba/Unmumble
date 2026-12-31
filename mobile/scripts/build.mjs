@@ -1,3 +1,4 @@
+import { writeTrainerScript } from "../../scripts/trainer-bundle.mjs";
 import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -49,6 +50,7 @@ await build({
     lib: { entry: "src/runtime.js", formats: ["iife"], name: "Unmumble", fileName: () => "mobile-runtime.js" },
   },
 });
+await writeTrainerScript("www");
 for (const name of ["favicon.svg", "app-theme.css", "ui.css", "site-navigation.css", "focus-theme.css",
   "interface-language.js", "theme-controller.js", "caption-navigation.js", "english-speech.js", "selection-toolbar.js", "practice-focus.css", "practice-focus.js",
   "practice-tour.css", "trainer-tour.js", "tour-status.js", "youglish-player.js", "youglish-video-restore.js", "video-progress-sync.js"]) {

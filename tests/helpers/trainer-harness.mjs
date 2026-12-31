@@ -1,8 +1,10 @@
+import { trainerSource as compileTrainer } from "../../scripts/trainer-bundle.mjs";
 import { trainerClock } from "./trainer-clock.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { JSDOM, VirtualConsole } from "jsdom";
 
+let bundle;
 const trainerPath = new URL("../../public/trainer.html", import.meta.url);
 const navigationPath = new URL("../../public/caption-navigation.js", import.meta.url);
 const videoRestorePath = new URL("../../public/youglish-video-restore.js", import.meta.url);
@@ -51,6 +53,7 @@ export async function createTrainer({
   trace = false,
   url = "",
 } = {}) {
+  const core = await (bundle ??= compileTrainer());
   let nowMs = 1_000;
   let tick;
   const [rawTrainerSource, navigationSource, videoRestoreSource, videoProgressSyncSource] = await Promise.all([
@@ -150,6 +153,7 @@ export async function createTrainer({
 
   const dom = new JSDOM(html, {
     beforeParse(window) {
+      window.eval(core);
       if (virtualTimers) tick = trainerClock(window);
       Object.defineProperty(window.performance, "now", {
         configurable: true,

@@ -90,6 +90,12 @@ export type ChangeVocabularyStateMutationResult = {
   }>;
 };
 
+export type ChangeVocabularyStatePlan = VocabularyMutationPlan<
+  typeof VOCABULARY_MUTATION_OPERATIONS.changeState,
+  ChangeVocabularyStateMutationArgs,
+  ChangeVocabularyStateMutationResult
+> & { conflictGuard: VocabularyMutationReceiptGuard };
+
 export type VocabularyMutationPlanReason =
   | "invalid_input"
   | "missing_target"
@@ -762,11 +768,7 @@ export function createVocabularyMutationPlanner(
   async function planChangeState(
     userId: string,
     input: ChangeVocabularyStateMutationInput,
-  ): Promise<VocabularyMutationPlan<
-    typeof VOCABULARY_MUTATION_OPERATIONS.changeState,
-    ChangeVocabularyStateMutationArgs,
-    ChangeVocabularyStateMutationResult
-  >> {
+  ): Promise<ChangeVocabularyStatePlan> {
     assertUserId(userId);
     if (
       !input
@@ -807,16 +809,15 @@ export function createVocabularyMutationPlanner(
 
     const destination = input.destination;
     const timestamp = now();
-    const expectedValuesSql = entries.map(() => "(?, ?, ?, ?, ?)").join(", ");
-    const expectedBindings = entries.flatMap((entry, ordinal) => [
-      ordinal,
+    const expectedValuesSql = entries.map(() => "(?, ?, ?, ?)").join(", ");
+    const expectedBindings = entries.flatMap(entry => [
       entry.phraseId,
       entry.text,
       entry.sourceType,
       entry.expectedStoredStatus,
     ]);
     const expectedCte = `expected (
-      ordinal, phrase_id, text, source_type, expected_status
+      phrase_id, text, source_type, expected_status
     ) AS (VALUES ${expectedValuesSql})`;
     const activeSnapshotGuard: VocabularyMutationReceiptGuard = {
       sql: `NOT EXISTS (
@@ -876,13 +877,9 @@ export function createVocabularyMutationPlanner(
           userId,
           userId,
         ),
-        db.prepare(`
-          UPDATE users SET id = id
-          WHERE id = ? AND changes() = ?
-        `).bind(userId, entries.length),
       ];
       const receiptGuard: VocabularyMutationReceiptGuard = {
-        sql: `changes() = 1 AND NOT EXISTS (
+        sql: `changes() = ? AND NOT EXISTS (
           WITH ${expectedCte}
           SELECT 1
           FROM expected
@@ -898,7 +895,7 @@ export function createVocabularyMutationPlanner(
               AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
           )
         )`,
-        bindings: [...expectedBindings, userId, storedStatus, userId],
+        bindings: [entries.length, ...expectedBindings, userId, storedStatus, userId],
       };
       return {
         operation: VOCABULARY_MUTATION_OPERATIONS.changeState,
@@ -955,15 +952,11 @@ export function createVocabularyMutationPlanner(
           )
       `).bind(...expectedBindings, timestamp, userId),
       db.prepare(`
-        UPDATE users SET id = id
-        WHERE id = ? AND changes() = ?
-      `).bind(userId, presetCount),
-      db.prepare(`
         WITH ${expectedCte}
         DELETE FROM phrases
         WHERE phrases.source_type = 'custom'
           AND phrases.owner_id = ?
-          AND changes() = 1
+          AND changes() = ?
           AND EXISTS (
             SELECT 1
             FROM expected
@@ -979,17 +972,7 @@ export function createVocabularyMutationPlanner(
                   AND progress.status IN (${ACTIVE_STATUS_SQL})
               )
           )
-      `).bind(...expectedBindings, userId, userId),
-      db.prepare(`
-        UPDATE users SET id = id
-        WHERE id = ?
-          AND changes() = ?
-          AND (${removedPostconditionSql})
-      `).bind(
-        userId,
-        customCount,
-        ...removedPostconditionBindings,
-      ),
+      `).bind(...expectedBindings, userId, presetCount, userId),
     ];
     return {
       operation: VOCABULARY_MUTATION_OPERATIONS.changeState,
@@ -1000,8 +983,8 @@ export function createVocabularyMutationPlanner(
       entityId: null,
       statements,
       receiptGuard: {
-        sql: `changes() = 1 AND (${removedPostconditionSql})`,
-        bindings: removedPostconditionBindings,
+        sql: `changes() = ? AND (${removedPostconditionSql})`,
+        bindings: [customCount, ...removedPostconditionBindings],
       },
       conflictGuard: activeSnapshotGuard,
     };

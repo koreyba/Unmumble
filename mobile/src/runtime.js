@@ -29,7 +29,7 @@ if (Capacitor.isNativePlatform()) {
   const failed = () => window.alert("Sign-in failed. Please try again from Unmumble.");
   document.addEventListener("click", event => {
     const link = event.target.closest("a[href]");
-    if (link?.host === location.host && link.protocol === location.protocol && link.pathname === "/login") {
+    if (link?.host === location.host && link.protocol === location.protocol && ["/sign-in", "/login"].includes(link.pathname)) {
       event.preventDefault();
       void beginLogin(api, localStorage, new URL(link.href).searchParams.get("returnTo")).catch(failed);
     }

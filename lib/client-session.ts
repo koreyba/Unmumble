@@ -40,7 +40,7 @@ export async function completeSignOut(
 }
 
 export function signInHref(returnTo: string) {
-  return `/login?returnTo=${encodeURIComponent(returnTo)}`;
+  return `/sign-in?returnTo=${encodeURIComponent(returnTo)}`;
 }
 
 export function youtubeProgressStorageKey(userId: string | null | undefined) {

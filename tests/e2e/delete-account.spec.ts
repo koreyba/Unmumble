@@ -10,7 +10,7 @@ test("guests can find deletion instructions without installing the app or signin
   await page.goto("/delete-account");
   const main = page.getByRole("main");
   await expect(main.getByRole("heading", { name: "Удаление аккаунта Unmumble" })).toBeVisible();
-  await expect(main.getByRole("link", { name: "Войти через Google" })).toHaveAttribute("href", "/login?returnTo=%2Fdelete-account");
+  await expect(main.getByRole("link", { name: "Войти через Google" })).toHaveAttribute("href", "/sign-in?returnTo=%2Fdelete-account");
   await expect(main.locator('a[href="/privacy"]')).toBeVisible();
   await expect(main.locator('a[href^="mailto:"]')).toBeVisible();
   await expect(main.getByRole("button")).toHaveCount(0);

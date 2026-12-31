@@ -7,6 +7,7 @@ const copy = {
     approve: "Open Unmumble",
     another: "Choose another Google account",
     note: "Continue only if you started sign-in in the Unmumble app on this device.",
+    directNote: "Switching also changes your profile on this website. You stay signed in to Google.",
     switchNote: "Switching also changes your profile here and ends the Cloudflare Access session for all apps on this team. You stay signed in to Google.",
     single: "Only one account in your browser? Add another in Google, then choose again.",
     google: "Manage Google accounts",
@@ -17,6 +18,7 @@ const copy = {
     approve: "Открыть Unmumble",
     another: "Выбрать другой аккаунт Google",
     note: "Продолжайте, только если сами начали вход в приложении Unmumble на этом устройстве.",
+    directNote: "Выбранный профиль откроется и на сайте. Вход в Google сохранится.",
     switchNote: "Выбранный профиль откроется и на сайте. Сеанс Cloudflare Access завершится во всех приложениях команды. Вход в Google сохранится.",
     single: "В браузере один профиль? Добавьте другой в Google и повторите выбор.",
     google: "Аккаунты Google",
@@ -28,7 +30,7 @@ function escape(value: string) {
 }
 
 // The same-origin form deliberately needs no JavaScript and no third-party content.
-export function mobileApproval(user: AuthenticatedUser, locale: string, switched: boolean) {
+export function mobileApproval(user: AuthenticatedUser, locale: string, switched: boolean, directGoogle = false) {
   const language = /^ru\b/i.test(locale) ? "ru" : "en";
   const t = copy[language];
   const label = escape(user.email || user.name);
@@ -81,7 +83,7 @@ export function mobileApproval(user: AuthenticatedUser, locale: string, switched
       <button name="intent" value="approve">${t.approve}</button>
       <button name="intent" value="switch">${t.another}</button>
     </form>
-    <small>${t.switchNote}</small>
+    <small>${directGoogle ? t.directNote : t.switchNote}</small>
     ${switched ? `<small>${t.single} <a rel="noopener noreferrer" target="_blank" href="https://myaccount.google.com/">${t.google}</a></small>` : ""}
   </section>
   <aside>${t.note}</aside>

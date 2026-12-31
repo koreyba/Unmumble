@@ -90,13 +90,13 @@ it("offers an explicit Google account switch and rechecks the approved profile a
   const logout = new URL((await submit("switch", user.subject)).headers.get("Location")!);
   expect(logout.origin + logout.pathname).toBe(origin + "/cdn-cgi/access/logout");
   const signIn = new URL(logout.searchParams.get("returnTo")!);
-  expect(signIn.origin + signIn.pathname).toBe(origin + "/login");
+  expect(signIn.origin + signIn.pathname).toBe(origin + "/sign-in");
   expect(guestLoginRedirect(new Request(signIn)).href).toBe(origin + path + "&switched=1&signedIn=1");
   expect(logout.href).not.toContain("wrong.example");
   expect(logout.href).not.toContain(session.token);
   expect(await env.DB.prepare("SELECT * FROM mobile_login_codes").first()).toBeNull();
 
-  // Simulate /login after Access has verified a second Google identity.
+  // Simulate /sign-in after Access has verified a second Google identity.
   const second = { subject: "second-test", email: "second@example.org", name: "Second" };
   await env.DB.prepare("INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES (?, ?, ?, '', '')")
     .bind(second.subject, second.email, second.name).run();

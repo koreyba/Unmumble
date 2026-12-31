@@ -61,8 +61,10 @@ test("tapping Google sign-in in the packaged app opens native login and preserve
   await page.goto("https://localhost/");
   const link = page.getByRole("link", { name: "Sign in with Google" }).first();
   const draft = "/practice?save=12345678-1234-1234-1234-123456789abc";
-  for (const [index, savePath] of [null, draft].entries()) {
-    if (savePath) await link.evaluate((a, path) => { a.href = "/login?returnTo=" + encodeURIComponent(path); }, savePath);
+  assert.equal(new URL(await link.getAttribute("href"), page.url()).pathname, "/sign-in");
+  for (const [index, savePath] of [null, draft, draft].entries()) {
+    if (savePath) await link.evaluate((a, { path, base }) => { a.href = base + "?returnTo=" + encodeURIComponent(path); },
+      { path: savePath, base: index === 1 ? "/sign-in" : "/login" });
     await link.tap();
     await page.waitForFunction(count => window.loginCalls.length === count, index + 1);
     const pending = await page.evaluate(() => JSON.parse(localStorage.getItem("unmumble.pendingLogin")));
@@ -232,7 +234,7 @@ test("the packaged app signs out from Account and restores the guest header", as
   assert.deepEqual(calls, []);
   await exit.tap();
   await page.waitForURL("https://localhost/");
-  await page.locator(".site-account a[href^='/login']").waitFor();
+  await page.locator(".site-account a[href^='/sign-in']").waitFor();
   assert.deepEqual(calls, ["POST"]);
 });
 

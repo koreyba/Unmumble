@@ -186,7 +186,7 @@ Use a separate `OAUTH_KV` namespace for each environment. The Wrangler
 configs declare this binding for automatic provisioning. If deploying with
 a workflow that needs explicit namespace IDs, bind the corresponding ID in
 each config before upload. OAuth uses the existing Google sign-in at
-`/login`. Keep discovery, registration, token exchange and `/mcp` reachable
+`/sign-in`. Keep discovery, registration, token exchange and `/mcp` reachable
 by remote clients over HTTPS.
 
 ## Run locally
@@ -210,8 +210,8 @@ Open the local URL printed by Vite. The `--local` migration command initializes
 a local D1 database and does not modify the hosted preview or production
 databases.
 
-Guest mode works locally without Cloudflare Access. Google sign-in and
-server-side integrations require additional Cloudflare configuration.
+Guest mode works locally without an identity provider. See the
+[Google sign-in rollout](docs/google-sign-in.md) for hosted sign-in and migration.
 
 The standalone Trainer loads one classic script built from `lib/trainer/entry.ts`.
 Both `npm run dev` and `npm run build` generate `public/trainer-core.js` at startup.
@@ -319,8 +319,8 @@ Update `wrangler.production.jsonc` with your own:
 - Worker name;
 - D1 database name and ID, keeping the binding name `DB`;
 - custom domain or Workers.dev preference;
-- `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` if you want Google sign-in through
-  Cloudflare Access.
+- `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` for legacy Cloudflare Access sign-in.
+  For direct Google sign-in, follow the [rollout guide](docs/google-sign-in.md).
 
 ### 2. Configure optional secrets
 
@@ -355,8 +355,8 @@ safeguards before using them in a fork.
 - **Runtime:** Cloudflare Worker serving application routes, APIs, and static
   assets.
 - **Storage:** Cloudflare D1 with append-only SQL migrations.
-- **Authentication:** optional Google sign-in through Cloudflare Access and an
-  application session.
+- **Authentication:** optional Google sign-in and a server-side application
+  session, with Cloudflare Access support for existing profiles.
 - **Learning sources:** YouGlish and Tatoeba; DeepL is an optional signed-in
   integration.
 - **Interface:** one design system (tokens, `public/ui.css`, and the React kit in

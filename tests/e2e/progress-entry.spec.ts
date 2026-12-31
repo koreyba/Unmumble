@@ -16,7 +16,7 @@ test("the trainer and home page link to Progress for signed-in learners", async 
 test("only signed-in users see the Progress shortcut, with room for all header controls", async ({ page, isMobile }) => {
   await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
   await page.goto("/settings");
-  await expect(page.locator("main a[href^='/login']")).toBeVisible();
+  await expect(page.locator("main a[href^='/sign-in']")).toBeVisible();
   await expect(page.locator("a[href='/progress']")).toHaveCount(0);
 
   await stubAccount(page);

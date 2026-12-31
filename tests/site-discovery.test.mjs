@@ -12,7 +12,7 @@ test("missing-page routing cannot replace authentication or valid public routes"
     for (const path of ["/missing", "/library/missing", "/missing.svg", "/.env"]) {
       assert.equal(isMissingPageRequest(request(path, method)), true, `${method} ${path}`);
     }
-    for (const path of ["/", "/library", "/trainer", "/robots.txt", "/sitemap.xml", "/llms.txt", "/login", "/api", "/api/phrases", "/api/missing"]) {
+    for (const path of ["/", "/library", "/trainer", "/robots.txt", "/sitemap.xml", "/llms.txt", "/login", "/sign-in", "/api", "/api/phrases", "/api/missing"]) {
       assert.equal(isMissingPageRequest(request(path, method)), false, `${method} ${path}`);
     }
   }

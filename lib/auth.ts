@@ -34,18 +34,23 @@ export function getCurrentUser(request: Request) {
 export async function ensureUser(user: AuthenticatedUser & { givenName?: string }, initialLanguage = "ru") {
   const db = getD1();
   const now = new Date().toISOString();
-  await db.prepare(`
+  // A legacy Access login must never fork a profile created by Google. Keep
+  // this check in the upsert so a concurrent callback cannot race it.
+  return db.prepare(`
     INSERT INTO users (id, email, display_name, created_at, updated_at, native_language, given_name)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    SELECT ?, ?, ?, ?, ?, ?, ?
+    WHERE NOT EXISTS (
+      SELECT 1 FROM users WHERE email = ? COLLATE NOCASE AND google_sub IS NOT NULL
+    )
     ON CONFLICT(id) DO UPDATE SET
       email = excluded.email,
       display_name = COALESCE(NULLIF(excluded.display_name, ''), users.display_name),
       given_name = COALESCE(excluded.given_name, users.given_name),
       updated_at = excluded.updated_at
-    WHERE users.email <> excluded.email
-      OR (excluded.display_name <> '' AND users.display_name <> excluded.display_name)
-      OR (excluded.given_name IS NOT NULL AND users.given_name IS NOT excluded.given_name)
-  `).bind(user.subject, user.email, user.name, now, now, initialLanguage, user.givenName || null).run();
+    WHERE users.google_sub IS NULL
+    RETURNING id
+  `).bind(user.subject, user.email, user.name, now, now, initialLanguage, user.givenName || null,
+    user.email).first<string>("id");
 }
 
 export async function migrateLegacyOwnerData(user: AuthenticatedUser) {

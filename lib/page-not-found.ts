@@ -5,6 +5,7 @@ export function isMissingPageRequest(request: Request) {
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   const pathname = new URL(request.url).pathname;
   return pathname !== "/login"
+    && pathname !== "/sign-in"
     && pathname !== "/api"
     && !pathname.startsWith("/api/")
     && !isPublicGuestRequest(request);

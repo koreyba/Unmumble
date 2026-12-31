@@ -1,3 +1,4 @@
+import { trainerClock } from "./trainer-clock.mjs";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { JSDOM, VirtualConsole } from "jsdom";
@@ -39,6 +40,8 @@ function overrideConstants(source, constants) {
  */
 export async function createTrainer({
   autoPlayerReady = true,
+  beforeStart,
+  virtualTimers = false,
   constants = {},
   controlledTimeoutMs = null,
   fetchImpl = null,
@@ -49,6 +52,7 @@ export async function createTrainer({
   url = "",
 } = {}) {
   let nowMs = 1_000;
+  let tick;
   const [rawTrainerSource, navigationSource, videoRestoreSource, videoProgressSyncSource] = await Promise.all([
     readFile(trainerPath, "utf8"),
     readFile(navigationPath, "utf8"),
@@ -146,6 +150,7 @@ export async function createTrainer({
 
   const dom = new JSDOM(html, {
     beforeParse(window) {
+      if (virtualTimers) tick = trainerClock(window);
       Object.defineProperty(window.performance, "now", {
         configurable: true,
         value: () => nowMs,
@@ -165,6 +170,7 @@ export async function createTrainer({
         "connected-speech-trainer-v1:anonymous",
         JSON.stringify({ source: "youglish", exampleOrder: "ordered" }),
       );
+      beforeStart?.(window);
     },
     pretendToBeVisual: true,
     runScripts: "dangerously",
@@ -203,6 +209,7 @@ export async function createTrainer({
   };
 
   return {
+    tick,
     advanceTime: milliseconds => { nowMs += milliseconds; },
     close: () => dom.window.close(),
     controls,

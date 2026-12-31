@@ -11,13 +11,18 @@ export function stalePendingTurnRecoveryStatements(
   if (!Number.isFinite(reference)) return [];
   const staleBefore = new Date(reference - AI_CHAT_PENDING_LEASE_MS).toISOString();
   return [
+    // Migration 0019 guarantees at most one pending attempt per chat. Look it
+    // up first so SQLite can use the partial index instead of scanning retries.
     db.prepare(`
       UPDATE ai_chat_assistant_attempts
       SET status = 'expired', error_code = 'generation_interrupted',
           terminal_json = ?,
           updated_at = ?, completed_at = ?
-      WHERE chat_id = ? AND user_id = ? AND status = 'pending'
-        AND lease_expires_at <= ?
+      WHERE rowid = (
+        SELECT rowid FROM ai_chat_assistant_attempts
+        WHERE chat_id = ? AND status = 'pending'
+      )
+        AND user_id = ? AND lease_expires_at <= ?
     `).bind(
       serializeAiChatTerminalTelemetry({ termination: "lease_expired" }),
       timestamp,

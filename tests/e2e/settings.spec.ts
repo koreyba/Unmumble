@@ -10,7 +10,66 @@ async function signedIn(page: Page) {
   await page.route("**/api/settings/native-language", route => route.fulfill({
     json: { nativeLanguage: "uk", languages },
   }));
+  await page.route("**/api/settings/name", route => route.fulfill({ json: { accountId: learner.id, name: "Anna" } }));
 }
+
+test("the learner edits or clears the AI name in Account, including after a failed save", async ({ page, isMobile }) => {
+  await signedIn(page);
+  if (isMobile) await page.setViewportSize({ width: 320, height: 640 });
+  let name = "Anna";
+  let failed = true;
+  await page.route("**/api/settings/name", route => {
+    const request = route.request();
+    if (request.method() === "PUT") {
+      expect(request.postDataJSON().accountId).toBe(learner.id);
+      if (failed) return route.fulfill({ status: 503, json: {} });
+      name = request.postDataJSON().name.trim();
+    }
+    return route.fulfill({ json: { accountId: learner.id, name } });
+  });
+  await page.goto("/settings");
+  const account = page.getByRole("region", { name: "Account", exact: true });
+  const field = account.getByLabel("What should we call you?");
+  const save = account.getByRole("button", { name: "Save", exact: true });
+  await expect(field).toHaveValue("Anna");
+  await expect(save).toBeDisabled();
+  await field.fill("  Аня  ");
+  await field.press("Enter");
+  await expect(account.getByRole("alert")).toHaveText("Could not save your name.");
+  await expect(field).toHaveValue("  Аня  ");
+  failed = false;
+  await save.click();
+  await expect(field).toHaveValue("Аня");
+  await expect(account.getByRole("status")).toContainText("Name saved");
+  await page.reload();
+  await expect(field).toHaveValue("Аня");
+  await field.clear();
+  await save.click();
+  await expect(save).toBeDisabled();
+  await expect.poll(() => name).toBe("");
+  await page.getByRole("combobox", { name: "Interface language" }).selectOption("ru");
+  await expect(page.getByLabel("Как к вам обращаться?")).toHaveValue("");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("a stale profile stays hidden and the learner can retry and correct invalid input", async ({ page }) => {
+  await signedIn(page);
+  await page.route("**/api/settings/name", route => route.fulfill({
+    json: { accountId: "other", name: "Other name" },
+  }), { times: 1 });
+  await page.goto("/settings");
+  const account = page.getByRole("region", { name: "Account", exact: true });
+  await expect(account.getByRole("alert")).toContainText("Could not load your name.");
+  await expect(page.locator('input[value="Other name"]')).toHaveCount(0);
+  await account.getByRole("button", { name: "Retry" }).click();
+  const field = account.getByLabel("What should we call you?");
+  await expect(field).toHaveValue("Anna");
+  await field.fill(learner.email);
+  await field.press("Enter");
+  await expect(account.getByRole("alert")).toContainText("Enter a first name");
+  await field.fill("Ana");
+  await expect(account.getByRole("alert")).toHaveCount(0);
+});
 
 test("language controls stay together and the account and guides remain reachable", async ({ page, isMobile }) => {
   await signedIn(page);
@@ -74,7 +133,7 @@ test("Account keeps sign out away from deletion and returns to the guest header"
 test("guest settings keep sign-in, demo and privacy available without loading private preferences", async ({ page }) => {
   const requests: string[] = [];
   await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
-  await page.route(/\/api\/(integrations|settings\/native-language|subscription)/, route => {
+  await page.route(/\/api\/(integrations|settings\/(name|native-language)|subscription)/, route => {
     requests.push(route.request().url());
     return route.fulfill({ status: 401 });
   });

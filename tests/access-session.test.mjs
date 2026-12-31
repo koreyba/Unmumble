@@ -43,6 +43,26 @@ test("optional session response is no-store and exposes only verified display id
   });
 });
 
+test("Google given names are separate from display names, including Access profile fallback", async () => {
+  const { publicKey, privateKey } = await generateKeyPair("RS256");
+  const issuer = "https://team.example";
+  const email = "test@example.org";
+  const config = { issuer, audiences: ["app"], getKey: async () => publicKey };
+  async function login(claims, profile) {
+    const token = await new SignJWT({ email, ...claims }).setProtectedHeader({ alg: "RS256" })
+      .setIssuer(issuer).setAudience("app").setSubject("abc").setExpirationTime("5m").sign(privateKey);
+    return verifyAccessJwtIdentity(token, { ...config, getIdentity: profile });
+  }
+  const identity = await login({ name: "Kim Hana", custom: { given_name: "Hana" } });
+  assert.equal(identity.name, "Kim Hana");
+  assert.equal(identity.givenName, "Hana");
+  assert.equal((await login({ given_name: "Jean-Paul" })).givenName, "Jean-Paul");
+  const fromProfile = await login({}, async () => ({ email, name: "Марія Бондар" }));
+  assert.equal(fromProfile.name, "Марія Бондар");
+  assert.equal((await login({}, async () => ({ email: "other@example.org", name: "Other" }))).name, "");
+  assert.equal((await login({}, async () => { throw new Error("offline"); })).subject, "abc");
+});
+
 test("Access JWT verification accepts only valid issuer, audience, signature and lifetime", async () => {
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const publicJwk = await exportJWK(publicKey);

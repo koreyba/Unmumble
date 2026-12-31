@@ -33,7 +33,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Sign-in.</strong> When you sign in with Google through Cloudflare Access, we
-            receive an account identifier, email address and any supplied display name. We use them to
+            receive an account identifier, email address and any supplied display and given names. We use them to
             create or find your account and keep different learners’ records separate. We use a
             session cookie on the website. On Android the system browser handles sign-in and the
             app receives its own session. We never receive your Google password.
@@ -91,12 +91,17 @@ export default function PrivacyPage() {
         <h2 id="ai">AI Chat and connected assistants</h2>
         <p>
           On Android, AI Chat asks for permission before the first session on this device.
-          When you ask the assistant a question, we send your messages, relevant conversation history, language
-          preferences and learning context to <a href="https://openrouter.ai/privacy">OpenRouter</a>
+          When you ask the assistant a question, we send your messages, relevant conversation history,
+          preferred name (if set), language preferences and learning context to <a href="https://openrouter.ai/privacy">OpenRouter</a>
           {" "}and the model provider it routes the request to. Context can include vocabulary, examples,
           practice history and results of actions the assistant takes.
           We request zero-retention routing for model requests. Provider handling of operational metadata
           can differ from handling of message content.
+        </p>
+        <p>
+          We use your first name from Google when available so the tutor can address you by name.
+          You can save a different name in Settings or clear the field to stop including a name
+          with new requests. This leaves earlier messages and replies unchanged.
         </p>
         <p>
           Voice input is optional. We ask for microphone access when you start dictating.

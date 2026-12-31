@@ -15,9 +15,18 @@ test("settings show usage, renewal status and plan capabilities without a live c
   } }));
   await page.route("**/api/integrations", route => route.fulfill({ json: { integrations: [] } }));
   await page.route("**/api/settings/native-language", route => route.fulfill({ json: { languages: [] } }));
+  // A slow name request must not move this deep link out of view when it fails.
+  const delayedName = Promise.withResolvers<void>();
+  await page.route("**/api/settings/name", async route => {
+    await delayedName.promise;
+    await route.fulfill({ status: 503, json: {} });
+  });
   await page.goto("/settings#subscription");
   const section = page.locator("#subscription");
   await expect(section).toContainText("Core", { timeout: 5000 });
+  await expect(section.getByRole("heading")).toBeInViewport({ ratio: 1 });
+  delayedName.resolve();
+  await expect(page.getByText("Could not load your name.")).toBeVisible();
   await expect(section.getByRole("heading")).toBeInViewport({ ratio: 1 });
   await expect(section).toContainText("2 / 30");
   await expect(section).toContainText("Ends");

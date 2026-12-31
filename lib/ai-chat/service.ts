@@ -38,7 +38,7 @@ export type AiChatServiceRepository = Pick<
   | "failTurn"
   | "finishTurn"
   | "getCanonicalHistory"
-  | "getChatSummary"
+  | "getGenerationSettings"
   | "getCurrentPracticeItems"
 >;
 
@@ -131,7 +131,7 @@ export async function prepareAiChatGeneration(
   let pendingTurn = false;
   let attemptId: string | null = null;
   try {
-    const chat = await input.chatRepository.getChatSummary(input.userId, input.chatId);
+    const chat = await input.chatRepository.getGenerationSettings(input.userId, input.chatId);
     if (!chat) return { ok: false, error: { code: "not_found", status: 404 } };
 
     const currentItems = await input.chatRepository.getCurrentPracticeItems(input.userId, input.chatId);
@@ -242,6 +242,7 @@ export async function prepareAiChatGeneration(
       exerciseFeedback: feedback,
       omittedExercises,
       explanationLanguage: chat.explanationLanguage,
+      preferredName: chat.preferredName,
       targets: practiceContext,
       history: messages.filter(message => message.content.length > 0),
       currentUserMessage: feedback ? feedbackRequest(turn.user.content, task) : turn.user.content,

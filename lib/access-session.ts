@@ -7,11 +7,19 @@ export type VerifiedAccessIdentity = {
   subject: string;
   email: string;
   name: string;
+  givenName?: string;
 };
 
 function claimString(payload: JWTPayload, key: string) {
   const value = payload[key];
   return typeof value === "string" ? value : "";
+}
+
+function profileClaim(profile: Record<string, unknown>, key: string) {
+  const custom = profile.custom;
+  const value = profile[key] ?? (custom && typeof custom === "object" && key in custom
+    ? (custom as Record<string, unknown>)[key] : undefined);
+  return typeof value === "string" ? value.trim().slice(0, 240) : "";
 }
 
 export async function verifyAccessJwtIdentity(
@@ -20,6 +28,7 @@ export async function verifyAccessJwtIdentity(
     issuer: string;
     audiences: string[];
     getKey: JWTVerifyGetKey;
+    getIdentity?: CloudflareAccessContext["getIdentity"];
   },
 ) {
   const { payload } = await jwtVerify(token, configuration.getKey, {
@@ -28,10 +37,23 @@ export async function verifyAccessJwtIdentity(
   });
   const subject = claimString(payload, "sub");
   if (!subject) throw new Error("Access token subject is missing.");
+  const email = claimString(payload, "email").toLowerCase();
+  let name = profileClaim(payload, "name");
+  let givenName = profileClaim(payload, "given_name");
+  // Access sometimes omits Google profile fields from the application JWT.
+  // Only enrich the verified account, and let sign-in succeed without a name.
+  if (!givenName && email && configuration.getIdentity) {
+    const profile = await configuration.getIdentity().catch(() => undefined);
+    if (profile?.email?.toLowerCase() === email) {
+      givenName = profileClaim(profile, "given_name");
+      name ||= profileClaim(profile, "name");
+    }
+  }
   return {
     subject,
-    email: claimString(payload, "email").toLowerCase(),
-    name: claimString(payload, "name") || claimString(payload, "preferred_username"),
+    email,
+    name: name || givenName || claimString(payload, "preferred_username"),
+    ...(givenName ? { givenName } : {}),
   };
 }
 

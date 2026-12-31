@@ -127,7 +127,7 @@ test("worker exchanges Access only at login and authorizes every account API wit
 
   assert.match(worker, /pathname === "\/api\/logout" && request\.method === "POST"/);
   assert.ok(login >= 0 && login < session, "explicit login must own the Access exchange");
-  assert.match(worker, /verifyAccessIdentity\(request, env\)/);
+  assert.match(worker, /verifyAccessIdentity\(request, env, ctx\.access\)/);
   assert.doesNotMatch(worker, /allowCookie/);
   assert.ok(requiredIdentity > publicRouting, "account APIs must resolve the app session after public routing");
   assert.match(worker, /issueAppSession\(request, identity, sessionStore/);

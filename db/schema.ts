@@ -5,6 +5,8 @@ export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
   email: text("email").notNull().default(""),
   displayName: text("display_name").notNull().default(""),
+  givenName: text("given_name"),
+  preferredName: text("preferred_name"),
   nativeLanguage: text("native_language").notNull().default("ru"),
   autoMoveToLearned: integer("auto_move_to_learned", { mode: "boolean" }).notNull().default(true),
   practiceTour: text("practice_tour", { enum: ["pending", "skipped", "completed"] }).notNull().default("pending"),

@@ -6,6 +6,7 @@ import { InstallSettings } from "@/app/components/install-app";
 import { InterfaceLanguageSettings, useTranslate } from "@/app/components/interface-language";
 import { AppearanceSettings } from "@/app/components/appearance-settings";
 import { AccountSafety, DemoAccess } from "@/app/components/account-safety";
+import { PreferredName } from "@/app/components/preferred-name";
 import { isFocusView, listenHref, type ViewPageProps } from "@/app/components/focus-view";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
@@ -92,6 +93,7 @@ function SettingsLayout({ session, children }: Readonly<{ session: AccountSessio
                     <SignOutLink />
                   </div>
                   <p className="settings-email">{session.email}</p>
+                  {!session.id.startsWith("demo:") && <PreferredName key={session.id} accountId={session.id} />}
                   {session.id.startsWith("demo:play-") && <Notice>{t("demo.shared")}</Notice>}
                   <a className="settings-progress" href="/progress">
                     <ProgressIcon />{t("progress.title")}<ChevronRightIcon size={16} />
@@ -458,6 +460,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
         <div className="page-notices">{keyFeedback}</div>
 
         <div className="settings-card-stack">
+          {!session.id.startsWith("demo:") && <Card padded><PreferredName key={session.id} accountId={session.id} /></Card>}
           {session.subscriptionsVisible && <SubscriptionPanel />}
           <InterfaceLanguageSettings />
           <Card as="section" aria-labelledby="native-language-title" className="settings-card native-language-card" padded>

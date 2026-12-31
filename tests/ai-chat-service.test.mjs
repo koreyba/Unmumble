@@ -13,19 +13,14 @@ function createHarness(overrides = {}) {
     knownMeanings: [{ translation: "бежать", context: "run every day" }],
   }];
   const repository = {
-    async getChatSummary(userId, chatId) {
-      calls.summary = { userId, chatId };
-      return overrides.summary === undefined
+    async getGenerationSettings(userId, chatId) {
+      calls.settings = { userId, chatId };
+      return overrides.settings === undefined
         ? {
-            id: chatId,
-            title: "run",
             explanationLanguage: "ru",
-            targetCount: currentTargets.length,
-            messageCount: 0,
-            createdAt: "now",
-            updatedAt: "now",
+            preferredName: "Леся",
           }
-        : overrides.summary;
+        : overrides.settings;
     },
     async getCurrentPracticeItems(userId, chatId) {
       calls.currentTargets = { userId, chatId };
@@ -159,6 +154,7 @@ test("turn preparation uses stored targets and canonical history only", async ()
 
   assert.equal(result.ok, true);
   assert.equal(result.stream, harness.stream);
+  assert.deepEqual(harness.calls.settings, { userId: request.userId, chatId: request.chatId });
   assert.deepEqual(harness.calls.begin.input.practiceContext, [{
     text: "run",
     meaningMode: "all_saved",
@@ -173,6 +169,7 @@ test("turn preparation uses stored targets and canonical history only", async ()
     exerciseFeedback: false,
     omittedExercises: false,
     explanationLanguage: "ru",
+    preferredName: "Леся",
     targets: harness.calls.begin.input.practiceContext,
     history: [{ role: "assistant", content: "Canonical earlier answer" }],
     currentUserMessage: "Give me one sentence.",
@@ -511,7 +508,7 @@ test("retrying an older turn builds context only from messages before that turn"
 });
 
 test("missing or foreign chat fails before a turn or provider is created", async () => {
-  const harness = createHarness({ summary: null });
+  const harness = createHarness({ settings: null });
   const result = await serviceModule.prepareAiChatGeneration(
     {
       ...request,

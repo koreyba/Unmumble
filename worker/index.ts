@@ -4,7 +4,7 @@ import { billingForRequest, mode, includesPlan, subscriptionsVisible } from "@/l
 import { access } from "@/lib/subscriptions/access";
 import handler from "vinext/server/app-router-entry";
 import { createRemoteJWKSet } from "jose";
-import { backfillTranslations } from "@/app/api/phrases/route";
+import { scheduleBackfill } from "./schedule-backfill";
 import { accessTokenFromRequest, optionalSessionResponse, verifyAccessJwtIdentity } from "@/lib/access-session";
 import {
   appSessionCookie,
@@ -28,7 +28,6 @@ import { speechModel } from "./speech-model";
 import { previewVideoResponse } from "./preview-video";
 
 const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
-const backfillInFlight = new Map<string, Promise<void>>();
 
 const PUBLIC_DOCUMENT_PATHS = new Set([
   "/",
@@ -193,15 +192,6 @@ function responseWithCookies(body: object, cookies: string[]) {
   const headers = new Headers({ "Cache-Control": "no-store", "Content-Type": "application/json" });
   for (const cookie of cookies) headers.append("Set-Cookie", cookie);
   return new Response(JSON.stringify(body), { headers });
-}
-
-function scheduleBackfill(userId: string, request: Request, ctx: ExecutionContext) {
-  if (backfillInFlight.has(userId)) return;
-  const task = backfillTranslations(userId, request).finally(() => {
-    if (backfillInFlight.get(userId) === task) backfillInFlight.delete(userId);
-  });
-  backfillInFlight.set(userId, task);
-  ctx.waitUntil(task);
 }
 
 const worker = {

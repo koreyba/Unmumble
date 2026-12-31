@@ -384,26 +384,31 @@ test("DeepL credentials stay in the shared server helper", async () => {
   assert.match(helper, /request\?: Request/);
 });
 
+async function phraseSources(...paths) {
+  return (await Promise.all(paths.map(path => readFile(new URL(path, import.meta.url), "utf8")))).join("\n");
+}
+
 test("learning phrases persist and render their translation", async () => {
-  const route = await readFile(
-    new URL("../app/api/phrases/route.ts", import.meta.url),
-    "utf8",
+  const route = await phraseSources(
+    "../lib/vocabulary/save-card.ts",
+    "../lib/vocabulary/translate-card.ts",
   );
   const page = await readWorkspaceSource();
   assert.match(route, /savePracticeCards\(db, user.subject/);
   assert.match(route, /translateEnglishToNativeLanguage/);
   assert.match(route, /optionalTranslationForPhrase/);
   assert.match(route, /translationPending/);
-  assert.match(route, /COALESCE\(progress\.status, 'pick'\) != 'pick'/);
-  assert.match(route, /p\.translation = ''/);
-  assert.match(route, /phrase_progress/);
+  const backfill = await readFile(new URL("../lib/vocabulary/backfill-translations.ts", import.meta.url), "utf8");
+  assert.match(backfill, /progress\.status != 'pick'/);
+  assert.match(backfill, /p\.translation = ''/);
+  assert.match(backfill, /phrase_progress/);
   assert.match(page, /phrase\.translation \? `\$\{t\("practice\.yours"\)\} · \$\{phrase\.translation\}`/);
 });
 
 test("MVP UX persists phrase context and exposes global library sorting", async () => {
-  const route = await readFile(
-    new URL("../app/api/phrases/route.ts", import.meta.url),
-    "utf8",
+  const route = await phraseSources(
+    "../app/api/phrases/route.ts",
+    "../lib/vocabulary/phrase-list-query.ts",
   );
   const schema = await readFile(
     new URL("../db/schema.ts", import.meta.url),

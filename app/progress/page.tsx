@@ -53,7 +53,7 @@ export default function ProgressPage() {
             <ReviewStats personal={snapshot.personal} />
             <ChatChallenge chat={snapshot.personal.chat} messages={snapshot.personal.messages} />
             {!snapshot.readOnly && (
-              <Leaderboard league={snapshot.league} ready={snapshot.personal.ready} saving={saving} onChange={joined => save({ joined })}>
+              <Leaderboard league={snapshot.league} ready={snapshot.personal.ready} saving={saving} onChange={save}>
                 {error === "league" && retry}
               </Leaderboard>
             )}

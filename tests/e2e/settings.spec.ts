@@ -112,6 +112,9 @@ test("Account keeps sign out away from deletion and returns to the guest header"
     calls.push(route.request().method());
     return route.fulfill({ json: {} });
   });
+  await page.route("**/api/session", route => calls.length
+    ? route.fulfill({ json: { user: null } })
+    : route.fallback());
   await page.goto("/settings");
   const account = page.getByRole("region", { name: "Account", exact: true });
   const signOut = account.getByRole("link", { name: "Sign out", exact: true });
@@ -123,7 +126,6 @@ test("Account keeps sign out away from deletion and returns to the guest header"
   expect(deletion.y - (exit.y + exit.height)).toBeGreaterThan(100);
   expect(calls).toEqual([]);
 
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
   await signOut.click();
   await expect(page).toHaveURL("/");
   await expect(page.locator(".site-account").getByRole("link", { name: "Sign in with Google" })).toBeVisible();

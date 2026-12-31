@@ -1,10 +1,11 @@
 import { ANSWER_PREFIX } from "../ai-chat/exercise/protocol.ts";
+import { preferredName, type NameFields } from "../preferred-name.ts";
 import { localDateOf, localDayBoundsIso } from "../vocabulary/page-filters.ts";
 import { chatPractice, type ChatMessage } from "./chat.ts";
 import { legacySlots } from "./milestones.ts";
-import { buildProgress, DEFAULT_GOAL, type AchievementId, type Activity, type ProgressEvent, type ProgressResponse } from "./model.ts";
+import { buildProgress, DEFAULT_GOAL, type AchievementId, type Activity, type LeagueChange, type ProgressEvent, type ProgressResponse } from "./model.ts";
 
-export type ProgressChange = { goal: number } | { joined: boolean } | { claim: true };
+export type ProgressChange = { goal: number } | LeagueChange | { claim: true };
 
 export function isSharedDemo(userId: string) {
   return userId.startsWith("demo:");
@@ -29,19 +30,32 @@ function settingsQuery(db: D1Database, userId: string, change?: ProgressChange) 
       RETURNING goal
     `).bind(userId, change.goal);
   }
+  if (!("joined" in change)) {
+    // Another tab may have left. Keep the name private and return the actual goal.
+    return db.prepare(`
+      UPDATE progress_settings SET league_share_name = CASE WHEN league_alias IS NULL THEN 0 ELSE ? END
+      WHERE user_id = ? RETURNING goal
+    `).bind(Number(change.shareName), userId);
+  }
   if (!change.joined) {
-    return db.prepare("UPDATE progress_settings SET league_alias = NULL WHERE user_id = ? RETURNING goal")
+    return db.prepare("UPDATE progress_settings SET league_alias = NULL, league_share_name = 0 WHERE user_id = ? RETURNING goal")
       .bind(userId);
   }
-  // Retrying a join keeps the current alias. Leaving discards it permanently.
+  // Retrying a join preserves the alias and any later privacy choice.
   return db.prepare(`
-    INSERT INTO progress_settings (user_id, league_alias) VALUES (?, ?)
-    ON CONFLICT(user_id) DO UPDATE SET league_alias = coalesce(progress_settings.league_alias, excluded.league_alias)
+    INSERT INTO progress_settings (user_id, league_alias, league_share_name) VALUES (?, ?, ?)
+    ON CONFLICT(user_id) DO UPDATE SET
+      league_alias = coalesce(progress_settings.league_alias, excluded.league_alias),
+      league_share_name = CASE WHEN progress_settings.league_alias IS NULL THEN excluded.league_share_name
+                               ELSE progress_settings.league_share_name END
     RETURNING goal
-  `).bind(userId, newAlias());
+  `).bind(userId, newAlias(), change.shareName ? 1 : 0);
 }
 
-type LeagueRow = { alias: string; me: number; points: number; rank: number; participants: number; gap: number | null };
+type LeagueRow = NameFields & {
+  alias: string; me: number; points: number; rank: number; participants: number; gap: number | null;
+  league_share_name: number;
+};
 
 function leagueQuery(db: D1Database, userId: string, now: Date) {
   const start = new Date(now);
@@ -70,8 +84,14 @@ function leagueQuery(db: D1Database, userId: string, now: Date) {
       SELECT alias, me, points, rank, participants FROM ranked
       ORDER BY me DESC, abs(points - my_points), rank, alias LIMIT 5
     )
-    SELECT visible.*, (SELECT min(points - my_points) FROM ranked WHERE points > my_points AND my_points > 0) AS gap
-    FROM (SELECT * FROM leaders UNION SELECT * FROM nearest) AS visible ORDER BY rank, alias
+    SELECT visible.*, member.league_share_name, profile.given_name, profile.preferred_name,
+           coalesce(profile.display_name, '') AS display_name,
+           (SELECT min(points - my_points) FROM ranked WHERE points > my_points AND my_points > 0) AS gap
+    FROM (SELECT * FROM leaders UNION SELECT * FROM nearest) AS visible
+    JOIN progress_settings AS member ON member.league_alias = visible.alias
+    LEFT JOIN users AS profile ON profile.id = member.user_id
+      AND (visible.me OR (visible.points > 0 AND member.league_share_name = 1))
+    ORDER BY rank, alias
   `).bind(userId, start.toISOString(), now.toISOString());
 }
 
@@ -205,8 +225,13 @@ export async function getProgress(
     ...(newStars ? { newStars } : {}),
     league: rows.length ? {
       participants: rows[0].participants,
+      shareName: rows.some(row => row.me === 1 && row.league_share_name === 1),
       ...(rows[0].gap !== null ? { gap: rows[0].gap } : {}),
-      rows: rows.map(({ alias, me, points, rank }) => ({ alias, me: me === 1, points, rank })),
+      rows: rows.map(row => {
+        const { alias, me, points, rank } = row;
+        const name = preferredName(row);
+        return { alias, me: me === 1, points, rank, ...(name ? { name } : {}) };
+      }),
     } : null,
     ...(isSharedDemo(userId) ? { readOnly: true } : {}),
   };

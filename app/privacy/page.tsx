@@ -57,7 +57,9 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Optional leaderboard.</strong> If you join, other participants can see a random
-            alias, your weekly practice points and rank. The score includes practice from the start
+            alias, your weekly practice points and rank. If you share your name, they also see the
+            first name from Settings. You can turn sharing off in Progress at any time.
+            The score includes practice from the start
             of the current UTC week. Leave in Progress to remove your listing and discard the alias.
           </li>
           <li>

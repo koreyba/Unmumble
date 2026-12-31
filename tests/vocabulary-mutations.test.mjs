@@ -29,8 +29,8 @@ class CapturingDatabase {
   }
 }
 
-function createSqliteFixture() {
-  const sqlite = migratedSqlite();
+function createSqliteFixture(t) {
+  const sqlite = migratedSqlite(t);
   sqlite.exec(`
     CREATE TABLE mutation_receipts (
       id TEXT PRIMARY KEY NOT NULL,
@@ -143,8 +143,8 @@ test("add-entry receipt keys match SQLite NOCASE instead of folding Unicode", as
   assert.equal(compatibility.canonicalArgs.text, "Ｐｏｌｉｓｈ");
 });
 
-test("add-entry domain statements create one custom entry and compose atomically with a receipt", async () => {
-  const { database, planner, sqlite } = createSqliteFixture();
+test("add-entry domain statements create one custom entry and compose atomically with a receipt", async (t) => {
+  const { database, planner, sqlite } = createSqliteFixture(t);
   const first = await planner.planAddEntry("user-a", {
     text: "  Break   Even ",
     translation: " окупаться ",
@@ -190,8 +190,8 @@ test("add-entry domain statements create one custom entry and compose atomically
   `).get().context, "The company broke even.");
 });
 
-test("update-meaning plans an owned active update while preserving omitted context", async () => {
-  const { database, planner, sqlite } = createSqliteFixture();
+test("update-meaning plans an owned active update while preserving omitted context", async (t) => {
+  const { database, planner, sqlite } = createSqliteFixture(t);
   sqlite.exec(`
     INSERT INTO phrases (
       id, text, pattern, translation, context, source_type, owner_id, status,
@@ -258,8 +258,8 @@ test("update-meaning plans an owned active update while preserving omitted conte
   });
 });
 
-test("explicit add activates only pick while preserving every active status", async () => {
-  const { database, planner, sqlite } = createSqliteFixture();
+test("explicit add activates only pick while preserving every active status", async (t) => {
+  const { database, planner, sqlite } = createSqliteFixture(t);
   const statuses = ["pick", "to_learn", "learning_now", "learnt", "learned"];
   for (const [index, status] of statuses.entries()) {
     sqlite.prepare(`
@@ -300,8 +300,8 @@ test("explicit add activates only pick while preserving every active status", as
   ]);
 });
 
-test("preset add keeps legacy fields immutable and stores the user translation personally", async () => {
-  const { database, planner, sqlite } = createSqliteFixture();
+test("preset add keeps legacy fields immutable and stores the user translation personally", async (t) => {
+  const { database, planner, sqlite } = createSqliteFixture(t);
   sqlite.exec(`
     INSERT INTO phrases (
       id, text, pattern, translation, context, source_type, owner_id, status,
@@ -352,8 +352,8 @@ test("preset add keeps legacy fields immutable and stores the user translation p
   `).get().status, "learned");
 });
 
-test("preset add records an explicitly supplied equivalent translation as personal", async () => {
-  const { database, planner, sqlite } = createSqliteFixture();
+test("preset add records an explicitly supplied equivalent translation as personal", async (t) => {
+  const { database, planner, sqlite } = createSqliteFixture(t);
   sqlite.exec(`
     INSERT INTO phrases (
       id, text, pattern, translation, context, source_type, owner_id, status,
@@ -395,8 +395,8 @@ test("preset add records an explicitly supplied equivalent translation as person
   });
 });
 
-test("concurrent custom adds retain the losing translation as a personal meaning", async () => {
-  const { database, planner, sqlite } = createSqliteFixture();
+test("concurrent custom adds retain the losing translation as a personal meaning", async (t) => {
+  const { database, planner, sqlite } = createSqliteFixture(t);
   const first = await planner.planAddEntry("user-a", {
     text: "break even",
     translation: "окупаться",
@@ -440,8 +440,8 @@ test("concurrent custom adds retain the losing translation as a personal meaning
   assert.equal(sqlite.prepare("SELECT count(*) AS count FROM mutation_receipts").get().count, 2);
 });
 
-test("an update can replace the context of a personal meaning", async () => {
-  const { database, planner, sqlite } = createSqliteFixture();
+test("an update can replace the context of a personal meaning", async (t) => {
+  const { database, planner, sqlite } = createSqliteFixture(t);
   sqlite.exec(`
     INSERT INTO phrases (
       id, text, pattern, translation, context, source_type, owner_id, status,
@@ -482,8 +482,8 @@ test("an update can replace the context of a personal meaning", async () => {
   });
 });
 
-test("update-meaning compare-and-swap rejects a stale or wrong selected meaning", async () => {
-  const { database, planner, sqlite } = createSqliteFixture();
+test("update-meaning compare-and-swap rejects a stale or wrong selected meaning", async (t) => {
+  const { database, planner, sqlite } = createSqliteFixture(t);
   sqlite.exec(`
     INSERT INTO phrases (
       id, text, pattern, translation, context, source_type, owner_id, status,
@@ -540,8 +540,8 @@ test("update-meaning compare-and-swap rejects a stale or wrong selected meaning"
   assert.equal(sqlite.prepare("SELECT count(*) AS count FROM mutation_receipts").get().count, 0);
 });
 
-test("owner-scoped legacy meaning is atomically promoted to a personal meaning", async () => {
-  const { database, planner, sqlite } = createSqliteFixture();
+test("owner-scoped legacy meaning is atomically promoted to a personal meaning", async (t) => {
+  const { database, planner, sqlite } = createSqliteFixture(t);
   sqlite.exec(`
     INSERT INTO phrases (
       id, text, pattern, translation, context, source_type, owner_id, status,
@@ -601,7 +601,7 @@ test("owner-scoped legacy meaning is atomically promoted to a personal meaning",
   `).get(promoted.canonicalResult.meaningId).translation, "достигать безубыточности");
 });
 
-test("scoped legacy promotion rejects stale, mismatched, and foreign targets", async () => {
+test("scoped legacy promotion rejects stale, mismatched, and foreign targets", async (t) => {
   for (const attempted of [
     {
       userId: "user-a",
@@ -622,7 +622,7 @@ test("scoped legacy promotion rejects stale, mismatched, and foreign targets", a
       expectedTranslation: "окупаться",
     },
   ]) {
-    const { database, planner, sqlite } = createSqliteFixture();
+    const { database, planner, sqlite } = createSqliteFixture(t);
     sqlite.exec(`
       INSERT INTO phrases (
         id, text, pattern, translation, context, source_type, owner_id, status,
@@ -656,12 +656,12 @@ test("scoped legacy promotion rejects stale, mismatched, and foreign targets", a
       context: "the business breaks even",
     });
     assert.equal(sqlite.prepare("SELECT count(*) AS count FROM phrase_meanings").get().count, 0);
-    sqlite.close();
+
   }
 });
 
-test("re-adding a removed entry refreshes recency while an active duplicate keeps it", async () => {
-  const { database, planner, sqlite } = createSqliteFixture();
+test("re-adding a removed entry refreshes recency while an active duplicate keeps it", async (t) => {
+  const { database, planner, sqlite } = createSqliteFixture(t);
   sqlite.exec(`
     INSERT INTO phrases (
       id, text, pattern, translation, context, source_type, owner_id, status,
@@ -695,11 +695,10 @@ test("re-adding a removed entry refreshes recency while an active duplicate keep
     created_at: "2026-08-02T00:00:00.000Z",
     updated_at: "2026-08-02T00:00:00.000Z",
   });
-  sqlite.close();
 });
 
-test("remove-state deletes only owned custom data and only hides a shared preset for this learner", async () => {
-  const { database, planner, sqlite } = createSqliteFixture();
+test("remove-state deletes only owned custom data and only hides a shared preset for this learner", async (t) => {
+  const { database, planner, sqlite } = createSqliteFixture(t);
   sqlite.exec(`
     INSERT INTO phrases (
       id, text, pattern, translation, context, source_type, owner_id, status,
@@ -794,11 +793,10 @@ test("remove-state deletes only owned custom data and only hides a shared preset
   assert.equal(sqlite.prepare(
     "SELECT count(*) AS count FROM phrases WHERE id = 'phrase-custom-b' AND owner_id = 'user-b'",
   ).get().count, 1);
-  sqlite.close();
 });
 
-test("state-change updates an active batch with one owner-scoped CAS snapshot", async () => {
-  const { database, planner, sqlite } = createSqliteFixture();
+test("state-change updates an active batch with one owner-scoped CAS snapshot", async (t) => {
+  const { database, planner, sqlite } = createSqliteFixture(t);
   sqlite.exec(`
     INSERT INTO phrases (
       id, text, pattern, source_type, owner_id, status, created_at, updated_at
@@ -835,11 +833,10 @@ test("state-change updates an active batch with one owner-scoped CAS snapshot", 
     { phrase_id: "phrase-custom", status: "learnt" },
     { phrase_id: "phrase-preset", status: "learnt" },
   ]);
-  sqlite.close();
 });
 
-test("remove-state is atomic when any immutable snapshot is stale or missing", async () => {
-  const { database, planner, sqlite } = createSqliteFixture();
+test("remove-state is atomic when any immutable snapshot is stale or missing", async (t) => {
+  const { database, planner, sqlite } = createSqliteFixture(t);
   sqlite.exec(`
     INSERT INTO phrases (
       id, text, pattern, source_type, owner_id, status, created_at, updated_at
@@ -880,6 +877,5 @@ test("remove-state is atomic when any immutable snapshot is stale or missing", a
   assert.equal(sqlite.prepare(
     "SELECT count(*) AS count FROM mutation_receipts WHERE id = 'receipt-remove-stale'",
   ).get().count, 0);
-  sqlite.close();
 });
 

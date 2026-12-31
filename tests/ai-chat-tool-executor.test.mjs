@@ -9,8 +9,8 @@ import {
   sha256Hex,
 } from "../lib/ai-chat/tool-trace.ts";
 
-function createFixture() {
-  const sqlite = migratedSqlite();
+function createFixture(t) {
+  const sqlite = migratedSqlite(t);
   sqlite.exec(`
     INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES
       ('user-a', 'a@example.com', 'A', '2026-08-29T10:00:00Z', '2026-08-29T10:00:00Z'),
@@ -96,8 +96,8 @@ test("canonical trace JSON is stable across object insertion order", () => {
   );
 });
 
-test("every read and policy rejection leaves a bounded invocation record", async () => {
-  const fixture = createFixture();
+test("every read and policy rejection leaves a bounded invocation record", async (t) => {
+  const fixture = createFixture(t);
   assert.deepEqual(await fixture.executor.execute({
     providerToolCallId: "read-1",
     toolName: "list_phrases",
@@ -125,8 +125,8 @@ test("every read and policy rejection leaves a bounded invocation record", async
   }]);
 });
 
-test("an ambiguous begin-call commit is recovered and the terminal result replays", async () => {
-  const fixture = createFixture();
+test("an ambiguous begin-call commit is recovered and the terminal result replays", async (t) => {
+  const fixture = createFixture(t);
   fixture.database.faults.loseNextCommit = "run";
   let runs = 0;
   const invocation = {
@@ -152,8 +152,8 @@ test("an ambiguous begin-call commit is recovered and the terminal result replay
   `).get() }, { status: "succeeded", error_code: null });
 });
 
-test("ambiguous begin-call recovery never adopts a generated-id collision", async () => {
-  const fixture = createFixture();
+test("ambiguous begin-call recovery never adopts a generated-id collision", async (t) => {
+  const fixture = createFixture(t);
   const args = { limit: 5 };
   const argsJson = canonicalTraceJson(args);
   const argsSha256 = await sha256Hex(argsJson);
@@ -191,8 +191,8 @@ test("ambiguous begin-call recovery never adopts a generated-id collision", asyn
   });
 });
 
-test("a stale or foreign attempt cannot create a call or run a tool", async () => {
-  const fixture = createFixture();
+test("a stale or foreign attempt cannot create a call or run a tool", async (t) => {
+  const fixture = createFixture(t);
   const invocation = {
     providerToolCallId: "write",
     toolName: "add_phrases",
@@ -211,8 +211,8 @@ test("a stale or foreign attempt cannot create a call or run a tool", async () =
   ).get().count, 0);
 });
 
-test("a retry can see every earlier change that ran or may have run", async () => {
-  const fixture = createFixture();
+test("a retry can see every earlier change that ran or may have run", async (t) => {
+  const fixture = createFixture(t);
   const call = (providerToolCallId, toolName, run, executor = fixture.executor) => executor.execute({
     providerToolCallId, toolName, args: { id: providerToolCallId }, run,
   });

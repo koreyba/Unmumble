@@ -28,8 +28,8 @@ const USER = {
   name: "A",
 };
 
-async function createFixture() {
-  const sqlite = migratedSqlite();
+async function createFixture(t) {
+  const sqlite = migratedSqlite(t);
   sqlite.exec(`
     INSERT INTO users (id, email, display_name, created_at, updated_at)
     VALUES ('user-a', 'a@example.com', 'A',
@@ -115,8 +115,8 @@ async function prepareGeneration(fixture, sharedTools) {
   return generationInput;
 }
 
-async function runFullToolBudget({ terminal = "complete" } = {}) {
-  const fixture = await createFixture();
+async function runFullToolBudget(t, { terminal = "complete" } = {}) {
+  const fixture = await createFixture(t);
   for (let index = 0; index < 10; index += 1) {
     const at = `2026-08-29T10:00:${String(index).padStart(2, "0")}.000Z`;
     fixture.sqlite.prepare(`
@@ -191,9 +191,9 @@ function summaryWork(statements) {
 }
 
 test("ordinary generation skips full chat counts and previews, while summaries still include them", async (t) => {
-  const fixture = await createFixture();
+  const fixture = await createFixture(t);
   const { database, sqlite, chatRepository } = fixture;
-  t.after(() => sqlite.close());
+
   sqlite.exec(`
     WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 2000)
     INSERT INTO ai_chat_messages (
@@ -218,17 +218,17 @@ test("ordinary generation skips full chat counts and previews, while summaries s
   assert.deepEqual(summaryWork(database.metrics.statements), { messages: 0, targets: 0, previews: 0 });
 });
 
-test("a full tool budget and an uncertain failure stay far below D1 Free's query limit", async () => {
+test("a full tool budget and an uncertain failure stay far below D1 Free's query limit", async (t) => {
   for (const terminal of ["complete", "failed"]) {
-    const fixture = await runFullToolBudget({ terminal });
+    const fixture = await runFullToolBudget(t, { terminal });
     // Shared tools may use more queries than this list, so keep a wide margin.
     assert.ok(fixture.database.metrics.statementCount <= D1_FREE_QUERIES_PER_INVOCATION / 10, String(fixture.database.metrics.statementCount));
-    fixture.sqlite.close();
+
   }
 });
 
-test("turn cancellation is a separate five-statement repository invocation", async () => {
-  const fixture = await createFixture();
+test("turn cancellation is a separate five-statement repository invocation", async (t) => {
+  const fixture = await createFixture(t);
   const started = await fixture.chatRepository.beginTurn("user-a", "chat-a", {
     clientMessageId: "budget-cancel",
     content: "Stop this response.",
@@ -247,11 +247,10 @@ test("turn cancellation is a separate five-statement repository invocation", asy
   assert.equal(cancelled.attempt.errorCode, "generation_cancelled");
   assert.equal(fixture.database.metrics.statementCount, 5);
   assert.ok(fixture.database.metrics.statementCount <= D1_FREE_QUERIES_PER_INVOCATION);
-  fixture.sqlite.close();
 });
 
-test("ambiguous max-target chat creation recovers within D1 Free's query limit", async () => {
-  const fixture = await createFixture();
+test("ambiguous max-target chat creation recovers within D1 Free's query limit", async (t) => {
+  const fixture = await createFixture(t);
   const targets = [];
   for (let index = 0; index < 12; index += 1) {
     const phraseId = `create-phrase-${index}`;
@@ -305,5 +304,4 @@ test("ambiguous max-target chat creation recovers within D1 Free's query limit",
   assert.equal(fixture.sqlite.prepare(
     "SELECT COUNT(*) AS count FROM ai_chats WHERE user_id = 'user-a'",
   ).get().count, 2);
-  fixture.sqlite.close();
 });

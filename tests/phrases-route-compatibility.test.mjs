@@ -7,8 +7,8 @@ import { build } from "esbuild";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-function createFixture() {
-  const sqlite = migratedSqlite();
+function createFixture(t) {
+  const sqlite = migratedSqlite(t);
   sqlite.exec(`
     INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES
       ('user-a', 'a@example.com', 'A', '2026-08-29T10:00:00.000Z', '2026-08-29T10:00:00.000Z'),
@@ -148,8 +148,8 @@ async function compileRoute(entry = "app/api/phrases/route.ts") {
 
 const route = await compileRoute();
 
-test("GET uses the current user's first personal meaning for an untranslated preset", async () => {
-  const { sqlite } = createFixture();
+test("GET uses the current user's first personal meaning for an untranslated preset", async (t) => {
+  const { sqlite } = createFixture(t);
   seedPhrase(sqlite, { id: "preset-run", text: "run" });
   seedPhrase(sqlite, {
     id: "private-b",
@@ -191,8 +191,8 @@ test("GET uses the current user's first personal meaning for an untranslated pre
   assert.equal(payload.phrases.some((item) => item.id === "private-b"), false);
 });
 
-test("Practice reloads the time the current user moved a phrase, even for an old catalog entry", async () => {
-  const { sqlite } = createFixture();
+test("Practice reloads the time the current user moved a phrase, even for an old catalog entry", async (t) => {
+  const { sqlite } = createFixture(t);
   seedPhrase(sqlite, { id: "preset-run", text: "run", translation: "бежать" });
   seedProgress(sqlite, "user-a", "preset-run", "learning_now");
   seedProgress(sqlite, "user-b", "preset-run", "learnt");
@@ -209,8 +209,8 @@ test("Practice reloads the time the current user moved a phrase, even for an old
   assert.equal(phrase.created_at, "2026-08-29T10:00:00.000Z");
 });
 
-test("POST reuses a personal fallback, preserves status, and does not create retry duplicates", async () => {
-  const { sqlite } = createFixture();
+test("POST reuses a personal fallback, preserves status, and does not create retry duplicates", async (t) => {
+  const { sqlite } = createFixture(t);
   seedPhrase(sqlite, { id: "preset-run", text: "run" });
   seedProgress(sqlite, "user-a", "preset-run", "learnt");
   seedMeaning(sqlite, {
@@ -248,8 +248,8 @@ test("POST reuses a personal fallback, preserves status, and does not create ret
   `).get().count, 1);
 });
 
-test("another translation gets independent progress without changing the saved preset", async () => {
-  const { sqlite } = createFixture();
+test("another translation gets independent progress without changing the saved preset", async (t) => {
+  const { sqlite } = createFixture(t);
   seedPhrase(sqlite, { id: "preset-run", text: "run", translation: "бежать", context: "run daily" });
   seedProgress(sqlite, "user-a", "preset-run", "learning_now");
   const save = async (translation, context) => route.POST(new Request("http://local.test/api/phrases", {
@@ -274,8 +274,8 @@ test("another translation gets independent progress without changing the saved p
   assert.equal(sqlite.prepare("SELECT count(*) n FROM phrase_meanings WHERE user_id = 'user-a'").get().n, 2);
 });
 
-test("extension lookup is read-only, scoped, translation aware, and never returns the vocabulary", async () => {
-  const { sqlite } = createFixture();
+test("extension lookup is read-only, scoped, translation aware, and never returns the vocabulary", async (t) => {
+  const { sqlite } = createFixture(t);
   const lookup = await compileRoute("app/api/phrases/lookup/route.ts");
   const query = (translation, text = "  RUN ") => lookup.POST(new Request("http://local.test/api/phrases/lookup", {
     method: "POST", body: JSON.stringify({ text, translation }),
@@ -300,8 +300,8 @@ test("extension lookup is read-only, scoped, translation aware, and never return
   assert.equal(sqlite.prepare("SELECT total_changes() n").get().n, writes);
 });
 
-test("GET backfill stores a personal preset meaning and remains idempotent", async () => {
-  const { sqlite } = createFixture();
+test("GET backfill stores a personal preset meaning and remains idempotent", async (t) => {
+  const { sqlite } = createFixture(t);
   seedPhrase(sqlite, {
     id: "preset-break-even",
     text: "break even",
@@ -338,8 +338,8 @@ test("GET backfill stores a personal preset meaning and remains idempotent", asy
   assert.equal(phrase.translation, "окупаться");
 });
 
-test("POST ignores another owner's custom phrase and creates one owner-scoped entry", async () => {
-  const { sqlite } = createFixture();
+test("POST ignores another owner's custom phrase and creates one owner-scoped entry", async (t) => {
+  const { sqlite } = createFixture(t);
   seedPhrase(sqlite, {
     id: "private-b",
     text: "break even",
@@ -376,8 +376,8 @@ test("POST ignores another owner's custom phrase and creates one owner-scoped en
   ]);
 });
 
-test("PATCH stores blank-preset translations per user without changing shared fields", async () => {
-  const { sqlite } = createFixture();
+test("PATCH stores blank-preset translations per user without changing shared fields", async (t) => {
+  const { sqlite } = createFixture(t);
   seedPhrase(sqlite, {
     id: "preset-run",
     text: "run",
@@ -462,8 +462,8 @@ test("PATCH stores blank-preset translations per user without changing shared fi
   ]);
 });
 
-test("PATCH reuses an existing personal preset meaning without losing its context", async () => {
-  const { sqlite } = createFixture();
+test("PATCH reuses an existing personal preset meaning without losing its context", async (t) => {
+  const { sqlite } = createFixture(t);
   seedPhrase(sqlite, {
     id: "preset-break-even",
     text: "break even",
@@ -504,8 +504,8 @@ test("PATCH reuses an existing personal preset meaning without losing its contex
   });
 });
 
-test("PATCH commits preset meaning and status atomically", async () => {
-  const { database, sqlite } = createFixture();
+test("PATCH commits preset meaning and status atomically", async (t) => {
+  const { database, sqlite } = createFixture(t);
   seedPhrase(sqlite, { id: "preset-run", text: "run" });
   seedProgress(sqlite, "user-a", "preset-run", "to_learn");
   globalThis.__phrasesRouteTranslations = ["управлять"];
@@ -528,8 +528,8 @@ test("PATCH commits preset meaning and status atomically", async () => {
   `).get().status, "to_learn");
 });
 
-test("PATCH stores an owned custom translation personally and rejects a foreign custom phrase", async () => {
-  const { sqlite } = createFixture();
+test("PATCH stores an owned custom translation personally and rejects a foreign custom phrase", async (t) => {
+  const { sqlite } = createFixture(t);
   seedPhrase(sqlite, {
     id: "custom-a",
     text: "break even",
@@ -623,8 +623,8 @@ async function practicePhrase(id) {
   return (await list.json()).phrases.find(item => item.id === id);
 }
 
-test("PUT corrects the displayed meaning and text without moving the phrase or rewriting other meanings", async () => {
-  const { sqlite } = createFixture();
+test("PUT corrects the displayed meaning and text without moving the phrase or rewriting other meanings", async (t) => {
+  const { sqlite } = createFixture(t);
   const id = "mine";
   const previous = { text: "sleep lik a log", translation: "плохо" };
   seedPhrase(sqlite, { id, text: previous.text, ownerId: "user-a", sourceType: "custom" });
@@ -648,8 +648,8 @@ test("PUT corrects the displayed meaning and text without moving the phrase or r
   assert.equal((await edit(id, changes, { translation: "КРЕПКО" })).status, 409);
 });
 
-test("PUT corrects an older custom translation without masking the context or a second meaning", async () => {
-  const { sqlite } = createFixture();
+test("PUT corrects an older custom translation without masking the context or a second meaning", async (t) => {
+  const { sqlite } = createFixture(t);
   const previous = { text: "sleep in", translation: "поспать" };
   seedPhrase(sqlite, { id: "old", ...previous, ownerId: "user-a", sourceType: "custom", context: "on Sundays" });
   seedProgress(sqlite, "user-a", "old", "to_learn");
@@ -662,8 +662,8 @@ test("PUT corrects an older custom translation without masking the context or a 
   assert.equal(sqlite.prepare("SELECT translation FROM phrase_meanings WHERE id = 'second'").get().translation, "проспать");
 });
 
-test("PUT keeps a preset translation personal and moves only this learner's links on rename", async () => {
-  const { sqlite } = createFixture();
+test("PUT keeps a preset translation personal and moves only this learner's links on rename", async (t) => {
+  const { sqlite } = createFixture(t);
   const id = "shared";
   const previous = { text: "run daily", translation: "бегать" };
   seedPhrase(sqlite, { id, ...previous, context: "each day" });
@@ -698,8 +698,8 @@ test("PUT keeps a preset translation personal and moves only this learner's link
   assert.equal(await practicePhrase(copy), undefined);
 });
 
-test("PUT rejects invalid, inaccessible, duplicate or removed phrases and rolls back a partial edit", async () => {
-  const { sqlite, database } = createFixture();
+test("PUT rejects invalid, inaccessible, duplicate or removed phrases and rolls back a partial edit", async (t) => {
+  const { sqlite, database } = createFixture(t);
   const previous = { text: "old wording", translation: "старое" };
   seedPhrase(sqlite, { id: "shared", ...previous });
   seedProgress(sqlite, "user-a", "shared", "to_learn");
@@ -720,8 +720,8 @@ test("PUT rejects invalid, inaccessible, duplicate or removed phrases and rolls 
   assert.equal((await edit("shared", previous, changes)).status, 404);
 });
 
-test("clearing a translation survives backfill, re-adding the same text and moving queues", async () => {
-  const { sqlite } = createFixture();
+test("clearing a translation survives backfill, re-adding the same text and moving queues", async (t) => {
+  const { sqlite } = createFixture(t);
   const url = "http://local.test/api/phrases";
   const previous = { text: "awe", translation: "трепет" };
   seedPhrase(sqlite, { id: "awe", text: previous.text, sourceType: "custom", ownerId: "user-a" });
@@ -748,8 +748,8 @@ test("clearing a translation survives backfill, re-adding the same text and movi
   assert.equal((await practicePhrase("awe")).translation, "благоговение");
 });
 
-test("clearing a shared translation is personal, and replacing it leaves other meanings intact", async () => {
-  const { sqlite } = createFixture();
+test("clearing a shared translation is personal, and replacing it leaves other meanings intact", async (t) => {
+  const { sqlite } = createFixture(t);
   const original = { text: "sense of wonder", translation: "чувство удивления" };
   seedPhrase(sqlite, { id: "wonder", ...original, context: "a shared example" });
   for (const user of ["user-a", "user-b"]) seedProgress(sqlite, user, "wonder", "to_learn");
@@ -774,8 +774,8 @@ test("clearing a shared translation is personal, and replacing it leaves other m
   assert.equal(sqlite.prepare("SELECT translation FROM phrases WHERE id = 'wonder'").get().translation, original.translation);
 });
 
-test("PATCH accepts a valid past updated_at when reordering across time buckets without translating", async () => {
-  const { sqlite } = createFixture();
+test("PATCH accepts a valid past updated_at when reordering across time buckets without translating", async (t) => {
+  const { sqlite } = createFixture(t);
   seedPhrase(sqlite, { id: "preset-run", text: "run" });
   seedProgress(sqlite, "user-a", "preset-run", "learning_now");
   const url = "http://local.test/api/phrases";
@@ -801,8 +801,8 @@ test("PATCH accepts a valid past updated_at when reordering across time buckets 
   }
 });
 
-test("PATCH supports atomic batch reorders within the same queue without translating", async () => {
-  const { sqlite } = createFixture();
+test("PATCH supports atomic batch reorders within the same queue without translating", async (t) => {
+  const { sqlite } = createFixture(t);
   seedPhrase(sqlite, { id: "p1", text: "first phrase", sourceType: "custom", ownerId: "user-a" });
   seedPhrase(sqlite, { id: "p2", text: "second phrase", sourceType: "custom", ownerId: "user-a" });
   seedProgress(sqlite, "user-a", "p1", "to_learn");
@@ -837,8 +837,8 @@ test("PATCH supports atomic batch reorders within the same queue without transla
   }))).status, 404);
 });
 
-test("reactivating a preset cannot silently duplicate a personal card", async () => {
-  const { sqlite } = createFixture();
+test("reactivating a preset cannot silently duplicate a personal card", async (t) => {
+  const { sqlite } = createFixture(t);
   seedPhrase(sqlite, { id: "inactive", text: "same word", translation: "A, B" });
   seedPhrase(sqlite, { id: "own", text: "Same Word", translation: "b,a", sourceType: "custom", ownerId: "user-a" });
   seedProgress(sqlite, "user-a", "own", "learnt");

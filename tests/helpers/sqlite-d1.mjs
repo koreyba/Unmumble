@@ -4,16 +4,12 @@ import { D1Metrics } from "./d1-metrics.mjs";
 import { applyMigrations } from "./migrations.mjs";
 
 // A fresh database per fixture. Historical tests may choose the last applied migration.
-export function migratedSqlite(range) {
+export function migratedSqlite(t, range) {
   const sqlite = new DatabaseSync(":memory:");
-  try {
-    sqlite.exec("PRAGMA foreign_keys = ON");
-    applyMigrations(sqlite, range);
-    return sqlite;
-  } catch (error) {
-    sqlite.close();
-    throw error;
-  }
+  t.after(() => sqlite.close());
+  sqlite.exec("PRAGMA foreign_keys = ON");
+  applyMigrations(sqlite, range);
+  return sqlite;
 }
 
 class Statement {

@@ -15,8 +15,8 @@ const CURRENT_USER = {
   name: "Legacy owner",
 };
 
-function createFixture() {
-  const sqlite = migratedSqlite();
+function createFixture(t) {
+  const sqlite = migratedSqlite(t);
   sqlite.exec(`
     UPDATE users
     SET email = '${LEGACY_EMAIL}', display_name = 'Legacy owner',
@@ -99,8 +99,8 @@ async function compileAuth() {
 
 const auth = await compileAuth();
 
-test("ordinary ensureUser stays a single-statement upsert and leaves legacy data untouched", async () => {
-  const { database, sqlite } = createFixture();
+test("ordinary ensureUser stays a single-statement upsert and leaves legacy data untouched", async (t) => {
+  const { database, sqlite } = createFixture(t);
 
   await auth.ensureUser(CURRENT_USER);
 
@@ -112,8 +112,8 @@ test("ordinary ensureUser stays a single-statement upsert and leaves legacy data
   assert.ok(sqlite.prepare("SELECT id FROM users WHERE id = ?").get(LEGACY_ID));
 });
 
-test("the explicit legacy-owner migration moves all legacy data once and is idempotent", async () => {
-  const { database, sqlite } = createFixture();
+test("the explicit legacy-owner migration moves all legacy data once and is idempotent", async (t) => {
+  const { database, sqlite } = createFixture(t);
   await auth.ensureUser(CURRENT_USER);
 
   assert.equal(await auth.migrateLegacyOwnerData(CURRENT_USER), true);
@@ -132,8 +132,8 @@ test("the explicit legacy-owner migration moves all legacy data once and is idem
   assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM integration_secrets").get().count, 1);
 });
 
-test("a failed explicit migration rolls back without deleting legacy data", async () => {
-  const { database, sqlite } = createFixture();
+test("a failed explicit migration rolls back without deleting legacy data", async (t) => {
+  const { database, sqlite } = createFixture(t);
   await auth.ensureUser(CURRENT_USER);
   database.faults.failAtBatchIndex(5, "Simulated legacy migration batch failure.");
 

@@ -1,3 +1,4 @@
+import { allSavedFields } from "./card-projection.ts";
 import {
   normalizeVocabularyMeaning,
   readScopedLegacyMeaningId,
@@ -347,16 +348,7 @@ export function createVocabularyRepository(
     phraseId: string,
   ): Promise<VocabularyEntry | null> {
     const row = await db.prepare(`
-      SELECT
-        phrases.id AS phrase_id,
-        phrases.text,
-        phrases.translation,
-        phrases.context,
-        phrases.source_type,
-        phrases.owner_id,
-        progress.status,
-        progress.created_at AS added_at,
-        progress.updated_at
+      SELECT ${allSavedFields}
       FROM phrase_progress AS progress
       JOIN phrases ON phrases.id = progress.phrase_id
       WHERE progress.user_id = ?
@@ -454,16 +446,7 @@ export function createVocabularyRepository(
     if (cursor) bindings.push(input.sort ? cursor.updatedAt : cursor.addedAt, cursor.phraseId);
     bindings.push(limit + 1);
     const result = await db.prepare(`
-      SELECT
-        phrases.id AS phrase_id,
-        phrases.text,
-        phrases.translation,
-        phrases.context,
-        phrases.source_type,
-        phrases.owner_id,
-        progress.status,
-        progress.created_at AS added_at,
-        progress.updated_at
+      SELECT ${allSavedFields}
       FROM phrase_progress AS progress
       JOIN phrases ON phrases.id = progress.phrase_id
       WHERE progress.user_id = ?
@@ -551,9 +534,7 @@ export function createVocabularyRepository(
     // D1 caps LIKE patterns at 50 bytes. instr searches literal text and lower preserves ASCII case folding.
     const result = await db.prepare(`
       WITH matches AS (
-        SELECT phrases.id AS phrase_id, phrases.text, phrases.translation, phrases.context,
-          phrases.source_type, phrases.owner_id, progress.status,
-          progress.created_at AS added_at, progress.updated_at,
+        SELECT ${allSavedFields},
           CASE
             WHEN phrases.text = ? COLLATE NOCASE THEN 0
             WHEN phrases.translation = ? COLLATE NOCASE THEN 1

@@ -1,5 +1,5 @@
 import { vocabularyCategoryFromStatus, type VocabularyStatus } from "./contracts.ts";
-import { personalMeaningJoin, practiceContext, practiceTranslation } from "./edit-practice-phrase.ts";
+import { activeFields, personalMeaningJoin } from "./card-projection.ts";
 import { calendarDaysBetween, localDateOf, localDayBoundsIso } from "./page-filters.ts";
 import {
   advancePracticeState,
@@ -360,8 +360,7 @@ function practicedRowsQuery(
   const placeholders = statuses.map(() => "?").join(", ");
   return db.prepare(`
     SELECT p.id AS phrase_id, p.text, p.source_type, progress.status,
-           ${practiceTranslation} AS translation,
-           CASE WHEN progress.practice_meaning_id = '' THEN '' ELSE ${practiceContext} END AS context,
+           ${activeFields},
            state.practice_count, state.again_count, state.hard_count, state.good_count, state.easy_count,
            state.last_error_context, state.last_rating, state.last_practiced_at, state.next_review_at,
            state.fsrs_state, state.fsrs_stability, state.fsrs_difficulty, state.fsrs_reps,
@@ -418,8 +417,7 @@ function unpracticedRowsQuery(
   const placeholders = statuses.map(() => "?").join(", ");
   return db.prepare(`
     SELECT p.id AS phrase_id, p.text, p.source_type, progress.status,
-           ${practiceTranslation} AS translation,
-           CASE WHEN progress.practice_meaning_id = '' THEN '' ELSE ${practiceContext} END AS context
+           ${activeFields}
     FROM phrase_progress AS progress
     JOIN phrases AS p ON p.id = progress.phrase_id
     ${personalMeaningJoin}

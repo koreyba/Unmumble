@@ -271,6 +271,7 @@ test("the packaged trainer and library link to Progress on a narrow phone", asyn
   await page.clock.setFixedTime(now);
   const user = { id: "reader" };
   await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/phrases", route => route.fulfill({ json: { user, phrases: [] } }));
   await page.route(/\/api\/progress(?:\?.*)?$/, route => route.fulfill({
     json: { personal: buildProgress([], now, "UTC", DEFAULT_GOAL), league: null },
   }));

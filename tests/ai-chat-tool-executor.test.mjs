@@ -140,6 +140,7 @@ test("an ambiguous begin-call commit is recovered and the terminal result replay
   };
 
   const first = await fixture.executor.execute(invocation);
+  assert.equal(fixture.database.faults.loseNextCommit, null);
   const replay = await fixture.executor.execute(invocation);
 
   assert.deepEqual(first, { ok: true, entries: [{ text: "run" }] });
@@ -180,6 +181,7 @@ test("ambiguous begin-call recovery never adopts a generated-id collision", asyn
     },
   });
 
+  assert.equal(fixture.database.faults.loseNextCommit, null);
   assert.deepEqual(result, { ok: false, error: "tool_call_conflict" });
   assert.equal(runs, 0);
   assert.deepEqual({ ...fixture.sqlite.prepare(`

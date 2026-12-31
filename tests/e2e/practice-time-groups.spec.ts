@@ -101,6 +101,7 @@ test("signed-in account bucket drag persists updated_at and rolls back on failur
       translation: "", pattern: "", ipa: "", context: "", analysis: null,
     },
   ];
+  const original = phrases[1].updated_at;
   const patches: Array<{ id: string; status: string; updated_at?: string }> = [];
   await page.route("**/api/session", route => route.fulfill({ json: { user } }));
   await page.route("**/api/phrases", route => {
@@ -131,7 +132,7 @@ test("signed-in account bucket drag persists updated_at and rolls back on failur
   await dragToTarget(page, isMobile, "vintage phrase", todayHeading);
   await expect(page.locator(".practice-time-group")).toHaveCount(0); // Only Today left -> silence threshold flattens!
   await expect(page.locator(".phrase-row__text")).toHaveText(["vintage phrase", "fresh phrase"]);
-  expect(patches[1]).toMatchObject({ id: "p-earlier", status: "learning_now" });
+  expect(patches[1]).toMatchObject({ id: "p-earlier", status: "learning_now", previous_updated_at: original });
   expect(typeof patches[1].updated_at).toBe("string");
 });
 

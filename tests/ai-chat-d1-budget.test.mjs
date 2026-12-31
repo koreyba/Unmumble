@@ -161,11 +161,15 @@ async function runFullToolBudget(t, { terminal = "complete" } = {}) {
 
   if (terminal === "failed") {
     // The response is lost after the batch, so the repository has to read the outcome back.
-    fixture.database.faults.loseNextCommit = "batch";
+    const lost = fixture.database.faults.loseResponseWhen(
+      "SELECT 1 FROM ai_chat_messages WHERE id = ? AND status = 'failed'",
+      generationInput.pendingAssistant.id,
+    );
     await generationInput.repository.failPendingAssistant({
       assistantId: generationInput.pendingAssistant.id,
       errorCode: "provider_failed",
     });
+    assert.equal(lost.hits, 1);
   } else {
     await generationInput.repository.completePendingAssistant({
       assistantId: generationInput.pendingAssistant.id,
@@ -288,7 +292,10 @@ test("ambiguous max-target chat creation recovers within D1 Free's query limit",
   });
   assert.deepEqual(resolved, USER);
   await ensureUserOnColdPath(fixture.database);
-  fixture.database.faults.loseNextCommit = "batch";
+  const lost = fixture.database.faults.loseResponseWhen(
+    "SELECT 1 FROM ai_chats WHERE user_id = ? AND id <> 'chat-a'",
+    USER.subject,
+  );
 
   const chat = await createChatWithVocabularyOpening({
     chatRepository: fixture.chatRepository,
@@ -297,6 +304,7 @@ test("ambiguous max-target chat creation recovers within D1 Free's query limit",
     targets,
   });
 
+  assert.equal(lost.hits, 1);
   assert.equal(chat.targets.length, 12);
   assert.equal(chat.messages.length, 1);
   assert.equal(fixture.database.metrics.statementCount, 49);

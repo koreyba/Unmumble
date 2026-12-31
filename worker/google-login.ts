@@ -43,7 +43,7 @@ function notice(request: Request, status: number, message: "error" | "confirm" |
       main{max-width:25rem;padding:24px}h1{font-size:28px;letter-spacing:-.04em}
       a{display:inline-block;background:#b83220;color:#fff;padding:12px 18px;border-radius:14px;text-decoration:none}
     </style><main><h1>Unmumble</h1><p>${t[message]}</p>
-    <a href="${confirm ? "/auth/google/legacy" : "/"}">${confirm ? t.continue : t.home}</a></main></html>`, {
+    <a href="${confirm ? "/login?google_legacy=1" : "/"}">${confirm ? t.continue : t.home}</a></main></html>`, {
     status, headers: { ...headers, "Content-Type": "text/html; charset=utf-8", "Set-Cookie": cookie },
   });
 }
@@ -56,7 +56,8 @@ export async function googleLogin(
 ): Promise<Response | Completed> {
   const { pathname, searchParams } = new URL(request.url);
   if (request.method !== "GET") return new Response(null, { status: 405, headers: { ...headers, Allow: "GET" } });
-  if (pathname === "/login" || pathname === "/auth/google/start") {
+  const legacy = pathname === "/login" && searchParams.has("google_legacy");
+  if (!legacy && pathname !== "/auth/google/callback") {
     const next = guestLoginRedirect(request);
     if (next.href.length > 2200) return notice(request, 400, "error");
     const { url, cookie } = await googleAuthorization(config, next.href);
@@ -64,8 +65,9 @@ export async function googleLogin(
   }
   const flow = await readFlow(config, request);
   if (!flow) return notice(request, 400, "error");
-  if (pathname === "/auth/google/legacy") {
-    if (flow.phase !== "confirm") return notice(request, 400, "error");
+  if (legacy) {
+    if (searchParams.get("google_legacy") !== "1" || searchParams.getAll("google_legacy").length !== 1
+      || flow.phase !== "confirm") return notice(request, 400, "error");
     const access = await verifyPreviousLogin();
     if (!access) return notice(request, 401, "conflict");
     const identity = await confirmGoogleLink(db, flow.sub, flow.email, access);

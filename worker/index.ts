@@ -167,12 +167,24 @@ const worker = {
       }
     }
 
-    if (pathname === "/login" || pathname === "/auth/google/start"
-      || pathname === "/auth/google/callback" || pathname === "/auth/google/legacy") {
+    if (pathname === "/sign-in" && !google?.primary) {
+      // Only carry the destination. The protected confirmation marker belongs
+      // exclusively to a completed Google callback, never to a public link.
+      if (request.method !== "GET") return new Response(null, { status: 405, headers: { Allow: "GET" } });
+      const login = new URL("/login", requestUrl);
+      const target = requestUrl.searchParams.get("returnTo");
+      if (target && target.length <= 2000) login.searchParams.set("returnTo", target);
+      return new Response(null, { status: 303, headers: {
+        "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", Location: login.href,
+      } });
+    }
+
+    if (pathname === "/login" || pathname === "/sign-in"
+      || pathname === "/auth/google/start" || pathname === "/auth/google/callback") {
       try {
         let identity, location;
         let linkedPreview = false;
-        const direct = pathname !== "/login" || google?.primary;
+        const direct = pathname !== "/login" || google?.primary || requestUrl.searchParams.has("google_legacy");
         if (direct) {
           if (!google) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
           const result = await googleLogin(request, env.DB, google,

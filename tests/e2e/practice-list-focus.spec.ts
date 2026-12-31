@@ -81,7 +81,7 @@ for (const signedIn of [false, true]) {
     if (signedIn) {
       await expect(login).toHaveAttribute("hidden", "");
     } else {
-      await expect(login).toHaveAttribute("href", /\/login\?returnTo=.*a%2Bcouple%2Bof/);
+      await expect(login).toHaveAttribute("href", /\/sign-in\?returnTo=.*a%2Bcouple%2Bof/);
       await expect(login).not.toHaveAttribute("hidden", "");
     }
     await expect(page.locator("#addViewerPhraseBtn")).toBeHidden();

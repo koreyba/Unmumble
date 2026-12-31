@@ -30,7 +30,7 @@ async function authorize(request: Request, env: Env, oauth: OAuthHelpers) {
   if (request.method === "GET") {
     const auth = await oauth.parseAuthRequest(request);
     if (!user) {
-      const login = new URL("/login", url);
+      const login = new URL("/sign-in", url);
       login.searchParams.set("returnTo", url.pathname + url.search);
       return Response.redirect(login.href, 303);
     }

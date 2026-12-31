@@ -29,7 +29,7 @@ export async function mobileLogin(request: Request, db: D1Database, directGoogle
   const user = await resolveAppSession(request, sessions);
 
   const signIn = (switched: boolean) => {
-    const login = new URL("/login", url);
+    const login = new URL("/sign-in", url);
     const back = new URLSearchParams({ challenge, state });
     if (switched) back.set("switched", "1");
     login.searchParams.set("returnTo", "/mobile/connect?" + back);

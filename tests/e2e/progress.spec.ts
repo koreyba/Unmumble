@@ -236,7 +236,7 @@ test("guests get a sign-in link back to Progress without reading personal histor
   });
   await page.goto("/progress");
   await expect(page.getByRole("main").getByRole("link", { name: "Sign in with Google" }))
-    .toHaveAttribute("href", "/login?returnTo=%2Fprogress");
+    .toHaveAttribute("href", "/sign-in?returnTo=%2Fprogress");
   expect(requests).toEqual([]);
 });
 

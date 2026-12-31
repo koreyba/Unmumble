@@ -186,7 +186,7 @@ Use a separate `OAUTH_KV` namespace for each environment. The Wrangler
 configs declare this binding for automatic provisioning. If deploying with
 a workflow that needs explicit namespace IDs, bind the corresponding ID in
 each config before upload. OAuth uses the existing Google sign-in at
-`/login`. Keep discovery, registration, token exchange and `/mcp` reachable
+`/sign-in`. Keep discovery, registration, token exchange and `/mcp` reachable
 by remote clients over HTTPS.
 
 ## Run locally

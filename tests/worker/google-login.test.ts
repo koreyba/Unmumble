@@ -40,7 +40,7 @@ function cookie(response: Response, prefix = "__Host-unmumble_google") {
   return response.headers.getSetCookie().find(c => c.startsWith(prefix + "="))!.split(";")[0];
 }
 
-async function start(path = "/login", bindings: Env = primary) {
+async function start(path = "/sign-in", bindings: Env = primary) {
   const response = await send(path, undefined, bindings);
   expect(response.status).toBe(303);
   const target = new URL(response.headers.get("Location")!);
@@ -120,7 +120,7 @@ it("gates the pilot on exact HTTPS origin while keeping Access login available",
 });
 
 it("uses OAuth code + S256, validates the Google identity, keeps credentials server-side and rotates sessions", async () => {
-  const flow = await start("/login?returnTo=" + encodeURIComponent("/oauth/authorize?state=mcp-test"));
+  const flow = await start("/sign-in?returnTo=" + encodeURIComponent("/oauth/authorize?state=mcp-test"));
   expect(params.get("response_type")).toBe("code");
   expect(params.get("scope")).toBe("openid email profile");
   expect(params.get("redirect_uri")).toBe(origin + callback);
@@ -207,10 +207,18 @@ it("requires proof of the old profile even when Google verifies the email, and c
   const different = await previous(other);
   const result = await finish(await start(), different);
   expect(result.status).toBe(200);
-  expect(await result.text()).toContain("Подтвердить профиль");
-  const confirm = (token: string) => send("/auth/google/legacy", {
+  const html = await result.text();
+  expect(html).toContain("Подтвердить профиль");
+  expect(html).toContain('href="/login?google_legacy=1"');
+  const confirm = (token: string) => send("/login?google_legacy=1", {
     headers: { "Cf-Access-Jwt-Assertion": token, Cookie: cookie(result) },
   });
+  const legacyHeaders = { Cookie: cookie(result), "Cf-Access-Jwt-Assertion": await assertion() };
+  expect((await send("/login?google_legacy=0", { headers: legacyHeaders })).status).toBe(400);
+  expect((await send("/login?google_legacy=1&google_legacy=1", { headers: legacyHeaders })).status).toBe(400);
+  expect((await send("/login?google_legacy=1", { headers: {
+    ...legacyHeaders, Cookie: cookie(await start()),
+  } })).status).toBe(400);
   expect((await confirm("")).status).toBe(401);
   expect((await confirm(await assertion(other))).status).toBe(409);
   expect((await confirm(await assertion({ ...other, email }))).status).toBe(409);
@@ -219,7 +227,7 @@ it("requires proof of the old profile even when Google verifies the email, and c
   expect(done.status).toBe(303);
   expect((await session(cookie(done, APP_SESSION_COOKIE)))?.id).toBe(account.subject);
   expect((await confirm(await assertion())).status).toBe(409);
-  expect((await send("/auth/google/legacy")).status).toBe(400);
+  expect((await send("/login?google_legacy=1")).status).toBe(400);
 });
 
 it("prevents email merges, ambiguous matches and concurrent duplicate registrations", async () => {
@@ -243,7 +251,7 @@ it("switches the mobile browser through Google directly without a team-wide Acce
   const change = await send(path, { method: "POST", headers: { Cookie: browser, Origin: origin },
     body: new URLSearchParams({ account: account.subject, intent: "switch" }) });
   const location = new URL(change.headers.get("Location")!);
-  expect(location.pathname).toBe("/login");
+  expect(location.pathname).toBe("/sign-in");
   const result = await finish(await start(location.href), browser);
   expect(result.headers.get("Location")).toBe(origin + path + "&switched=1&signedIn=1");
 });
@@ -290,4 +298,31 @@ it("limits read-only Access compatibility to linked original profiles on protect
   const user = (await session(cookie(created, APP_SESSION_COOKIE)))!;
   accessProfile = { user_uuid: user.id, email: user.email, idp: { type: "google" } };
   expect((await signIn(branch, { ...account, subject: user.id, email: user.email })).status).toBe(401);
+});
+
+it("routes public sign-in through the existing protected endpoint until primary, preserving mobile and MCP state", async () => {
+  const target = "/mobile/connect?challenge=alpha&state=beta";
+  for (const bindings of [env, pilot]) {
+    const response = await send("/sign-in?google_legacy=1&returnTo=" + encodeURIComponent(target), undefined, bindings);
+    expect(response.status).toBe(303);
+    expect(response.headers.get("Location")).toBe(origin + "/login?returnTo=" + encodeURIComponent(target));
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.has("Set-Cookie")).toBe(false);
+  }
+  expect((await send("/sign-in", { method: "POST" }, pilot)).status).toBe(405);
+  const old = await start("/login?returnTo=%2Fprogress");
+  expect((await finish(old)).headers.get("Location")).toBe(origin + "/progress?signedIn=1");
+  const authorize = "/oauth/authorize?state=mcp";
+  const current = await start("/sign-in?returnTo=" + encodeURIComponent(authorize));
+  expect((await finish(current, "", "second")).headers.get("Location")).toBe(origin + authorize + "&signedIn=1");
+});
+
+it("allows only a confirmed Google flow to use the protected Access proof during the pilot", async () => {
+  await ensureUser(account);
+  const flow = await start("/auth/google/start?returnTo=%2Fsettings", pilot);
+  const pending = await finish(flow);
+  const headers = { Cookie: cookie(pending), "Cf-Access-Jwt-Assertion": await assertion() };
+  const confirmation = await send("/login?google_legacy=1&returnTo=%2Flibrary", { headers }, pilot);
+  expect(confirmation.headers.get("Location")).toBe(origin + "/settings?signedIn=1");
+  expect((await session(cookie(confirmation, APP_SESSION_COOKIE)))?.id).toBe(account.subject);
 });

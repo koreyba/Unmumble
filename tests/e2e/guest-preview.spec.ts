@@ -18,7 +18,7 @@ test("guests can switch all Practice tabs and preview Videos without touching sa
   await page.goto("/practice");
   const main = page.getByRole("main");
   const login = main.getByRole("link", { name: "Sign in with Google" });
-  await expect(login).toHaveAttribute("href", "/login?returnTo=%2Fpractice");
+  await expect(login).toHaveAttribute("href", "/sign-in?returnTo=%2Fpractice");
   const card = main.locator(".guest-preview__login");
   const views = new Set<string>();
   for (const name of ["To Learn", "Learning Now", "Learned", "Review"]) {
@@ -56,7 +56,7 @@ test("guests can switch all Practice tabs and preview Videos without touching sa
   }
   expect(views.size).toBe(4);
   await page.goto("/videos");
-  await expect(login).toHaveAttribute("href", "/login?returnTo=%2Fvideos");
+  await expect(login).toHaveAttribute("href", "/sign-in?returnTo=%2Fvideos");
   await expect(card.getByRole("heading", { name: "Sign in to get started" })).toBeVisible();
   await expect(main.locator(".guest-preview__sample")).toHaveAttribute("inert", "");
   await expect(main).not.toContainText("private video");
@@ -76,7 +76,7 @@ test("AI Chat shows one shared sign-in card below the example and returns to the
   const card = main.locator(".guest-preview__login");
   await expect(card.getByRole("heading", { name: "Sign in to get started" })).toBeVisible();
   await expect(main.getByRole("link", { name: "Sign in with Google" })).toHaveCount(1);
-  await expect(card.getByRole("link")).toHaveAttribute("href", "/login?returnTo=%2Fchat%3Fexample%3D1");
+  await expect(card.getByRole("link")).toHaveAttribute("href", "/sign-in?returnTo=%2Fchat%3Fexample%3D1");
   await main.getByRole("button", { name: "I was gonna" }).click();
   await expect(main.getByText("What does “I was gonna” mean?")).toBeVisible();
   await expect(main.getByRole("link", { name: /Listen/ })).toHaveAttribute("href", /phrase=I%20was%20gonna/);

@@ -1,4 +1,5 @@
-import type { AuthenticatedUser } from "@/lib/user-context";
+import { toBase64Url } from "./base64-url.ts";
+import { normalizeUserContext, type AuthenticatedUser } from "./user-context.ts";
 
 export const APP_SESSION_COOKIE = "__Host-unmumble_session";
 export const LEGACY_SIGNED_OUT_COOKIE = "__Host-listen_to_learn_signed_out";
@@ -27,26 +28,8 @@ export interface AppSessionStore {
   revoke(tokenHash: string): Promise<void>;
 }
 
-function toBase64Url(bytes: Uint8Array) {
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
-}
-
 function validToken(value: string) {
   return value.length === TOKEN_LENGTH && /^[A-Za-z0-9_-]+$/.test(value);
-}
-
-function cleanString(value: unknown, limit: number) {
-  return typeof value === "string" ? value.trim().slice(0, limit) : "";
-}
-
-function normalizeSessionUser(input: AuthenticatedUser) {
-  const subject = cleanString(input.subject, 240);
-  const email = cleanString(input.email, 320).toLowerCase();
-  const name = cleanString(input.name, 240);
-  if (!subject || (email && !email.includes("@"))) return null;
-  return { subject, email, name };
 }
 
 export function appSessionTokenFromRequest(request: Request) {
@@ -76,7 +59,7 @@ export async function issueAppSession(
   store: AppSessionStore,
   options: { now?: Date; randomBytes?: () => Uint8Array } = {},
 ) {
-  const normalized = normalizeSessionUser(user);
+  const normalized = normalizeUserContext(user);
   if (!normalized) throw new Error("Application session user is invalid.");
 
   const now = options.now || new Date();
@@ -119,7 +102,7 @@ export async function resolveAppSession(
     return null;
   }
 
-  return normalizeSessionUser(session.user);
+  return normalizeUserContext(session.user);
 }
 
 export async function revokeAppSession(request: Request, store: AppSessionStore) {

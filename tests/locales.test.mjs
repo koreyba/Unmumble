@@ -146,6 +146,8 @@ test("standalone trainer and feedback controls have English bindings", async () 
   }
   for (const markup of [trainer, feedback]) {
     const { window } = new JSDOM(markup);
+    // Include controls that the trainer translates before inserting them into the document.
+    for (const template of window.document.querySelectorAll("template")) template.replaceWith(template.content);
     for (const el of window.document.body.querySelectorAll("*:not(script,style,svg,svg *)")) {
       if (el.classList.contains("feedback-honeypot")) continue;
       for (const node of el.childNodes) {

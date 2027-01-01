@@ -309,7 +309,7 @@
   "speech.voices": "Voci della chat IA",
   "speech.modelTitle": "Modello vocale",
   "speech.askTutor": "Chiedi in chat di leggere un testo ad alta voce o confronta le voci.",
-  "speech.askPace": "Chiedi in chat di leggere il testo più lentamente o più velocemente.",
+  "speech.askPace": "Chiedi in chat di leggere il testo con una voce diversa, più lentamente o più velocemente.",
   "speech.samplePace": "Gli esempi sono a velocità normale. Se scegli una voce, la velocità di {speed}× verrà salvata per le nuove registrazioni.",
   "speech.defaultPace": "L’esempio è a velocità normale. Le nuove registrazioni avranno una velocità di {speed}×.",
   "speech.narrator": "Voce del racconto · {name}",

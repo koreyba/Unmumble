@@ -309,7 +309,7 @@
   "speech.voices": "Stimmen im KI-Chat",
   "speech.modelTitle": "Sprachmodell",
   "speech.askTutor": "Bitte im Chat um eine Hörfassung oder vergleiche Stimmen.",
-  "speech.askPace": "Bitte den Chat, den Text langsamer oder schneller vorzulesen.",
+  "speech.askPace": "Bitte den Chat, den Text mit einer anderen Stimme, langsamer oder schneller vorzulesen.",
   "speech.samplePace": "Die Stimmproben laufen im normalen Tempo. Wählst du eine Stimme, wird für neue Aufnahmen das Tempo {speed}× gespeichert.",
   "speech.defaultPace": "Die Stimmprobe läuft im normalen Tempo. Neue Aufnahmen verwenden das Tempo {speed}×.",
   "speech.narrator": "Stimme der Geschichte · {name}",

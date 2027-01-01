@@ -309,7 +309,7 @@
   "speech.voices": "Głosy czatu AI",
   "speech.modelTitle": "Model głosu",
   "speech.askTutor": "Poproś na czacie o przeczytanie tekstu lub porównaj głosy.",
-  "speech.askPace": "Poproś na czacie o wolniejsze lub szybsze przeczytanie tekstu.",
+  "speech.askPace": "Poproś na czacie o przeczytanie tekstu innym głosem, wolniej lub szybciej.",
   "speech.samplePace": "Próbki mają normalne tempo. Po wybraniu głosu zostanie zapisane tempo {speed}× dla nowych nagrań.",
   "speech.defaultPace": "Próbka ma normalne tempo. Nowe nagrania będą mieć tempo {speed}×.",
   "speech.narrator": "Głos narratora · {name}",

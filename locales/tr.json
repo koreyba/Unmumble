@@ -309,7 +309,7 @@
   "speech.voices": "Yapay zekâ sohbet sesleri",
   "speech.modelTitle": "Ses modeli",
   "speech.askTutor": "Sohbette bir metnin seslendirilmesini iste veya sesleri karşılaştır.",
-  "speech.askPace": "Sohbette metnin daha yavaş veya daha hızlı okunmasını iste.",
+  "speech.askPace": "Sohbette metnin farklı bir sesle, daha yavaş veya daha hızlı okunmasını iste.",
   "speech.samplePace": "Örnekler normal hızda çalınır. Bir ses seçtiğinde yeni kayıtlar için {speed}× hızı kaydedilir.",
   "speech.defaultPace": "Örnek normal hızda çalınır. Yeni kayıtlar {speed}× hızında oluşturulur.",
   "speech.narrator": "Anlatıcı · {name}",

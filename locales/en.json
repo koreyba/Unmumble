@@ -309,7 +309,7 @@
   "speech.voices": "AI chat voices",
   "speech.modelTitle": "Voice model",
   "speech.askTutor": "Ask the tutor to read a text aloud or compare voices.",
-  "speech.askPace": "Ask the chat to read the text more slowly or quickly.",
+  "speech.askPace": "Ask the chat to read the text in a different voice, slower or faster.",
   "speech.samplePace": "Samples play at normal speed. Choose a voice to save {speed}× for new recordings.",
   "speech.defaultPace": "The sample plays at normal speed. New recordings use {speed}×.",
   "speech.narrator": "Story voice · {name}",

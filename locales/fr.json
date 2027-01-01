@@ -309,7 +309,7 @@
   "speech.voices": "Voix du chat IA",
   "speech.modelTitle": "Modèle vocal",
   "speech.askTutor": "Demandez une lecture à voix haute dans le chat ou comparez les voix.",
-  "speech.askPace": "Demandez au chat de lire le texte plus lentement ou plus vite.",
+  "speech.askPace": "Demandez au chat de lire le texte avec une autre voix, plus lentement ou plus vite.",
   "speech.samplePace": "Les extraits sont lus à vitesse normale. Choisir une voix enregistre la vitesse de {speed}× pour les prochains enregistrements.",
   "speech.defaultPace": "L’extrait est lu à vitesse normale. La vitesse des prochains enregistrements sera de {speed}×.",
   "speech.narrator": "Voix du récit · {name}",

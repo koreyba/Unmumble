@@ -2,7 +2,7 @@
 // --serve exposes the same loopback fixture for a disposable Android device test.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { accessSync, constants, statSync, writeFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 import { build } from "vite";
 import { kokoroFiles, kokoroPath } from "../lib/kokoro/assets.ts";
@@ -11,6 +11,19 @@ import { createKokoroFixture } from "./kokoro-fixture.mjs";
 const serve = process.argv.includes("--serve");
 const demos = process.argv.includes("--demos");
 const names = new Set(kokoroFiles.map(file => file.name));
+
+function executable(paths) {
+  const path = paths.find(file => {
+    try {
+      accessSync(file, constants.X_OK);
+      return statSync(file).isFile();
+    } catch {
+      return false;
+    }
+  });
+  if (!path) throw new Error("Missing required executable. Expected " + paths.join(" or "));
+  return path;
+}
 
 async function buildWeb() {
   const directory = "outputs/kokoro-web";
@@ -32,6 +45,8 @@ if (serve) {
   await new Promise(resolve => process.once("SIGTERM", resolve));
   server.close();
 } else {
+  const ps = executable(["/bin/ps", "/usr/bin/ps"]);
+  const ffmpeg = demos && executable(["/usr/bin/ffmpeg", "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"]);
   const browser = await chromium.launch();
   try {
     const page = await browser.newPage();
@@ -69,7 +84,7 @@ if (serve) {
     const cdp = await browser.newBrowserCDPSession();
     const processes = (await cdp.send("SystemInfo.getProcessInfo")).processInfo
       .filter(info => info.type === "renderer").map(info => info.id);
-    const rss = () => execFileSync("ps", ["-o", "rss=", "-p", processes.join(",")], {encoding: "utf8"})
+    const rss = () => execFileSync(ps, ["-o", "rss=", "-p", processes.join(",")], {encoding: "utf8"})
       .trim().split(/\s+/).reduce((sum, value) => sum + Number(value), 0);
     const before = rss();
     let peak = before;
@@ -108,7 +123,7 @@ if (serve) {
         assert.ok(stats.chunks.length > 1);
         writeFileSync("outputs/kokoro-" + voice + ".wav", Buffer.from(data, "base64"));
       }
-      if (demos) execFileSync("ffmpeg", ["-loglevel", "error", "-f", "wav", "-i", "pipe:0",
+      if (ffmpeg) execFileSync(ffmpeg, ["-loglevel", "error", "-f", "wav", "-i", "pipe:0",
         "-map_metadata", "-1", "-codec:a", "libmp3lame", "-b:a", "96k", "-y",
         "outputs" + kokoroPath + voice + ".mp3"], { input: Buffer.from(data, "base64") });
     }

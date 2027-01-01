@@ -81,11 +81,11 @@ jobs:
       - run: node --test mobile/tests/browser.mjs
       - name: Compare packaged pages with the built website
         run: npm run build && npm run test:pages --prefix mobile
-      - name: Assemble debug APK
+      - name: Run Android unit tests and assemble debug APK
         working-directory: mobile
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           npm run android
           cd android
-          ./gradlew :app:assembleDebug --console plain
+          ./gradlew :app:testDebugUnitTest :app:assembleDebug --console plain

@@ -45,6 +45,13 @@ if (platform === "android") {
   for (const name of readdirSync("native/android").filter(name => name.endsWith(".java"))) {
     copyFileSync("native/android/" + name, main + "java/online/unmumble/app/" + name);
   }
+  for (const [source, target] of [["tests/android/", "test"], ["tests/android/device/", "androidTest"]]) {
+    const dir = "android/app/src/" + target + "/java/online/unmumble/app/";
+    mkdirSync(dir, { recursive: true });
+    for (const file of readdirSync(source).filter(name => name.endsWith("Test.java"))) {
+      copyFileSync(source + file, dir + file);
+    }
+  }
   copyFileSync("native/android/pronunciation.js", main + "assets/public/pronunciation.js");
   // Use the same exact paths for Android's resolver and explicit intents sent directly to the activity.
   const paths = JSON.parse(readFileSync("native/android/app-links.json", "utf8"));
@@ -53,6 +60,7 @@ if (platform === "android") {
   writeFileSync(main + "AndroidManifest.xml", readFileSync("native/android/AndroidManifest.xml", "utf8")
     .replace("<!-- APP_LINK_PATHS -->", links.map(path => `<data android:path="${path}"/>`).join("\n                "))
     .replace('android:usesCleartextTraffic="false"', 'android:usesCleartextTraffic="' + local + '"'));
+  copyFileSync("native/android/reminder-icon.xml", res + "drawable/ic_reminder.xml");
   copyFileSync("native/android/selection.xml", res + "values/selection.xml");
   mkdirSync(res + "values-night", { recursive: true });
   copyFileSync("native/android/selection-night.xml", res + "values-night/selection.xml");

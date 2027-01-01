@@ -76,6 +76,84 @@ test("tapping Google sign-in in the packaged app opens native login and preserve
   }
 });
 
+async function reminderPhone(t, { supported = true, blocked = false } = {}) {
+  const page = await packagedPhone(t);
+  await page.addInitScript(({ supported, blocked }) => {
+    window.androidBridge = {};
+    window.saves = [];
+    window.reminders = { enabled: false, minute: 1140, signedIn: true, blocked };
+    const plugin = (name, methods) => ({ name, methods: methods.map(name => ({ name, rtype: "promise" })) });
+    window.Capacitor = {
+      PluginHeaders: [
+        { name: "App", methods: [{ name: "addListener", rtype: "callback" }, { name: "getLaunchUrl", rtype: "promise" }] },
+        plugin("Unmumble", ["request"]),
+        ...(supported ? [plugin("ReviewReminders", ["read", "save", "openSettings", "setLanguage"])] : []),
+      ],
+      nativeCallback: () => "1",
+      nativePromise: async (name, method, args) => {
+        if (method === "request") return { status: 200, body: JSON.stringify({ user: { id: "learner" } }) };
+        if (name !== "ReviewReminders") return;
+        if (method === "openSettings") window.reminders.blocked = false;
+        if (method === "save") {
+          window.saves.push(args);
+          if (window.failSave) throw new Error("Schedule unavailable");
+          Object.assign(window.reminders, args);
+        }
+        return { ...window.reminders };
+      },
+    };
+  }, { supported, blocked });
+  return page;
+}
+
+test("Android notification settings save a local time without opting in and disable in one tap", async t => {
+  const page = await reminderPhone(t);
+  await page.goto("https://localhost/settings");
+  await page.getByRole("link", { name: "Notifications" }).tap();
+  await page.getByRole("heading", { name: "Notifications" }).waitFor();
+  const toggle = page.getByRole("switch", { name: "Word review reminder" });
+  const time = page.getByLabel("Local time");
+  assert.equal(await toggle.isChecked(), false);
+  assert.equal(await time.inputValue(), "19:00");
+  assert.deepEqual(await page.evaluate(() => window.saves), []);
+  await time.fill("08:07");
+  await toggle.tap();
+  assert.equal(await toggle.isChecked(), true);
+  await time.fill("20:15");
+  await toggle.tap();
+  assert.equal(await toggle.isChecked(), false);
+  assert.deepEqual(await page.evaluate(() => window.saves), [
+    { enabled: false, minute: 487, language: "en" },
+    { enabled: true, minute: 487, language: "en" },
+    { enabled: true, minute: 1215, language: "en" },
+    { enabled: false, minute: 1215, language: "en" },
+  ]);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.evaluate(() => { window.failSave = true; });
+  await toggle.tap();
+  await page.getByRole("alert").waitFor();
+  assert.equal(await toggle.isChecked(), false);
+});
+
+test("Android permission recovery refreshes the switch without opting in", async t => {
+  const page = await reminderPhone(t, { blocked: true });
+  await page.goto("https://localhost/settings?section=notifications");
+  const toggle = page.getByRole("switch");
+  assert.equal(await toggle.isDisabled(), true);
+  await page.getByRole("button", { name: "Android settings" }).tap();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.locator('[role="switch"]:enabled').waitFor();
+  assert.equal(await toggle.isChecked(), false);
+  assert.deepEqual(await page.evaluate(() => window.saves), []);
+});
+
+test("an older Android shell falls back to normal settings", async t => {
+  const page = await reminderPhone(t, { supported: false });
+  await page.goto("https://localhost/settings?section=notifications");
+  await page.getByRole("heading", { name: "Languages" }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "Notifications" }).count(), 0);
+});
+
 async function touchGesture(page) {
   const session = await page.context().newCDPSession(page);
   return (type, x, y) => session.send("Input.dispatchTouchEvent", {

@@ -1,12 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
+import { chatActivities } from "../../lib/ai-chat/activity/contract";
+import { activityCopy } from "../../lib/ai-chat/activity/copy";
+import en from "../../locales/en.json" with { type: "json" };
 import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
 
 test.use({ serviceWorkers: "block" });
 
-async function open(page: Page) {
+async function open(page: Page, holdStart = false) {
   let detail = chatDetail([]);
   await mockAuthenticatedChat(page, () => detail);
-  await page.addInitScript(() => {
+  await page.addInitScript(hold => {
     const original = window.fetch;
     window.fetch = async (input, init) => {
       if (input !== "/api/ai/chats/chat-1/messages") return original(input, init);
@@ -22,13 +25,15 @@ async function open(page: Page) {
               controller.close();
             }
           };
-          emit({ type: "start", messageId: "reply" });
-          emit({ type: "data-activity", data: "waiting", transient: true });
+          if (!hold) {
+            emit({ type: "start", messageId: "reply" });
+            emit({ type: "data-activity", data: "waiting", transient: true });
+          }
           window.addEventListener("chat-event", dispatch);
         },
       }), { headers: { "Content-Type": "text/event-stream" } });
     };
-  });
+  }, holdStart);
   const send = async (chunk: object) => page.evaluate(detail => {
     window.dispatchEvent(new CustomEvent("chat-event", { detail }));
   }, chunk);
@@ -51,26 +56,33 @@ async function open(page: Page) {
 }
 
 test("activity follows the stream even after visible prose, then disappears from history", async ({ page }) => {
-  const { cue, send, phase, save } = await open(page);
-  await phase("vocabulary");
-  await expect(cue).toHaveText("Digging through your vocabulary…");
-  await expect(cue).toBeInViewport();
-  await phase("not a public activity");
-  await expect(cue).toHaveText("Digging through your vocabulary…");
-  await phase("writing");
+  const { cue, send, phase, save } = await open(page, true);
+  const profile = await cue.locator("svg").elementHandle();
+  await send({ type: "start", messageId: "reply" });
+  await phase("waiting");
   await send({ type: "text-start", id: "text-1" });
+  for (const action of ["vocabulary", "progress", "waiting", "not a public activity"]) {
+    await phase(action);
+    await expect(cue).toHaveAttribute("data-activity", "waiting");
+  }
+  expect(await profile?.evaluate(el => el.isConnected)).toBe(true);
+  await phase("tool");
+  await expect(cue).toHaveAttribute("data-activity", "tool");
+  await phase("waiting");
+  await expect(cue.locator("svg")).toHaveAttribute("data-icon", "waiting");
+  await phase("writing");
   await send({ type: "text-delta", id: "text-1", delta: "Try this." });
   const text = page.locator('[data-chat-message-id="reply"]');
   await expect(text).toHaveText("Try this.");
-  await expect(cue).toHaveText("Putting thoughts into words…");
+  await expect(cue).toHaveAttribute("data-activity", "writing");
   await phase("exercise");
   await expect(cue).toHaveAttribute("data-activity", "exercise");
   await expect(cue).toHaveAttribute("aria-hidden", "true");
   await expect(cue).toBeInViewport();
-  await expect(page.locator(".ai-chat-generation-status")).toHaveText("Brewing an exercise…");
+  await expect(page.locator(".ai-chat-generation-status")).toHaveText(en[activityCopy.exercise[0]]);
   await expect(text).toHaveText("Try this.");
   await phase("finishing");
-  await expect(cue).toHaveText("Adding the finishing touches…");
+  await expect(cue).toHaveAttribute("data-activity", "exercise");
   save("complete");
   await send({ type: "text-end", id: "text-1" });
   await send({ type: "finish", finishReason: "stop" });
@@ -82,14 +94,15 @@ test("reduced motion keeps the icon still and Stop removes the current phase", a
   await page.emulateMedia({ reducedMotion: "reduce" });
   const { cue, phase, save } = await open(page);
   await phase("tool");
-  await expect(cue).toHaveText("Hammering away…");
+  await expect(cue).toHaveAttribute("data-activity", "tool");
+  const caption = await cue.innerText();
   expect(await cue.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
   await page.getByRole("button", { name: "Exercises", exact: true }).click();
   await page.getByRole("button", { name: "Choose from a list" }).click();
   const composer = page.getByLabel("Your practice request");
   await expect(composer).toHaveValue(/dropdown/i);
   const draft = await composer.inputValue();
-  await expect(cue).toHaveText("Hammering away…");
+  await expect(cue).toHaveText(caption);
   save("failed");
   await page.route("**/messages/*/cancel", route => route.fulfill({ json: { ok: true } }));
   await page.getByRole("button", { name: "Stop response" }).click();
@@ -98,25 +111,28 @@ test("reduced motion keeps the icon still and Stop removes the current phase", a
   await expect(composer).toHaveValue(draft);
 });
 
-test("time rotates only captions within a phase and never repeats announcements", async ({ page }) => {
+test("every phase cycles through its own captions while keeping one accessible label", async ({ page }) => {
   await page.clock.install();
   const { cue, phase } = await open(page);
+  const status = page.locator(".ai-chat-generation-status");
+  for (const name of chatActivities) {
+    await phase(name);
+    await expect(cue).toHaveAttribute("data-activity", name);
+    const choices = activityCopy[name].map(key => en[key]);
+    const start = choices.indexOf(await cue.innerText());
+    expect(start).toBeGreaterThanOrEqual(0);
+    for (let i = 0; i <= choices.length; i++) {
+      if (i) await page.clock.runFor(5000);
+      const caption = choices[(start + i) % choices.length];
+      await expect(cue).toHaveText(caption);
+      const icon = caption === en["chat.activity.scratch"] ? "waiting" : name;
+      await expect(cue.locator("svg")).toHaveAttribute("data-icon", icon);
+      await expect(cue).toHaveAttribute("data-activity", name);
+      await expect(status).toHaveText(choices[0]);
+    }
+  }
   await phase("thinking");
   await expect(cue).toHaveAttribute("data-activity", "thinking");
-  const status = page.locator(".ai-chat-generation-status");
-  await expect(status).toHaveText("Pondering…");
-  const captions = new Set();
-  for (let index = 0; index < 4; index++) {
-    const previous = await cue.innerText();
-    captions.add(previous);
-    const icon = previous === "Scratching my head…" ? "waiting" : "thinking";
-    await expect(cue.locator("svg")).toHaveAttribute("data-icon", icon);
-    await page.clock.runFor(5100);
-    await expect(cue).not.toHaveText(previous);
-    await expect(cue).toHaveAttribute("data-activity", "thinking");
-    await expect(status).toHaveText("Pondering…");
-  }
-  expect(captions.size).toBe(4);
   await page.emulateMedia({ reducedMotion: "reduce" });
   const held = await cue.innerText();
   await page.clock.fastForward(5500);

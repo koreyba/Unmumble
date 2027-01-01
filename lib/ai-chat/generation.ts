@@ -67,7 +67,6 @@ export function startAiChatGeneration(
       const configuredModel = normalizeModelId(input.runtime.provenance.model, "unknown");
       const telemetry = input.runtime.normalizeTelemetry(steps || []);
       await finalizeOnce(async () => {
-        input.activity?.finishing();
         const committed = await input.repository.completePendingAssistant({
           assistantId: input.pendingAssistant.id,
           text: normalizedText.value,

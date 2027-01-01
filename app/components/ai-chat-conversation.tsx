@@ -14,7 +14,7 @@ import { ReportReply } from "@/app/components/report-reply";
 import { InteractiveEnglishText } from "@/app/components/interactive-english-text";
 import { Badge, Button, EmptyState, IconButton, Notice } from "@/app/components/ui";
 import { useAiChatTurnController, type AiChatRefreshOptions } from "@/app/components/use-ai-chat-turn-controller";
-import { aiChatUiMessageText, type AiChatClientDetail, type AiChatUiMetadata } from "@/lib/ai-chat/client";
+import { aiChatUiMessageText, type AiChatClientDetail, type AiChatUiMessage, type AiChatUiMetadata } from "@/lib/ai-chat/client";
 import { aiChatApiError } from "@/lib/ai-chat/client-http";
 import type { ChatDraft, UpdateDraft } from "@/lib/dictation/draft";
 import { useChatSelection } from "./ai-chat/use-chat-selection";
@@ -106,6 +106,12 @@ export function ChatConversation({
     ? <ActivityIndicator key={activity} activity={activity} turnId={activeTurnId} />
     : null;
 
+  // Keep the same reply row while the stream assigns its message ID. The
+  // placeholder is local to rendering and never enters history or transport.
+  const rows: AiChatUiMessage[] = (status === "submitted" || status === "streaming") && messages.at(-1)?.role === "user"
+    ? [...messages, { id: "pending", role: "assistant", parts: [] }]
+    : messages;
+
   // Messages that were already in the chat when it opened do not animate in.
   const [openingMessageIds] = useState(() => new Set(messages.map((message) => message.id)));
   // Only saved assistant messages can start a worker. Keep one session per conversation.
@@ -160,13 +166,16 @@ export function ChatConversation({
               icon={<SparkleIcon />}
               title={t("chat.lead")}
             />
-          ) : messages.map((message) => {
+          ) : rows.map((message, index) => {
+            const previous = rows[index - 1];
+            const rowKey = message.role === "assistant" && previous?.role === "user"
+              ? "reply:" + previous.id : message.role + ":" + message.id;
             const content = aiChatUiMessageText(message);
             const exercise = message.role === "assistant" ? exercises.get(message.id) : null;
             const incoming = message.role === "assistant" && !message.metadata && readExercise(content);
             const text = exercise?.intro ?? (incoming ? incoming.intro : content);
             const failed = message.metadata?.status === "failed";
-            const liveIndicator = message.role === "assistant" && message === messages.at(-1) && !failed && indicator;
+            const liveIndicator = message.role === "assistant" && message === rows.at(-1) && !failed && indicator;
             let body: ReactNode = null;
             if (text) {
               body = (
@@ -201,7 +210,7 @@ export function ChatConversation({
             return (
               <article
                 className={`ai-chat-message ${message.role}${openingMessageIds.has(message.id) ? "" : " ai-chat-message-enter"}`}
-                key={message.id}
+                key={rowKey}
               >
                 <span className="ai-chat-message-role">{message.role === "user" ? t("chat.you") : "Unmumble AI"}</span>
                 {message.role === "user" && isExerciseAnswer(message.id) && <strong>{t("exercise.response")}</strong>}
@@ -238,12 +247,6 @@ export function ChatConversation({
               </article>
             );
           })}
-          {status === "submitted" && messages[messages.length - 1]?.role === "user" && (
-            <article className="ai-chat-message assistant ai-chat-message-enter">
-              <span className="ai-chat-message-role">Unmumble AI</span>
-              {indicator ?? <ThinkingIndicator />}
-            </article>
-          )}
         </div>
         {!following && (
           <IconButton className="ai-chat-jump-latest" label={t("chat.jump")} onClick={jumpToBottom} pill>

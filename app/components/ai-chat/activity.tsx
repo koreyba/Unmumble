@@ -18,7 +18,8 @@ export function ActivityIndicator({ activity, turnId }: Readonly<{ activity: Cha
     return () => window.clearInterval(timer);
   }, [phrases]);
 
-  const seed = turnId.charCodeAt(turnId.length - 1) || 0;
+  // All turn IDs end with a random UUID. One hex digit would limit short phases to 16 choices.
+  const seed = Number.parseInt(turnId.slice(-8), 16) || 0;
   const phrase = phrases[(seed + offset) % phrases.length];
   // The existing status region announces the phase once, independently of rotating copy.
   return (

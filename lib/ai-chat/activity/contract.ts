@@ -1,10 +1,12 @@
-/** The entire public payload of a transient data-activity event. */
+/** Only phases with their own visible cue cross the live stream. */
 export const chatActivities = [
-  "waiting", "thinking", "vocabulary", "progress", "tool",
-  "exercise", "checking", "writing", "finishing",
+  "waiting", "thinking", "tool", "exercise", "checking", "writing",
 ] as const;
 
 export type ChatActivity = typeof chatActivities[number];
+
+// Keep the approved drawings and translations for quick actions out of the live rotation.
+export type ActivityGroup = ChatActivity | "vocabulary" | "progress" | "finishing";
 
 export function isChatActivity(value: unknown): value is ChatActivity {
   return chatActivities.some(activity => activity === value);

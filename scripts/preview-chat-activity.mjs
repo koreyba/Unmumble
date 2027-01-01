@@ -22,9 +22,8 @@ for (const file of await readdir("locales")) {
     [phase, activityCopy[phase].map(key => catalog[key])]));
 }
 const labels = {
-  waiting: "Ожидание", thinking: "Размышление", vocabulary: "Поиск в словаре",
-  progress: "Анализ прогресса", tool: "Инструмент", exercise: "Создание упражнения",
-  checking: "Проверка ответа", writing: "Написание ответа", finishing: "Сохранение",
+  waiting: "Базовая анимация", thinking: "Размышление", tool: "Импорт слов", exercise: "Создание упражнения",
+  checking: "Проверка ответа", writing: "Написание ответа",
 };
 const html = `<!DOCTYPE html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -51,7 +50,7 @@ nav button { width:54px; height:54px; padding:0; border-color:transparent; displ
 nav button[aria-pressed=true] { border-color:var(--accent-ink); background:color-mix(in srgb,var(--accent-ink) 8%,transparent) }
 footer { margin-top:14px; justify-content:space-between; font-size:14px; color:var(--quiet) }
 footer button { flex-shrink:0 }
-@media (max-width:585px) { nav { max-width:295px; margin:auto } nav button { width:51px; height:51px } }
+@media (max-width:585px) { nav { max-width:205px; margin:auto } nav button { width:51px; height:51px } }
 </style>
 <main>
 <header><img alt="" width="34" height="34" src="data:image/svg+xml;base64,${logo}">Unmumble
@@ -60,14 +59,14 @@ footer button { flex-shrink:0 }
 <article><p id="prompt"></p><div id="cue"></div></article>
 <nav aria-label="Этап ответа">${chatActivities.map(phase =>
     `<button value="${phase}" title="${labels[phase]}" aria-label="${labels[phase]}"></button>`).join("")}</nav>
-<footer><span id="phase"></span><button id="variant">Другая фраза</button></footer></main>
+<footer><span id="phase"></span><button id="variant" title="Другая фраза"></button></footer></main>
 ${chatActivities.map(activity => `<template id="${activity}"><div class="chat-activity" data-activity="${activity}">${renderToStaticMarkup(ActivityIcon({ activity }))}<span></span></div></template>`).join("")}
 <script>
 const data=${JSON.stringify(data).replaceAll("<", "\\u003c")};
 const icons=${JSON.stringify(icons)};
 const byId=id=>document.getElementById(id);
 const lang=byId('lang'), buttons=document.querySelectorAll('nav button'), cue=byId('cue'), variant=byId('variant');
-const prompts={progress:'Как у меня дела с повторением?',vocabulary:'Какие слова я добавил вчера?',tool:'Добавь «figure out» в мой словарь.',checking:'I figured it out.'};
+const prompts={tool:'Добавь эти слова в словарь и переведи их.',checking:'I figured it out.'};
 let offset=1, selected=buttons[0];
 function render() {
   const name=selected.value, choices=data[lang.value][name];
@@ -80,6 +79,7 @@ function render() {
   cue.firstElementChild.dataset.activity=name;
   cue.querySelector('span').textContent=choices[index];
   variant.disabled=choices.length===1;
+  variant.textContent=variant.disabled?'Одна фраза':'Фраза '+(index+1)+' из '+choices.length+' →';
 }
 lang.onchange=render;
 for(const button of buttons){

@@ -1,4 +1,4 @@
-import type { ChatActivity } from "@/lib/ai-chat/activity/contract";
+import type { ActivityGroup } from "@/lib/ai-chat/activity/contract";
 
 const drawings = {
   waiting: <>
@@ -43,9 +43,9 @@ const drawings = {
     <path d="M10.06 4.94c.94 5.04 2.4 6.75 7.46 8.25-5.06 1.39-6.52 3.29-7.46 8.26-.96-4.97-2.5-6.87-7.52-8.26 5.02-1.5 6.56-3.21 7.52-8.25Z" />
     <path className="accent glint" d="M18.68 2.5v5.62m-2.81-2.81h5.62" />
   </>,
-} satisfies Record<ChatActivity, React.ReactNode>;
+} satisfies Record<ActivityGroup, React.ReactNode>;
 
-export function ActivityIcon({ activity }: Readonly<{ activity: ChatActivity }>) {
+export function ActivityIcon({ activity }: Readonly<{ activity: ActivityGroup }>) {
   return (
     <svg className="chat-activity-icon" data-icon={activity} aria-hidden="true" focusable="false"
       width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor"

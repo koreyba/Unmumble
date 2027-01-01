@@ -1,20 +1,13 @@
+import { VOCABULARY_BULK_ENTRY_LIMIT } from "../../vocabulary/mutation-plans/contracts.ts";
 import { EXERCISE_MARKER } from "../exercise/protocol.ts";
 import type { ChatActivity } from "./contract.ts";
 
-function toolActivity(name: string): ChatActivity {
-  switch (name) {
-    case "list_phrases":
-    case "get_phrase":
-    case "list_examples":
-      return "vocabulary";
-    case "get_vocabulary_stats":
-    case "get_review_candidates":
-    case "get_upcoming_reviews":
-    case "get_practice_history":
-      return "progress";
-    default:
-      return "tool";
-  }
+// Most tools do a short local lookup or write. Only opt in work that can require
+// external translation or multiple save batches. Never time a call or delay the reply.
+function toolActivity(name: string | null, input?: Record<string, unknown>): ChatActivity | null {
+  if (name !== "add_phrases" || !Array.isArray(input?.phrases)) return null;
+  const rows = input.phrases.filter(row => typeof row?.text === "string" && row.text.trim());
+  return rows.length > VOCABULARY_BULK_ENTRY_LIMIT || rows.some(row => !row.translation) ? "tool" : null;
 }
 
 /** Recognise the first fenced block across chunks. Retain at most a marker and a newline. */
@@ -29,7 +22,8 @@ function exerciseDetector() {
       const offset = text.indexOf(fence);
       if (offset < 0) {
         tail = text.slice(-3);
-        return false;
+        // A split opening marker alone should never flash the writing cue.
+        return text === "\n`" || text === "\n``" ? null : false;
       }
       const line = text.slice(offset);
       const opening = EXERCISE_MARKER + "\n";
@@ -39,7 +33,7 @@ function exerciseDetector() {
       }
       if (line.length < opening.length) {
         tail = "\n" + line;
-        return false;
+        return offset === 1 ? null : false;
       }
       state = "exercise";
       text = line.slice(opening.length - 1);
@@ -89,8 +83,8 @@ export function createChatActivity(feedback: boolean) {
       publish();
     },
     // The chat executor serializes actual calls, even when the model requests a batch.
-    onTool(name: string | null) {
-      tool = name === null ? null : toolActivity(name);
+    onTool(name: string | null, input?: Record<string, unknown>) {
+      tool = toolActivity(name, input);
       phase = idle;
       publish();
     },
@@ -100,12 +94,10 @@ export function createChatActivity(feedback: boolean) {
       if (!text) return;
       const normalized = (firstText ? "\n" : "") + text.replace(/\r\n?/gu, "\n");
       firstText = false;
-      if (inExercise(normalized)) phase = "exercise";
+      const exercise = inExercise(normalized);
+      if (exercise === null) return;
+      if (exercise) phase = "exercise";
       else if (text.trim()) phase = "writing";
-      publish();
-    },
-    finishing() {
-      phase = "finishing";
       publish();
     },
   };

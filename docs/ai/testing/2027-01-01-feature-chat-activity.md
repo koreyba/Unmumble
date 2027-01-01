@@ -12,11 +12,11 @@ Check the same reply with different provider capabilities and chunk boundaries. 
 
 ## Unit Tests
 
-`node --test tests/ai-chat-activity.test.mjs tests/ai-chat-service.test.mjs` covers SDK V3 and V4 doubles, absent or private reasoning, queued calls, marker splits, generic fallback and cancellation.
+`node --test tests/ai-chat-activity.test.mjs tests/ai-chat-service.test.mjs` covers SDK V3 and V4 doubles, the installed OpenRouter adapter with local SSE fixtures, optional reasoning boundaries, quick and multi-batch imports, marker splits, fallback and cancellation. The fixtures cannot tell us whether any particular live request will emit reasoning.
 
 ## Integration Tests
 
-`npm run test:worker -- tests/worker/ai-chat-tools.test.ts` runs the authenticated message route with local D1 and a simulated provider. Check the exact SSE events, recorded tool count, saved content, feedback and buffered path.
+`npm run test:worker -- tests/worker/ai-chat-tools.test.ts` runs the authenticated message route with local D1 and a simulated provider. Lookups and practice logging keep one base event. An eleven-card import interrupts it and returns to the profile. Check the exact SSE events, recorded tool count, saved content, feedback and buffered path.
 
 ## End-to-End Tests
 

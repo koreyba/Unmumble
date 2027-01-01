@@ -16,13 +16,13 @@ Show one localized line with a small animated illustration beside the current re
 
 ## User Stories & Use Cases
 
-- A learner sees the assistant search saved phrases, return to preparation and start writing. Any step may be absent.
+- A learner sees the same animated profile throughout short lookups. A larger vocabulary import gets a temporary cue, then the profile returns until the next visible action.
 - A learner sees a flask while a new exercise takes shape and a check mark when submitting an answer.
 - A learner who prefers reduced motion gets the same information with static illustrations.
 
 ## Success Criteria
 
-Only observed actions move the indicator to another phase. Long waits can vary the wording. A plain answer works without tools or reasoning signals. Stop, failure and completion clear the activity. Reopening the chat shows only saved messages.
+Only observed actions move the indicator to another phase. Select actions that can plausibly last a second or two by operation type. Never delay a reply or time individual operations to decide which caption to show. Each phase has one or more phrases. A plain answer works without tools or reasoning signals. Stop, failure and completion clear the activity. Reopening the chat shows only saved messages.
 
 ## Constraints & Assumptions
 

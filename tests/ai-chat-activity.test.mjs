@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { MockLanguageModelV3, MockLanguageModelV4, convertArrayToReadableStream } from "ai/test";
 import { z } from "zod";
 import { isChatActivity } from "../lib/ai-chat/activity/contract.ts";
 import { createChatActivity } from "../lib/ai-chat/activity/server.ts";
 import { startAiChatGeneration } from "../lib/ai-chat/generation.ts";
+import { AI_CHAT_OPENROUTER_MODELS, createAiChatRuntime } from "../lib/ai-chat/runtime.ts";
 import { createAiChatTools } from "../lib/ai-chat/tools.ts";
 import { createHarness } from "./helpers/chat-generation.mjs";
 
@@ -59,7 +61,7 @@ for (const Model of [MockLanguageModelV3, MockLanguageModelV4]) {
       ] : [];
       const { calls, input } = live(Model, [[...prefix, ...textChunks("Hello", " there")]]);
       assert.deepEqual(await collect(input), [
-        "waiting", ...reasoning ? ["thinking", "waiting"] : [], "writing", "finishing",
+        "waiting", ...reasoning ? ["thinking", "waiting"] : [], "writing",
       ]);
       assert.equal(calls.completions.length, 1);
       assert.equal(calls.completions[0].text, "Hello there");
@@ -67,7 +69,37 @@ for (const Model of [MockLanguageModelV3, MockLanguageModelV4]) {
   });
 }
 
-test("only executing tools report activity and the next step can write an exercise", async () => {
+test("the configured OpenRouter adapter reports thinking only when the stream signals it", async () => {
+  const model = AI_CHAT_OPENROUTER_MODELS[0];
+  for (const reasoning of [false, true]) {
+    const deltas = [
+      ...(reasoning ? [{ reasoning: "PRIVATE_REASONING" }] : []),
+      { content: "Hello" }, {},
+    ];
+    const stream = deltas.map((delta, index) => "data: " + JSON.stringify({
+      id: "response", object: "chat.completion.chunk", created: 1, model,
+      choices: [{ index: 0, delta, finish_reason: index === deltas.length - 1 ? "stop" : null }],
+    }) + "\n\n").join("") + "data: [DONE]\n\n";
+    const runtime = createAiChatRuntime({ apiKey: "test", model }, {
+      createOpenRouter: options => createOpenRouter({
+        ...options,
+        fetch: async () => new Response(stream, { headers: { "content-type": "text/event-stream" } }),
+      }),
+    });
+    assert.ok(runtime.ok);
+    const { input, calls } = createHarness();
+    input.runtime = runtime.value;
+    input.previewText = true;
+    input.activity = createChatActivity(false);
+    input.tools = {};
+    assert.deepEqual(await collect(input), [
+      "waiting", ...reasoning ? ["thinking", "waiting"] : [], "writing",
+    ]);
+    assert.equal(calls.completions[0].text, "Hello");
+  }
+});
+
+test("a quick lookup stays on the base cue before the next step writes an exercise", async () => {
   const { input, calls } = live(MockLanguageModelV4, [[
     { type: "tool-call", toolCallId: "PRIVATE_CALL", toolName: "list_phrases", input: "{}" },
     finish("tool-calls"),
@@ -77,13 +109,13 @@ test("only executing tools report activity and the next step can write an exerci
     annotations: { readOnlyHint: true },
     run: async () => ({ ok: true, data: { items: ["PRIVATE_CARD"] } }),
   }], { execute: task => task.run() }, undefined, undefined, input.activity.onTool);
-  assert.deepEqual(await collect(input), ["waiting", "vocabulary", "waiting", "writing", "exercise", "finishing"]);
+  assert.deepEqual(await collect(input), ["waiting", "writing", "exercise"]);
   assert.equal(calls.completions[0].text, "Try this.\n" + opening + "exercise source\n```");
 });
 
 test("feedback, tools, generic fallback and cancellation are local to the attempt", async () => {
   const { input } = live(MockLanguageModelV4, [textChunks("Well done!")], true);
-  assert.deepEqual(await collect(input), ["checking", "writing", "finishing"]);
+  assert.deepEqual(await collect(input), ["checking", "writing"]);
   const activity = createChatActivity(false);
   const phases = [];
   activity.connect(phase => phases.push(phase));
@@ -93,10 +125,29 @@ test("feedback, tools, generic fallback and cancellation are local to the attemp
   activity.onTool(null);
   activity.disconnect();
   activity.text("late");
-  assert.deepEqual(phases, ["waiting", "progress", "waiting", "tool", "waiting"]);
+  assert.deepEqual(phases, ["waiting"]);
   assert.equal(isChatActivity("a_new_action"), false);
   assert.equal(isChatActivity({ data: "progress" }), false);
   assert.equal(isChatActivity("__proto__"), false);
+});
+
+test("only imports with possible translation or multiple batches interrupt the base cue", () => {
+  const activity = createChatActivity(false);
+  const phases = [];
+  activity.connect(phase => phases.push(phase));
+  const card = { text: "example", translation: "пример" };
+  for (const phrases of [[card], [{ text: "" }], Array(10).fill(card)]) {
+    activity.onTool("add_phrases", { phrases });
+    activity.onTool(null);
+  }
+  assert.deepEqual(phases, ["waiting"]);
+  for (const phrases of [[{ text: "example" }], Array(11).fill(card)]) {
+    activity.onTool("add_phrases", { phrases });
+    activity.onTool(null);
+    activity.onTool("list_phrases");
+    activity.onTool(null);
+  }
+  assert.deepEqual(phases, ["waiting", "tool", "waiting", "tool", "waiting"]);
 });
 
 test("no work is announced for replayed, rejected or over-budget calls", async () => {
@@ -122,6 +173,7 @@ test("only a complete opening line starts an exercise, independent of chunk boun
       assert.equal(events.includes("exercise"), split === opening.length);
       activity.text(opening.slice(split) + "source");
       assert.equal(events.at(-1), "exercise");
+      if (!prefix) assert.deepEqual(events, ["waiting", "exercise"]);
       activity.text("\n``");
       activity.text("`\nMore text");
       assert.equal(events.at(-1), "writing");
@@ -147,7 +199,7 @@ test("the first exercise line can follow a tool step that also contained prose",
   activity.step();
   activity.text("   ");
   activity.text(" " + opening);
-  assert.deepEqual(phases, ["waiting", "writing", "vocabulary", "waiting", "exercise"]);
+  assert.deepEqual(phases, ["waiting", "writing", "waiting", "exercise"]);
 });
 
 test("a broken listener cannot block a tool run or trigger a second attempt", async () => {
@@ -155,10 +207,10 @@ test("a broken listener cannot block a tool run or trigger a second attempt", as
   let count = 0;
   activity.connect(phase => { if (phase === "tool") throw new Error("Disconnected"); });
   const tools = createAiChatTools([{
-    name: "new_action", inputSchema: z.strictObject({}), annotations: { readOnlyHint: false },
+    name: "add_phrases", inputSchema: z.strictObject({ phrases: z.array(z.object({ text: z.string() })) }), annotations: { readOnlyHint: false },
     run: async () => ({ ok: true, data: { count: ++count } }),
   }], { execute: task => task.run() }, undefined, undefined, activity.onTool);
-  assert.deepEqual(await tools.new_action.execute({}, { toolCallId: "one" }), { ok: true, count: 1 });
+  assert.deepEqual(await tools.add_phrases.execute({ phrases: [{ text: "example" }] }, { toolCallId: "one" }), { ok: true, count: 1 });
   assert.equal(count, 1);
 });
 
@@ -169,8 +221,8 @@ test("a stopped stream detaches even while an operation is pending", async () =>
   const reader = startAiChatGeneration(input).getReader();
   assert.equal((await reader.read()).value.type, "start");
   assert.equal((await reader.read()).value.data, "waiting");
-  input.activity.onTool("list_phrases");
-  assert.equal((await reader.read()).value.data, "vocabulary");
+  input.activity.onTool("add_phrases", { phrases: [{ text: "example" }] });
+  assert.equal((await reader.read()).value.data, "tool");
   await reader.cancel();
   await source.writable.close().catch(() => undefined);
   input.activity.onTool(null);

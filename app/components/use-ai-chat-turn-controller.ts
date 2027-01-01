@@ -98,7 +98,7 @@ export function useAiChatTurnController({
   }
 
   return {
-    activity: cancelling ? null : activity ?? (status === "submitted" ? "waiting" : null),
+    activity: cancelling || !busy ? null : activity ?? "waiting",
     activeTurnId: activeClientMessageIdState,
     cancelling,
     error,

@@ -18,11 +18,11 @@ Run `npm ci`, then `node scripts/preview-chat-activity.mjs`. Open the generated 
 
 | Change | Edit |
 | --- | --- |
-| New vocabulary lookup | Map the registered tool name in `toolActivity`. Unmapped shared tools use the hammer automatically. |
-| Another joke | Add the key to all [catalogs](../../../locales) and append it to the phase array. The first entry is the accessible label. |
+| New tool | Short and unclassified work keeps the base profile. Opt in potentially sustained work in `toolActivity` at execution time. Emit only the public code. |
+| Another joke | Add the key to all [catalogs](../../../locales) and append it to the phase array. Keep at least one entry. The first entry is the accessible label. The sampler and rotation tests use the array length. |
 | New phase | Add a public code and an observable start and end in the reporter. Supply a label set, drawing, motion and a [preview option](../../../scripts/preview-chat-activity.mjs). Both UI registries require every code at compile time. |
 | New model using the same SDK | Reuse the reporter. Run the existing cases with and without optional events. Model selection belongs to the runtime. |
-| Different streaming API | Adapt its step, text and optional reasoning boundaries to the reporter. Keep execution hooks inside the application runner and persistence hook. Preserve the existing public protocol. |
+| Different streaming API | Adapt its step, text and optional reasoning boundaries to the reporter. Keep execution hooks inside the application runner. Preserve the existing public protocol. |
 
 ## Integration Points
 

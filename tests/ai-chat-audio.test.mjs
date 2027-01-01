@@ -5,7 +5,7 @@ import { buildAiChatPrompt } from "../lib/ai-chat/prompts/vocabulary-practice.ts
 import { pastExerciseMessage } from "../lib/ai-chat/exercise/instructions.ts";
 import { latestExerciseSource } from "../lib/ai-chat/exercise/history.ts";
 import { createFixture } from "./helpers/learner-repositories.mjs";
-import { splitAudio, voices, readVoice, markedTranscript } from "../lib/chat-audio/contract.ts";
+import { splitAudio, voices, readVoice, markedTranscript, resolvePassage } from "../lib/chat-audio/contract.ts";
 
 const preference = { voice: "bm_george", speed: 0.9 };
 const audio = { ...preference, text: "Time to figure out the time.", words: ["figure out", "time"] };
@@ -22,6 +22,8 @@ test("only capable clients opt into the audio contract and never choose the stor
   assert.equal(voices.length, 28);
   for (const id of voices) assert.ok(prompt.includes(id));
   assert.ok(prompt.includes(JSON.stringify(preference)));
+  assert.match(prompt, /Always include both voice and speed.*even when using the current default/);
+  assert.match(prompt, /learner.s device generates the audio.*Never claim.*already ready/);
   assert.doesNotMatch(buildAiChatPrompt({ ...input, audio: preference, exerciseFeedback: true }).system, /af_heart/);
 });
 
@@ -63,6 +65,48 @@ test("audio is independently valid alone, with an exercise, and in the latest re
   assert.deepEqual(JSON.parse(latestExerciseSource([reply("a", source), reply("b", '{"restyle":{}}')])).audio, audio);
   assert.deepEqual(markedTranscript(audio.text, audio.words).filter(x => x.mark).map(x => x.text), ["Time", "figure out", "time"]);
   assert.deepEqual(markedTranscript("timeless", ["time"]), [{ text: "timeless", mark: false }]);
+});
+
+test("saved listening passages fill only missing parameters, independently of the current preference", () => {
+  const passage = { text: audio.text, words: audio.words };
+  for (const supplied of [{}, { voice: preference.voice }, { speed: preference.speed }, preference]) {
+    const source = JSON.stringify({ audio: { ...passage, ...supplied } });
+    const saved = latestExerciseSource([{
+      id: "a", role: "assistant", clientMessageId: "a", content: "```unmumble-v1\n" + source + "\n```",
+    }]);
+    assert.deepEqual(splitAudio(saved), {
+      audio: { ...passage, voice: "af_heart", speed: 1, ...supplied }, exercise: null,
+    });
+  }
+  const sections = [{ fields: [{ type: "text", text: "What happened?" }] }];
+  const mixed = splitAudio(JSON.stringify({ audio: passage, sections }));
+  assert.deepEqual(mixed.audio, { ...passage, voice: "af_heart", speed: 1 });
+  assert.deepEqual(JSON.parse(mixed.exercise), { sections });
+});
+
+test("new passages inherit only absent fields from the supplied voice preference", () => {
+  const passage = { text: audio.text };
+  for (const supplied of [{}, { voice: "bf_emma" }, { speed: 1.1 }, { voice: "af_heart", speed: 1 }]) {
+    assert.deepEqual(resolvePassage({ ...passage, ...supplied }, preference), { ...passage, ...preference, ...supplied });
+  }
+  for (const patch of [
+    { voice: undefined }, { speed: undefined }, { voice: null }, { speed: null },
+    { speed: "1" }, { speed: 0 }, { voice: "unknown" }, { extra: true },
+  ]) assert.equal(resolvePassage({ ...passage, ...patch }, preference), undefined);
+  for (const action of [{ samples: ["bf_emma"], speed: 1 }, { reset: true }, preference, null]) {
+    assert.equal(resolvePassage(action, preference), undefined);
+  }
+});
+
+test("missing passage parameters never relax voice settings, sample or reset validation", () => {
+  for (const value of [
+    { voice: "af_heart" }, { speed: 1 }, { samples: ["af_heart"] }, { reset: true, speed: 1 },
+    { text: audio.text, voice: null }, { text: audio.text, speed: "1" }, { text: audio.text, samples: ["af_heart"] },
+  ]) {
+    const source = JSON.stringify({ audio: value });
+    assert.deepEqual(splitAudio(source), { exercise: source });
+    assert.equal(readVoice(JSON.stringify(value)), null);
+  }
 });
 
 test("untrusted attachments cannot select a URL, run code, render non-English scripts, or write a preference", () => {

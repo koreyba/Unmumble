@@ -243,12 +243,13 @@ export async function prepareAiChatGeneration(
     const tools = feedback ? {} : dependencies.createTools(
       sharedTools, executor, input.timeZone, omittedExercises ? latestExerciseSource(history) : undefined,
     );
+    const audio = input.supportsChatAudio && !feedback ? chat.chatVoice ?? defaultVoice : undefined;
     const prompt = dependencies.buildPrompt({
       exerciseFeedback: feedback,
       omittedExercises,
       explanationLanguage: chat.explanationLanguage,
       preferredName: chat.preferredName,
-      ...(input.supportsChatAudio ? { audio: chat.chatVoice ?? defaultVoice } : {}),
+      ...(audio ? { audio } : {}),
       targets: practiceContext,
       history: messages.filter(message => message.content.length > 0),
       currentUserMessage: feedback ? feedbackRequest(turn.user.content, task) : turn.user.content,
@@ -267,6 +268,7 @@ export async function prepareAiChatGeneration(
       });
       const stream = dependencies.startGeneration({
         prompt,
+        audio,
         tools,
         pendingAssistant: { id: turn.assistant.id },
         runtime: runtime.value,

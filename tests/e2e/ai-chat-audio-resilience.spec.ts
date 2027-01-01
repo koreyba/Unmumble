@@ -4,11 +4,12 @@ import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
 test.use({ serviceWorkers: "block" });
 const url = "/chat?chat=chat-1&view=focus";
 const passage = "A bird flew over a river.";
+const recording = "Listen.\n```unmumble-v1\n" + JSON.stringify({ audio: { text: passage, voice: "af_heart", speed: 1 } }) + "\n```";
 
-async function open(page: Page, mode: string, count = 1) {
+async function open(page: Page, mode: string, count = 1, content = recording) {
   const messages = Array.from({ length: count }, (_, i) => chatMessage({
     id: "m-" + i, sequence: i + 1, role: "assistant", clientMessageId: "c-" + i, status: "complete",
-    content: "Listen.\n```unmumble-v1\n" + JSON.stringify({ audio: { text: passage, voice: "af_heart", speed: 1 } }) + "\n```",
+    content,
   }));
   await mockAuthenticatedChat(page, () => chatDetail(messages));
   await page.addInitScript(initial => {
@@ -39,8 +40,9 @@ async function open(page: Page, mode: string, count = 1) {
       if (localStorage.mode === "quota") throw new DOMException("Full", "QuotaExceededError");
       localStorage.mode = "ready";
     }
-    export async function synthesize({signal}) {
+    export async function synthesize({text, voice, speed, signal}) {
       count("generations");
+      localStorage.synthesized = JSON.stringify({ text, voice, speed });
       if (localStorage.mode === "generating") return new Promise((_, reject) => {
         signal.addEventListener("abort", () => { count("aborts"); reject(signal.reason); });
       });
@@ -55,6 +57,40 @@ const counters = (page: Page) => page.evaluate(() => ({
   installs: Number(localStorage.installs || 0), generations: Number(localStorage.generations || 0),
   opens: Number(sessionStorage.dbOpens || 0),
 }));
+
+test("a saved passage without voice or speed survives reload and uses Heart on explicit install", async ({ page }) => {
+  const words = [
+    "wake up", "get up", "put on", "head out", "pick up", "drop off", "stop by", "look for",
+    "run into", "catch up", "set up", "hand out", "pack up", "go back", "take off", "lie down",
+  ];
+  const text = "I wake up, get up, put on my coat and head out. I pick up the mail and drop off a parcel. " +
+    "I stop by the park to look for my team. I run into a friend and we catch up. " +
+    "We set up a table, hand out maps and pack up. I go back home, take off my coat and lie down.";
+  const followUp = "Which phrasal verbs did you hear?";
+  const content = "Listen first.\n\n```unmumble-v1\n" + JSON.stringify({ audio: { text, words } }) + "\n```\n\n" + followUp;
+  let requests = 0;
+  await page.route("**/api/ai/chats/*/messages", route => { requests++; return route.abort(); });
+  await open(page, "missing", 1, content);
+  const install = page.getByRole("region", { name: "Voice model" }).getByRole("button", { name: "Download voice model" });
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    await expect(page.getByText(followUp)).toBeVisible();
+    await expect(page.getByRole("region", { name: "Interactive exercise" })).toHaveCount(0);
+    await expect(page.locator(".chat-exercise [role=alert]")).toHaveCount(0);
+    await expect(install).toBeVisible();
+    expect(await counters(page)).toMatchObject({ installs: 0, generations: 0 });
+  }
+  await install.click();
+  const player = page.getByRole("region", { name: "Listening passage" });
+  await expect(player.locator("audio[controls]")).toBeVisible();
+  await expect(player.locator(".speech-voice")).toHaveText(/Heart .* 1×/);
+  expect(await page.evaluate(() => JSON.parse(localStorage.synthesized))).toEqual({ text, voice: "af_heart", speed: 1 });
+  await player.locator("summary").click();
+  await expect(player.locator("details p")).toHaveText(text);
+  await expect(player.locator("mark")).toHaveText(words);
+  expect(await counters(page)).toMatchObject({ installs: 1, generations: 1 });
+  expect(requests).toBe(0);
+});
 
 for (const mode of ["broken", "pending"]) {
   test("model state " + mode + " leaves text available and supports manual retry", async ({ page }) => {

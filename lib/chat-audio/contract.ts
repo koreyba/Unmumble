@@ -18,13 +18,18 @@ const passage = preferenceSchema.extend({
   text: english.max(1600),
   words: z.array(english.max(80)).max(30).optional(),
 });
-const attachment = z.union([
-  passage,
+const voiceAction = z.union([
   z.strictObject({ samples: z.array(voice).min(1).max(3), speed }),
   z.strictObject({ reset: z.literal(true) }),
 ]);
-export type AudioAttachment = z.infer<typeof attachment>;
 export type AudioPassage = z.infer<typeof passage>;
+export type AudioAttachment = AudioPassage | z.infer<typeof voiceAction>;
+
+export function resolvePassage(value: unknown, fallback: VoicePreference): AudioPassage | undefined {
+  if (!value || typeof value !== "object" || !Object.hasOwn(value, "text")) return undefined;
+  // Explicit values must pass validation, even when the caller provides defaults.
+  return passage.safeParse({ voice: fallback.voice, speed: fallback.speed, ...value }).data;
+}
 
 export function readVoice(value: string | null) {
   if (!value) return null;
@@ -40,9 +45,9 @@ export function splitAudio(source: string): { audio?: AudioAttachment; exercise:
   try { json = JSON.parse(source); } catch { return ordinary; }
   if (!Object.hasOwn(json, "audio")) return ordinary;
   const { audio, ...rest } = json;
-  const result = attachment.safeParse(audio);
-  if (!result.success) return ordinary;
-  return { audio: result.data, exercise: Object.keys(rest).length ? JSON.stringify(rest) : null };
+  const resolved = resolvePassage(audio, defaultVoice) ?? voiceAction.safeParse(audio).data;
+  if (!resolved) return ordinary;
+  return { audio: resolved, exercise: Object.keys(rest).length ? JSON.stringify(rest) : null };
 }
 
 export function markedTranscript(text: string, words: readonly string[] = []) {

@@ -67,6 +67,7 @@ export function startAiChatGeneration(
       const configuredModel = normalizeModelId(input.runtime.provenance.model, "unknown");
       const telemetry = input.runtime.normalizeTelemetry(steps || []);
       await finalizeOnce(async () => {
+        input.activity?.finishing();
         const committed = await input.repository.completePendingAssistant({
           assistantId: input.pendingAssistant.id,
           text: normalizedText.value,
@@ -110,7 +111,7 @@ export function startAiChatGeneration(
   });
 
   const uiStream = dependencies.toUIMessageStream({
-    stream: publicAiChatProviderStream(result.stream, () => savedAnswer, input.previewText === true),
+    stream: publicAiChatProviderStream(result.stream, () => savedAnswer, input.previewText === true, input.activity),
     generateMessageId: () => input.pendingAssistant.id,
     onError: (error) => input.runtime.mapFailure(error).code,
     sendReasoning: false,
@@ -126,5 +127,6 @@ export function startAiChatGeneration(
       AI_CHAT_ERROR_CODES.generationInterrupted,
       terminalTelemetry({ termination: "transport_disconnected" }),
     ),
+    input.activity,
   );
 }

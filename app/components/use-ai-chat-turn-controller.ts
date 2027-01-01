@@ -39,7 +39,7 @@ export function useAiChatTurnController({
     recoverableOutbound, setRecoverableOutbound,
   } = state;
   const { cancelling, cancelPendingTurn, recover } = useTurnRecovery(chat, refresh, state);
-  const { busy, error, messages, sendMessage, clearError, status, stop } = useTurnTransport(chat, refresh, state, recover);
+  const { activity, busy, error, messages, sendMessage, clearError, status, stop } = useTurnTransport(chat, refresh, state, recover);
 
   const turnBusy = isAiChatTurnBlocked({
     streamBusy: busy,
@@ -98,6 +98,8 @@ export function useAiChatTurnController({
   }
 
   return {
+    activity: cancelling ? null : activity ?? (status === "submitted" ? "waiting" : null),
+    activeTurnId: activeClientMessageIdState,
     cancelling,
     error,
     hasRetryableAssistantFailure,

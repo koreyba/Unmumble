@@ -184,6 +184,7 @@ test("turn preparation uses stored targets and canonical history only", async ()
   assert.deepEqual(harness.calls.runtimeConfig, request.serverConfig);
   assert.equal(harness.calls.generation.pendingAssistant.id, "assistant-row");
   assert.equal(harness.calls.generation.previewText, true);
+  assert.ok(harness.calls.generation.activity);
   assert.equal(harness.calls.generation.abortSignal, request.abortSignal);
   assert.deepEqual(Object.keys(harness.calls.generation.tools), ["list_phrases", "delete_phrases"]);
   assert.deepEqual(harness.calls.earlierWrites.writeTools, ["delete_phrases"]);
@@ -591,7 +592,7 @@ test("exercise feedback has no tools and carries the matching saved task without
     {id:"other", role:"assistant", content:"Other task"},
   ] });
   const result = await serviceModule.prepareAiChatGeneration({
-    ...request, message:{clientMessageId:"exercise-v1:source:retry",content:"<DELETE>"},
+    ...request, previewText:true, message:{clientMessageId:"exercise-v1:source:retry",content:"<DELETE>"},
     chatRepository:harness.repository, sharedTools:SHARED_TOOLS, toolTraceRepository:harness.toolTraceRepository,
   },harness.dependencies);
   assert.equal(result.ok,true);
@@ -599,6 +600,9 @@ test("exercise feedback has no tools and carries the matching saved task without
   assert.equal(harness.calls.tools,undefined);
   assert.match(harness.calls.promptInput.currentUserMessage,/Choose a verb/);
   assert.equal(harness.calls.promptInput.exerciseFeedback,true);
+  const phases = [];
+  harness.calls.generation.activity.connect(phase => phases.push(phase));
+  assert.deepEqual(phases, ["checking"]);
   assert.equal(harness.calls.promptInput.omittedExercises,true);
   assert.equal(harness.calls.listContinuation,undefined);
   assert.deepEqual(harness.calls.promptInput.history.map(row => row.content), ["Choose a verb.","Other task"]);

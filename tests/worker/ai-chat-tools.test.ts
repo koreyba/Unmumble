@@ -94,10 +94,12 @@ function script(replies: Reply[]) {
   return model;
 }
 
-async function send(clientMessageId: string, extra: Record<string, unknown> = {}) {
+async function send(clientMessageId: string, extra: Record<string, unknown> = {}, live = false) {
   const response = await POST(new Request(`${origin}/api/ai/chats/${chatId}/messages`, {
     method: "POST",
-    headers: { [AUTHENTICATED_USER_HEADER]: encodeUserContext(user), origin, "content-type": "application/json" },
+    headers: { [AUTHENTICATED_USER_HEADER]: encodeUserContext(user), origin, "content-type": "application/json",
+      ...(live ? { Accept: "text/event-stream" } : {}),
+    },
     body: JSON.stringify({ clientMessageId, content: "Проверь меня.", ...extra }),
   }), { params: Promise.resolve({ chatId }) });
   const body = await response.text();
@@ -111,6 +113,24 @@ async function send(clientMessageId: string, extra: Record<string, unknown> = {}
   `).bind(chatId).all<{ tool_name: string; status: string; args_json: string; result_json: string }>();
   return { answer, calls: calls.results, body };
 }
+
+it("streams transient actions through the real route and keeps the saved reply clean", async () => {
+  const text = "Try this.\n```unmumble-v1\n{}\n```";
+  script([[{ toolName: "list_phrases", input: { limit: 1 } }], text]);
+  const { body, answer, calls } = await send("activity", {}, true);
+  expect(answer).toMatchObject({ status: "complete", content: text });
+  expect(calls).toHaveLength(1);
+  expect(body).not.toMatch(/list_phrases|card-\d|call-1-0|перевод/);
+  const phases = body.split("\n").filter(line => line.includes('"data-activity"'))
+    .map(line => JSON.parse(line.slice("data: ".length)));
+  expect(phases).toEqual(["waiting", "vocabulary", "waiting", "exercise", "finishing"]
+    .map(data => ({ type: "data-activity", data, transient: true })));
+  script(["Good choice."]);
+  const feedback = await send("exercise-v1:" + answer!.id + ":submission", { content: "My answer" }, true);
+  expect(feedback.body).toContain('"checking"');
+  script(["OK"]);
+  expect((await send("buffered")).body).not.toContain("data-activity");
+});
 
 it("uses the current account's name on every turn without adding it to messages or tools", async () => {
   async function changeName(name: string) {

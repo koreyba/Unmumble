@@ -18,13 +18,15 @@ import { aiChatUiMessageText, type AiChatClientDetail, type AiChatUiMetadata } f
 import { aiChatApiError } from "@/lib/ai-chat/client-http";
 import type { ChatDraft, UpdateDraft } from "@/lib/dictation/draft";
 import { useChatSelection } from "./ai-chat/use-chat-selection";
+import { activityCopy } from "@/lib/ai-chat/activity/copy";
+import { ActivityIndicator } from "./ai-chat/activity";
 import { useChatScroll } from "./ai-chat/use-chat-scroll";
 
 function generationStatusLabel(cancelling: boolean, status: string, waiting: boolean) {
-  if (cancelling) return "Stopping…";
-  if (status === "submitted") return "Thinking…";
-  if (status === "streaming") return "Responding…";
-  return waiting ? "Waiting…" : "Ready";
+  if (cancelling) return "chat.stopping";
+  if (status === "submitted") return "chat.preparing";
+  if (status === "streaming") return "chat.responding";
+  return waiting ? "chat.waiting" : "chat.ready";
 }
 
 function ThinkingIndicator() {
@@ -76,6 +78,8 @@ export function ChatConversation({
   const followLatest = useCallback(() => setFollowing("reply"), []);
   const { selection, setSelection, chooseText, dismissSelection } = useChatSelection(messageList);
   const {
+    activity,
+    activeTurnId,
     cancelling,
     messages,
     recoverableOutbound,
@@ -97,6 +101,10 @@ export function ChatConversation({
     onFollowLatest: followLatest,
     refresh,
   });
+
+  const indicator = activity && activeTurnId
+    ? <ActivityIndicator key={activity} activity={activity} turnId={activeTurnId} />
+    : null;
 
   // Messages that were already in the chat when it opened do not animate in.
   const [openingMessageIds] = useState(() => new Set(messages.map((message) => message.id)));
@@ -127,11 +135,12 @@ export function ChatConversation({
         </div>
         <Badge
           aria-live="polite"
+          data-inline={indicator ? true : undefined}
           className={`ai-chat-generation-status ${turnBusy ? "busy" : ""}`}
           role="status"
           tone={turnBusy ? "warning" : "success"}
         >
-          {t(generationStatusLabel(cancelling, status, waitingForResponse))}
+          {t(activity ? activityCopy[activity][0] : generationStatusLabel(cancelling, status, waitingForResponse))}
         </Badge>
       </header>
 
@@ -157,6 +166,7 @@ export function ChatConversation({
             const incoming = message.role === "assistant" && !message.metadata && readExercise(content);
             const text = exercise?.intro ?? (incoming ? incoming.intro : content);
             const failed = message.metadata?.status === "failed";
+            const liveIndicator = message.role === "assistant" && message === messages.at(-1) && !failed && indicator;
             let body: ReactNode = null;
             if (text) {
               body = (
@@ -185,7 +195,7 @@ export function ChatConversation({
                   />
                 </div>
               );
-            } else if (!failed && !exercise) {
+            } else if (!failed && !exercise && !liveIndicator) {
               body = <ThinkingIndicator />;
             }
             return (
@@ -196,6 +206,7 @@ export function ChatConversation({
                 <span className="ai-chat-message-role">{message.role === "user" ? t("chat.you") : "Unmumble AI"}</span>
                 {message.role === "user" && isExerciseAnswer(message.id) && <strong>{t("exercise.response")}</strong>}
                 {body}
+                {liveIndicator}
                 {exercise?.source && (
                   <ChatExercise
                     active={active === message.id}
@@ -230,7 +241,7 @@ export function ChatConversation({
           {status === "submitted" && messages[messages.length - 1]?.role === "user" && (
             <article className="ai-chat-message assistant ai-chat-message-enter">
               <span className="ai-chat-message-role">Unmumble AI</span>
-              <ThinkingIndicator />
+              {indicator ?? <ThinkingIndicator />}
             </article>
           )}
         </div>

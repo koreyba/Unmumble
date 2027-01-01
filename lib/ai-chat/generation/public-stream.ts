@@ -1,4 +1,5 @@
-import type { TextStreamPart, ToolSet } from "ai";
+import type { TextStreamPart, ToolSet, UIMessageChunk } from "ai";
+import type { ChatActivityReporter } from "../activity/server.ts";
 
 function publicTokenCount(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
@@ -10,6 +11,7 @@ export function publicAiChatProviderStream(
   stream: ReadableStream<TextStreamPart<ToolSet>>,
   savedAnswer: () => string | undefined,
   previewText: boolean,
+  activity?: ChatActivityReporter,
 ) {
   let finish: Extract<TextStreamPart<ToolSet>, { type: "finish" }> | undefined;
   const id = "text-1";
@@ -27,11 +29,17 @@ export function publicAiChatProviderStream(
         case "start":
           controller.enqueue({ type: "start" });
           return;
+        case "reasoning-start":
+        case "reasoning-end":
+          activity?.reasoning(part.type === "reasoning-start");
+          return;
         case "start-step":
+          activity?.step();
           stepStarted = false;
           pending = "";
           return;
         case "text-delta": {
+          activity?.text(part.text);
           if (!preview) return;
           // Match the saved answer's per-step trim and newlines. Hold trailing
           // whitespace, split backticks and any exercise source until committed.
@@ -104,23 +112,36 @@ export function publicAiChatProviderStream(
   }));
 }
 
-export function withConsumerCancellation<Chunk>(
-  stream: ReadableStream<Chunk>,
+export function withConsumerCancellation(
+  stream: ReadableStream<UIMessageChunk>,
   onCancelStart: () => void,
   onCancel: () => Promise<void>,
+  activity?: ChatActivityReporter,
 ) {
   const reader = stream.getReader();
-  return new ReadableStream<Chunk>({
+  return new ReadableStream<UIMessageChunk>({
     async pull(controller) {
       try {
         const next = await reader.read();
-        if (next.done) controller.close();
-        else controller.enqueue(next.value);
+        if (next.done) {
+          activity?.disconnect();
+          return controller.close();
+        }
+        const chunk = next.value;
+        if (chunk.type === "finish" || chunk.type === "error" || chunk.type === "abort") {
+          activity?.disconnect();
+        }
+        controller.enqueue(chunk);
+        if (chunk.type === "start") {
+          activity?.connect(data => controller.enqueue({ type: "data-activity", data, transient: true }));
+        }
       } catch (error) {
+        activity?.disconnect();
         controller.error(error);
       }
     },
     async cancel(reason) {
+      activity?.disconnect();
       onCancelStart();
       const sourceCancellation = reader.cancel(reason).catch(() => undefined);
       const terminalCancellation = onCancel();

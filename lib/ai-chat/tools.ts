@@ -76,6 +76,7 @@ export function createAiChatTools(
   executor: ReturnType<typeof createAiChatToolExecutor>,
   timeZone?: string,
   exerciseSource?: string,
+  onTool?: (name: string | null) => void,
 ): ToolSet {
   let calls = 0;
   let editing = false;
@@ -102,7 +103,14 @@ export function createAiChatTools(
             providerToolCallId: toolCallId,
             toolName: shared.name,
             args: input,
-            run: () => runTool(shared, input),
+            run: async () => {
+              onTool?.(shared.name);
+              try {
+                return await runTool(shared, input);
+              } finally {
+                onTool?.(null);
+              }
+            },
           });
         });
         queue = queued.catch(() => undefined);

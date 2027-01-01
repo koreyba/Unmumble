@@ -194,7 +194,7 @@ body:has(.site-navigation[data-focus]):has(.ai-chat-shell[data-chat-state="signe
     .ai-chat-conversation-header h2,
     .ai-chat-composer-dialog > header h2 { font-size: 18px; }
     .ai-chat-generation-status.busy { grid-area: title; align-self: end; padding-bottom: 3px; font-size: 11px; }
-    .ai-chat-conversation-header:has(.busy) .ai-chat-conversation-title { align-self: start; padding-top: 6px; }
+    .ai-chat-conversation-header:has(.busy:not([data-inline])) .ai-chat-conversation-title { align-self: start; padding-top: 6px; }
     .ai-chat-messages { gap: 20px; padding: 18px 0; }
     .ai-chat-message.user { padding: 10px 14px; }
     [data-feedback-widget] { top: 6px; }

@@ -17,17 +17,25 @@ import { ReportReply } from "@/app/components/report-reply";
 import { InteractiveEnglishText } from "@/app/components/interactive-english-text";
 import { Badge, Button, EmptyState, IconButton, Notice } from "@/app/components/ui";
 import { useAiChatTurnController, type AiChatRefreshOptions } from "@/app/components/use-ai-chat-turn-controller";
-import { aiChatUiMessageText, type AiChatClientDetail, type AiChatUiMetadata } from "@/lib/ai-chat/client";
+import { aiChatUiMessageText, type AiChatClientDetail, type AiChatUiMessage, type AiChatUiMetadata } from "@/lib/ai-chat/client";
 import { aiChatApiError } from "@/lib/ai-chat/client-http";
 import type { ChatDraft, UpdateDraft } from "@/lib/dictation/draft";
 import { useChatSelection } from "./ai-chat/use-chat-selection";
+import { createActivityRotation } from "@/lib/ai-chat/activity/rotation";
+import { ActivityIndicator } from "./ai-chat/activity";
 import { useChatScroll } from "./ai-chat/use-chat-scroll";
 
+// The placeholder and the streamed reply share the same user message.
+function rowKey(message: AiChatUiMessage, previous?: AiChatUiMessage) {
+  if (message.role === "assistant" && previous?.role === "user") return "reply:" + previous.id;
+  return message.role + ":" + message.id;
+}
+
 function generationStatusLabel(cancelling: boolean, status: string, waiting: boolean) {
-  if (cancelling) return "Stopping…";
-  if (status === "submitted") return "Thinking…";
-  if (status === "streaming") return "Responding…";
-  return waiting ? "Waiting…" : "Ready";
+  if (cancelling) return "chat.stopping";
+  if (status === "submitted") return "chat.preparing";
+  if (status === "streaming") return "chat.responding";
+  return waiting ? "chat.waiting" : "chat.ready";
 }
 
 function ThinkingIndicator() {
@@ -82,6 +90,8 @@ export function ChatConversation({
   const followLatest = useCallback(() => setFollowing("reply"), []);
   const { selection, setSelection, chooseText, dismissSelection } = useChatSelection(messageList);
   const {
+    activity,
+    activeTurnId,
     cancelling,
     freshReplyId,
     messages,
@@ -106,6 +116,17 @@ export function ChatConversation({
     refresh,
   });
 
+  const [rotation] = useState(() => createActivityRotation());
+  const indicator = activity && activeTurnId
+    ? <ActivityIndicator key={activeTurnId} activity={activity} rotation={rotation} />
+    : null;
+
+  // Keep the same reply row while the stream assigns its message ID. The
+  // placeholder is local to rendering and never enters history or transport.
+  const rows: AiChatUiMessage[] = (status === "submitted" || status === "streaming") && messages.at(-1)?.role === "user"
+    ? [...messages, { id: "pending", role: "assistant", parts: [] }]
+    : messages;
+
   // Messages that were already in the chat when it opened do not animate in.
   const [openingMessageIds] = useState(() => new Set(messages.map((message) => message.id)));
   // Only saved assistant messages can start a worker. Keep one session per conversation.
@@ -121,7 +142,8 @@ export function ChatConversation({
   });
 
   return (
-    <section className="ai-chat-conversation" aria-label={t("chat.conversation", { title: chat.title })}>
+    <section className="ai-chat-conversation" data-turn-busy={turnBusy || undefined}
+      aria-label={t("chat.conversation", { title: chat.title })}>
       <header className="ai-chat-conversation-header">
         <Button
           aria-controls="ai-chat-sidebar"
@@ -136,14 +158,16 @@ export function ChatConversation({
           <span className="ai-chat-conversation-label">{t("chat.vocabulary")}</span>
           <h2>{chat.title}</h2>
         </div>
-        <Badge
-          aria-live="polite"
-          className={`ai-chat-generation-status ${turnBusy ? "busy" : ""}`}
-          role="status"
-          tone={turnBusy ? "warning" : "success"}
-        >
-          {t(generationStatusLabel(cancelling, status, waitingForResponse))}
-        </Badge>
+        {!indicator && (
+          <Badge
+            aria-live="polite"
+            className={`ai-chat-generation-status ${turnBusy ? "busy" : ""}`}
+            role="status"
+            tone={turnBusy ? "warning" : "success"}
+          >
+            {t(generationStatusLabel(cancelling, status, waitingForResponse))}
+          </Badge>
+        )}
       </header>
 
       <div className="ai-chat-log">
@@ -162,13 +186,17 @@ export function ChatConversation({
               icon={<SparkleIcon />}
               title={t("chat.lead")}
             />
-          ) : messages.map((message) => {
+          ) : rows.map((message, index) => {
+            const previous = rows[index - 1];
             const content = aiChatUiMessageText(message);
             const exercise = message.role === "assistant" ? exercises.get(message.id) : null;
             const attachment = attachments.get(message.id);
             const incoming = message.role === "assistant" && !message.metadata && readExercise(content);
             const text = exercise?.intro ?? (incoming ? incoming.intro : content);
             const failed = message.metadata?.status === "failed";
+            // The SDK can publish "submitted" before the throttled list includes this turn.
+            const liveIndicator = message.role === "assistant" && message === rows.at(-1) && !failed
+              && previous?.role === "user" && previous.id === activeTurnId && indicator;
             let body: ReactNode = null;
             if (text) {
               body = (
@@ -197,17 +225,18 @@ export function ChatConversation({
                   />
                 </div>
               );
-            } else if (!failed && !exercise && !savedReplyCheck && message === messages.at(-1)) {
+            } else if (!failed && !exercise && !savedReplyCheck && !liveIndicator && message === rows.at(-1)) {
               body = <ThinkingIndicator />;
             }
             return (
               <article
                 className={`ai-chat-message ${message.role}${openingMessageIds.has(message.id) ? "" : " ai-chat-message-enter"}`}
-                key={message.id}
+                key={rowKey(message, previous)}
               >
                 <span className="ai-chat-message-role">{message.role === "user" ? t("chat.you") : "Unmumble AI"}</span>
                 {message.role === "user" && isExerciseAnswer(message.id) && <strong>{t("exercise.response")}</strong>}
                 {body}
+                {liveIndicator}
                 {attachment?.audio && (
                   <ChatAudioCard
                     audio={attachment.audio}
@@ -248,12 +277,6 @@ export function ChatConversation({
               </article>
             );
           })}
-          {status === "submitted" && messages[messages.length - 1]?.role === "user" && (
-            <article className="ai-chat-message assistant ai-chat-message-enter">
-              <span className="ai-chat-message-role">Unmumble AI</span>
-              <ThinkingIndicator />
-            </article>
-          )}
         </div>
         {!following && (
           <IconButton className="ai-chat-jump-latest" label={t("chat.jump")} onClick={jumpToBottom} pill>

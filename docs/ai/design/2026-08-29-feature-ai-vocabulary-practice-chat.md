@@ -324,6 +324,7 @@ persistence. Older clients receive only the saved answer.
 Provider stream data passes through a public allowlist: start, remapped text
 start/delta/end, sanitized finish, stable error, and abort. Tool, reasoning, source,
 file, custom, step, raw, request, warning, and provider metadata chunks are dropped.
+The Worker adds [transient activity codes](2027-01-01-feature-chat-activity.md) to live replies after filtering. The client keeps them outside message history.
 Provider 429 maps to `provider_rate_limited`; other upstream failures expose only
 stable public codes.
 

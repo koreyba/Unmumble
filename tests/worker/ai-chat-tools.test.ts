@@ -94,10 +94,12 @@ function script(replies: Reply[]) {
   return model;
 }
 
-async function send(clientMessageId: string, extra: Record<string, unknown> = {}) {
+async function send(clientMessageId: string, extra: Record<string, unknown> = {}, live = false) {
   const response = await POST(new Request(`${origin}/api/ai/chats/${chatId}/messages`, {
     method: "POST",
-    headers: { [AUTHENTICATED_USER_HEADER]: encodeUserContext(user), origin, "content-type": "application/json" },
+    headers: { [AUTHENTICATED_USER_HEADER]: encodeUserContext(user), origin, "content-type": "application/json",
+      ...(live ? { Accept: "text/event-stream" } : {}),
+    },
     body: JSON.stringify({ clientMessageId, content: "Проверь меня.", ...extra }),
   }), { params: Promise.resolve({ chatId }) });
   const body = await response.text();
@@ -111,6 +113,42 @@ async function send(clientMessageId: string, extra: Record<string, unknown> = {}
   `).bind(chatId).all<{ tool_name: string; status: string; args_json: string; result_json: string }>();
   return { answer, calls: calls.results, body };
 }
+
+function expectActivities(body: string, expected: string[]) {
+  const phases = body.split("\n").filter(line => line.includes('"data-activity"'))
+    .map(line => JSON.parse(line.slice("data: ".length)));
+  expect(phases).toEqual(expected.map(data => ({ type: "data-activity", data, transient: true })));
+}
+
+it("streams transient actions through the real route and keeps the saved reply clean", async () => {
+  const text = "Try this.\n```unmumble-v1\n{}\n```";
+  script([[{ toolName: "list_phrases", input: { limit: 1 } }], text]);
+  const { body, answer, calls } = await send("activity", {}, true);
+  expect(answer).toMatchObject({ status: "complete", content: text });
+  expect(calls).toHaveLength(1);
+  expect(body).not.toMatch(/list_phrases|card-\d|call-1-0|перевод/);
+  expectActivities(body, ["waiting", "exercise"]);
+  script(["Good choice."]);
+  const feedback = await send("exercise-v1:" + answer!.id + ":submission", { content: "My answer" }, true);
+  expectActivities(feedback.body, ["checking", "writing"]);
+  script(["OK"]);
+  expect((await send("buffered")).body).not.toContain("data-activity");
+});
+
+it("keeps one base signal for quick calls and returns to it after a multi-batch import", async () => {
+  const phrases = Array.from({ length: 11 }, (_, i) => ({ text: "example " + i, translation: "пример " + i }));
+  script([
+    [{ toolName: "list_phrases", input: { limit: 1 } }, { toolName: "get_vocabulary_stats", input: {} }],
+    [{ toolName: "add_phrases", input: { phrases } }],
+    [{ toolName: "list_examples", input: {} }],
+    "Done.",
+  ]);
+  const { body, calls, answer } = await send("import", {}, true);
+  expect(answer?.status).toBe("complete");
+  expect(calls.map(call => call.status)).toEqual(Array(4).fill("succeeded"));
+  expectActivities(body, ["waiting", "tool", "waiting", "writing"]);
+  expect(body).not.toMatch(/add_phrases|example 1|пример/);
+});
 
 it("uses the current account's name on every turn without adding it to messages or tools", async () => {
   async function changeName(name: string) {
@@ -305,9 +343,10 @@ it("runs a review: finds due cards, recovers from bad calls and records the answ
     [{ toolName: "log_practice", input: { entries: [{ phraseId: "card-0", rating: "good" }] } }],
     "Верно, записал.",
   ]);
-  const { answer, calls } = await send("review", { timeZone: "Europe/Zagreb" });
+  const { answer, calls, body } = await send("review", { timeZone: "Europe/Zagreb" }, true);
 
   expect(answer).toMatchObject({ status: "complete", content: "Верно, записал.", error_code: null });
+  expectActivities(body, ["waiting", "writing"]);
   expect(calls.map(({ tool_name, status }) => [tool_name, status])).toEqual([
     ["get_phrase", "rejected"],
     ["get_review_candidates", "succeeded"],
@@ -415,7 +454,8 @@ it("reads the resolved last exercise only for a revision and ends tool access be
   await send("style");
   const revised = block({...task,theme:{radius:5},fields:[{type:"scale", label:"Confidence"}]});
   const edit = script([[{toolName:"read_last_exercise",input:{}}], revised]);
-  const result = await send("edit", {content:"Add a confidence rating to the same question."});
+  const result = await send("edit", {content:"Add a confidence rating to the same question."}, true);
+  expectActivities(result.body, ["waiting", "exercise"]);
   expect(result.answer).toMatchObject({status:"complete", content:revised});
   expect(result.calls).toEqual([]);
   const [before, after] = edit.doStreamCalls;

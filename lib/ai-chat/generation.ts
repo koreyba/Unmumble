@@ -135,7 +135,7 @@ export function startAiChatGeneration(
   });
 
   const uiStream = dependencies.toUIMessageStream({
-    stream: publicAiChatProviderStream(result.stream, () => savedAnswer, input.previewText === true),
+    stream: publicAiChatProviderStream(result.stream, () => savedAnswer, input.previewText === true, input.activity),
     generateMessageId: () => input.pendingAssistant.id,
     onError: (error) => input.runtime.mapFailure(error).code,
     sendReasoning: false,
@@ -151,5 +151,6 @@ export function startAiChatGeneration(
       AI_CHAT_ERROR_CODES.generationInterrupted,
       terminalTelemetry({ termination: "transport_disconnected" }),
     ),
+    input.activity,
   );
 }

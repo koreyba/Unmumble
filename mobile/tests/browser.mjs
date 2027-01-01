@@ -246,6 +246,45 @@ test("pulling down refreshes server changes on release and keeps the selected Pr
   assert.equal(page.url(), url);
 });
 
+test("pull to refresh cannot reload a live chat and returns after the reply", async t => {
+  const page = await packagedPhone(t);
+  const detail = chatDetail([]);
+  await mockAuthenticatedChat(page, () => detail);
+  const release = Promise.withResolvers();
+  await page.route("**/api/ai/chats/chat-1/messages", async route => {
+    const { clientMessageId } = route.request().postDataJSON();
+    await release.promise;
+    detail.messages.push(
+      chatMessage({ id: "question", clientMessageId, role: "user", sequence: 1, status: "complete", content: "Hi" }),
+      chatMessage({ id: "reply", clientMessageId, role: "assistant", sequence: 2, status: "complete", content: "Hello" }),
+    );
+    const parts = [{ type: "start", messageId: "reply" }, { type: "text-start", id: "t" },
+      { type: "text-delta", id: "t", delta: "Hello" }, { type: "text-end", id: "t" },
+      { type: "finish", finishReason: "stop" }];
+    await route.fulfill({ contentType: "text/event-stream",
+      body: parts.map(part => "data: " + JSON.stringify(part) + "\n\n").join("") });
+  });
+  await page.goto("https://localhost/chat?chat=chat-1");
+  await page.locator(".ai-chat-composer textarea").fill("Hi");
+  await page.locator(".ai-chat-send").tap();
+  const touch = await touchGesture(page);
+  const pull = async () => {
+    await touch("touchStart", 170, 260);
+    await touch("touchMove", 170, 390);
+  };
+  try {
+    await page.locator(".chat-activity").waitFor();
+    await pull();
+    assert.equal(await page.locator("#pull-refresh").count(), 0);
+    await touch("touchEnd");
+  } finally { release.resolve(); }
+  await page.locator('[data-chat-message-id="reply"]').waitFor();
+  await page.locator("[data-turn-busy]").waitFor({ state: "detached" });
+  await pull();
+  await page.locator("#pull-refresh").waitFor();
+  await touch("touchCancel");
+});
+
 test("pull to refresh respects scrolling, short or sideways gestures, cancellation and open dialogs", async t => {
   const page = await packagedPhone(t);
   const touch = await touchGesture(page);

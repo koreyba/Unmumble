@@ -34,6 +34,7 @@ export function updateChatUrl(chatId: string, mode: Exclude<HistoryMode, "none">
 export function useChatNavigation() {
   const [chats, setChats] = useState<AiChatClientSummary[]>([]);
   const [chat, setChat] = useState<AiChatClientDetail | null>(null);
+  const [nativeLanguage, setNativeLanguage] = useState<string>();
   const [dictation, setDictation] = useState<{ provider: string | null; language?: string }>({ provider: null });
   const [generationConfigured, setGenerationConfigured] = useState(false);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -46,6 +47,7 @@ export function useChatNavigation() {
 
   const applyList = useCallback((list: Awaited<ReturnType<typeof loadChatList>>) => {
     setChats(list.chats);
+    setNativeLanguage(list.nativeLanguage);
     setGenerationConfigured(list.generationConfigured);
     setDictation({ provider: list.dictationProvider ?? null, language: list.dictationLanguage });
   }, []);
@@ -168,7 +170,7 @@ export function useChatNavigation() {
   }
 
   return {
-    chats, setChats, chat, setChat, dictation, generationConfigured, initialLoading, openingChatId,
+    chats, setChats, chat, setChat, nativeLanguage, dictation, generationConfigured, initialLoading, openingChatId,
     sidebarOpen, setSidebarOpen, error, setError, openChat, interruptOpening, openRequestId, refreshWorkspace,
   };
 }

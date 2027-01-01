@@ -219,6 +219,10 @@ After editing its TypeScript dependencies during development, rerun
 `node scripts/trainer-bundle.mjs` and reload the page. The mobile build
 compiles the same entry directly into `mobile/www`.
 
+## AI Chat activity
+
+The shared web and mobile chat shows localized, animated captions for real work, including tool execution and exercise generation. Run `node scripts/preview-chat-activity.mjs` and open `outputs/chat-activity.html` to try the illustrations and phrases offline. See the [event and copy guide](docs/ai/design/2027-01-01-feature-chat-activity.md) and [extension instructions](docs/ai/implementation/2027-01-01-feature-chat-activity.md).
+
 ## AI Chat dictation
 
 TinyASR v10 transcribes up to three minutes locally. Auto detects English or the

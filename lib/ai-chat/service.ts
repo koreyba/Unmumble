@@ -17,6 +17,7 @@ import {
   describeAiChatConfiguredProvenance,
   type AiChatServerConfig,
 } from "./runtime.ts";
+import { createChatActivity } from "./activity/server.ts";
 import { startAiChatGeneration } from "./generation.ts";
 import type { AiChatErrorCode } from "./contracts.ts";
 import {
@@ -240,8 +241,10 @@ export async function prepareAiChatGeneration(
       if (role === "assistant" && text !== content) omittedExercises = true;
       return { role, content: text };
     });
+    const activity = input.previewText ? createChatActivity(feedback) : undefined;
     const tools = feedback ? {} : dependencies.createTools(
       sharedTools, executor, input.timeZone, omittedExercises ? latestExerciseSource(history) : undefined,
+      activity?.onTool,
     );
     const audio = input.supportsChatAudio && !feedback ? chat.chatVoice ?? defaultVoice : undefined;
     const prompt = dependencies.buildPrompt({
@@ -273,6 +276,7 @@ export async function prepareAiChatGeneration(
         pendingAssistant: { id: turn.assistant.id },
         runtime: runtime.value,
         previewText: input.previewText,
+        activity,
         abortSignal: input.abortSignal,
         repository: {
           completePendingAssistant: async (completion) => {

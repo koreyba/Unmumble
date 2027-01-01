@@ -1,5 +1,6 @@
 import type { streamText, toUIMessageStream, ToolSet } from "ai";
 import type { VoicePreference } from "../../chat-audio/contract.ts";
+import type { ChatActivityReporter } from "../activity/server.ts";
 import type { AiChatErrorCode } from "../contracts.ts";
 import type { AiChatPrompt } from "../prompts/vocabulary-practice.ts";
 import type { AiChatRuntime } from "../runtime.ts";
@@ -49,6 +50,7 @@ export type AiChatGenerationInput = {
   tools: ToolSet;
   repository: AiChatGenerationRepository;
   previewText?: boolean;
+  activity?: ChatActivityReporter;
   abortSignal?: AbortSignal;
 };
 

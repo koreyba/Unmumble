@@ -58,7 +58,7 @@ async function startReply(page: Page, retry = false, audioOnly = false) {
     await page.locator(".ai-chat-send").click();
   }
   const stream = page.locator(".ai-chat-message.assistant").last();
-  if (audioOnly) await expect(stream.locator(".ai-chat-thinking")).toBeVisible();
+  if (audioOnly) await expect(stream.locator(".chat-activity")).toBeVisible();
   else await expect(stream).toContainText("Listen.");
   const id = await page.evaluate(() => sessionStorage.turn);
   const api = { reads: 0, failReads: 0, cancels: 0, lists: 0, detail: savedTurn(id) };
@@ -105,9 +105,14 @@ test("a silent open stream recovers the saved audio reply without a Stop or rese
 test("an idle stream automatically prepares the saved audio once on an installed model", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("audio-model", "ready"));
   await mockSpeechRuntime(page);
-  const { api, stop } = await startReply(page);
-  await page.clock.fastForward(16_000);
+  const { api, chunk, stop } = await startReply(page);
+  const indicator = page.locator(".chat-activity");
+  await page.clock.fastForward(10_000);
+  await chunk({ type: "data-activity", data: "exercise", transient: true });
+  await expect(indicator).toHaveAttribute("data-activity", "exercise");
+  await page.clock.fastForward(6_000);
   await expectIdlePlayer(page.getByRole("region", { name: "Listening passage" }), 2);
+  await expect(indicator).toHaveCount(0);
   await expect(stop).toBeHidden();
   expect(await page.evaluate(() => [sessionStorage.posts, localStorage.getItem("synthesis-count")])).toEqual(["1", "1"]);
   expect(api.reads).toBe(1);
@@ -199,14 +204,14 @@ test("an audio-only finish with unavailable history offers a read-only retry and
   const retry = page.getByRole("button", { name: "Retry", exact: true });
   await expect(notice).toBeVisible();
   await expect(stop).toBeHidden();
-  await expect(page.locator(".ai-chat-thinking")).toHaveCount(0);
+  await expect(page.locator(".ai-chat-thinking, .chat-activity")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry message" })).toHaveCount(0);
   expect(api.reads).toBe(2);
   await retry.click();
   await expect.poll(() => api.reads).toBe(3);
   await expect(retry).toBeEnabled();
   await expect(notice).toHaveCount(1);
-  await expect(page.locator(".ai-chat-thinking")).toHaveCount(0);
+  await expect(page.locator(".ai-chat-thinking, .chat-activity")).toHaveCount(0);
   await retry.click();
   await expect(page.getByRole("button", { name: "Download voice model" })).toBeVisible();
   await expect(notice).toHaveCount(0);

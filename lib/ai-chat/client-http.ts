@@ -84,6 +84,7 @@ function hasChatHeader(chat: AiChatClientSummary) {
 export async function loadChatList(signal?: AbortSignal) {
   const list = await requestAiChatJson<{
     chats: AiChatClientSummary[];
+    nativeLanguage?: string;
     generationConfigured: boolean;
     dictationProvider?: string | null;
     localDictation?: { model: string; native: string };
@@ -93,7 +94,9 @@ export async function loadChatList(signal?: AbortSignal) {
   }
   const local = list.localDictation;
   const native = local?.model === "tinyasr-v10" && typeof local.native === "string" && local.native;
-  return { ...list, dictationProvider: native ? "TinyASR" : list.dictationProvider,
+  return { ...list,
+    nativeLanguage: typeof list.nativeLanguage === "string" ? list.nativeLanguage : native || undefined,
+    dictationProvider: native ? "TinyASR" : list.dictationProvider,
     dictationLanguage: native || undefined };
 }
 

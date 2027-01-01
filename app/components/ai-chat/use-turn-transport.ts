@@ -1,6 +1,6 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type ChatTransport, type UIMessageChunk } from "ai";
-import { useEffect, useEffectEvent, useMemo, useRef } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import {
   AI_CHAT_CANONICAL_RECOVERY_WINDOW_MS,
   prepareAiChatMessageRequest,
@@ -11,6 +11,7 @@ import {
   type AiChatClientDetail,
   type AiChatUiMessage,
 } from "@/lib/ai-chat/client";
+import { isChatActivity, type ChatActivity } from "@/lib/ai-chat/activity/contract";
 import { observeCanonicalMessages } from "@/lib/ai-chat/canonical-sync";
 import { useTranslate } from "@/app/components/interface-language";
 import { localTime } from "@/app/components/subscription-panel";
@@ -64,6 +65,7 @@ export function useTurnTransport(
     unverifiedReply, setUnverifiedReply,
   } = state;
   const t = useTranslate();
+  const [activity, setActivity] = useState<ChatActivity | null>(null);
   const canonicalMessages = useMemo(() => toAiChatUiMessages(chat.messages), [chat.messages]);
   const observedCanonicalMessages = useRef(canonicalMessages);
   const transport = useMemo(() => closeAtFinish(new DefaultChatTransport<AiChatUiMessage>({
@@ -85,9 +87,15 @@ export function useTurnTransport(
     messages: canonicalMessages,
     transport,
     throttle: 50,
+    onData: part => {
+      if (part.type === "data-activity" && activeClientMessageId.current && isChatActivity(part.data)) {
+        setActivity(part.data);
+      }
+    },
     onFinish: ({ message, finishReason, isAbort, isDisconnect, isError }) => {
       const signal = attempt.current?.signal;
       if (!signal || signal.aborted) return;
+      setActivity(null);
       // Revoke the draft immediately, even if fetching the saved failure is slow.
       if (finishReason !== "stop" || isAbort || isDisconnect || isError) {
         setMessages(current => current.filter(item =>
@@ -113,6 +121,7 @@ export function useTurnTransport(
     },
     onError: (reason) => {
       if (attempt.current?.signal.aborted) return;
+      setActivity(null);
       const denial = messageDenial(reason);
       if (!denial) return void recoverPendingTurn();
       const restored = restoreDraft(chat);
@@ -231,5 +240,5 @@ export function useTurnTransport(
     settleReader(clientMessageId);
   }, [busy, chat.messages, activeClientMessageId, baselineTime]);
 
-  return { busy, clearError, error, messages, retrySavedReply, sendMessage, status, stop };
+  return { activity: busy ? activity : null, busy, clearError, error, messages, retrySavedReply, sendMessage, status, stop };
 }

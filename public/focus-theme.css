@@ -111,7 +111,7 @@
       border-top: 1px solid var(--hairline);
     }
     .site-primary-links .site-primary-link { color: var(--quiet); }
-    .site-primary-links .site-primary-link[aria-current] .site-primary-link-icon { background: transparent; }
+    .site-primary-links[data-labels-fit] .site-primary-link[aria-current] .site-primary-link-icon { background: transparent; }
     .site-primary-links [aria-current] :is(.site-primary-link-icon, .site-primary-link-label) {
       color: var(--accent-ink);
     }

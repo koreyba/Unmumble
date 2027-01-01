@@ -71,6 +71,26 @@ it("revalidates only the private list and exports only the current learner's act
   expect(translateEnglishToNativeLanguage).not.toHaveBeenCalled();
 });
 
+it("removing a catalog phrase and undoing it keeps its queue position and personal translation", async () => {
+  const id = "library-toggle";
+  await db.prepare(`INSERT INTO phrases (id, text, pattern, source_type, created_at, updated_at)
+    VALUES (?, 'tell me more', 'tell me more', 'preset', 'now', 'now')`).bind(id).run();
+  vi.mocked(translateEnglishToNativeLanguage).mockResolvedValue(["расскажи подробнее"]);
+  const original = { id, status: "learnt", updated_at: "2025-01-03T17:14:32.000Z" };
+  expect((await PATCH(request("PATCH", original))).status).toBe(200);
+  const previous = { ...original, text: "tell me more", translation: "расскажи подробнее", context: "" };
+  const remove = (status: string) => DELETE(request("DELETE", { previous: { ...previous, status } }, "?id=" + id));
+  expect((await remove("to_learn")).status).toBe(409);
+  expect((await remove(original.status)).status).toBe(200);
+  const restored = await PATCH(request("PATCH", original));
+  expect(restored.status).toBe(200);
+  const detail = await GET(request("GET", undefined, "?id=" + id));
+  expect(await detail.json()).toMatchObject({
+    phrases: [{ ...original, translation: "расскажи подробнее" }],
+  });
+  expect(translateEnglishToNativeLanguage).toHaveBeenCalledTimes(1);
+});
+
 it("sanitizes example metadata, orders it and excludes other learners on detail reads", async () => {
   const saved = await POST(request("POST", { text: "Move", translation: "shift" }));
   const { id } = await saved.json() as { id: string };

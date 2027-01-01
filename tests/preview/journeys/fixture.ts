@@ -1,4 +1,4 @@
-import { expect, test as base, type Page } from "@playwright/test";
+import { expect, test as base, type Page, type Response } from "@playwright/test";
 import { newLearner } from "./learner";
 import { startWorker } from "./worker";
 
@@ -25,15 +25,21 @@ export const test = base.extend<{ app: Awaited<ReturnType<typeof startWorker>> }
 
     // A Playwright route.fulfill() has no socket to the local Worker.
     const sockets: Promise<string | null>[] = [];
-    context.on("response", response => {
+    const recordSocket = (response: Response) => {
       const url = new URL(response.url());
       if (!url.pathname.startsWith("/api/")) return;
       sockets.push(response.serverAddr().then(address =>
         url.origin === app.origin && address?.ipAddress === url.hostname && address.port === Number(url.port)
           ? null : url.pathname,
       ));
-    });
-    await provide(context);
+    };
+    context.on("response", recordSocket);
+    try {
+      await provide(context);
+    } finally {
+      // Stop collecting before draining. Late responses during context.close() have no live page.
+      context.off("response", recordSocket);
+    }
     expect(sockets.length).toBeGreaterThan(0);
     expect((await Promise.all(sockets)).filter(Boolean), "API response outside the built Worker").toEqual([]);
   },

@@ -1,5 +1,13 @@
 name: Mobile
 on:
+  # Caches saved by a PR are only visible to that PR. Seed main for other PRs.
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/mobile.yml"
+      - "mobile/ios/App/CapApp-SPM/Package.resolved"
+      - "mobile/ios/App/CapApp-SPM/Package.swift"
+      - "mobile/package-lock.json"
   pull_request:
     paths:
       - "mobile/**"
@@ -9,6 +17,7 @@ on:
       - "locales/**"
       - "package*.json"
       - "playwright.*.config.ts"
+      - "scripts/install-ci-chromium.sh"
       - ".github/workflows/mobile.yml"
       - ".github/workflows/mobile-release.yml"
       - "release-please-config.json"
@@ -38,7 +47,25 @@ jobs:
           node-version: 24.18.1
       - run: npm ci --ignore-scripts && npm ci --prefix mobile --ignore-scripts
       - run: npm run ios --prefix mobile
+      - name: Identify the Xcode build
+        id: xcode
+        run: |
+          version="$(xcodebuild -version)"
+          echo "build=${version##* }" >> "$GITHUB_OUTPUT"
+      - name: Cache SwiftPM dependencies
+        id: swiftpm
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/DerivedData/SourcePackages
+          key: swiftpm-${{ runner.os }}-${{ runner.arch }}-${{ steps.xcode.outputs.build }}-${{ hashFiles('mobile/ios/App/CapApp-SPM/Package.resolved', 'mobile/ios/App/CapApp-SPM/Package.swift', 'mobile/package-lock.json') }}
+      - name: Populate the shared SwiftPM cache on main
+        if: github.event_name == 'push' && steps.swiftpm.outputs.cache-hit != 'true'
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild -resolvePackageDependencies -project App.xcodeproj -scheme App \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData"
       - name: Build both simulator targets without signing credentials
+        if: github.event_name != 'push'
         working-directory: mobile/ios/App
         run: |
           xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
@@ -55,6 +82,7 @@ jobs:
             test "$(plutil -extract CFBundleVersion raw "$plist")" = "$ANDROID_VERSION_CODE"
           done
   android:
+    if: github.event_name != 'push'
     name: Mobile tests and Android build
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -77,7 +105,7 @@ jobs:
         if: github.repository == 'koreyba/Unmumble'
         working-directory: mobile
         run: node scripts/live-release.mjs restore
-      - run: ./node_modules/.bin/playwright install --with-deps chromium
+      - run: bash scripts/install-ci-chromium.sh --only-shell
       - run: node --test mobile/tests/browser.mjs
       - name: Compare packaged pages with the built website
         run: npm run build && npm run test:pages --prefix mobile

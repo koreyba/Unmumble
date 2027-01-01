@@ -139,18 +139,12 @@ test("MobileFilterButton component is reused across Library and Practice with ac
   assert.equal((workspace.match(/filterButton=\{(?:filterButton|showPracticeTools \? filterButton : null)\}/g) ?? []).length, 2, "Library and Practice both render the filter trigger");
 });
 
-test("Library preserves added phrases with green checkmark badge and suppresses undo banner", async () => {
-  const [workspace, row] = await Promise.all([readWorkspaceSource(), readWorkspaceFile("phrase-row.tsx")]);
+test("Library keeps saved and unsaved phrases in the same catalog", async () => {
+  const workspace = await readWorkspaceSource();
 
   // Added phrases are not filtered out of the catalog.
   assert.match(workspace, /if \(surface === "library"\) \{\s+if \(phrase\.analysis\?\.kind === activeFormat\)/);
   assert.doesNotMatch(workspace, /if \(phrase\.status === "pick" && phrase\.analysis\?\.kind === activeFormat\)/);
-
-  // A success badge with a checkmark replaces the Add button once a phrase is saved.
-  assert.match(row, /<Badge className="phrase-row__added"[^>]*tone="success">\s*<CheckIcon[\s\S]*?phrase\.added/);
-
-  // The notice banner is suppressed on Library.
-  assert.match(workspace, /\{notice && surface !== "library" && \(/);
 });
 
 test("Practice toolbar is one field plus Add and the filter trigger, with Add collapsing to an icon on mobile", async () => {

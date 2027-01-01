@@ -7,6 +7,8 @@
   --mark: #63332d;
   --play: #ff604e;
   --on-play: white;
+  --saved-ink: #76e4b7;
+  --saved-bg: #18382f;
   --wash: color-mix(in srgb, var(--ink) 6%, transparent);
   --hairline: color-mix(in srgb, var(--ink) 10%, transparent);
   --color-focus: var(--accent-ink);
@@ -22,6 +24,8 @@
     --accent-ink: #b83121;
     --mark: #ffd7cc;
     --play: #ef4936;
+    --saved-ink: #10845a;
+    --saved-bg: #dcf4e8;
   }
   body { background: var(--paper); color: var(--ink); }
   .site-navigation {
@@ -112,7 +116,7 @@
       border-top: 1px solid var(--hairline);
     }
     .site-primary-links .site-primary-link { color: var(--quiet); }
-    .site-primary-links .site-primary-link[aria-current] .site-primary-link-icon { background: transparent; }
+    .site-primary-links[data-labels-fit] .site-primary-link[aria-current] .site-primary-link-icon { background: transparent; }
     .site-primary-links [aria-current] :is(.site-primary-link-icon, .site-primary-link-label) {
       color: var(--accent-ink);
     }

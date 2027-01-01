@@ -63,6 +63,10 @@ export async function stubAccount(page: Page, seed: {
 
   function removePhrase(id: string) {
     const index = phrases.findIndex(p => p.id === id);
+    if (phrases[index]?.source_type === "preset") {
+      phrases[index].status = "pick";
+      return;
+    }
     if (index >= 0) phrases.splice(index, 1);
     for (const clip of examples.filter(e => e.phraseId === id)) examples.splice(examples.indexOf(clip), 1);
   }

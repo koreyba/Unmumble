@@ -1,5 +1,6 @@
 "use client";
 
+import { observeNavigationLabels } from "@/lib/navigation-labels";
 import { useTranslate } from "./interface-language";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -15,18 +16,26 @@ function NavIcon({ children }: Readonly<{ children: ReactNode }>) {
   );
 }
 
+const brainHalf = "M12 5.5a3 3 0 0 0-5.97-.4A3.8 3.8 0 0 0 3.8 11a4.25 4.25 0 0 0 .99 7.36A3.7 3.7 0 0 0 12 17.2M6.03 5.1q-.18 1.48 1 2.4m-3.23 3.5q.83-.75 2.12-.85M8 16a3.9 3.9 0 0 0 4-4";
+
 const primaryLinks: Array<{ href: string; label: string; section: SiteSection; icon: ReactNode }> = [
   {
     href: "/library",
     label: "nav.library",
     section: "library",
-    icon: <NavIcon><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5z" /><path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5z" /></NavIcon>,
+    icon: <NavIcon><path d="M12 6.4Q8 3.2 2.5 4.7v13.8Q8 17 12 20q4-3 9.5-1.5V4.7Q16 3.2 12 6.4V20" /></NavIcon>,
   },
   {
     href: "/practice",
     label: "library.practice",
     section: "practice",
-    icon: <NavIcon><path d="M4 14v-2a8 8 0 0 1 16 0v2" /><rect height="6" rx="1.5" width="4" x="3" y="14" /><rect height="6" rx="1.5" width="4" x="17" y="14" /></NavIcon>,
+    icon: (
+      <NavIcon>
+        <path d={brainHalf} />
+        <path d={brainHalf} transform="translate(24 0) scale(-1 1)" />
+        <path d="M12 5.5v11.7" />
+      </NavIcon>
+    ),
   },
   {
     href: "/chat",
@@ -68,7 +77,7 @@ export function SiteNavigation({
           </NavLink>
           <span className="site-beta-badge">{t("nav.beta")}</span>
         </div>
-        <nav aria-label={t("nav.primary")} className="site-primary-links">
+        <nav aria-label={t("nav.primary")} className="site-primary-links" ref={observeNavigationLabels}>
           {primaryLinks.map((link) => (
             <NavLink
               aria-current={active === link.section ? "page" : undefined}

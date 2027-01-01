@@ -1,7 +1,7 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { createAiChatRepository } from "@/lib/ai-chat/repository";
 import { env } from "cloudflare:workers";
-import { applyD1Migrations, createExecutionContext, type D1Migration } from "cloudflare:test";
+import { createExecutionContext } from "cloudflare:test";
 import { POST as progress } from "@/app/api/progress/route";
 import { POST as studentBadges } from "@/app/api/progress/badges/route";
 import { specialBadgeIds, type SpecialCollection, type SpecialGrant } from "@/lib/progress/special-badges";
@@ -16,7 +16,7 @@ import { admitExample, reserve } from "@/lib/subscriptions/meter";
 import { access, summary } from "@/lib/subscriptions/access";
 import { syncSubscription } from "@/lib/subscriptions/provider";
 import { day, resetAt } from "@/lib/subscriptions/plans";
-import { beforeAll, beforeEach, afterEach, expect, it, vi } from "vitest";
+import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { appSessionCookie, issueAppSession } from "@/lib/app-session";
 import { d1AppSessionStore } from "@/lib/d1-app-sessions";
 import { ensureUser } from "@/lib/auth";
@@ -24,6 +24,7 @@ import worker from "../../worker/index";
 import { subscriptionRequest } from "../../worker/subscriptions";
 import { createHash } from "node:crypto";
 import { addAiAttempt } from "./owner-attempt";
+import { setupD1 } from "./d1-fixture";
 
 // Route the authenticated learner requests to the actual handlers against the Owner's D1.
 vi.mock("vinext/server/app-router-entry", () => ({
@@ -44,9 +45,7 @@ const badges = "/api/admin/badges";
 const email = "student@example.org";
 const cookies = new Map<string, string>();
 
-beforeAll(async () => {
-  await applyD1Migrations(env.DB, (env as Env & { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS);
-});
+setupD1();
 
 beforeEach(async () => {
   await env.DB.prepare("DELETE FROM users").run();

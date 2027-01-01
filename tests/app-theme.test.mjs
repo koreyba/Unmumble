@@ -84,19 +84,18 @@ test("Practice queue counts keep their shape for two and three digit values", as
   assert.match(globals, /\.practice-tab__count \{[^}]*display: grid;[^}]*min-width: 40px;[^}]*height: 40px;[^}]*padding: 0 8px;[^}]*place-items: center;[^}]*border-radius: var\(--radius-pill\);/s);
 });
 
-test("Library keeps Practice compact and Add to Learn secondary", async () => {
+test("Library keeps playback and the practice toggle compact", async () => {
   const row = await readFile(new URL("../app/components/workspace/phrase-row.tsx", import.meta.url), "utf8");
   const play = await readFile(new URL("../app/components/ui/play-button.tsx", import.meta.url), "utf8");
 
-  // The trainer shortcut is a small round icon button; adding is the neutral secondary button.
   assert.match(row, /<PlayButton[^>]*label=\{t\("phrase\.open"\)\}/);
   assert.match(play, /Pick<IconButtonProps,[^>]*"label"/);
   assert.match(play, /<IconButton\s+\{\.\.\.props\}[^>]*pill\s+size="sm"/);
   assert.match(play, /<PlayIcon size=\{14\} \/>/);
-  const addButton = row.match(/<Button\s+collapse[\s\S]*?>\s*\{t\("phrase\.add"\)\}\s*<\/Button>/)?.[0] ?? "";
-  assert.ok(addButton, "Add to Learn button must exist");
-  assert.doesNotMatch(addButton, /variant=/, "Add to Learn stays the default secondary style");
-  assert.match(addButton, /size="sm"/);
+  const toggle = row.match(/<Button\s+collapse[\s\S]*?<\/Button>/)?.[0] ?? "";
+  assert.match(toggle, /phrase-row__toggle/);
+  assert.match(toggle, /size="sm"/);
+  assert.doesNotMatch(toggle, /variant="primary"/);
 });
 
 test("interface typography stays readable while landing headings keep their display face", async () => {

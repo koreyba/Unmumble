@@ -42,6 +42,111 @@ test("Library keeps the five sections and shows each spoken form once", async ({
   await expect(page.locator(".phrase-row__added")).toBeVisible();
 });
 
+test("the same Library button adds, removes and offers three seconds to undo either action", async ({ page, isMobile }) => {
+  const row = page.getByRole("article").filter({ hasText: "tell him" });
+  const add = row.getByRole("button", { name: "Add to Learn" });
+  const remove = row.getByRole("button", { name: "Remove from Practice" });
+  const undo = page.getByRole("button", { name: "Undo" });
+  const toast = page.locator(".practice-undo");
+  const press = (button: typeof add) => isMobile ? button.tap() : button.click();
+  await press(add);
+  await expect(toast).toContainText("Added to");
+  await expect(toast.locator(".ui-notice__body > span")).toHaveCSS("animation-duration", "3s");
+  await expect(remove).toBeVisible();
+  await expect(remove).not.toHaveAttribute("data-removing");
+  await press(undo);
+  await expect(add).toBeEnabled();
+  await expect(toast).toBeHidden();
+
+  await press(add);
+  await expect(remove).toBeVisible();
+  if (!isMobile) {
+    await page.mouse.move(0, 0);
+    await remove.hover();
+    await expect(remove).toHaveAttribute("data-removing", "true");
+  }
+  await press(remove);
+  await expect(toast).toContainText("Removed from Practice");
+  await expect(add).toBeVisible();
+  await press(undo);
+  await expect(remove).toBeEnabled();
+  await expect(toast).toBeHidden();
+  await page.reload();
+  await press(remove);
+  await expect(undo).toBeVisible();
+  await expect(undo).toBeHidden({ timeout: 5000 });
+  await page.reload();
+  await expect(add).toBeVisible();
+});
+
+test("Undo puts existing phrases back in their original queue and position", async ({ page }) => {
+  const { phrases } = await stubAccount(page);
+  const statuses = ["to_learn", "learning_now", "learnt"];
+  const updated_at = "2026-01-03T17:14:32.000Z";
+  statuses.forEach((status, i) => Object.assign(phrases[i], { status, updated_at, translation: "preserved" }));
+  await page.reload();
+  for (const [i, status] of statuses.entries()) {
+    const row = page.getByRole("article").filter({ hasText: phrases[i].text });
+    const remove = row.getByRole("button", { name: "Remove from Practice" });
+    await remove.click();
+    const dialog = page.getByRole("dialog");
+    if (status !== "to_learn") {
+      await expect(dialog).toContainText(phrases[i].text);
+      await expect(dialog).toContainText(status === "learning_now" ? "Learning Now" : "Learned");
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(dialog).toBeHidden();
+      expect(phrases[i].status).toBe(status);
+      await remove.click();
+      await dialog.getByRole("button", { name: "Remove" }).click();
+    }
+    await expect(dialog).toBeHidden();
+    await expect(row.getByRole("button", { name: "Add to Learn" })).toBeVisible();
+    expect(phrases[i].status).toBe("pick");
+    await page.getByRole("button", { name: "Undo" }).click();
+    await expect(remove).toBeEnabled();
+    expect(phrases[i]).toMatchObject({ status, updated_at, translation: "preserved" });
+  }
+});
+
+test("a slow save cannot take Undo away from the latest tap", async ({ page }) => {
+  const first = page.getByRole("article").filter({ hasText: "tell him" });
+  const second = page.getByRole("article").filter({ hasText: "a couple of" });
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/phrases", async route => {
+    if (route.request().method() === "PATCH" && route.request().postDataJSON().id === catalogFixture[0].id) await held;
+    await route.fallback();
+  });
+  const add = { name: "Add to Learn" };
+  const remove = { name: "Remove from Practice" };
+  await first.getByRole("button", add).click();
+  await expect(first.getByRole("button", add)).toBeDisabled();
+  await second.getByRole("button", add).click();
+  await expect(second.getByRole("button", remove)).toBeVisible();
+  release();
+  await expect(first.getByRole("button", remove)).toBeVisible();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(second.getByRole("button", add)).toBeEnabled();
+  await expect(first.getByRole("button", remove)).toBeEnabled();
+});
+
+for (const action of ["Remove from Practice", "Undo"]) {
+  test(`a conflict on ${action} reloads the new status and clears stale actions`, async ({ page }) => {
+    const { phrases } = await stubAccount(page);
+    await page.reload();
+    const row = page.getByRole("article").first();
+    await row.getByRole("button", { name: "Add to Learn" }).click();
+    const remove = row.getByRole("button", { name: "Remove from Practice" });
+    await expect(remove).toBeVisible();
+    phrases[0].status = "learning_now";
+    await page.route("**/api/phrases?id=*", route => route.fulfill({ status: 409, json: { error: "phrase.editConflict" } }));
+    await page.getByRole("button", { name: action }).click();
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(remove).toHaveAttribute("aria-haspopup", "dialog");
+    await expect(page.getByRole("button", { name: "Undo" })).toBeHidden({ timeout: 1000 });
+  });
+}
+
 test("an unsaved phrase opened from Library can be added in the trainer", async ({ page }) => {
   await page.route("https://youglish.com/**", route => route.fulfill({ contentType: "application/javascript", body: "" }));
   await page.locator(".phrase-row").filter({ hasText: "a couple of" }).getByRole("button", { name: "Open in trainer" }).click();

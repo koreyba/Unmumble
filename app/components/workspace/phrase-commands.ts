@@ -28,8 +28,8 @@ export function addPhrase(accountFetch: typeof fetch, { text, translation }: Phr
   return writePhrase(accountFetch, "POST", { text, translation: translation || undefined }, "Could not add the phrase.");
 }
 
-export function updateStatus(accountFetch: typeof fetch, id: string, status: PhraseStatus) {
-  return writePhrase(accountFetch, "PATCH", { id, status }, "Could not update the phrase status.");
+export function updateStatus(accountFetch: typeof fetch, id: string, status: PhraseStatus, updatedAt?: string) {
+  return writePhrase(accountFetch, "PATCH", { id, status, updated_at: updatedAt }, "Could not update the phrase status.");
 }
 
 export async function editPhrase(accountFetch: typeof fetch, phrase: Phrase, edit: PhraseEdit) {
@@ -48,17 +48,18 @@ export async function editPhrase(accountFetch: typeof fetch, phrase: Phrase, edi
   return { id: data.id, context: data.context };
 }
 
-export async function deletePhrase(accountFetch: typeof fetch, phrase: RemovalSnapshot, swiped: boolean, onConflict: () => void) {
+export async function deletePhrase(accountFetch: typeof fetch, phrase: RemovalSnapshot, guarded: boolean, onConflict: () => void) {
   const { text, translation, context, status, updated_at, boardEvaluatedAt } = phrase;
   const response = await accountFetch(`/api/phrases?id=${encodeURIComponent(phrase.id)}`, {
     method: "DELETE",
-    keepalive: swiped,
-    ...(swiped && {
+    keepalive: guarded,
+    ...(guarded && {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ previous: { text, translation, context, status, updated_at, boardEvaluatedAt } }),
     }),
   });
-  if (swiped && response.status === 409) onConflict();
+  if (guarded && response.status === 409) onConflict();
   const data = await response.json() as PhraseMutationResponse;
   if (!response.ok) throw new Error(data.error || "Could not remove the phrase.");
+  return data;
 }

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { stubCatalog } from "./helpers/catalog";
 
 test("the Beta label fits between the logo and navigation on every screen", async ({ page, isMobile }) => {
   await page.goto("/");
@@ -16,6 +17,7 @@ test("the Beta label fits between the logo and navigation on every screen", asyn
 });
 
 test("the new layout is the default across the whole site and opens a phrase in Practice", async ({ page, isMobile }) => {
+  await stubCatalog(page);
   await page.route("https://youglish.com/**", route => route.abort());
   await page.goto("/");
   const menu = page.getByRole("navigation", { name: "Primary navigation" });

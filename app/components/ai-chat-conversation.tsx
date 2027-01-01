@@ -209,13 +209,9 @@ export function ChatConversation({
                 {attachment?.audio && (
                   <ChatAudioCard
                     audio={attachment.audio}
-                    inContext={recent && latestExercise === message.id}
                     accountId={accountId}
                     chatId={chat.id}
                     messageId={message.id}
-                    onAsk={text => updateDraft(draft.text ? draft.text + "\n" + text : text, draft.voice)}
-                    room={AI_CHAT_LIMITS.messageCharacters - draft.text.length - 1}
-                    busy={turnBusy || !generationConfigured || Boolean(readOnly)}
                   />
                 )}
                 {attachment?.exercise && (

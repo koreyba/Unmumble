@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
+import { checkPassagePlayback } from "./helpers/chat-audio";
 
 test.use({ serviceWorkers: "block" });
 const url = "/chat?chat=chat-1&view=focus";
@@ -144,7 +145,7 @@ test("quota failure retries only on request, and audio still plays with IndexedD
   const audio = page.locator("audio[controls]");
   await expect(audio).toBeVisible();
   await audio.evaluate((el: HTMLAudioElement) => el.play());
-  await expect(page.getByRole("button", { name: "Check comprehension" })).toBeVisible();
+  await checkPassagePlayback(page.getByRole("region", { name: "Listening passage" }));
   expect(await counters(page)).toMatchObject({ installs: 2, generations: 1 });
 });
 
@@ -253,7 +254,7 @@ test("an aborted clip write remains playable and leaves no partial entry after r
   await create.click();
   await expect.poll(() => page.evaluate(() => localStorage.failedWrite)).toBe("yes");
   await page.locator("audio[controls]").evaluate((el: HTMLAudioElement) => el.play());
-  await expect(page.getByRole("button", { name: "Check comprehension" })).toBeVisible();
+  await checkPassagePlayback(page.getByRole("region", { name: "Listening passage" }));
   await page.reload();
   await expect(create).toBeVisible();
   expect(await counters(page)).toMatchObject({ generations: 1 });

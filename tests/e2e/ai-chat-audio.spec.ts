@@ -3,6 +3,7 @@ import en from "../../locales/en.json" with { type: "json" };
 import ru from "../../locales/ru.json" with { type: "json" };
 import de from "../../locales/de.json" with { type: "json" };
 import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
+import { checkPassagePlayback, expectNoPlaybackActions } from "./helpers/chat-audio";
 
 test.use({ serviceWorkers: "block" });
 const url = "/chat?chat=chat-1&view=focus";
@@ -69,12 +70,6 @@ async function setup(page: Page, messages = [message]) {
   return writes;
 }
 
-async function expectNoFollowUps(card: Locator, labels = en) {
-  for (const name of [labels["chat.translate"], labels["speech.check"]]) {
-    await expect(card.getByRole("button", { name, exact: true })).toBeHidden();
-  }
-}
-
 async function checkPassageLayout(page: Page, compact: boolean, main: string, labels = en) {
   const installing = main === labels["speech.downloadCreate"] || main === labels["speech.resume"];
   const card = page.getByRole("region", { name: installing ? labels["speech.modelTitle"] : labels["exercise.audio"], exact: true });
@@ -82,7 +77,7 @@ async function checkPassageLayout(page: Page, compact: boolean, main: string, la
   await expect(button(main)).toBeVisible();
   await expect(button(labels["speech.save"])).toBeHidden();
   await expect(button("Save voice and pace")).toBeHidden();
-  await expectNoFollowUps(card, labels);
+  await expectNoPlaybackActions(card);
   const bounds = await card.evaluate(el => {
     const css = getComputedStyle(el);
     return {
@@ -127,21 +122,8 @@ async function checkPlayback(card: Locator) {
   await expect(audio).toHaveAttribute("controlslist", /\bnoplaybackrate\b/);
   await expect(audio).toHaveJSProperty("playbackRate", 1);
   await expect(card.getByRole("combobox")).toHaveCount(0);
-  await expect(card.getByRole("button", { name: "Loop", exact: true })).toBeVisible();
+  await checkPassagePlayback(card);
   await expect(card).toContainText(en["speech.askPace"]);
-}
-
-async function checkFollowUps(card: Locator, compact: boolean) {
-  const [translate, check] = await Promise.all(["Translate", "Check comprehension"].map(async name => {
-    const button = card.getByRole("button", { name, exact: true });
-    await expect(button).toBeVisible();
-    await expect(button).toBeEnabled();
-    return (await button.boundingBox())!;
-  }));
-  expect(Math.abs(translate.y - check.y), "same row").toBeLessThanOrEqual(1);
-  expect(Math.abs(translate.height - check.height), "same height").toBeLessThanOrEqual(1);
-  expect(translate.x + translate.width).toBeLessThanOrEqual(check.x);
-  if (compact) expect(Math.abs(translate.width - check.width), "equal columns").toBeLessThanOrEqual(1);
   await expect(card.getByRole("button", { name: /^(Use by default|Save voice and pace)$/ })).toBeHidden();
 }
 
@@ -265,7 +247,7 @@ test("installation keeps the transcript hidden until the model is ready", async 
   const card = page.locator(".speech-card");
   await expect(card.getByRole("progressbar")).toBeVisible();
   await expect(card.locator("summary")).toBeHidden();
-  await expectNoFollowUps(card);
+  await expectNoPlaybackActions(card);
   await page.evaluate(() => localStorage.setItem("audio-model", "ready"));
   await expect(card.getByRole("button", { name: "Create audio" })).toBeVisible();
   await expect(card.locator("summary")).toBeVisible();
@@ -290,7 +272,7 @@ test("US previews are exclusive, stoppable and never start a download or a lesso
     .map(audio => [localStorage.getItem(audio.src), audio.playbackRate]));
   await button("Voice sample · Heart").click();
   await expect.poll(playing).toEqual([["af_heart", 1]]);
-  await expectNoFollowUps(card);
+  await expectNoPlaybackActions(card);
   await button("Voice sample · Michael").click();
   await expect.poll(playing).toEqual([["am_michael", 1]]);
   await expect(button("Voice sample · Heart")).toBeEnabled();
@@ -299,12 +281,12 @@ test("US previews are exclusive, stoppable and never start a download or a lesso
   await button("Voice sample · Heart").click();
   await button("Stop audio · Heart").click();
   await expect.poll(playing).toEqual([]);
-  await expectNoFollowUps(card);
+  await expectNoPlaybackActions(card);
   expect(await page.evaluate(() => [localStorage.getItem("audio-model"), localStorage.getItem("synthesized")])).toEqual([null, null]);
   expect(writes).toEqual([]);
 });
 
-test("only playing the finished passage unlocks follow-ups for new and cached audio", async ({ page, isMobile }) => {
+test("new and cached passages play once without extra actions and leave the chat editable", async ({ page, isMobile }) => {
   const writes = await setup(page, [message, attachment(2, { samples: [preference.voice, "am_michael"], speed: preference.speed })]);
   const installer = page.getByRole("region", { name: "Voice model" });
   const card = page.getByRole("region", { name: "Listening passage" });
@@ -317,18 +299,14 @@ test("only playing the finished passage unlocks follow-ups for new and cached au
   await expect(card.locator("summary")).toBeVisible();
   await expect(card.locator("details p")).toBeHidden();
   await expect(card.locator(".speech-voice")).toContainText("Emma");
-  await expectNoFollowUps(card);
-  // A play request can still be buffering. Wait for actual playback.
-  await audio.dispatchEvent("play");
-  await expectNoFollowUps(card);
+  await expectNoPlaybackActions(card);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("synthesized")!))).toEqual({ text, ...preference });
-  await checkPlayback(card);
-  await card.getByRole("button", { name: "Loop" }).click();
-  await expect(audio).toHaveJSProperty("loop", true);
   await audio.evaluate((el: HTMLAudioElement) => el.play());
-  await expect(audio).toHaveJSProperty("paused", false);
-  await checkFollowUps(card, !!isMobile);
+  await checkPlayback(card);
+  await audio.evaluate((el: HTMLAudioElement) => el.play());
+  await expect(audio).toHaveJSProperty("ended", true);
   await card.locator("summary").click();
+  await expect(card.locator("details p")).toHaveText(text);
   await expect(card.locator("mark")).toHaveCount(10);
   expect(writes).toEqual([]);
   const picker = page.getByRole("region", { name: en["speech.voices"] });
@@ -339,18 +317,18 @@ test("only playing the finished passage unlocks follow-ups for new and cached au
   await picker.getByRole("button", { name: "Use by default", exact: true }).first().click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes).toEqual([{ accountId: "user-1", preference }]);
-  await card.getByRole("button", { name: "Check comprehension" }).click();
-  await expect(page.locator(".ai-chat-composer textarea").first()).toHaveValue("Ask me one question at a time about this listening passage. Wait for my answer.");
+  const composer = page.locator(".ai-chat-composer textarea").first();
+  await expect(composer).toBeEditable();
+  await expect(composer).toHaveValue("");
   await page.evaluate(() => localStorage.removeItem("synthesized"));
   await page.reload();
   await checkPassageLayout(page, !!isMobile, "Listen");
   await card.getByRole("button", { name: "Listen", exact: true }).click();
-  await expect(audio).toHaveJSProperty("paused", false);
-  await checkFollowUps(card, !!isMobile);
   await checkPlayback(card);
   expect(await page.evaluate(() => localStorage.getItem("synthesized"))).toBeNull();
-  await card.getByRole("button", { name: "Translate", exact: true }).click();
-  await expect(page.locator(".ai-chat-composer textarea").first()).toHaveValue("Translate this passage for me.");
+  await expect(composer).toBeEditable();
+  await composer.fill("Translate this passage for me.");
+  await expect(page.getByRole("button", { name: "Send message", exact: true })).toBeEnabled();
   await page.goto("/settings");
   const settings = page.locator(".speech-card");
   const sample = settings.getByRole("button", { name: "Voice sample", exact: true });
@@ -387,7 +365,7 @@ test("early listening and cancellation never cache partial clips or run again on
   await card.getByRole("button", { name: "Listen as it’s generated" }).click();
   const stop = card.getByRole("button", { name: "Stop audio", exact: true });
   await expect(stop).toBeVisible();
-  await expectNoFollowUps(card);
+  await expectNoPlaybackActions(card);
   await stop.click();
   await expect(card.getByRole("button", { name: "Listen as it’s generated" })).toBeVisible();
   await card.getByRole("button", { name: "Cancel" }).click();

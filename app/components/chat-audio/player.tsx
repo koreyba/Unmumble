@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { readAudio, saveAudio } from "@/lib/chat-audio/cache";
 import { compressedClip } from "@/lib/chat-audio/compress";
 import { markedTranscript, type AudioPassage } from "@/lib/chat-audio/contract";
@@ -13,28 +13,6 @@ export type PassageProps = {
   accountId: string; chatId: string; clipKey: string;
   audio: AudioPassage;
 };
-
-export type FollowUpProps = {
-  busy: boolean; room: number; inContext: boolean;
-  onAsk: (text: string) => void;
-};
-
-// Draft changes matter only to actions that are already visible after listening.
-export const FollowUpContext = createContext<FollowUpProps | null>(null);
-
-function FollowUps({ audio }: Readonly<{ audio: AudioPassage }>) {
-  const t = useTranslate();
-  const context = useContext(FollowUpContext);
-  if (!context) return null;
-  const { busy, room, inContext, onAsk } = context;
-  return <div className="speech-followups">
-    {["translate", "check"].map(id => {
-      const prompt = t("speech.ask." + id) + (inContext ? "" : "\n" + audio.text);
-      return <Button key={id} size="sm" variant="soft" disabled={busy || prompt.length > room}
-        onClick={() => onAsk(prompt)}>{t(id === "check" ? "speech.check" : "chat.translate")}</Button>;
-    })}
-  </div>;
-}
 
 type Props = PassageProps & {
   modelReady: boolean; cached: boolean; stateFailed: boolean;
@@ -53,11 +31,9 @@ export function ListeningPassageWidget({
   const [listening, setListening] = useState(false);
   const url = useRef("");
   const [ready, setReady] = useState(false);
-  const [hasPlayed, setHasPlayed] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState(false);
-  const [loop, setLoop] = useState(false);
   useEffect(() => {
     const player = element.current!;
     return () => {
@@ -79,7 +55,6 @@ export function ListeningPassageWidget({
     URL.revokeObjectURL(url.current);
     url.current = URL.createObjectURL(blob);
     player.src = url.current;
-    setHasPlayed(false);
     setReady(true);
     return player;
   }
@@ -155,8 +130,8 @@ export function ListeningPassageWidget({
       <VoiceLabel voice={audio.voice} speed={modelReady || cached || ready ? audio.speed : undefined} />
     </div>
     {modelReady && <small>{t("speech.askPace")}</small>}
-    <audio data-chat-audio aria-label={t("exercise.audio")} controls controlsList="noplaybackrate" hidden={!ready || listening} loop={loop}
-      ref={element} onPlay={event => playAlone(event.currentTarget)} onPlaying={() => setHasPlayed(true)}
+    <audio data-chat-audio aria-label={title} controls controlsList="noplaybackrate" hidden={!ready || listening}
+      ref={element} onPlay={event => playAlone(event.currentTarget)}
       onError={() => {
         setReady(false);
         setError(true);
@@ -164,12 +139,6 @@ export function ListeningPassageWidget({
     {listening && (
       <Button size="sm" onClick={() => preview.current?.stop()}>{t("speech.stop")}</Button>
     )}
-    {ready && !listening && <div className="speech-actions">
-      <Button size="sm" aria-pressed={loop} variant={loop ? "soft" : "ghost"} onClick={() => setLoop(!loop)}>
-        {t("speech.loop")}
-      </Button>
-      {hasPlayed && <FollowUps audio={audio} />}
-    </div>}
     {!ready && generating && <div className="speech-row">
       <progress aria-label={t("speech.create")} max={1} value={progress} />
       <small role="status">{Math.round(progress * 100)}%</small>

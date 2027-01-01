@@ -5,13 +5,13 @@ import { useTranslate } from "../interface-language";
 import { Card, SpeakerIcon } from "../ui";
 import { VoiceModelDownloadWidget } from "./download";
 import { useSpeechModel } from "./model";
-import { FollowUpContext, type FollowUpProps, ListeningPassageWidget, type PassageProps } from "./player";
+import { ListeningPassageWidget, type PassageProps } from "./player";
 import { Demo, SamplePace, VoiceAction, VoiceLabel } from "./preferences";
 import "./style.css";
 
-type Props = FollowUpProps & { accountId: string; chatId: string; messageId: string; audio: AudioAttachment };
+type Props = { accountId: string; chatId: string; messageId: string; audio: AudioAttachment };
 
-const Passage = memo(function Passage(props: Readonly<PassageProps>) {
+function Passage(props: Readonly<PassageProps>) {
   const model = useSpeechModel();
   const cached = useSyncExternalStore(observeAudio, () => audioCached(props.clipKey), () => false);
   // Only the message whose download button was pressed may continue to synthesis.
@@ -22,15 +22,13 @@ const Passage = memo(function Passage(props: Readonly<PassageProps>) {
   }
   return <ListeningPassageWidget {...props} cached={cached} modelReady={!!model?.ready}
     stateFailed={!!model?.failed} continueOnce={continueOnce} onConsumed={() => setContinueOnce(false)} />;
-});
+}
 
-export function ChatAudioCard({ accountId, chatId, messageId, audio, ...actions }: Readonly<Props>) {
+export const ChatAudioCard = memo(function ChatAudioCard({ accountId, chatId, messageId, audio }: Readonly<Props>) {
   const t = useTranslate();
   if ("text" in audio) {
     const key = audioKey(accountId, chatId, messageId, audio);
-    return <FollowUpContext.Provider value={actions}>
-      <Passage key={key} accountId={accountId} chatId={chatId} audio={audio} clipKey={key} />
-    </FollowUpContext.Provider>;
+    return <Passage key={key} accountId={accountId} chatId={chatId} audio={audio} clipKey={key} />;
   }
   const title = t("speech.voices");
   return <Card as="section" flat className="chat-exercise speech-card" aria-label={title}>
@@ -46,4 +44,4 @@ export function ChatAudioCard({ accountId, chatId, messageId, audio, ...actions 
       ))}
     </>}
   </Card>;
-}
+});

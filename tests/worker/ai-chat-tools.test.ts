@@ -380,6 +380,28 @@ it("waits longer for a tool than add_phrases waits for translations", () => {
   expect(AI_CHAT_GENERATION_TIMEOUT.toolMs).toBeGreaterThanOrEqual(TRANSLATION_BUDGET_MS + 5_000);
 });
 
+it("a translation request in chat can retrieve the exact last listening passage", async () => {
+  const audio = { text: "The river rose overnight.", words: ["rose"], voice: "bf_emma", speed: 0.9 };
+  const source = JSON.stringify({ audio });
+  script(["Listen.\n```unmumble-v1\n" + source + "\n```"]);
+  await send("passage", { content: "Озвучь пример.", supportsChatAudio: true });
+
+  const translation = "За ночь вода в реке поднялась.";
+  const model = script([[{ toolName: "read_last_exercise", input: {} }], translation]);
+  const result = await send("translate", { content: "Переведи последний рассказ.", supportsChatAudio: true });
+  const [before, after] = model.doStreamCalls;
+  expect(String(before.prompt[0].content)).toMatch(/translation[^.]*read_last_exercise/i);
+  expect(JSON.stringify(before.prompt.slice(1))).not.toContain(audio.text);
+  expect(before.tools?.find(tool => tool.name === "read_last_exercise")).toMatchObject({
+    description: expect.stringContaining("translation"),
+  });
+  expect(after.prompt.at(-1)).toMatchObject({
+    role: "tool", content: [{ type: "tool-result", output: { type: "json", value: { ok: true, source } } }],
+  });
+  expect(result.answer).toMatchObject({ status: "complete", content: translation });
+  expect(result.body).not.toContain("read_last_exercise");
+});
+
 it("reads the resolved last exercise only for a revision and ends tool access before interpreting its data", async () => {
   const block = (value: unknown) => "Try it.\n```unmumble-v1\n" + JSON.stringify(value) + "\n```";
   const item = {prompt:"The ___ was intense.", answer:"glare"};

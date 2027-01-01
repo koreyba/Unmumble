@@ -1,5 +1,5 @@
 import { memo, useState, useSyncExternalStore } from "react";
-import { audioCached, audioKey, observeAudio } from "@/lib/chat-audio/cache";
+import { audioKey, audioStatus, observeAudio } from "@/lib/chat-audio/cache";
 import type { AudioAttachment } from "@/lib/chat-audio/contract";
 import { useTranslate } from "../interface-language";
 import { Card, SpeakerIcon } from "../ui";
@@ -13,14 +13,15 @@ type Props = { accountId: string; chatId: string; messageId: string; audio: Audi
 
 function Passage(props: Readonly<PassageProps>) {
   const model = useSpeechModel();
-  const cached = useSyncExternalStore(observeAudio, () => audioCached(props.clipKey), () => false);
+  const cacheStatus = useSyncExternalStore(observeAudio, () => audioStatus(props.clipKey), () => "missing" as const);
+  const cached = cacheStatus === "available";
   // Only the message whose download button was pressed may continue to synthesis.
   const [continueOnce, setContinueOnce] = useState(false);
   if (!model && !cached) return null;
   if (model?.supported && !model.ready && !cached) {
     return <VoiceModelDownloadWidget voice={props.audio.voice} onReady={() => setContinueOnce(true)} />;
   }
-  return <ListeningPassageWidget {...props} cached={cached} modelReady={!!model?.ready}
+  return <ListeningPassageWidget {...props} cacheStatus={cacheStatus} modelReady={!!model?.ready}
     stateFailed={!!model?.failed} continueOnce={continueOnce} onConsumed={() => setContinueOnce(false)} />;
 }
 

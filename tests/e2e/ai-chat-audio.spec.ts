@@ -3,7 +3,7 @@ import en from "../../locales/en.json" with { type: "json" };
 import ru from "../../locales/ru.json" with { type: "json" };
 import de from "../../locales/de.json" with { type: "json" };
 import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
-import { checkPassagePlayback, expectNoPlaybackActions } from "./helpers/chat-audio";
+import { checkPassagePlayback, expectIdlePlayer, expectNoPlaybackActions } from "./helpers/chat-audio";
 
 test.use({ serviceWorkers: "block" });
 const url = "/chat?chat=chat-1&view=focus";
@@ -70,11 +70,12 @@ async function setup(page: Page, messages = [message]) {
   return writes;
 }
 
-async function checkPassageLayout(page: Page, compact: boolean, main: string, labels = en) {
+async function checkPassageLayout(page: Page, compact: boolean, main?: string, labels = en) {
   const installing = main === labels["speech.downloadCreate"] || main === labels["speech.resume"];
   const card = page.getByRole("region", { name: installing ? labels["speech.modelTitle"] : labels["exercise.audio"], exact: true });
   const button = (name: string) => card.getByRole("button", { name, exact: true });
-  await expect(button(main)).toBeVisible();
+  const action = main ? button(main) : card.locator("audio[controls]");
+  await expect(action).toBeVisible();
   await expect(button(labels["speech.save"])).toBeHidden();
   await expect(button("Save voice and pace")).toBeHidden();
   await expectNoPlaybackActions(card);
@@ -87,7 +88,7 @@ async function checkPassageLayout(page: Page, compact: boolean, main: string, la
     };
   });
   expect(bounds.overflow).toEqual([]);
-  const primary = (await button(main).boundingBox())!;
+  const primary = (await action.boundingBox())!;
   if (compact) {
     expect(Math.abs(primary.width - bounds.available), "full-width action").toBeLessThanOrEqual(1);
   }
@@ -203,7 +204,7 @@ test("installation generates only the requested reply and leaves earlier passage
   await expect.poll(() => clipCount(page)).toBe(1);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("synthesized")!))).toEqual(selected);
   await page.reload();
-  await expect(passages.last().getByRole("button", { name: "Listen", exact: true })).toBeVisible();
+  await expectIdlePlayer(passages.last(), 2);
   await expect(passages.first().getByRole("button", { name: "Create audio" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("synthesis-count"))).toBe("1");
   expect(prompts).toEqual(["Read me another story"]);
@@ -224,7 +225,7 @@ for (const trigger of ["focus", "create"]) {
   });
 }
 
-test("removing the model keeps cached recordings playable without installing again", async ({ page }) => {
+test("removing the model keeps cached recordings playable offline without installing again", async ({ page, context }) => {
   await setup(page);
   await page.getByRole("button", { name: "Download voice model" }).click();
   await expect.poll(() => clipCount(page)).toBe(1);
@@ -233,8 +234,10 @@ test("removing the model keeps cached recordings playable without installing aga
   await expect(page.getByRole("button", { name: /Download model/ })).toBeVisible();
   await page.goto(url);
   const passage = page.getByRole("region", { name: "Listening passage" });
-  await passage.getByRole("button", { name: "Listen", exact: true }).click();
-  await expect(passage.locator("audio[controls]")).toHaveJSProperty("paused", false);
+  await expectIdlePlayer(passage, 2);
+  await context.setOffline(true);
+  await passage.locator("audio[controls]").press("Space");
+  await checkPassagePlayback(passage);
   await expect(passage.locator("summary")).toBeVisible();
   await expect(passage).not.toContainText(en["speech.askPace"]);
   await expect(page.getByRole("region", { name: "Voice model" })).toHaveCount(0);
@@ -294,8 +297,7 @@ test("new and cached passages play once without extra actions and leave the chat
   await installer.getByRole("button", { name: "Download voice model", exact: true }).click();
   await expect(card.getByRole("progressbar")).toBeVisible();
   const audio = card.locator("audio[controls]");
-  await expect(audio).toBeVisible();
-  await expect(audio).toHaveJSProperty("paused", true);
+  await expectIdlePlayer(card, 2);
   await expect(card.locator("summary")).toBeVisible();
   await expect(card.locator("details p")).toBeHidden();
   await expect(card.locator(".speech-voice")).toContainText("Emma");
@@ -322,8 +324,12 @@ test("new and cached passages play once without extra actions and leave the chat
   await expect(composer).toHaveValue("");
   await page.evaluate(() => localStorage.removeItem("synthesized"));
   await page.reload();
-  await checkPassageLayout(page, !!isMobile, "Listen");
-  await card.getByRole("button", { name: "Listen", exact: true }).click();
+  await expectIdlePlayer(card, 2);
+  for (const width of isMobile ? [320, 390] : [1280, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await checkPassageLayout(page, !!isMobile);
+  }
+  await audio.press("Space");
   await checkPlayback(card);
   expect(await page.evaluate(() => localStorage.getItem("synthesized"))).toBeNull();
   await expect(composer).toBeEditable();

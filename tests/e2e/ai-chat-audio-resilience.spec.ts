@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
-import { checkPassagePlayback } from "./helpers/chat-audio";
+import { checkPassagePlayback, expectIdlePlayer } from "./helpers/chat-audio";
 
 test.use({ serviceWorkers: "block" });
 const url = "/chat?chat=chat-1&view=focus";
@@ -172,35 +172,85 @@ test("voice settings recover from a temporary state error without installing", a
   expect(await counters(page)).toMatchObject({ generations: 0, installs: 0 });
 });
 
+function cachedTimes(page: Page) {
+  return page.evaluate(() => new Promise<number[]>((resolve, reject) => {
+    const open = indexedDB.open("unmumble-chat-audio");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const request = open.result.transaction("meta").objectStore("meta").getAll();
+      open.result.close();
+      request.onsuccess = () => resolve(request.result.map(row => row.played));
+      request.onerror = () => reject(request.error);
+    };
+  }));
+}
+
+test("long chats load only nearby clips and count playback only when heard", async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.clipReads = "0";
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function(key) {
+      if (this.name === "audio") sessionStorage.clipReads = String(Number(sessionStorage.clipReads) + 1);
+      return get.call(this, key);
+    };
+  });
+  const reads = () => page.evaluate(() => Number(sessionStorage.clipReads));
+  await open(page, "ready", 40);
+  const cards = page.getByRole("region", { name: "Listening passage" });
+  const middle = cards.nth(19);
+  const last = cards.last();
+  for (const card of [middle, last]) {
+    await card.getByRole("button", { name: "Create audio" }).click();
+    await expectIdlePlayer(card, 1);
+  }
+  await expect.poll(() => cachedTimes(page)).toHaveLength(2);
+  const times = await cachedTimes(page);
+  await page.reload();
+  await expectIdlePlayer(last, 1);
+  expect(await reads()).toBe(1);
+  await page.locator(".ai-chat-composer textarea").first().fill("Another story");
+  await middle.scrollIntoViewIfNeeded();
+  await expectIdlePlayer(middle, 1);
+  await last.scrollIntoViewIfNeeded();
+  await expectIdlePlayer(last, 1);
+  expect(await reads()).toBe(2);
+  expect(await cachedTimes(page)).toEqual(times);
+  await last.locator("audio[controls]").press("Space");
+  await checkPassagePlayback(last);
+  await expect.poll(async () => Math.max(...await cachedTimes(page))).toBeGreaterThan(Math.max(...times));
+  expect(await reads()).toBe(2);
+  expect(await counters(page)).toMatchObject({ generations: 2, installs: 0 });
+});
+
+async function removeClipsInOtherTab(page: Page) {
+  const other = await page.context().newPage();
+  await other.route("**/empty", route => route.fulfill({ contentType: "text/html", body: "other tab" }));
+  await other.goto("/empty");
+  await other.evaluate(() => new Promise<void>(resolve => {
+    const open = indexedDB.open("unmumble-chat-audio");
+    open.onsuccess = () => {
+      const tx = open.result.transaction("audio", "readwrite");
+      tx.objectStore("audio").clear();
+      open.result.close();
+      tx.oncomplete = () => resolve();
+    };
+  }));
+}
+
 for (const trigger of ["focus", "read failure", "transaction failure"]) {
-  test("a cached clip lost in another tab returns to download on " + trigger, async ({ page, context }) => {
-    await open(page, "ready");
-    await page.getByRole("button", { name: "Create audio" }).click();
-    await expect.poll(() => page.evaluate(() => new Promise<number>(resolve => {
-      const open = indexedDB.open("unmumble-chat-audio");
-      open.onsuccess = () => {
-        const request = open.result.transaction("audio").objectStore("audio").count();
-        open.result.close();
-        request.onsuccess = () => resolve(request.result);
-      };
-    }))).toBe(1);
+  test("a cached clip lost in another tab returns to download on " + trigger, async ({ page }) => {
+    // Keep the clip out of view until after the storage failure for lazy reads.
+    const visible = trigger === "focus";
+    await open(page, "ready", visible ? 1 : 40);
+    const card = page.locator(".speech-card").nth(visible ? 0 : 19);
+    await card.getByRole("button", { name: "Create audio" }).click();
+    await expect.poll(() => cachedTimes(page)).toHaveLength(1);
     await page.evaluate(() => { localStorage.mode = "missing"; });
     await page.reload();
-    const listen = page.getByRole("button", { name: "Listen", exact: true });
-    await expect(listen).toBeVisible();
-    const other = await context.newPage();
-    await other.route("**/empty", route => route.fulfill({ contentType: "text/html", body: "other tab" }));
-    await other.goto("/empty");
-    await other.evaluate(() => new Promise<void>(resolve => {
-      const open = indexedDB.open("unmumble-chat-audio");
-      open.onsuccess = () => {
-        const tx = open.result.transaction("audio", "readwrite");
-        tx.objectStore("audio").clear();
-        open.result.close();
-        tx.oncomplete = () => resolve();
-      };
-    }));
-    if (trigger === "focus") await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(card).toHaveAccessibleName("Listening passage");
+    if (visible) await expectIdlePlayer(card, 1);
+    await removeClipsInOtherTab(page);
+    if (visible) await page.evaluate(() => window.dispatchEvent(new Event("focus")));
     else {
       await page.evaluate(mode => {
         if (mode === "read failure") localStorage.denyStorage = "yes";
@@ -212,10 +262,64 @@ for (const trigger of ["focus", "read failure", "transaction failure"]) {
           };
         }
       }, trigger);
-      await listen.click();
+      await card.scrollIntoViewIfNeeded();
     }
-    await expect(page.getByRole("button", { name: "Download voice model" })).toBeVisible();
+    await expect(card.getByRole("button", { name: "Download voice model" })).toBeVisible();
+    await expect(card.locator("audio[controls]")).toHaveCount(0);
     expect(await counters(page)).toMatchObject({ installs: 0, generations: 1 });
+  });
+}
+
+for (const state of ["known", "pending", "pending and a later cache clear"]) {
+  test("an undecodable cached clip allows manual recreation with model state " + state, async ({ page }) => {
+    await page.addInitScript(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function(value, key) {
+        if (this.name === "audio" && value instanceof Blob && !localStorage.corrupted) {
+          localStorage.corrupted = "yes";
+          value = new Blob([new Uint8Array(value.size)], { type: value.type });
+        }
+        return put.call(this, value, key);
+      };
+      window.addEventListener("error", event => {
+        if (event.target instanceof HTMLAudioElement) sessionStorage.failedClip = "yes";
+      }, true);
+    });
+    const slow = state !== "known";
+    await open(page, "ready", slow ? 1 : 40);
+    const cards = page.getByRole("region", { name: "Listening passage" });
+    const card = cards.nth(slow ? 0 : 19);
+    const create = card.getByRole("button", { name: "Create audio" });
+    await create.click();
+    await expect.poll(() => cachedTimes(page)).toHaveLength(1);
+    const model = Promise.withResolvers<void>();
+    if (slow) await page.route("**/lib/kokoro/index.ts*", async route => {
+      await model.promise;
+      return route.fallback();
+    }, { times: 1 });
+    try {
+      await page.reload({ waitUntil: "domcontentloaded" });
+      if (!slow) {
+        // Wait for the model before scrolling to the saved clip.
+        await expect(cards.last().getByRole("button", { name: "Create audio" })).toBeVisible();
+        await card.scrollIntoViewIfNeeded();
+      }
+      await expect.poll(() => page.evaluate(() => sessionStorage.failedClip)).toBe("yes");
+    } finally { model.resolve(); }
+    await expect(create).toBeEnabled();
+    await expect(card.getByRole("alert")).toBeVisible();
+    await expect(card.locator("audio[controls]")).toBeHidden();
+    if (state === "pending and a later cache clear") {
+      await removeClipsInOtherTab(page);
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+      await expect(card.getByRole("alert")).toBeHidden();
+      await expect(create).toBeEnabled();
+    }
+    expect(await counters(page)).toMatchObject({ generations: 1, installs: 0 });
+    await create.click();
+    await expectIdlePlayer(card, 1);
+    await expect(card.getByRole("alert")).toBeHidden();
+    expect(await counters(page)).toMatchObject({ generations: 2, installs: 0 });
   });
 }
 

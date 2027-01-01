@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { readAudio, saveAudio } from "@/lib/chat-audio/cache";
+import { saveAudio, type AudioStatus } from "@/lib/chat-audio/cache";
 import { compressedClip } from "@/lib/chat-audio/compress";
 import { markedTranscript, type AudioPassage } from "@/lib/chat-audio/contract";
 import { speechPreview } from "@/lib/chat-audio/preview";
@@ -8,6 +8,7 @@ import { useTranslate } from "../interface-language";
 import { Button, Card, PlayIcon, SpeakerIcon } from "../ui";
 import { ModelRetry } from "./model";
 import { playAlone, VoiceLabel } from "./preferences";
+import { usePassageTrack } from "./use-passage-track";
 
 export type PassageProps = {
   accountId: string; chatId: string; clipKey: string;
@@ -15,49 +16,34 @@ export type PassageProps = {
 };
 
 type Props = PassageProps & {
-  modelReady: boolean; cached: boolean; stateFailed: boolean;
+  modelReady: boolean; cacheStatus: AudioStatus; stateFailed: boolean;
   continueOnce: boolean; onConsumed: () => void;
 };
 
 export function ListeningPassageWidget({
   accountId, chatId, clipKey, audio,
-  modelReady, cached, stateFailed, continueOnce, onConsumed,
+  modelReady, cacheStatus, stateFailed, continueOnce, onConsumed,
 }: Readonly<Props>) {
   const t = useTranslate();
   const title = t("exercise.audio");
-  const element = useRef<HTMLAudioElement>(null);
   const current = useRef<AbortController | null>(null);
   const preview = useRef<ReturnType<typeof speechPreview> | null>(null);
   const [listening, setListening] = useState(false);
-  const url = useRef("");
-  const [ready, setReady] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState(false);
-  useEffect(() => {
-    const player = element.current!;
-    return () => {
-      player.pause();
-      preview.current?.stop();
-      current.current?.abort();
-      URL.revokeObjectURL(url.current);
-    };
-  }, []);
   const generating = progress !== null;
+  const cached = cacheStatus === "available";
+  const { element, load, ready, pending, failed } = usePassageTrack(accountId, clipKey, cached, generating);
+  useEffect(() => () => {
+    preview.current?.stop();
+    current.current?.abort();
+  }, []);
   useEffect(() => {
     if (!generating) return;
     const timer = setTimeout(() => setSlow(true), 15000);
     return () => clearTimeout(timer);
   }, [generating]);
-
-  function load(blob: Blob) {
-    const player = element.current!;
-    URL.revokeObjectURL(url.current);
-    url.current = URL.createObjectURL(blob);
-    player.src = url.current;
-    setReady(true);
-    return player;
-  }
 
   async function generate() {
     // Background transfers can finish after the learner leaves this conversation.
@@ -81,7 +67,7 @@ export function ListeningPassageWidget({
       });
       if (signal.aborted) return;
       stream.finish();
-      load(wav);
+      if (!load(wav)) return;
       setProgress(null);
       const clip = await compressedClip(wav, signal);
       if (!signal.aborted) await saveAudio(accountId, chatId, clipKey, clip, signal);
@@ -97,19 +83,6 @@ export function ListeningPassageWidget({
     }
   }
 
-  async function playCached() {
-    const clip = await readAudio(accountId, clipKey);
-    if (!element.current) return;
-    if (!clip) {
-      void inspectModel();
-      return;
-    }
-    setError(false);
-    // Only the explicit Listen action starts playback. A browser may still
-    // require another tap after the asynchronous IndexedDB read.
-    void load(clip).play().catch(() => {});
-  }
-
   const continueCreation = useEffectEvent(() => {
     onConsumed();
     if (modelReady && !cached) void generate();
@@ -122,20 +95,20 @@ export function ListeningPassageWidget({
     return () => { active = false; };
   }, [continueOnce]);
 
-  const needsAudio = !ready && !generating;
-  const canListen = cached && !error;
+  const needsAudio = !ready && !generating && !pending;
+  const showError = error || failed || (needsAudio && cacheStatus === "unavailable");
+  useEffect(() => {
+    if (needsAudio && listening) preview.current?.stop();
+  }, [needsAudio, listening]);
   return <Card as="section" flat className="chat-exercise speech-card speech-passage" aria-label={title}>
     <div className="exercise-heading"><strong><SpeakerIcon />{title}</strong></div>
     <div className="speech-row">
       <VoiceLabel voice={audio.voice} speed={modelReady || cached || ready ? audio.speed : undefined} />
     </div>
     {modelReady && <small>{t("speech.askPace")}</small>}
-    <audio data-chat-audio aria-label={title} controls controlsList="noplaybackrate" hidden={!ready || listening}
-      ref={element} onPlay={event => playAlone(event.currentTarget)}
-      onError={() => {
-        setReady(false);
-        setError(true);
-      }} />
+    <audio data-chat-audio aria-label={title} controls controlsList="noplaybackrate" preload="metadata"
+      hidden={listening || (!pending && !ready)} style={pending ? { visibility: "hidden" } : undefined}
+      ref={element} onPlay={event => playAlone(event.currentTarget)} />
     {listening && (
       <Button size="sm" onClick={() => preview.current?.stop()}>{t("speech.stop")}</Button>
     )}
@@ -151,12 +124,10 @@ export function ListeningPassageWidget({
       )}
       {slow && <small>{t("speech.slow")}</small>}
     </div>}
-    {needsAudio && (canListen ? (
-      <Button size="sm" icon={<PlayIcon />} variant="primary" onClick={() => void playCached()}>{t("home.listen")}</Button>
-    ) : modelReady ? (
+    {needsAudio && (modelReady ? (
       <Button size="sm" variant="primary" onClick={() => void generate()}>{t("speech.create")}</Button>
     ) : stateFailed ? <ModelRetry /> : <small>{t("speech.unsupported")}</small>)}
-    {error && !stateFailed && <small role="alert">{t("speech.error")}</small>}
+    {showError && !stateFailed && <small role="alert">{t("speech.error")}</small>}
     <details>
       <summary>{t("speech.transcript")}</summary>
       <p lang="en">{markedTranscript(audio.text, audio.words).map(({ text, mark }, i) =>

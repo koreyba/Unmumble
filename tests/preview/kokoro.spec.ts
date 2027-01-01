@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { kokoroFiles, kokoroPath } from "../../lib/kokoro/assets";
 import { chatDetail, chatMessage, mockAuthenticatedChat } from "../e2e/helpers/chat";
-import { checkPassagePlayback } from "../e2e/helpers/chat-audio";
+import { checkPassagePlayback, expectIdlePlayer } from "../e2e/helpers/chat-audio";
 
 test.use({ serviceWorkers: "block" });
 
@@ -63,15 +63,14 @@ test("local FP32 resumes across reload, generates the passage and replays offlin
   await resume.click();
   const audio = card.locator("audio[controls]");
   await expect(audio).toBeVisible({ timeout: 140_000 });
-  await expect(audio).toHaveJSProperty("paused", true);
+  const duration = await expectIdlePlayer(card);
   await audio.press("Space");
   await checkPassagePlayback(card);
 
   await page.reload();
-  const listen = card.getByRole("button", { name: "Listen", exact: true });
-  await expect(listen).toBeVisible();
+  await expectIdlePlayer(card, duration);
   await context.setOffline(true);
-  await listen.click();
+  await audio.press("Space");
   await checkPassagePlayback(card);
   // Only the interrupted block was requested twice.
   const expected = kokoroFiles.map(file => file.name);

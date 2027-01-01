@@ -22,10 +22,12 @@ type Action =
   | { kind: "refresh" }
   | { kind: "session"; account: string | null }
   | { kind: "clear"; account: string; chat?: string }
-  | { kind: "read"; account: string; key: string }
+  | { kind: "read" | "played"; account: string; key: string; created: number }
   | { kind: "write"; account: string; chat: string; key: string; blob: Blob; signal: AbortSignal };
 
 let entries = new Map<string, Entry>();
+const versions = new WeakMap<Blob, number>();
+const unavailable = new Map<string, number>();
 const listeners = new Set<() => void>();
 let unsubscribe: (() => void) | undefined;
 let session: { account: string | null; pending: Promise<Blob | undefined> } | undefined;
@@ -40,7 +42,12 @@ export function observeAudio(listener: () => void) {
     if (!listeners.size) unsubscribe?.();
   };
 }
-export function audioCached(key: string) { return entries.has(key); }
+export type AudioStatus = "missing" | "available" | "unavailable";
+export function audioStatus(key: string): AudioStatus {
+  const row = entries.get(key);
+  if (!row) return "missing";
+  return unavailable.get(key) === row.created ? "unavailable" : "available";
+}
 export function cacheBytes(account: string) {
   let bytes = 0;
   for (const entry of entries.values()) if (entry.account === account) bytes += entry.size;
@@ -68,7 +75,7 @@ async function update(action: Action) {
       const db = open.result;
       if (expired) return db.close();
       try {
-        active = db.transaction(["meta", "audio", "owner"], "readwrite");
+        active = db.transaction(["meta", "audio", "owner"], action.kind === "read" ? "readonly" : "readwrite");
       } catch (error) {
         clearTimeout(timeout);
         reject(error);
@@ -79,21 +86,45 @@ async function update(action: Action) {
       const audio = tx.objectStore("audio");
       const owner = tx.objectStore("owner");
       const identity = owner.get("current");
-      const records = meta.getAll();
       let clip: Blob | undefined;
-      let next: Map<string, Entry>;
+      let snapshot: Map<string, Entry> | undefined;
       tx.onabort = () => { clearTimeout(timeout); reject(tx.error); };
       tx.oncomplete = () => {
         clearTimeout(timeout);
         if (expired) return;
-        entries = next;
-        for (const listener of listeners) listener();
+        if (snapshot) {
+          entries = snapshot;
+          for (const [key, created] of unavailable) if (entries.get(key)?.created !== created) unavailable.delete(key);
+          for (const listener of listeners) listener();
+        }
         resolve(clip);
       };
+      // Showing a player must not scan the history, notify other cards or
+      // change the eviction order. Only actual playback updates the LRU.
+      if (action.kind === "read" || action.kind === "played") {
+        const record = meta.get(action.key);
+        record.onsuccess = () => {
+          const row: Entry | undefined = record.result;
+          const now = Date.now();
+          if (identity.result !== action.account || row?.account !== action.account
+            || row.created !== action.created || row.created <= now - maxAge) return;
+          if (action.kind === "played") {
+            meta.put({ ...row, played: now }, action.key);
+            return;
+          }
+          const file = audio.get(action.key);
+          file.onsuccess = () => {
+            if (file.result instanceof Blob && file.result.size === row.size && row.size > 0) clip = file.result;
+          };
+        };
+        return;
+      }
+      const records = meta.getAll();
       records.onsuccess = () => {
         const now = Date.now();
         const account = action.kind === "refresh" ? identity.result : action.account;
-        next = new Map((records.result as Entry[]).map(row => [row.key, row]));
+        const next = new Map((records.result as Entry[]).map(row => [row.key, row]));
+        snapshot = next;
         const drop = (key: string) => {
           next.delete(key);
           meta.delete(key);
@@ -112,16 +143,6 @@ async function update(action: Action) {
           keys.onsuccess = () => {
             const available = new Set(keys.result);
             for (const key of next.keys()) if (!available.has(key)) drop(key);
-          };
-        } else if (action.kind === "read") {
-          const row = next.get(action.key);
-          if (!row) return;
-          const file = audio.get(row.key);
-          file.onsuccess = () => {
-            if (!(file.result instanceof Blob)) return drop(row.key);
-            clip = file.result;
-            row.played = now;
-            meta.put(row, row.key);
           };
         } else if (action.kind === "write" && !action.signal.aborted && action.blob.size <= maxBytes) {
           const { key, blob, chat } = action;
@@ -143,6 +164,7 @@ export function audioSession(account: string | null) {
   }
   if (session?.account !== account) {
     entries.clear();
+    unavailable.clear();
     for (const listener of listeners) listener();
   }
   const pending = update({ kind: "session", account }).catch(() => {
@@ -156,13 +178,32 @@ export function clearAudio(account: string, chat?: string) {
   return update({ kind: "clear", account, chat });
 }
 export async function readAudio(account: string, key: string) {
-  const clip = await update({ kind: "read", account, key }).catch(() => undefined);
-  // A denied or failed read must not leave the user stuck on an unusable Listen button.
-  if (!clip && entries.get(key)?.account === account) {
+  const row = entries.get(key);
+  if (row?.account !== account || audioStatus(key) !== "available") return;
+  const clip = await update({ kind: "read", account, key, created: row.created }).catch(() => undefined);
+  if (session?.account !== account || entries.get(key)?.created !== row.created) return;
+  const expired = row.created <= Date.now() - maxAge;
+  if (!clip || expired) {
     entries.delete(key);
     for (const listener of listeners) listener();
+    if (expired) void update({ kind: "refresh" }).catch(() => undefined);
+    return;
   }
+  versions.set(clip, row.created);
   return clip;
+}
+export function markAudioPlayed(account: string, key: string, clip: Blob) {
+  const row = entries.get(key);
+  if (row?.account !== account || versions.get(clip) !== row.created) return;
+  return update({ kind: "played", account, key, created: row.created }).catch(() => undefined);
+}
+// A decoder failure can be temporary. Hide this version for the current
+// session only, leaving the stored clip and later replacements intact.
+export function invalidateAudio(account: string, key: string, clip: Blob) {
+  const row = entries.get(key);
+  if (row?.account !== account || versions.get(clip) !== row.created) return;
+  unavailable.set(key, row.created);
+  for (const listener of listeners) listener();
 }
 export function saveAudio(account: string, chat: string, key: string, blob: Blob, signal: AbortSignal) {
   return update({ kind: "write", account, chat, key, blob, signal }).catch(() => undefined);

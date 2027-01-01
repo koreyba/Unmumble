@@ -82,6 +82,35 @@ for (const entry of ["/settings", "/trainer?phrase=tell+me"]) {
   });
 }
 
+test("the trainer never paints English navigation when HTML pauses after the header", async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: "unmumble_ui", value: "de", url: baseURL! }]);
+  await recordLabels(page);
+  await page.route("https://youglish.com/**", route => route.abort());
+  await page.route("**/locales/*.json", route => route.abort());
+  await page.route(url => url.pathname === "/trainer", async route => {
+    const response = await route.fetch();
+    const html = await response.text();
+    // Pause parsing before the navigation script, as if the next chunk had not arrived.
+    const split = html.indexOf("<script", html.indexOf("</header>"));
+    expect(split).toBeGreaterThan(html.indexOf('href="/settings"'));
+    const body = html.slice(0, split) + '<script src="/hold-navigation.js"></script>' + html.slice(split);
+    await route.fulfill({ response, body });
+  });
+  const resume = Promise.withResolvers<void>();
+  await page.route("**/hold-navigation.js", async route => {
+    await resume.promise;
+    await route.fulfill({ contentType: "text/javascript", body: "" });
+  });
+  try {
+    await page.goto("/trainer?phrase=tell+me", { waitUntil: "commit" });
+    await expect(page.locator('script[src="/hold-navigation.js"]')).toBeAttached();
+    await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())));
+  } finally {
+    resume.resolve();
+  }
+  await expectOnly(page, "Einstellungen");
+});
+
 test.describe("automatic language", () => {
   test.use({ locale: "ru-RU" });
 

@@ -370,6 +370,8 @@
   <!-- mobile:feedback-script --><script src="/feedback-widget.js" defer></script><!-- /mobile:feedback-script -->
 </head>
 <body>
+  <!-- A response chunk can end mid-header. Translate the menu before it enters the live DOM. -->
+<template id="trainerNavigation">
   <header class="site-navigation">
     <div class="site-navigation-inner">
       <div class="site-brand-context">
@@ -413,7 +415,21 @@
       </div>
     </div>
   </header>
-  <script type="text/javascript">window.unmumbleLanguage?.bindStatic(document.querySelector(".site-navigation"));</script>
+</template>
+  <script type="text/javascript">
+    {
+      const navigation = document.getElementById("trainerNavigation");
+      window.unmumbleLanguage?.bindStatic(navigation.content);
+      navigation.replaceWith(navigation.content);
+    }
+  </script>
+  <noscript>
+    <nav aria-label="Primary navigation">
+      <a href="/">Unmumble</a> · <a data-i18n href="/library">Library</a> · <a data-i18n href="/practice">Practice</a> ·
+      <a data-i18n href="/chat">AI Chat</a> · <a data-i18n href="/videos">Videos</a> ·
+      <a data-i18n href="/settings">Settings</a> · <a data-i18n href="/progress">Progress</a>
+    </nav>
+  </noscript>
   <main class="app">
     <header class="viewer-header">
       <button id="backBtn" class="ui-button focus-action" type="button" aria-label="Back" title="Back" data-tour="trainer-back">

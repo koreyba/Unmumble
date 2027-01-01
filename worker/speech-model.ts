@@ -1,5 +1,6 @@
 import { speechAssets } from "./speech-catalog.ts";
 
+const streamBlockBytes = 512 * 1024;
 const budgets = {
   production: { kokoro: 12_000, tinyasr: 3_000 },
   preview: { kokoro: 4_000, tinyasr: 1_000 },
@@ -69,7 +70,7 @@ function cacheStream(object: R2ObjectBody, key: Request, headers: Headers, ctx: 
     // and a final empty read for every model part.
     let remaining = object.size;
     while (remaining > 0) {
-      const blockSize = Math.min(512 * 1024, remaining);
+      const blockSize = Math.min(streamBlockBytes, remaining);
       const { done, value } = await reader.readAtLeast(blockSize, new Uint8Array(blockSize));
       if (done || !value.byteLength) throw new Error("Truncated speech model");
       remaining -= value.byteLength;
@@ -94,9 +95,10 @@ export async function speechModel(request: Request, env: Env, ctx: ExecutionCont
   }
   const { family, file, key } = asset;
   const etag = '"' + file.sha + '"';
+  const demo = file.name.endsWith(".mp3");
   const headers = new Headers({
     ...cors, ETag: etag, "Content-Length": String(file.size), "Accept-Ranges": "bytes",
-    "Content-Type": file.name.endsWith(".mp3") ? "audio/mpeg" : "application/octet-stream",
+    "Content-Type": demo ? "audio/mpeg" : "application/octet-stream",
     "Cache-Control": "public, max-age=31536000, immutable, no-transform",
     "X-Content-Type-Options": "nosniff",
   });
@@ -126,10 +128,11 @@ export async function speechModel(request: Request, env: Env, ctx: ExecutionCont
     if (!(await env.SPEECH_MODEL_RATE_LIMITER.limit({ key: family + ":" + ip })).success) return unavailable(429, 60);
     const denied = await reserve(env, family);
     if (denied) return denied;
-    // Media elements often send bytes=0- even for a complete preview.
-    // Store a full 200 and preserve the requested 206 on the wire.
+    // A media element may probe just two bytes before resuming playback.
+    // Fetch the whole preview only if it fits one block and can be cached.
     const complete = !range || range.length === file.size;
-    const object = await env.SPEECH_MODELS.get(key, complete ? {} : { range });
+    const warmPreview = !complete && store && demo && file.size <= streamBlockBytes;
+    const object = await env.SPEECH_MODELS.get(key, complete || warmPreview ? {} : { range });
     // R2 only returns SHA-256 if the upload supplied it. Do not buffer and
     // hash the full object here. Clients verify all downloaded model bytes.
     const digest = object?.checksums?.sha256;
@@ -140,9 +143,17 @@ export async function speechModel(request: Request, env: Env, ctx: ExecutionCont
     }
     const full = complete && store ? cacheStream(object, new Request(url), headers, ctx, store) : undefined;
     if (!range) return full ?? new Response(object.body, { headers });
+    let body: BodyInit = full?.body ?? object.body;
+    if (warmPreview) {
+      const bytes = await object.arrayBuffer();
+      if (bytes.byteLength !== file.size) return unavailable(503, 60);
+      body = new Uint8Array(bytes, range.offset, range.length);
+      // Playback can resume as soon as the probe returns, before waitUntil settles.
+      await store.put(new Request(url), new Response(bytes, { headers })).catch(() => undefined);
+    }
     headers.set("Content-Length", String(range.length));
     headers.set("Content-Range", "bytes " + range.offset + "-" + (range.offset + range.length - 1) + "/" + file.size);
-    return new Response(full?.body ?? object.body, { status: 206, headers });
+    return new Response(body, { status: 206, headers });
   } catch {
     return unavailable(503, 60);
   }

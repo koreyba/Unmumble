@@ -7,6 +7,7 @@ import worker from "../../worker/index";
 
 vi.mock("vinext/server/app-router-entry", () => ({ default: { fetch: () => new Response("app") } }));
 const voice = "/kokoro/v1/assets/af_heart.bin";
+const demo = "/kokoro/v1/assets/af_heart.mp3";
 const pack = "/tinyasr/v10/assets/tinyasr.wasm";
 const limit = vi.fn();
 const today = () => new Date().toISOString().slice(0, 10);
@@ -108,18 +109,79 @@ it("fails closed on unavailable storage, quota or rate limits", async () => {
 });
 
 it("keeps complete bytes=0- demo requests cacheable, even for an actual audio element", async () => {
-  const path = "/kokoro/v1/assets/af_heart.mp3";
-  const { file, key } = await fixture(path);
+  const { file, key } = await fixture(demo);
   const init = { headers: { range: "bytes=0-" } };
-  const full = await send("mp3", path, init);
+  const full = await send("mp3", demo, init);
   expect(full.response.status).toBe(206);
   expect(full.response.headers.get("content-type")).toBe("audio/mpeg");
   expect(full.response.headers.get("content-range")).toBe("bytes 0-" + (file.size - 1) + "/" + file.size);
   await env.SPEECH_MODELS.delete(key);
-  expect((await send("mp3", path, init)).bytes.length).toBe(file.size);
-  expect((await send("mp3", path)).response.status).toBe(200);
+  expect((await send("mp3", demo, init)).bytes.length).toBe(file.size);
+  expect((await send("mp3", demo)).response.status).toBe(200);
   expect(await reads()).toBe(1);
 });
+
+it("warms the full MP3 on a two-byte probe and serves playback and seeks from the same cache entry", async () => {
+  const { file, key } = speechAssets.get(demo)!;
+  const clip = Uint8Array.from({ length: file.size }, (_, i) => i % 251);
+  await env.SPEECH_MODELS.put(key, clip);
+  const etag = '"' + file.sha + '"';
+  // The next range can arrive immediately, without waiting for background jobs.
+  const contexts = [];
+  for (const [range, start, end] of [
+    ["bytes=0-1", 0, 1],
+    ["bytes=2-", 2, file.size - 1],
+    ["bytes=-3", file.size - 3, file.size - 1],
+  ] as const) {
+    const context = createExecutionContext();
+    contexts.push(context);
+    const request = new Request("https://probe.example.test" + demo, { headers: { range, "If-Range": etag } });
+    const response = await worker.fetch(request, bindings, context);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    expect(response.status).toBe(206);
+    expect(response.headers.get("etag")).toBe(etag);
+    expect(response.headers.get("content-type")).toBe("audio/mpeg");
+    expect(response.headers.get("content-length")).toBe(String(end - start + 1));
+    expect(response.headers.get("content-range")).toBe("bytes " + start + "-" + end + "/" + file.size);
+    expect(bytes).toEqual(clip.subarray(start, end + 1));
+  }
+  const full = await send("probe", demo);
+  for (const context of contexts) await waitOnExecutionContext(context);
+  expect(full.response.status).toBe(200);
+  expect(full.response.headers.has("content-range")).toBe(false);
+  expect(full.bytes).toEqual(clip);
+  expect(await reads()).toBe(1);
+  expect(limit).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the requested MP3 slice even when the cache write fails", async () => {
+  const { file, key } = speechAssets.get(demo)!;
+  const clip = new Uint8Array(file.size);
+  clip.set([8, 9, 10], 8);
+  await env.SPEECH_MODELS.put(key, clip);
+  const put = vi.fn().mockRejectedValue(new Error("Cache write error"));
+  const open = vi.spyOn(caches, "open").mockResolvedValueOnce({ match: async () => undefined, put } as unknown as Cache);
+  try {
+    const { response, bytes } = await send("mp3-error", demo, { headers: { range: "bytes=8-10" } });
+    expect(response.status).toBe(206);
+    expect(response.headers.get("content-range")).toBe("bytes 8-10/" + file.size);
+    expect(bytes).toEqual(new Uint8Array([8, 9, 10]));
+    expect(await reads()).toBe(1);
+    expect(put).toHaveBeenCalledTimes(1);
+  } finally { open.mockRestore(); }
+});
+
+it.each(["/kokoro/v1/assets/model.000", "/tinyasr/v10/assets/en-ru-uk"])(
+  "reads only the requested bytes when resuming an uncached model part %s", async path => {
+    const { key, file } = speechAssets.get(path)!;
+    const get = vi.fn(async () => ({ size: file.size, body: new Response(new Uint8Array([1, 2])).body }));
+    const config = { ...bindings, SPEECH_MODELS: { get } as unknown as R2Bucket };
+    const { response, bytes } = await send("resume", path, { headers: { range: "bytes=-2" } }, config);
+    expect(response.status).toBe(206);
+    expect(bytes).toEqual(new Uint8Array([1, 2]));
+    expect(get).toHaveBeenCalledExactlyOnceWith(key, { range: { offset: file.size - 2, length: 2 } });
+  },
+);
 
 it("reports each daily warning once as the counter crosses it", async () => {
   const log = vi.spyOn(console, "warn").mockImplementation(() => undefined);

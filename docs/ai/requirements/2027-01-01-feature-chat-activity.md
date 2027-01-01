@@ -22,7 +22,7 @@ Show one localized line with a small animated illustration beside the current re
 
 ## Success Criteria
 
-Only observed actions move the indicator to another phase. Select actions that can plausibly last a second or two by operation type. Never delay a reply or time individual operations to decide which caption to show. Each phase has one or more phrases. A plain answer works without tools or reasoning signals. Stop, failure and completion clear the activity. Reopening the chat shows only saved messages.
+Only observed actions move the indicator to another phase. Select actions that can plausibly last a second or two by operation type. Never delay a reply or time individual operations to decide which caption to show. Each phase has one or more phrases. A plain answer works without tools or reasoning signals. Keep the last displayed caption and icon for two seconds after a successful reply. Stop, failure or a new turn clears them immediately. Reopening the chat shows only saved messages.
 
 ## Constraints & Assumptions
 

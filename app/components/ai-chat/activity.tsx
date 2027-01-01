@@ -1,24 +1,25 @@
 import { useContext, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { ChatActivity } from "@/lib/ai-chat/activity/contract";
 import { activityCopy, activityIconFor, activityLabels, type ActivityPhrase } from "@/lib/ai-chat/activity/copy";
-import { captionDelay, type ActivityRotation } from "@/lib/ai-chat/activity/rotation";
+import { captionDelay, MIN_CAPTION_MS, type ActivityRotation } from "@/lib/ai-chat/activity/rotation";
 import { ActivityIcon } from "./activity-icon";
 import { ChatCopy } from "./native-copy";
 
 export function ActivityIndicator({ activity, rotation }: Readonly<{
-  activity: ChatActivity;
+  activity: ChatActivity | null;
   rotation: ActivityRotation;
 }>) {
   const { message, loading } = useContext(ChatCopy);
   const [shown, setShown] = useState<{ phase: ChatActivity; phrase: ActivityPhrase } | null>(null);
   const started = useRef(0);
   const hiddenAt = useRef<number | null>(null);
+  const finished = activity === null;
   const pending = activity !== shown?.phase;
 
   // Read only the latest phase at the deadline. Intermediate events neither
   // consume phrases nor restart the timer while a different phase is pending.
   const advance = useEffectEvent(() => {
-    setShown({ phase: activity, phrase: rotation(activity).peek() });
+    if (activity) setShown({ phase: activity, phrase: rotation(activity).peek() });
   });
 
   useLayoutEffect(() => {
@@ -29,6 +30,12 @@ export function ActivityIndicator({ activity, rotation }: Readonly<{
   }, [shown, rotation, loading]);
 
   useLayoutEffect(() => {
+    // Keep only the caption that was actually on screen when the reply arrived.
+    if (finished) {
+      if (!shown) return;
+      const timer = window.setTimeout(() => setShown(null), MIN_CAPTION_MS);
+      return () => window.clearTimeout(timer);
+    }
     if (loading) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let timer: number | undefined;
@@ -58,9 +65,10 @@ export function ActivityIndicator({ activity, rotation }: Readonly<{
       document.removeEventListener("visibilitychange", sync);
       reduced.removeEventListener("change", sync);
     };
-  }, [pending, shown, loading]);
+  }, [finished, pending, shown, loading]);
 
   if (!shown || loading) {
+    if (finished) return null;
     return <span className="chat-activity" aria-hidden="true"><ActivityIcon activity="waiting" /></span>;
   }
 
@@ -69,7 +77,7 @@ export function ActivityIndicator({ activity, rotation }: Readonly<{
   const caption = message(shown.phrase);
   return (
     <>
-      <span className="ai-chat-visually-hidden chat-activity-label" lang={label.lang}>{label.text}</span>
+      {!finished && <span className="ai-chat-visually-hidden chat-activity-label" lang={label.lang}>{label.text}</span>}
       <span className="chat-activity" data-activity={shown.phase} lang={caption.lang} aria-hidden="true">
         <ActivityIcon activity={activityIconFor(shown.phase, shown.phrase)} />
         <span key={shown.phrase}>{caption.text}</span>

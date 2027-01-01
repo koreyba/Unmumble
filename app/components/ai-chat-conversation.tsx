@@ -117,9 +117,7 @@ export function ChatConversation({
   });
 
   const [rotation] = useState(() => createActivityRotation());
-  const indicator = activity && activeTurnId
-    ? <ActivityIndicator key={activeTurnId} activity={activity} rotation={rotation} />
-    : null;
+  const keepLastCaption = status === "ready" && !turnBusy && !savedReplyCheck;
 
   // Keep the same reply row while the stream assigns its message ID. The
   // placeholder is local to rendering and never enters history or transport.
@@ -158,7 +156,7 @@ export function ChatConversation({
           <span className="ai-chat-conversation-label">{t("chat.vocabulary")}</span>
           <h2>{chat.title}</h2>
         </div>
-        {!indicator && (
+        {!(activity && activeTurnId) && (
           <Badge
             aria-live="polite"
             className={`ai-chat-generation-status ${turnBusy ? "busy" : ""}`}
@@ -195,8 +193,8 @@ export function ChatConversation({
             const text = exercise?.intro ?? (incoming ? incoming.intro : content);
             const failed = message.metadata?.status === "failed";
             // The SDK can publish "submitted" before the throttled list includes this turn.
-            const liveIndicator = message.role === "assistant" && message === rows.at(-1) && !failed
-              && previous?.role === "user" && previous.id === activeTurnId && indicator;
+            const showActivity = message.role === "assistant" && message === rows.at(-1) && !failed
+              && previous?.role === "user" && (activity ? previous.id === activeTurnId : keepLastCaption);
             let body: ReactNode = null;
             if (text) {
               body = (
@@ -225,7 +223,7 @@ export function ChatConversation({
                   />
                 </div>
               );
-            } else if (!failed && !exercise && !savedReplyCheck && !liveIndicator && message === rows.at(-1)) {
+            } else if (!failed && !exercise && !savedReplyCheck && !showActivity && message === rows.at(-1)) {
               body = <ThinkingIndicator />;
             }
             return (
@@ -236,7 +234,7 @@ export function ChatConversation({
                 <span className="ai-chat-message-role">{message.role === "user" ? t("chat.you") : "Unmumble AI"}</span>
                 {message.role === "user" && isExerciseAnswer(message.id) && <strong>{t("exercise.response")}</strong>}
                 {body}
-                {liveIndicator}
+                {showActivity && <ActivityIndicator key={previous.id} activity={activity} rotation={rotation} />}
                 {attachment?.audio && (
                   <ChatAudioCard
                     audio={attachment.audio}

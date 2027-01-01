@@ -51,11 +51,15 @@ async function open(page: Page, holdStart = false, nativeLanguage?: string, wait
     cue, send,
     phase: (data: string) => send({ type: "data-activity", data, transient: true }),
     save(status: "failed" | "complete") {
-      detail = chatDetail([chatMessage({
-        id: "reply", role: "assistant", sequence: 2, status, clientMessageId,
-        content: status === "complete" ? "Try this." : "",
-        errorCode: status === "failed" ? "generation_cancelled" : null,
-      })]);
+      detail = chatDetail([
+        chatMessage({ id: "question", role: "user", sequence: 1, status: "complete", clientMessageId,
+          content: "Give me some practice." }),
+        chatMessage({
+          id: "reply", role: "assistant", sequence: 2, status, clientMessageId,
+          content: status === "complete" ? "Try this." : "",
+          errorCode: status === "failed" ? "generation_cancelled" : null,
+        }),
+      ]);
     },
   };
 }
@@ -113,9 +117,19 @@ test("activity follows the stream even after visible prose, then disappears from
   await expect(text).toHaveText("Try this.");
   await phase("finishing");
   await expect(cue).toHaveAttribute("data-activity", "exercise");
+  // Finish just before a rotation. Keep the same caption for two full seconds.
+  await page.clock.runFor(4500);
+  const caption = await cue.innerText();
   save("complete");
   await send({ type: "text-end", id: "text-1" });
   await send({ type: "finish", finishReason: "stop" });
+  await expect(page.getByRole("button", { name: "Stop response" })).toBeHidden();
+  await expect(text).toHaveText("Try this.");
+  await expect(page.locator(".chat-activity-label")).toHaveCount(0);
+  await page.clock.runFor(1999);
+  await expect(cue).toHaveText(caption);
+  await expect(cue.locator("svg")).toHaveAttribute("data-icon", "exercise");
+  await page.clock.runFor(1);
   await expect(cue).toHaveCount(0);
   await expect(text).toHaveText("Try this.");
 });
@@ -177,13 +191,18 @@ test("only the latest activity replaces a readable caption, with no backlog", as
   await page.clock.runFor(1);
   await expect(cue).toHaveAttribute("data-activity", "thinking");
 
-  // Mature captions yield immediately. Termination never waits for a new caption.
+  // Finish discards a pending phase and keeps the just-displayed caption.
   await page.clock.runFor(2500);
   await phase("writing");
   await expect(cue).toHaveAttribute("data-activity", "writing");
+  const writing = await cue.innerText();
   await phase("tool");
   save("complete");
   await send({ type: "finish", finishReason: "stop" });
+  await expect(page.getByRole("button", { name: "Stop response" })).toBeHidden();
+  await page.clock.runFor(1999);
+  await expect(cue).toHaveText(writing);
+  await page.clock.runFor(1);
   await expect(cue).toHaveCount(0);
   await page.clock.runFor(7000);
   await expect(cue).toHaveCount(0);
@@ -309,7 +328,8 @@ test("an unsupported native language falls back to the current interface without
   expect(requests).not.toContain("/locales/ja.json");
 });
 
-test("three consecutive sends in one conversation continue the base queue", async ({ page }) => {
+test("a new send replaces the final caption immediately and continues the base queue", async ({ page }) => {
+  await page.clock.install();
   const detail = chatDetail([]);
   await mockAuthenticatedChat(page, () => detail);
   const releases = Array.from({ length: 3 }, () => Promise.withResolvers<void>());
@@ -337,17 +357,25 @@ test("three consecutive sends in one conversation continue the base queue", asyn
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/chat?chat=chat-1");
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 1000));
   const captions = new Set<string>();
   const cue = page.locator(".chat-activity");
   for (const [turn, release] of releases.entries()) {
     await page.locator(".ai-chat-composer textarea").fill("Question " + turn);
     await page.locator(".ai-chat-send").click();
     try {
+      // Let the SDK publish the new message list after a rapid send.
+      await page.clock.runFor(50);
       await expect(cue).toHaveAttribute("data-activity", "waiting");
-      captions.add(await cue.innerText());
+      const caption = await cue.innerText();
+      captions.add(caption);
+      // The preceding turn's timer cannot clear this turn.
+      await page.clock.runFor(2000);
+      await expect(cue).toHaveText(caption);
     } finally { release.resolve(); }
-    await expect(cue).toHaveCount(0);
     await expect(page.locator('[data-chat-message-id="reply-' + turn + '"]')).toHaveText("Answer " + turn);
+    await expect(page.locator(".ai-chat-send")).toBeVisible();
+    await expect(cue).toBeVisible();
   }
   expect(captions.size).toBe(3);
 });

@@ -45,7 +45,7 @@ Each open conversation has six independent shuffled lists. Only a caption that r
 
 Keep each displayed caption and its icon together for at least two visible seconds during a live turn. Only the latest activity matters. If several changes arrive in that window, show the current one at the deadline. Returning to the displayed action cancels a pending change without restarting the clock. After the minimum, a new activity appears immediately.
 
-A continuing phase advances every five visible seconds. Each new caption has its own two-second minimum. A single option stays put. Reduced motion stops automatic rotation. Stop, failure and completion remove the indicator immediately, even during the first two seconds. Text streams independently.
+A continuing phase advances every five visible seconds. Each new caption has its own two-second minimum. A single option stays put. Reduced motion stops automatic rotation. After a successful reply, keep the visible caption and its animated icon for two more seconds. Discard pending changes and stop rotating. The reply, ready status and composer are available immediately. Stop, failure or a new turn clears the old indicator at once.
 
 For example, the hammer appears at 0 s, followed by signals for waiting at 0.3 s, writing at 1.1 s and an exercise at 1.7 s. At 2 s the flask replaces the hammer. If exercise generation continues, the next exercise caption appears at 7 s.
 

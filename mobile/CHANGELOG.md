@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/koreyba/Unmumble/compare/mobile-v0.4.0...mobile-v0.5.0) (2027-01-01)
+
+
+### Features
+
+* **mobile:** add local Kokoro FP32 chat audio and serve models from R2 ([7dd999e](https://github.com/koreyba/Unmumble/commit/7dd999e3dc1fba9a09c5e373d8942967bef5a49a))
+
 ## [0.4.0](https://github.com/koreyba/Unmumble/compare/mobile-v0.3.0...mobile-v0.4.0) (2027-01-01)
 
 

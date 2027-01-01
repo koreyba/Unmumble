@@ -14,13 +14,16 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.HashMap;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
 import org.json.JSONArray;
 
 @CapacitorPlugin(name = "Kokoro")
 public class KokoroPlugin extends Plugin {
-    private final ExecutorService inference = Executors.newSingleThreadExecutor();
+    private final ScheduledExecutorService inference = Executors.newSingleThreadScheduledExecutor();
+    private ScheduledFuture<?> idle;
     private KokoroFiles files;
     private OrtSession session;
     private String currentVoice;
@@ -89,6 +92,7 @@ public class KokoroPlugin extends Plugin {
     @PluginMethod public void run(PluginCall call) {
         long current = generation;
         inference.execute(() -> {
+            cancelIdleRelease();
             try {
                 String voice = call.getString("voice", "");
                 float speed = call.getFloat("speed", 0f);
@@ -100,6 +104,8 @@ public class KokoroPlugin extends Plugin {
                 if (current != generation) throw new IllegalStateException("Cancelled");
                 JSObject result = new JSObject();
                 result.put("pcm", Base64.encodeToString(audio, Base64.NO_WRAP));
+                // Reloading the WebView can discard the JavaScript release timer.
+                idle = inference.schedule(this::closeSession, 20, TimeUnit.SECONDS);
                 call.resolve(result);
             } catch (Exception | LinkageError | OutOfMemoryError error) {
                 closeSession();
@@ -168,8 +174,14 @@ public class KokoroPlugin extends Plugin {
         inference.execute(this::closeSession);
     }
 
+    private void cancelIdleRelease() {
+        if (idle != null) idle.cancel(false);
+        idle = null;
+    }
+
     // Only the inference executor owns the ONNX session and its last voice.
     private void closeSession() {
+        cancelIdleRelease();
         currentVoice = null;
         styles = null;
         try {

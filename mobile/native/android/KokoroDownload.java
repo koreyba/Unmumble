@@ -15,6 +15,7 @@ import android.os.PersistableBundle;
 import com.getcapacitor.JSObject;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import okhttp3.Call;
@@ -24,6 +25,7 @@ import okhttp3.Response;
 
 public final class KokoroDownload extends JobService {
     private static final int ID = 733;
+    private static final String SESSION = "session";
     private static final java.util.concurrent.ExecutorService downloads = Executors.newSingleThreadExecutor();
     private static volatile JobParameters active;
     private static Call request;
@@ -65,6 +67,7 @@ public final class KokoroDownload extends JobService {
         files.prepare();
         var options = new PersistableBundle();
         options.putBoolean("wifiOnly", wifiOnly);
+        options.putString(SESSION, UUID.randomUUID().toString());
         var job = new JobInfo.Builder(ID, new ComponentName(context, KokoroDownload.class)).setExtras(options);
         if (wifiOnly && Build.VERSION.SDK_INT >= 28) {
             job.setRequiredNetwork(new NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
@@ -87,9 +90,17 @@ public final class KokoroDownload extends JobService {
         request = null;
     }
 
+    // Android may parcel the stop callback separately. The fixed job ID is
+    // reused after cancellation, so it cannot identify a download on its own.
+    static boolean sameSession(int id, String session, int otherId, String otherSession) {
+        return id == otherId && session != null && session.equals(otherSession);
+    }
+
     @Override public boolean onStartJob(JobParameters params) {
         synchronized (KokoroDownload.class) {
-            if (getSystemService(JobScheduler.class).getPendingJob(ID) == null) return false;
+            var job = getSystemService(JobScheduler.class).getPendingJob(ID);
+            if (job == null || !sameSession(params.getJobId(), params.getExtras().getString(SESSION),
+                job.getId(), job.getExtras().getString(SESSION))) return false;
             active = params;
             waitingBytes = -1;
         }
@@ -122,7 +133,8 @@ public final class KokoroDownload extends JobService {
 
     @Override public boolean onStopJob(JobParameters params) {
         synchronized (KokoroDownload.class) {
-            if (params != active) return false;
+            if (active == null || !sameSession(params.getJobId(), params.getExtras().getString(SESSION),
+                active.getJobId(), active.getExtras().getString(SESSION))) return false;
             stop();
             return true;
         }

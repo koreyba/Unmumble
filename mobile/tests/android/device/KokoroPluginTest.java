@@ -10,7 +10,9 @@ import java.io.RandomAccessFile;
 import java.util.Arrays;
 import org.json.JSONObject;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.Test;
 
 // Explicit opt-in on a disposable device-test install, with the loopback
@@ -32,6 +34,22 @@ public class KokoroPluginTest {
             Thread.sleep(200);
         }
         fail("No result from " + variable);
+    }
+
+    private static void verifyIdleReleaseAfterReload(ActivityScenario<MainActivity> app) throws Exception {
+        var plugin = new AtomicReference<KokoroPlugin>();
+        app.onActivity(activity -> plugin.set((KokoroPlugin)activity.getBridge().getPlugin("Kokoro").getInstance()));
+        // Inspect the native resource on its owning thread without exposing
+        // model internals through the production bridge.
+        var inference = KokoroPlugin.class.getDeclaredField("inference");
+        var session = KokoroPlugin.class.getDeclaredField("session");
+        inference.setAccessible(true);
+        session.setAccessible(true);
+        var executor = (ScheduledExecutorService)inference.get(plugin.get());
+        assertTrue(executor.submit(() -> session.get(plugin.get()) != null).get(5, TimeUnit.SECONDS));
+        app.onActivity(activity -> activity.getBridge().getWebView().reload());
+        assertTrue(executor.schedule(() -> session.get(plugin.get()) == null, 21, TimeUnit.SECONDS)
+            .get(30, TimeUnit.SECONDS));
     }
 
     @Test public void repairingOneChunkKeepsVerifiedNeighbours() throws Exception {
@@ -76,12 +94,21 @@ public class KokoroPluginTest {
                     },
                   });
                   if (audio.size < 48000 || chunks.join() !== '0.5,1') throw new Error('missing chunks');
-                  await engine.removeModel();
-                  if ((await engine.getModelState()).loaded !== 0) throw new Error('not removed');
                   window.speechResult = true;
                 })().catch(error => { window.speechResult = String(error); });
                 """.replace("%s", module));
             waitFor(app, "window.speechResult", "true");
+            verifyIdleReleaseAfterReload(app);
+            waitFor(app, "window.unmumbleKokoro && true", "true");
+            evaluate(app, """
+                (async () => {
+                  const engine = await import(location.origin + '/assets/%s');
+                  await engine.removeModel();
+                  if ((await engine.getModelState()).loaded !== 0) throw new Error('not removed');
+                  window.removed = true;
+                })().catch(error => { window.removed = String(error); });
+                """.replace("%s", module));
+            waitFor(app, "window.removed", "true");
         }
     }
 }

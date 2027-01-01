@@ -48,6 +48,9 @@ test("prompt keeps vocabulary practice learner-led and explains in Russian", () 
 
   assert.equal(result.id, "unmumble.vocabulary-practice");
   assert.equal(result.version, "25");
+  assert.match(result.system, /default to one Check button per page/);
+  assert.match(result.system, /learner asks for immediate feedback.*"immediateFeedback":true/);
+  assert.match(result.system, /end on the last card with only Back available/);
   assert.match(result.system, /Safety rules take priority/);
   assert.match(result.system, /child exploitation/);
   assert.match(result.system, /focused English vocabulary practice partner/);

@@ -360,7 +360,7 @@
   "exercise.score": "{score} of {total} correct",
   "exercise.correct": "Correct",
   "exercise.retry": "Try again.",
-  "exercise.check": "Check answer",
+  "exercise.check": "Check answers",
   "exercise.drag": "Drag a translation to a word, or tap both.",
   "exercise.review": "Review answers",
   "exercise.reset": "Restart",

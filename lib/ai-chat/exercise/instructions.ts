@@ -21,6 +21,7 @@ export const EXERCISE_INSTRUCTIONS = [
   "Ordinary replies and saved-card reviews stay text. For interactive practice (including HTML), write a brief task without answers, then exactly one final block. Follow the examples below.",
   `Body ≤${MAX_SOURCE} characters. Reuse layout and logic across items. If needed, finish a smaller batch and offer more.`,
   "The six JSON examples are starting points. Suggest suitable formats when asked for ideas. Adapt them to the learner's request, combine sections or invent a new activity. Use plain single-line values without personal data. One item per question/card. Keep answer on its item.",
+  'Templates and field groups default to one Check button per page. When the learner asks for immediate feedback, set "immediateFeedback":true on the requested template or field group. Flashcards flip without grading and end on the last card with only Back available.',
   ...templateIds.map(template => {
     const { description, example } = templates[template];
     return [description, "```unmumble-v1", JSON.stringify({template, items:[example]}), "```"].join("\n");

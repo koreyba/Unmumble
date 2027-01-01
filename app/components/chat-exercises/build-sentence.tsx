@@ -39,7 +39,7 @@ function SentenceBoard({row, item}: Readonly<{row: Question; item: Sentence}>) {
   const t = useTranslate();
   const [bank] = useState(() => initialBank(item));
   const order = row.order ?? [];
-  const chosen = orderedParts(item, order);
+  const chosen = orderedParts(item, order, row.mark === "yes");
   const { root, lift, cancelDrag, bind } = useChipDrag(destination, place);
   const capturePositions = useSentenceMotion(root, row.order);
 
@@ -50,6 +50,7 @@ function SentenceBoard({row, item}: Readonly<{row: Question; item: Sentence}>) {
     if (position !== RETURN_TO_BANK) {
       // Removing an earlier chip shifts the insertion point one slot left.
       const offset = previous >= 0 && previous < position ? 1 : 0;
+      if (previous === position - offset) return;
       next.splice(position - offset, 0, id);
     }
     capturePositions(id);

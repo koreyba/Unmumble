@@ -1,22 +1,24 @@
 import { useState } from "react";
 import type { Activity, FieldSection } from "@/lib/ai-chat/exercise/templates/model";
-import { fieldAnswers, type FieldValues } from "@/lib/ai-chat/exercise/templates/fields";
+import { checkFields, fieldAnswers, pendingFields, type FieldValues } from "@/lib/ai-chat/exercise/templates/fields";
 import { ExerciseFields } from "./fields";
 import { TemplateSession } from "./session";
-import { Review, type FeedbackProps } from "./answer-preview";
+import { ExerciseFooter, type FeedbackProps } from "./answer-preview";
 import { exerciseStyle } from "./theme";
 
 function FormSession({ section, ...feedback }: Readonly<FeedbackProps & {section: FieldSection}>) {
   const [values, setValues] = useState<FieldValues>({});
   const [review, setReview] = useState(false);
   const responses = fieldAnswers(section.fields, values);
+  const pending = section.immediateFeedback ? [] : pendingFields(section.fields, values);
   return (
     <div className="exercise-template" style={exerciseStyle(section.theme)}>
-      <ExerciseFields fields={section.fields} values={values} change={(index, value) => {
+      <ExerciseFields fields={section.fields} values={values} immediateFeedback={section.immediateFeedback} change={(index, value) => {
         setReview(false);
         setValues(prev => ({...prev, [index]:value}));
       }} />
-      <Review {...feedback} preview={responses.map((text, i) => (i+1) + ". " + text).join("\n")}
+      <ExerciseFooter {...feedback} pending={pending.map(f => f.value)} onCheck={() => setValues(checkFields(values, pending))}
+        preview={responses.map((text, i) => (i+1) + ". " + text).join("\n")}
         review={review} setReview={setReview} privacy={section.fields.some(f => f.type === "input")} />
     </div>
   );

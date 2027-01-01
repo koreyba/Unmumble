@@ -17,14 +17,6 @@
 }
 .speech-row progress { flex: 1; }
 .speech-card summary { cursor: pointer; font-weight: 600; }
-.speech-card select {
-  border-radius: 8px;
-  padding: 6px;
-  font: inherit;
-  color: inherit;
-  background: var(--exercise-surface);
-  border: 1px solid var(--exercise-edge);
-}
 .speech-card p { margin: 8px 0 0; white-space: pre-wrap; }
 .speech-card mark { background: var(--exercise-tint); color: var(--exercise-accent); font-weight: 650; }
 .speech-voice { margin-inline-end: auto; }
@@ -37,15 +29,25 @@
 }
 
 .chat-exercise.speech-card { container-type: inline-size; }
-.speech-passage .speech-model { gap: 8px; }
-.speech-passage .speech-passage-voice {
+.speech-download .speech-download-voice, .speech-download-controls {
   display: grid;
-  grid-template-columns: minmax(0, max-content) fit-content(49%);
-  text-wrap: balance;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
 }
-.speech-passage-voice .speech-voice { margin-inline-end: 0; }
-.speech-passage-voice small { grid-column: 1 / -1; }
-.speech-actions { display: flex; gap: 8px; }
+.speech-download .speech-model { gap: 8px; }
+.speech-download .ui-button {
+  --ui-height: 44px;
+  --ui-font-size: 14px;
+  --ui-radius: var(--radius-md);
+  width: min(100%, 19rem);
+}
+.speech-download-voice .ui-button {
+  --ui-bg: var(--exercise-tint);
+  --ui-fg: var(--exercise-accent);
+  --ui-bg-hover: var(--color-interactive-soft-hover);
+}
+.speech-actions, .speech-followups { display: flex; gap: 8px; }
+.speech-actions { flex-wrap: wrap; }
 
 .speech-row.speech-sample {
   display: grid;
@@ -58,13 +60,15 @@
 
 @container (max-width: 579px) {
   .speech-sample .speech-voice { grid-column: 1 / -1; }
-  .speech-actions, .speech-row.speech-sample {
+  .speech-download .ui-button { width: 100%; }
+  .speech-followups { flex: 1; min-width: min(100%, 15rem); }
+  .speech-followups, .speech-row.speech-sample {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .speech-passage > .ui-button--primary, .speech-passage .speech-model .ui-button,
+  .speech-passage > .ui-button--primary,
   .speech-passage .speech-actions .ui-button { justify-self: stretch; }
-  .speech-card :is(.speech-passage-voice, .speech-actions, .speech-sample) .ui-button {
+  .speech-card :is(.speech-actions, .speech-sample) .ui-button {
     --ui-pad-x: 7px;
     min-width: 0;
     padding-block: 6px;

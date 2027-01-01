@@ -1,42 +1,49 @@
-import { markedTranscript, type AudioAttachment } from "@/lib/chat-audio/contract";
+import { memo, useState, useSyncExternalStore } from "react";
+import { audioCached, audioKey, observeAudio } from "@/lib/chat-audio/cache";
+import type { AudioAttachment } from "@/lib/chat-audio/contract";
 import { useTranslate } from "../interface-language";
-import { Button, Card, SpeakerIcon } from "../ui";
-import { Demo, VoiceAction, VoiceLabel } from "./preferences";
-import { Player } from "./player";
+import { Card, SpeakerIcon } from "../ui";
+import { VoiceModelDownloadWidget } from "./download";
+import { useSpeechModel } from "./model";
+import { FollowUpContext, type FollowUpProps, ListeningPassageWidget, type PassageProps } from "./player";
+import { Demo, SamplePace, VoiceAction, VoiceLabel } from "./preferences";
 import "./style.css";
 
-type Props = {
-  accountId: string; chatId: string; messageId: string;
-  audio: AudioAttachment; busy: boolean; room: number; inContext: boolean;
-  onAsk: (text: string) => void;
-};
+type Props = FollowUpProps & { accountId: string; chatId: string; messageId: string; audio: AudioAttachment };
 
-export function ChatAudioCard({ accountId, chatId, messageId, audio, onAsk, busy, room, inContext }: Readonly<Props>) {
+const Passage = memo(function Passage(props: Readonly<PassageProps>) {
+  const model = useSpeechModel();
+  const cached = useSyncExternalStore(observeAudio, () => audioCached(props.clipKey), () => false);
+  // Only the message whose download button was pressed may continue to synthesis.
+  const [continueOnce, setContinueOnce] = useState(false);
+  if (!model && !cached) return null;
+  if (model?.supported && !model.ready && !cached) {
+    return <VoiceModelDownloadWidget voice={props.audio.voice} onReady={() => setContinueOnce(true)} />;
+  }
+  return <ListeningPassageWidget {...props} cached={cached} modelReady={!!model?.ready}
+    stateFailed={!!model?.failed} continueOnce={continueOnce} onConsumed={() => setContinueOnce(false)} />;
+});
+
+export function ChatAudioCard({ accountId, chatId, messageId, audio, ...actions }: Readonly<Props>) {
   const t = useTranslate();
-  const title = t("text" in audio ? "exercise.audio" : "speech.voices");
-  return <Card as="section" flat className={`chat-exercise speech-card${"text" in audio ? " speech-passage" : ""}`} aria-label={title}>
+  if ("text" in audio) {
+    const key = audioKey(accountId, chatId, messageId, audio);
+    return <FollowUpContext.Provider value={actions}>
+      <Passage key={key} accountId={accountId} chatId={chatId} audio={audio} clipKey={key} />
+    </FollowUpContext.Provider>;
+  }
+  const title = t("speech.voices");
+  return <Card as="section" flat className="chat-exercise speech-card" aria-label={title}>
     <div className="exercise-heading"><strong><SpeakerIcon />{title}</strong></div>
-    {"reset" in audio ? <VoiceAction accountId={accountId} preference={null} />
-      : "samples" in audio ? [...new Set(audio.samples)].map(voice => {
-        const preference = { voice, speed: audio.speed };
-        return <div className="speech-row speech-sample" key={voice}>
-          <VoiceLabel preference={preference} />
-          <Demo preference={preference} />
-          <VoiceAction accountId={accountId} preference={preference} />
-        </div>;
-      }) : <>
-        <Player audio={audio} accountId={accountId} chatId={chatId} messageId={messageId}>
-          {["translate", "check"].map(id => {
-            const prompt = t("speech.ask." + id) + (inContext ? "" : "\n" + audio.text);
-            return <Button key={id} size="sm" variant="soft" disabled={busy || prompt.length > room}
-              onClick={() => onAsk(prompt)}>{t(id === "check" ? "speech.check" : "chat.translate")}</Button>;
-          })}
-        </Player>
-        <details>
-          <summary>{t("speech.transcript")}</summary>
-          <p lang="en">{markedTranscript(audio.text, audio.words).map(({ text, mark }, i) =>
-            mark ? <mark key={i}>{text}</mark> : text)}</p>
-        </details>
-      </>}
+    {"reset" in audio ? <VoiceAction accountId={accountId} preference={null} /> : <>
+      <SamplePace speed={audio.speed} />
+      {[...new Set(audio.samples)].map(voice => (
+        <div className="speech-row speech-sample" key={voice}>
+          <VoiceLabel voice={voice} />
+          <Demo voice={voice} />
+          <VoiceAction accountId={accountId} preference={{ voice, speed: audio.speed }} />
+        </div>
+      ))}
+    </>}
   </Card>;
 }

@@ -1,21 +1,52 @@
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { audioCached, audioKey, observeAudio, readAudio, saveAudio } from "@/lib/chat-audio/cache";
+import { createContext, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
+import { readAudio, saveAudio } from "@/lib/chat-audio/cache";
 import { compressedClip } from "@/lib/chat-audio/compress";
-import type { AudioPassage } from "@/lib/chat-audio/contract";
+import { markedTranscript, type AudioPassage } from "@/lib/chat-audio/contract";
 import { speechPreview } from "@/lib/chat-audio/preview";
 import { inspectModel } from "@/lib/chat-audio/model";
 import { useTranslate } from "../interface-language";
-import { Button, PlayIcon } from "../ui";
-import { ModelControls, useSpeechModel } from "./model";
-import { Demo, playAlone, VoiceLabel } from "./preferences";
+import { Button, Card, PlayIcon, SpeakerIcon } from "../ui";
+import { ModelRetry } from "./model";
+import { playAlone, VoiceLabel } from "./preferences";
 
-type Clip = { accountId: string; chatId: string; messageId: string; audio: AudioPassage; children: ReactNode };
+export type PassageProps = {
+  accountId: string; chatId: string; clipKey: string;
+  audio: AudioPassage;
+};
 
-export function Player({ accountId, chatId, messageId, audio, children }: Readonly<Clip>) {
+export type FollowUpProps = {
+  busy: boolean; room: number; inContext: boolean;
+  onAsk: (text: string) => void;
+};
+
+// Draft changes matter only to actions that are already visible after listening.
+export const FollowUpContext = createContext<FollowUpProps | null>(null);
+
+function FollowUps({ audio }: Readonly<{ audio: AudioPassage }>) {
   const t = useTranslate();
-  const model = useSpeechModel();
-  const key = audioKey(accountId, chatId, messageId, audio);
-  const cached = useSyncExternalStore(observeAudio, () => audioCached(key), () => false);
+  const context = useContext(FollowUpContext);
+  if (!context) return null;
+  const { busy, room, inContext, onAsk } = context;
+  return <div className="speech-followups">
+    {["translate", "check"].map(id => {
+      const prompt = t("speech.ask." + id) + (inContext ? "" : "\n" + audio.text);
+      return <Button key={id} size="sm" variant="soft" disabled={busy || prompt.length > room}
+        onClick={() => onAsk(prompt)}>{t(id === "check" ? "speech.check" : "chat.translate")}</Button>;
+    })}
+  </div>;
+}
+
+type Props = PassageProps & {
+  modelReady: boolean; cached: boolean; stateFailed: boolean;
+  continueOnce: boolean; onConsumed: () => void;
+};
+
+export function ListeningPassageWidget({
+  accountId, chatId, clipKey, audio,
+  modelReady, cached, stateFailed, continueOnce, onConsumed,
+}: Readonly<Props>) {
+  const t = useTranslate();
+  const title = t("exercise.audio");
   const element = useRef<HTMLAudioElement>(null);
   const current = useRef<AbortController | null>(null);
   const preview = useRef<ReturnType<typeof speechPreview> | null>(null);
@@ -27,7 +58,6 @@ export function Player({ accountId, chatId, messageId, audio, children }: Readon
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState(false);
   const [loop, setLoop] = useState(false);
-  const [rate, setRate] = useState(1);
   useEffect(() => {
     const player = element.current!;
     return () => {
@@ -50,7 +80,6 @@ export function Player({ accountId, chatId, messageId, audio, children }: Readon
     url.current = URL.createObjectURL(blob);
     player.src = url.current;
     setHasPlayed(false);
-    player.playbackRate = rate;
     setReady(true);
     return player;
   }
@@ -80,7 +109,7 @@ export function Player({ accountId, chatId, messageId, audio, children }: Readon
       load(wav);
       setProgress(null);
       const clip = await compressedClip(wav, signal);
-      if (!signal.aborted) await saveAudio(accountId, chatId, key, clip, signal);
+      if (!signal.aborted) await saveAudio(accountId, chatId, clipKey, clip, signal);
     } catch (reason) {
       stream.stop();
       stream.finish();
@@ -94,23 +123,39 @@ export function Player({ accountId, chatId, messageId, audio, children }: Readon
   }
 
   async function playCached() {
-    const clip = await readAudio(accountId, key);
+    const clip = await readAudio(accountId, clipKey);
     if (!element.current) return;
-    if (!clip) return setError(true);
+    if (!clip) {
+      void inspectModel();
+      return;
+    }
     setError(false);
     // Only the explicit Listen action starts playback. A browser may still
     // require another tap after the asynchronous IndexedDB read.
     void load(clip).play().catch(() => {});
   }
 
+  const continueCreation = useEffectEvent(() => {
+    onConsumed();
+    if (modelReady && !cached) void generate();
+  });
+  useEffect(() => {
+    if (!continueOnce) return;
+    // Ignore a request whose widget disappeared before this mount was committed.
+    let active = true;
+    queueMicrotask(() => { if (active) continueCreation(); });
+    return () => { active = false; };
+  }, [continueOnce]);
+
   const needsAudio = !ready && !generating;
   const canListen = cached && !error;
-  return <>
-    <div className="speech-row speech-passage-voice">
-      <VoiceLabel preference={audio} />
-      {needsAudio && !canListen && model?.supported && !model.ready && <Demo preference={audio} />}
+  return <Card as="section" flat className="chat-exercise speech-card speech-passage" aria-label={title}>
+    <div className="exercise-heading"><strong><SpeakerIcon />{title}</strong></div>
+    <div className="speech-row">
+      <VoiceLabel voice={audio.voice} speed={modelReady || cached || ready ? audio.speed : undefined} />
     </div>
-    <audio data-chat-audio aria-label={t("exercise.audio")} controls hidden={!ready || listening} loop={loop}
+    {modelReady && <small>{t("speech.askPace")}</small>}
+    <audio data-chat-audio aria-label={t("exercise.audio")} controls controlsList="noplaybackrate" hidden={!ready || listening} loop={loop}
       ref={element} onPlay={event => playAlone(event.currentTarget)} onPlaying={() => setHasPlayed(true)}
       onError={() => {
         setReady(false);
@@ -119,17 +164,11 @@ export function Player({ accountId, chatId, messageId, audio, children }: Readon
     {listening && (
       <Button size="sm" onClick={() => preview.current?.stop()}>{t("speech.stop")}</Button>
     )}
-    {ready && !listening && <div className="speech-row">
-      <label>{t("speech.speed")} <select value={rate} onChange={event => {
-        const value = Number(event.currentTarget.value);
-        if (element.current) element.current.playbackRate = value;
-        setRate(value);
-      }}>
-        {[0.75, 0.9, 1, 1.1, 1.25, 1.5].map(speed => <option key={speed} value={speed}>{speed}×</option>)}
-      </select></label>
+    {ready && !listening && <div className="speech-actions">
       <Button size="sm" aria-pressed={loop} variant={loop ? "soft" : "ghost"} onClick={() => setLoop(!loop)}>
         {t("speech.loop")}
       </Button>
+      {hasPlayed && <FollowUps audio={audio} />}
     </div>}
     {!ready && generating && <div className="speech-row">
       <progress aria-label={t("speech.create")} max={1} value={progress} />
@@ -145,12 +184,14 @@ export function Player({ accountId, chatId, messageId, audio, children }: Readon
     </div>}
     {needsAudio && (canListen ? (
       <Button size="sm" icon={<PlayIcon />} variant="primary" onClick={() => void playCached()}>{t("home.listen")}</Button>
-    ) : model?.ready ? (
+    ) : modelReady ? (
       <Button size="sm" variant="primary" onClick={() => void generate()}>{t("speech.create")}</Button>
-    ) : model?.supported ? (
-      <ModelControls forPassage onReady={() => void generate()} />
-    ) : model && <small>{t("speech.unsupported")}</small>)}
-    {ready && hasPlayed && <div className="speech-actions">{children}</div>}
-    {error && <small role="alert">{t("speech.error")}</small>}
-  </>;
+    ) : stateFailed ? <ModelRetry /> : <small>{t("speech.unsupported")}</small>)}
+    {error && !stateFailed && <small role="alert">{t("speech.error")}</small>}
+    <details>
+      <summary>{t("speech.transcript")}</summary>
+      <p lang="en">{markedTranscript(audio.text, audio.words).map(({ text, mark }, i) =>
+        mark ? <mark key={i}>{text}</mark> : text)}</p>
+    </details>
+  </Card>;
 }

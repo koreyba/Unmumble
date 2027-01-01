@@ -25,6 +25,16 @@ test("only capable clients opt into the audio contract and never choose the stor
   assert.doesNotMatch(buildAiChatPrompt({ ...input, audio: preference, exerciseFeedback: true }).system, /af_heart/);
 });
 
+test("voice discovery keeps samples at normal speed and pace changes learner-led", () => {
+  const { system } = buildAiChatPrompt({
+    explanationLanguage: "en", targets: [], history: [], audio: preference,
+    currentUserMessage: "Show me the British voices.",
+  });
+  assert.match(system, /Discuss pace only when the learner explicitly asks/);
+  assert.match(system, /Voice samples always play at normal speed/);
+  assert.doesNotMatch(system, /ask about accent, gender and pace/);
+});
+
 test("remembering a voice requires a sample with a localized default action", () => {
   const { system } = buildAiChatPrompt({
     explanationLanguage: "ru", targets: [], history: [], audio: preference,

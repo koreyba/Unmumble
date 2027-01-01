@@ -10,9 +10,7 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import java.io.File;
 import java.io.IOException;
-import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.HashMap;
@@ -25,6 +23,8 @@ public class KokoroPlugin extends Plugin {
     private final ExecutorService inference = Executors.newSingleThreadExecutor();
     private KokoroFiles files;
     private OrtSession session;
+    private String currentVoice;
+    private byte[] styles;
     private OrtSession.RunOptions active;
     private volatile long generation;
 
@@ -43,7 +43,7 @@ public class KokoroPlugin extends Plugin {
 
     @PluginMethod public void download(PluginCall call) {
         try {
-            if (!KokoroDownload.state(getContext(), files()).optBoolean("supported")) {
+            if (!KokoroDownload.supported(getContext())) {
                 throw new IllegalStateException("Speech unsupported");
             }
             KokoroDownload.schedule(getContext(), files(), call.getBoolean("wifiOnly", true));
@@ -75,7 +75,9 @@ public class KokoroPlugin extends Plugin {
 
     @PluginMethod public void open(PluginCall call) {
         try {
-            if (!files().ready()) throw new IOException("Incomplete speech files");
+            // The preceding state() already checked every file. Recheck the
+            // marker and model size here, then verify the chosen voice on use.
+            if (!KokoroDownload.supported(getContext()) || !files().canOpen()) throw new IOException("Incomplete speech files");
             JSObject result = new JSObject();
             result.put("directory", files.root.getAbsolutePath() + "/");
             call.resolve(result);
@@ -93,13 +95,14 @@ public class KokoroPlugin extends Plugin {
                 JSONArray ids = call.getArray("ids");
                 if (!voice.matches("[ab][fm]_[a-z]+") || !(speed >= .7f && speed <= 1.3f)
                     || ids == null || ids.length() == 0 || ids.length() > 120 || current != generation
-                    || !files().ready()) throw new IllegalArgumentException();
+                    || !files().installed()) throw new IllegalArgumentException();
                 byte[] audio = synthesize(voice, speed, ids, current);
                 if (current != generation) throw new IllegalStateException("Cancelled");
                 JSObject result = new JSObject();
                 result.put("pcm", Base64.encodeToString(audio, Base64.NO_WRAP));
                 call.resolve(result);
-            } catch (Exception | LinkageError error) {
+            } catch (Exception | LinkageError | OutOfMemoryError error) {
+                closeSession();
                 call.reject("Cannot synthesize speech");
             }
         });
@@ -112,11 +115,12 @@ public class KokoroPlugin extends Plugin {
             if (id < 0 || id > 177) throw new IllegalArgumentException();
             tokens[0][i + 1] = id;
         }
-        byte[] style = new byte[256 * Float.BYTES];
-        try (RandomAccessFile file = new RandomAccessFile(new File(files.root, voice + ".bin"), "r")) {
-            file.seek((long)ids.length() * style.length);
-            file.readFully(style);
+        if (!voice.equals(currentVoice)) {
+            styles = files().readVoice(voice);
+            currentVoice = voice;
         }
+        int width = 256 * Float.BYTES;
+        var style = ByteBuffer.wrap(styles, ids.length() * width, width).order(ByteOrder.LITTLE_ENDIAN);
         var env = OrtEnvironment.getEnvironment();
         if (session == null) {
             env.setTelemetry(false);
@@ -126,12 +130,16 @@ public class KokoroPlugin extends Plugin {
                 options.setCPUArenaAllocator(false);
                 options.setMemoryPatternOptimization(false);
                 session = env.createSession(files.model.getAbsolutePath(), options);
+            } catch (OrtException error) {
+                if (error.getCode() == OrtException.OrtErrorCode.ORT_INVALID_PROTOBUF
+                    || error.getCode() == OrtException.OrtErrorCode.ORT_INVALID_GRAPH) files.clearMarker();
+                throw error;
             }
         }
         try (var input = OnnxTensor.createTensor(env, tokens);
              var rate = OnnxTensor.createTensor(env, new float[] {speed});
              var embedding = OnnxTensor.createTensor(env,
-                ByteBuffer.wrap(style).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer(), new long[] {1, 256});
+                style.asFloatBuffer(), new long[] {1, 256});
              var options = new OrtSession.RunOptions()) {
             var feeds = new HashMap<String, OnnxTensor>();
             feeds.put("input_ids", input);
@@ -157,12 +165,17 @@ public class KokoroPlugin extends Plugin {
         try {
             if (active != null) active.setTerminate(true);
         } catch (OrtException ignored) {}
-        inference.execute(() -> {
-            try {
-                if (session != null) session.close();
-            } catch (OrtException ignored) {}
-            session = null;
-        });
+        inference.execute(this::closeSession);
+    }
+
+    // Only the inference executor owns the ONNX session and its last voice.
+    private void closeSession() {
+        currentVoice = null;
+        styles = null;
+        try {
+            if (session != null) session.close();
+        } catch (OrtException | LinkageError | OutOfMemoryError ignored) {}
+        session = null;
     }
 
     @PluginMethod public void release(PluginCall call) {

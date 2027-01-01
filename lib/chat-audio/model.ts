@@ -1,3 +1,4 @@
+import { onForeground } from "./foreground.ts";
 import type { ModelState } from "../kokoro/index.ts";
 
 const listeners = new Set<() => void>();
@@ -7,9 +8,32 @@ let polling: ReturnType<typeof setTimeout>;
 let installing = false;
 let revision = 0;
 
+let unsubscribe: (() => void) | undefined;
+
 export function observeModel(listener: () => void) {
   listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  if (listeners.size === 1) {
+    unsubscribe = onForeground(() => { if (!installing) void inspectModel(); });
+    if (!installing) void inspectModel();
+  }
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) {
+      unsubscribe?.();
+      clearTimeout(polling);
+    }
+  };
+}
+
+// Only download controls subscribe to byte-by-byte progress.
+const ready = { supported: true, ready: true, failed: false };
+const missing = { supported: true, ready: false, failed: false };
+const unsupported = { supported: false, ready: false, failed: false };
+const unavailable = { supported: false, ready: false, failed: true };
+export function availabilitySnapshot() {
+  if (!state) return revision ? unavailable : null;
+  if (!state.supported) return unsupported;
+  return state.ready ? ready : missing;
 }
 export function modelSnapshot() { return state; }
 export function serverSnapshot() { return null; }
@@ -21,7 +45,7 @@ function publish(next: ModelState | null) {
   clearTimeout(polling);
   // A native background job may have been started before this page opened.
   if (!installing && state?.native && state.downloading) {
-    polling = setTimeout(() => { if (listeners.size) void inspectModel(); }, 1000);
+    polling = setTimeout(() => { if (listeners.size) void inspectModel(); }, state.waitingForWifi ? 10_000 : 1000);
   }
   return state;
 }
@@ -29,15 +53,18 @@ function publish(next: ModelState | null) {
 export function inspectModel() {
   if (checking) return checking;
   const before = revision;
-  checking = import("../kokoro/index.ts").then(runtime => runtime.getModelState())
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<null>(resolve => { timer = setTimeout(() => resolve(null), 5000); });
+  checking = Promise.race([import("../kokoro/index.ts").then(runtime => runtime.getModelState()), timeout])
     .catch(() => null)
     .then(next => before === revision ? publish(next) : state)
-    .finally(() => { checking = null; });
+    .finally(() => { clearTimeout(timer); checking = null; });
   return checking;
 }
 
-export async function audioAvailable() {
-  return (state ?? await inspectModel())?.supported === true;
+// Sending an ordinary chat message must never await local storage or a native bridge.
+export function audioAvailable() {
+  return state?.supported === true;
 }
 
 export async function installModel(wifiOnly: boolean) {

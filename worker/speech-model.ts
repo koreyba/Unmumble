@@ -65,10 +65,14 @@ function cacheStream(object: R2ObjectBody, key: Request, headers: Headers, ctx: 
     readAtLeast(n: number, buffer: Uint8Array): Promise<ReadableStreamReadResult<Uint8Array>>;
   };
   const stream = (async () => {
-    const blockSize = Math.min(512 * 1024, object.size);
-    for (;;) {
+    // The verified R2 length is exact. Avoid a spare 512 KiB allocation
+    // and a final empty read for every model part.
+    let remaining = object.size;
+    while (remaining > 0) {
+      const blockSize = Math.min(512 * 1024, remaining);
       const { done, value } = await reader.readAtLeast(blockSize, new Uint8Array(blockSize));
-      if (done) break;
+      if (done || !value.byteLength) throw new Error("Truncated speech model");
+      remaining -= value.byteLength;
       await Promise.all([client.write(value), active && cache.write(value).catch(() => { active = false; })]);
     }
     await Promise.all([client.close(), active && cache.close().catch(() => undefined)]);
@@ -113,7 +117,11 @@ export async function speechModel(request: Request, env: Env, ctx: ExecutionCont
   try {
     const store = await caches.open("speech-models").catch(() => undefined);
     const cached = await store?.match(cacheKey).catch(() => undefined);
-    if (cached) return cached;
+    if (cached) {
+      if (cached.headers.get("ETag") === etag && cached.status === (range ? 206 : 200)
+        && cached.headers.get("Content-Length") === String(range?.length ?? file.size)) return cached;
+      await cached.body?.cancel().catch(() => undefined);
+    }
     const ip = request.headers.get("CF-Connecting-IP") || "unknown";
     if (!(await env.SPEECH_MODEL_RATE_LIMITER.limit({ key: family + ":" + ip })).success) return unavailable(429, 60);
     const denied = await reserve(env, family);
@@ -122,7 +130,11 @@ export async function speechModel(request: Request, env: Env, ctx: ExecutionCont
     // Store a full 200 and preserve the requested 206 on the wire.
     const complete = !range || range.length === file.size;
     const object = await env.SPEECH_MODELS.get(key, complete ? {} : { range });
-    if (!object || object.size !== file.size) {
+    // R2 only returns SHA-256 if the upload supplied it. Do not buffer and
+    // hash the full object here. Clients verify all downloaded model bytes.
+    const digest = object?.checksums?.sha256;
+    const checksum = digest && Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+    if (!object || object.size !== file.size || (checksum !== undefined && checksum !== file.sha)) {
       await object?.body.cancel();
       return unavailable(503, 60);
     }

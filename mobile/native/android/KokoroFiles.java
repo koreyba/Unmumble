@@ -20,6 +20,7 @@ final class KokoroFiles {
     final List<Part> parts = new ArrayList<>();
     private final File marker;
     private long total;
+    private long modelSize;
 
     static final class Part {
         final String name;
@@ -37,8 +38,8 @@ final class KokoroFiles {
             for (int i = 0; i < sha.length; i++) sha[i] = (byte)Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
         }
 
-        boolean present() {
-            return file.length() >= offset + size;
+        boolean present(long length) {
+            return name.startsWith("model.") ? length >= offset + size : length == size;
         }
 
         boolean matches(byte[] bytes) throws Exception {
@@ -46,18 +47,24 @@ final class KokoroFiles {
         }
 
         boolean valid() throws Exception {
-            if (!present()) return false;
-            byte[] data = new byte[size];
+            if (!present(file.length())) return false;
+            var digest = MessageDigest.getInstance("SHA-256");
+            byte[] buffer = new byte[Math.min(size, 64 * 1024)];
             try (RandomAccessFile input = new RandomAccessFile(file, "r")) {
                 input.seek(offset);
-                input.readFully(data);
+                for (int left = size; left > 0; left -= buffer.length) {
+                    int count = Math.min(left, buffer.length);
+                    input.readFully(buffer, 0, count);
+                    digest.update(buffer, 0, count);
+                }
             }
-            return matches(data);
+            return MessageDigest.isEqual(sha, digest.digest());
         }
 
         void store(byte[] bytes) throws IOException {
             try (RandomAccessFile output = new RandomAccessFile(file, "rw")) {
-                output.setLength(offset);
+                // Repair in place: subsequent chunks have independent checksums.
+                if (!name.startsWith("model.")) output.setLength(0);
                 output.seek(offset);
                 output.write(bytes);
             }
@@ -76,13 +83,12 @@ final class KokoroFiles {
             var manifest = new JSONObject(out.toString("UTF-8"));
             origin = context.getString(R.string.api_origin) + manifest.getString("path");
             var list = manifest.getJSONArray("files");
-            long offset = 0;
             for (int i = 0; i < list.length(); i++) {
                 JSONObject spec = list.getJSONObject(i);
                 String name = spec.getString("name");
                 boolean chunk = name.startsWith("model.");
-                Part part = new Part(spec, chunk ? model : new File(root, name), chunk ? offset : 0);
-                if (chunk) offset += part.size;
+                Part part = new Part(spec, chunk ? model : new File(root, name), chunk ? modelSize : 0);
+                if (chunk) modelSize += part.size;
                 total += part.size;
                 parts.add(part);
             }
@@ -91,18 +97,28 @@ final class KokoroFiles {
 
     long loaded() {
         long bytes = 0;
-        for (Part part : parts) if (part.present()) bytes += part.size;
+        long length = model.length();
+        for (Part part : parts) {
+            if (part.present(part.file == model ? length : part.file.length())) bytes += part.size;
+        }
         return bytes;
     }
 
-    boolean ready() {
-        return marker.exists() && loaded() == total;
+    boolean installed() {
+        return marker.exists();
     }
 
-    JSObject state() {
+    boolean canOpen() {
+        return installed() && model.length() == modelSize;
+    }
+
+    boolean ready() {
+        return canOpen() && loaded() == total;
+    }
+
+    JSObject state(long bytes) {
         JSObject state = new JSObject();
-        long bytes = loaded();
-        state.put("ready", bytes == total && marker.exists());
+        state.put("ready", bytes == total && canOpen());
         state.put("loaded", bytes);
         state.put("total", total);
         return state;
@@ -110,9 +126,29 @@ final class KokoroFiles {
 
     static final class NoSpace extends IOException {}
 
+    byte[] readVoice(String voice) throws Exception {
+        String name = voice + ".bin";
+        for (Part part : parts) {
+            if (!part.name.equals(name)) continue;
+            try (RandomAccessFile input = new RandomAccessFile(part.file, "r")) {
+                byte[] bytes = new byte[part.size];
+                input.readFully(bytes);
+                if (part.matches(bytes)) return bytes;
+                throw new IOException("Damaged speech voice");
+            } catch (IOException error) {
+                clearMarker();
+                throw error;
+            }
+        }
+        throw new IOException("Unknown voice");
+    }
+
     void prepare() throws IOException {
         if (!root.isDirectory() && !root.mkdirs()) throw new IOException("Missing speech directory");
         clearMarker();
+        if (model.length() > modelSize) {
+            try (RandomAccessFile output = new RandomAccessFile(model, "rw")) { output.setLength(modelSize); }
+        }
         if (root.getUsableSpace() < total - loaded() + 16 * 1024 * 1024) throw new NoSpace();
     }
 

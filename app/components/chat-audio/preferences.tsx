@@ -1,12 +1,26 @@
-import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useId, useRef, useState } from "react";
 import { type VoicePreference } from "@/lib/chat-audio/contract";
-import { useTranslate } from "../interface-language";
+import { useInterfaceLanguage, useTranslate } from "../interface-language";
 import { Button, PlayIcon, StopIcon } from "../ui";
 
-export function VoiceLabel({ preference: { voice, speed } }: Readonly<{ preference: VoicePreference }>) {
+type Voice = VoicePreference["voice"];
+
+export function voiceName(voice: Voice) {
+  return voice[3].toUpperCase() + voice.slice(4);
+}
+
+export function VoiceLabel({ voice, speed }: Readonly<{ voice: Voice; speed?: number }>) {
   const t = useTranslate();
-  const name = voice[3].toUpperCase() + voice.slice(4);
-  return <span className="speech-voice"><b lang="en">{name}</b> · {t("speech." + voice.slice(0, 2))} · {speed}×</span>;
+  const lang = useInterfaceLanguage()?.lang || "en";
+  return <span className="speech-voice"><b lang="en">{voiceName(voice)}</b> · {t("speech." + voice.slice(0, 2))}
+    {speed !== undefined && ` · ${speed.toLocaleString(lang)}×`}</span>;
+}
+
+export function SamplePace({ speed, saved }: Readonly<{ speed: number; saved?: boolean }>) {
+  const t = useTranslate();
+  const lang = useInterfaceLanguage()?.lang || "en";
+  if (speed === 1) return null;
+  return <small>{t(saved ? "speech.defaultPace" : "speech.samplePace", { speed: speed.toLocaleString(lang) })}</small>;
 }
 
 // A conversation can offer the same voice in several messages. Identify the
@@ -72,35 +86,36 @@ export function playAlone(element?: HTMLAudioElement) {
   });
 }
 
-export function Demo({ preference: { voice, speed } }: Readonly<{ preference: VoicePreference }>) {
+export function Demo({ voice, identifyVoice }: Readonly<{ voice: Voice; identifyVoice?: boolean }>) {
   const t = useTranslate();
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [url, setUrl] = useState("");
-  useEffect(() => {
-    let active = true;
-    void import("@/lib/kokoro").then(runtime => {
-      if (active) setUrl(runtime.demoUrl(voice));
-    }).catch(() => setFailed(true));
-    return () => { active = false; };
-  }, [voice]);
-  function toggle() {
+  async function toggle() {
     const element = audio.current;
     if (!element) return;
     if (!element.paused) return element.pause();
     setFailed(false);
-    element.src = url;
-    element.playbackRate = speed;
-    void element.play().catch(() => setFailed(true));
+    try {
+      if (!element.src) {
+        const runtime = await import("@/lib/kokoro");
+        if (audio.current !== element) return;
+        element.src = runtime.demoUrl(voice);
+      }
+      await element.play();
+    } catch (reason) {
+      if (!(reason instanceof Error && reason.name === "AbortError")) setFailed(true);
+    }
   }
+  const label = t(playing ? "speech.stop" : "speech.demo");
   return <>
-    <audio data-chat-audio ref={audio} preload="none" onPlay={event => {
+    <audio data-chat-audio key={voice} ref={audio} preload="none" onPlay={event => {
       playAlone(event.currentTarget);
       setPlaying(true);
     }} onPause={() => setPlaying(false)} />
-    <Button size="sm" disabled={!url} icon={playing ? <StopIcon /> : <PlayIcon />} onClick={toggle}>
-      {t(playing ? "speech.stop" : "speech.demo")}
+    <Button size="sm" icon={playing ? <StopIcon /> : <PlayIcon />} onClick={toggle}
+      aria-label={identifyVoice ? `${label} · ${voiceName(voice)}` : undefined}>
+      {label}
     </Button>
     {failed && <small role="alert">{t("speech.error")}</small>}
   </>;

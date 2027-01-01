@@ -3,6 +3,8 @@ import { kokoroFiles } from "./assets.ts";
 import { encodeSpeech } from "./audio.ts";
 import { cacheName, readAsset, storeFiles } from "./browser.ts";
 
+// Only retain the last verified voice for this worker's short session.
+let style: { voice: string; data: Float32Array } | undefined;
 let accents: ReturnType<typeof createEnglishG2P> | undefined;
 
 async function speak({ text, voice, speed, directory }: {
@@ -26,7 +28,8 @@ async function speak({ text, voice, speed, directory }: {
   const chunks = encodeSpeech(text, phonemize);
   if (!import.meta.env.MOBILE_CHANNEL && cache) {
     const { infer } = await import("./ort.ts");
-    await infer(cache, new Float32Array(await binary(voice + ".bin")), speed, chunks);
+    if (style?.voice !== voice) style = { voice, data: new Float32Array(await binary(voice + ".bin")) };
+    await infer(cache, style.data, speed, chunks);
   } else {
     self.postMessage({ chunks });
   }

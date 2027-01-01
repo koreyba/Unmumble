@@ -16,7 +16,7 @@ type Speech = {
 };
 
 interface NativeSpeech {
-  state(): Promise<ModelState>;
+  state(): Promise<ModelState & { quotaExceeded?: boolean }>;
   download(options: { wifiOnly: boolean }): Promise<void>;
   cancel(): Promise<void>;
   remove(): Promise<void>;
@@ -37,11 +37,31 @@ export function demoUrl(voice: string) {
 let download: AbortController | undefined;
 let transfer: Promise<void> | undefined;
 
+const timeout = () => new DOMException("Speech operation timed out", "TimeoutError");
+
+// A killed WebView bridge or a stalled storage request may never settle.
+async function bounded<T>(task: Promise<T>, signal?: AbortSignal): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>;
+  let cancel: () => void;
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      timer = setTimeout(() => reject(timeout()), 15_000);
+      cancel = () => reject(signal?.reason);
+      signal?.addEventListener("abort", cancel, { once: true });
+      task.then(resolve, reject);
+      if (signal?.aborted) cancel();
+    });
+  } finally {
+    clearTimeout(timer!);
+    signal?.removeEventListener("abort", cancel!);
+  }
+}
+
 export async function getModelState(): Promise<ModelState> {
   const api = native();
-  if (api) return api.state();
+  if (api) return bounded(api.state());
   const state: ModelState = {
-    native: !!import.meta.env.MOBILE_CHANNEL, supported: false, ready: false, loaded: 0, total: webSize,
+    native: !!import.meta.env?.MOBILE_CHANNEL, supported: false, ready: false, loaded: 0, total: webSize,
     downloading: !!download, waitingForWifi: false,
   };
   // Older shells and iOS must never fall back to WebView inference.
@@ -50,10 +70,12 @@ export async function getModelState(): Promise<ModelState> {
     || typeof WebAssembly !== "object" || typeof BigInt64Array !== "function"
     || !WebAssembly.validate(Uint8Array.of(0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11))) return state;
   try {
-    const { loaded } = await savedFiles(await caches.open(cacheName));
+    if (typeof globalThis.caches?.open !== "function") return state;
+    const { loaded } = await bounded(caches.open(cacheName).then(savedFiles));
     return { ...state, supported: true, loaded, ready: loaded === webSize };
-  } catch {
-    return state;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "SecurityError") return state;
+    throw error;
   }
 }
 
@@ -70,8 +92,10 @@ async function installWeb(wasmUrl: string, signal: AbortSignal, progress: (loade
     signal.addEventListener("abort", cancel, { once: true });
     installer.onmessage = ({ data }) => {
       if (data.error) return reject(new DOMException("Speech download failed", data.error));
-      progress(data.loaded);
-      if (data.loaded === webSize) resolve();
+      try {
+        progress(data.loaded);
+        if (data.loaded === webSize) resolve();
+      } catch (error) { reject(error); }
     };
     installer.onerror = installer.onmessageerror = () => reject(new Error("Speech download failed"));
     installer.postMessage({ wasmUrl });
@@ -88,29 +112,39 @@ async function install(options: Download, signal: AbortSignal) {
   const api = native();
   if (api) {
     try {
-      await api.download({ wifiOnly: options.wifiOnly ?? true });
+      await bounded(api.download({ wifiOnly: options.wifiOnly ?? true }), signal);
+      for (;;) {
+        signal.throwIfAborted();
+        const state = await bounded(api.state(), signal);
+        options.onProgress?.(state);
+        if (state.ready) return;
+        if (state.quotaExceeded) throw new DOMException("Not enough space", "QuotaExceededError");
+        if (!state.downloading) throw new Error("Speech download interrupted");
+        await new Promise<void>(resolve => {
+          const finish = () => {
+            clearTimeout(timer);
+            signal.removeEventListener("abort", finish);
+            resolve();
+          };
+          const timer = setTimeout(finish, state.waitingForWifi ? 10_000 : 600);
+          signal.addEventListener("abort", finish, { once: true });
+          if (signal.aborted) finish();
+        });
+      }
     } catch (error) {
       if ((error as { code?: string })?.code === "QuotaExceededError") {
         throw new DOMException("Not enough space", "QuotaExceededError");
       }
-      throw error;
-    }
-    for (;;) {
-      if (signal.aborted) {
-        await api.cancel();
-        throw signal.reason;
+      if (signal.aborted || (error instanceof DOMException && error.name === "TimeoutError")) {
+        await bounded(api.cancel()).catch(() => {});
       }
-      const state = await api.state();
-      options.onProgress?.(state);
-      if (state.ready) return;
-      if (!state.downloading) throw new Error("Speech download interrupted");
-      await new Promise(resolve => setTimeout(resolve, 600));
+      throw error;
     }
   }
   if (!import.meta.env.MOBILE_CHANNEL) {
     const state = await getModelState();
     if (!state.supported) throw new Error("Unsupported platform");
-    const { default: url } = await import("onnxruntime-web/ort-wasm-simd-threaded.wasm?url");
+    const { default: url } = await bounded(import("onnxruntime-web/ort-wasm-simd-threaded.wasm?url"), signal);
     const run = () => installWeb(url, signal, loaded => options.onProgress?.({
       ...state, loaded, ready: loaded === state.total, downloading: loaded < state.total,
     }));
@@ -125,10 +159,29 @@ export async function downloadModel(options: Download = {}) {
   const controller = download = new AbortController();
   const cancel = () => controller.abort();
   options.signal?.addEventListener("abort", cancel, { once: true });
+  // Bound waiting for a browser lock, worker startup or a stalled file.
+  // An Android job explicitly queued for Wi-Fi can wait without a deadline.
+  let timer: ReturnType<typeof setTimeout>;
+  let previous = -1;
+  function refresh() {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(timeout()), 300_000);
+  }
+  refresh();
   try {
-    transfer = install(options, controller.signal);
+    transfer = install({ ...options, onProgress(state) {
+      if (state.waitingForWifi) {
+        clearTimeout(timer);
+        previous = -1;
+      } else if (state.loaded > previous) {
+        refresh();
+        previous = state.loaded;
+      }
+      options.onProgress?.(state);
+    } }, controller.signal);
     await transfer;
   } finally {
+    clearTimeout(timer!);
     options.signal?.removeEventListener("abort", cancel);
     transfer = undefined;
     download = undefined;
@@ -136,20 +189,25 @@ export async function downloadModel(options: Download = {}) {
 }
 
 export async function cancelDownload() {
-  download?.abort();
-  await native()?.cancel();
-  await transfer?.catch(() => {});
+  if (download) {
+    download.abort();
+    await transfer?.catch(() => {});
+  } else {
+    const api = native();
+    if (api) await bounded(api.cancel());
+  }
 }
 
 export async function removeModel() {
   releaseModel();
   await cancelDownload();
   const api = native();
-  if (api) await api.remove();
-  else if (!import.meta.env.MOBILE_CHANNEL) await caches.delete(cacheName);
+  if (api) await bounded(api.remove());
+  else if (!import.meta.env.MOBILE_CHANNEL) await bounded(caches.delete(cacheName));
 }
 
 let worker: Worker | undefined;
+let bridge: NativeSpeech | undefined;
 let idle: ReturnType<typeof setTimeout>;
 let rejectSpeech: ((error: unknown) => void) | undefined;
 
@@ -158,7 +216,8 @@ export function releaseModel() {
   rejectSpeech?.(new DOMException("Aborted", "AbortError"));
   worker?.terminate();
   worker = undefined;
-  void native()?.release().catch(() => {});
+  void bridge?.release().catch(() => {});
+  bridge = undefined;
 }
 
 function decodePcm(pcm: string) {
@@ -177,15 +236,30 @@ export async function synthesize({ text, voice, speed, signal, onChunk }: Speech
   clearTimeout(idle);
   const api = native();
   const samples: Float32Array[] = [];
+  let previous = 0;
+  let timer: ReturnType<typeof setTimeout>;
+  const refresh = () => {
+    clearTimeout(timer);
+    // Cold FP32 startup can take over a minute on slower devices.
+    timer = setTimeout(() => rejectSpeech?.(timeout()), 240_000);
+  };
+  refresh();
   const task = new Promise<void>((resolve, reject) => {
     rejectSpeech = reject;
     const start = async () => {
       if (!(await getModelState()).ready) throw new Error("Missing speech files");
+      if (rejectSpeech !== reject) return;
+      bridge = api;
       const directory = await api?.open();
       if (rejectSpeech !== reject) return;
       const engine = worker ??= spawnWorker();
       engine.onerror = engine.onmessageerror = () => reject(new Error("Speech unavailable"));
       function emit(chunk: Float32Array, progress: number) {
+        if (!(chunk instanceof Float32Array) || !chunk.length || !(progress > previous && progress <= 1)) {
+          throw new Error("Invalid speech output");
+        }
+        previous = progress;
+        refresh();
         samples.push(chunk);
         onChunk?.(chunk, progress);
         if (progress === 1) resolve();
@@ -195,9 +269,9 @@ export async function synthesize({ text, voice, speed, signal, onChunk }: Speech
         if (api) {
           const chunks: number[][] = data.chunks;
           for (const [index, ids] of chunks.entries()) {
-            if (worker !== engine) return;
+            if (worker !== engine || signal?.aborted) return;
             const { pcm } = await api.run({ voice, speed, ids });
-            if (worker !== engine) return;
+            if (worker !== engine || signal?.aborted) return;
             emit(decodePcm(pcm), (index + 1) / chunks.length);
           }
         } else emit(data.audio, data.progress);
@@ -207,7 +281,8 @@ export async function synthesize({ text, voice, speed, signal, onChunk }: Speech
     };
     void start().catch(reject);
   });
-  signal?.addEventListener("abort", releaseModel, { once: true });
+  const abort = () => rejectSpeech?.(signal?.reason);
+  signal?.addEventListener("abort", abort, { once: true });
   try {
     await task;
     idle = setTimeout(releaseModel, 20000);
@@ -217,7 +292,8 @@ export async function synthesize({ text, voice, speed, signal, onChunk }: Speech
     throw error;
   } finally {
     rejectSpeech = undefined;
-    signal?.removeEventListener("abort", releaseModel);
+    clearTimeout(timer!);
+    signal?.removeEventListener("abort", abort);
     if (worker) worker.onmessage = worker.onerror = worker.onmessageerror = null;
   }
 }

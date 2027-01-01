@@ -3,8 +3,8 @@ import { cacheBytes, clearAudio, observeAudio } from "@/lib/chat-audio/cache";
 import { defaultVoice, preferenceSchema, type VoicePreference } from "@/lib/chat-audio/contract";
 import { useTranslate } from "../interface-language";
 import { Button, Card, SpeakerIcon } from "../ui";
-import { ModelControls, useSpeechModel } from "./model";
-import { Demo, VoiceAction, VoiceLabel } from "./preferences";
+import { ModelControls, ModelRetry, useSpeechModel } from "./model";
+import { Demo, SamplePace, VoiceAction, VoiceLabel } from "./preferences";
 
 export function SpeechSettings({ accountId }: Readonly<{ accountId: string }>) {
   const t = useTranslate();
@@ -22,16 +22,17 @@ export function SpeechSettings({ accountId }: Readonly<{ accountId: string }>) {
     }).catch(() => { if (!controller.signal.aborted) setError(true); });
     return () => controller.abort();
   }, [accountId]);
-  if (!model?.supported && !cached && !preference) return null;
+  if (!model?.supported && !model?.failed && !cached && !preference) return null;
   return <Card as="section" className="speech-card" aria-labelledby="speech-title">
     <h2 id="speech-title"><SpeakerIcon />{t("speech.voices")}</h2>
     {!error && <div className="speech-row">
-      <VoiceLabel preference={preference ?? defaultVoice} />
-      <Demo preference={preference ?? defaultVoice} />
+      <VoiceLabel voice={(preference ?? defaultVoice).voice} />
+      <Demo voice={(preference ?? defaultVoice).voice} />
       {preference && <VoiceAction accountId={accountId} preference={null} onSaved={() => setPreference(null)} />}
     </div>}
+    {!error && preference && <SamplePace speed={preference.speed} saved />}
     <small>{t("speech.askTutor")}</small>
-    <ModelControls />
+    {model?.failed ? <ModelRetry /> : <ModelControls />}
     <small>{t("speech.retention")}</small>
     {cached > 0 && <Button size="sm" quietDanger onClick={() => {
       void clearAudio(accountId).catch(() => setError(true));

@@ -25,30 +25,43 @@ import okhttp3.Response;
 public final class KokoroDownload extends JobService {
     private static final int ID = 733;
     private static final java.util.concurrent.ExecutorService downloads = Executors.newSingleThreadExecutor();
-    private static JobParameters active;
+    private static volatile JobParameters active;
     private static Call request;
+    private static volatile boolean noSpace;
+    private static volatile long waitingBytes = -1;
 
     private static boolean wifi(Context context, Network network) {
         var caps = context.getSystemService(ConnectivityManager.class).getNetworkCapabilities(network);
         return caps != null && caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
     }
 
+    static boolean supported(Context context) {
+        return android.os.Process.is64Bit()
+            && !context.getSystemService(android.app.ActivityManager.class).isLowRamDevice();
+    }
+
     static JSObject state(Context context, KokoroFiles files) {
-        JSObject state = files.state();
         var job = context.getSystemService(JobScheduler.class).getPendingJob(ID);
+        boolean waiting = job != null && job.getExtras().getBoolean("wifiOnly")
+            && !wifi(context, context.getSystemService(ConnectivityManager.class).getActiveNetwork());
+        long cached = waitingBytes;
+        long bytes = waiting && cached >= 0 ? cached : files.loaded();
+        waitingBytes = waiting ? bytes : -1;
+        JSObject state = files.state(bytes);
         boolean pending = job != null && !state.optBoolean("ready");
         state.put("native", true);
-        state.put("supported", android.os.Process.is64Bit()
-            && !context.getSystemService(android.app.ActivityManager.class).isLowRamDevice());
+        state.put("supported", supported(context));
         state.put("downloading", pending);
-        state.put("waitingForWifi", pending && job.getExtras().getBoolean("wifiOnly")
-            && !wifi(context, context.getSystemService(ConnectivityManager.class).getActiveNetwork()));
+        state.put("waitingForWifi", pending && waiting);
+        if (noSpace) state.put("quotaExceeded", true);
         return state;
     }
 
     static synchronized void schedule(Context context, KokoroFiles files, boolean wifiOnly) throws IOException {
         var jobs = context.getSystemService(JobScheduler.class);
         if (files.ready() || jobs.getPendingJob(ID) != null) return;
+        noSpace = false;
+        waitingBytes = -1;
         files.prepare();
         var options = new PersistableBundle();
         options.putBoolean("wifiOnly", wifiOnly);
@@ -69,6 +82,7 @@ public final class KokoroDownload extends JobService {
 
     private static synchronized void stop() {
         active = null;
+        waitingBytes = -1;
         if (request != null) request.cancel();
         request = null;
     }
@@ -77,6 +91,7 @@ public final class KokoroDownload extends JobService {
         synchronized (KokoroDownload.class) {
             if (getSystemService(JobScheduler.class).getPendingJob(ID) == null) return false;
             active = params;
+            waitingBytes = -1;
         }
         downloads.execute(() -> {
             boolean retry = false;
@@ -89,7 +104,9 @@ public final class KokoroDownload extends JobService {
                 } else {
                     install(params, files, network);
                 }
-            } catch (Exception ignored) {
+            } catch (KokoroFiles.NoSpace error) {
+                noSpace = true;
+            } catch (Exception | OutOfMemoryError ignored) {
                 // Keep completed chunks. Only an explicit user action retries a failed installation.
             } finally {
                 synchronized (KokoroDownload.class) {
@@ -116,13 +133,15 @@ public final class KokoroDownload extends JobService {
         // never cause an in-flight download to continue over mobile data.
         var client = new OkHttpClient.Builder().socketFactory(network.getSocketFactory())
             .dns(host -> Arrays.asList(network.getAllByName(host))).followRedirects(false)
-            .readTimeout(60, TimeUnit.SECONDS).build();
+            .callTimeout(120, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build();
         for (var part : files.parts) {
+            if (params != active) return;
             if (part.valid()) continue;
             byte[] bytes = fetch(params, client, files.origin + part.name, part.size);
             if (!part.matches(bytes)) throw new IOException("Damaged speech file");
             synchronized (KokoroDownload.class) {
                 if (params != active) return;
+                if (files.root.getUsableSpace() < bytes.length) throw new KokoroFiles.NoSpace();
                 part.store(bytes);
             }
         }

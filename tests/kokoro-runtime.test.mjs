@@ -2,7 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { readAsset, wasm } from "../lib/kokoro/browser.ts";
+import { cacheName, readAsset, storeFiles, wasm, webSize } from "../lib/kokoro/browser.ts";
+import { kokoroFiles, kokoroPath } from "../lib/kokoro/assets.ts";
+import { cancelDownload, downloadModel, getModelState, releaseModel, removeModel, synthesize } from "../lib/kokoro/index.ts";
 import { encodeSpeech, wav } from "../lib/kokoro/audio.ts";
 
 test("Kokoro maps English phonemes to ONNX IDs, preserving sentences and dropping unsupported characters", () => {
@@ -59,4 +61,210 @@ test("a corrupt cache entry is discarded without silently downloading a replacem
   await assert.rejects(readAsset(cache, file), /Missing speech file/);
   assert.equal(remove.mock.callCount(), 1);
   assert.equal(network.mock.callCount(), 0);
+});
+
+function replace(t, object, name, value) {
+  const descriptor = Object.getOwnPropertyDescriptor(object, name);
+  Object.defineProperty(object, name, { value, configurable: true });
+  t.after(() => descriptor ? Object.defineProperty(object, name, descriptor) : delete object[name]);
+}
+
+function browserCache(t) {
+  const origin = "https://local.test";
+  replace(t, globalThis, "location", { origin });
+  const urls = kokoroFiles.map(file => origin + kokoroPath + file.name + "?v=" + file.sha);
+  const cache = {
+    keys: async () => urls.map(url => ({ url })),
+    put: t.mock.fn(async url => { urls.push(url); }),
+  };
+  replace(t, globalThis, "caches", { open: async name => {
+    assert.equal(name, cacheName);
+    return cache;
+  } });
+  return cache;
+}
+
+test("missing files resume once, honor bounded server retries and never transfer intact parts", async t => {
+  const cache = browserCache(t);
+  const bytes = readFileSync(new URL(import.meta.resolve("onnxruntime-web/ort-wasm-simd-threaded.wasm")));
+  const replies = [429, 503, 200];
+  const network = t.mock.method(globalThis, "fetch", async url => {
+    assert.equal(url, "/runtime.wasm");
+    const status = replies.shift();
+    return new Response(status === 200 ? bytes : null, { status, headers: { "Retry-After": "0" } });
+  });
+  const progress = [];
+  await storeFiles("/runtime.wasm", bytes => progress.push(bytes));
+  await storeFiles("/runtime.wasm", () => {});
+  assert.deepEqual(progress, [webSize - wasm.size, webSize]);
+  assert.equal(network.mock.callCount(), 3);
+  assert.equal(cache.put.mock.callCount(), 1);
+});
+
+test("bad responses, oversized data, failed connections and quotas never commit a part", async t => {
+  const cache = browserCache(t);
+  let reply;
+  const network = t.mock.method(globalThis, "fetch", async () => reply());
+  const install = () => storeFiles("/runtime.wasm", () => {});
+  for (const status of [429, 503, 500, 404, 206, 200]) {
+    const before = network.mock.callCount();
+    reply = () => new Response("wrong", { status, headers: { "Retry-After": "0" } });
+    await assert.rejects(install());
+    assert.equal(network.mock.callCount() - before, [429, 503].includes(status) ? 3 : 1);
+  }
+  for (const reason of [new TypeError("offline"), new DOMException("timeout", "TimeoutError")]) {
+    reply = () => { throw reason; };
+    await assert.rejects(install(), err => err === reason);
+  }
+  let cancelled = false;
+  reply = () => new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array(wasm.size + 1)); },
+    cancel() { cancelled = true; },
+    pull(controller) { if (!controller.desiredSize) return; controller.close(); },
+  }, { highWaterMark: 0 }));
+  await assert.rejects(install());
+  assert.equal(cancelled, true);
+  replace(t, navigator, "storage", { estimate: async () => ({ quota: 10, usage: 8 }) });
+  await assert.rejects(install(), { name: "QuotaExceededError" });
+  assert.equal(cache.put.mock.callCount(), 0);
+});
+
+function bridge(t) {
+  const api = {
+    state: async () => ({ native: true, ready: true, supported: true }),
+    open: async () => "https://local.test/",
+    run: async () => ({ pcm: "AACAPw==" }),
+    release: t.mock.fn(async () => {}),
+    cancel: t.mock.fn(async () => {}),
+    remove: t.mock.fn(async () => {}),
+    download: t.mock.fn(async () => {}),
+  };
+  replace(t, globalThis, "unmumbleKokoro", api);
+  replace(t, globalThis, "Worker", class {
+    postMessage() { this.onmessage({ data: { chunks: [[1], [2]] } }); }
+    terminate() {}
+  });
+  t.after(releaseModel);
+  return api;
+}
+
+const utterance = { text: "Hello. Hi!", voice: "af_heart", speed: 1 };
+
+test("a stalled native chunk and rejection all release the session for retry", async t => {
+  const api = bridge(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const run = api.run;
+  api.run = () => new Promise(() => {});
+  const result = synthesize(utterance);
+  await new Promise(resolve => setImmediate(resolve));
+  await assert.rejects(synthesize(utterance), /already in progress/);
+  t.mock.timers.tick(250000);
+  await assert.rejects(result, { name: "TimeoutError" });
+  assert.equal(api.release.mock.callCount(), 1);
+  api.run = async () => { throw Error("ORT out of memory"); };
+  await assert.rejects(synthesize(utterance), /out of memory/);
+  api.run = run;
+  assert.equal((await synthesize(utterance)).size, 48);
+  t.mock.timers.tick(21000);
+  assert.equal(api.release.mock.callCount(), 3);
+});
+
+test("worker start failures and manual cancellation can be retried without emitting late audio", async t => {
+  const api = bridge(t);
+  const Worker = globalThis.Worker;
+  replace(t, globalThis, "Worker", class { constructor() { throw Error("unavailable"); } });
+  await assert.rejects(synthesize(utterance), /unavailable/);
+  Object.defineProperty(globalThis, "Worker", { value: Worker, configurable: true });
+  const deferred = Promise.withResolvers();
+  api.run = () => deferred.promise;
+  const onChunk = t.mock.fn();
+  const task = synthesize({ ...utterance, onChunk });
+  await new Promise(resolve => setImmediate(resolve));
+  const rejected = assert.rejects(task, { name: "AbortError" });
+  await removeModel();
+  deferred.resolve({ pcm: "AACAPw==" });
+  await rejected;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(onChunk.mock.callCount(), 0);
+  assert.equal(api.remove.mock.callCount(), 1);
+});
+
+test("a stuck bridge cannot strand the installer, while waiting for Wi-Fi remains cancellable", async t => {
+  const api = bridge(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  api.state = () => new Promise(() => {});
+  const state = getModelState();
+  t.mock.timers.tick(20000);
+  await assert.rejects(state, { name: "TimeoutError" });
+  api.state = t.mock.fn(async () => ({ downloading: true, ready: false, waitingForWifi: true, loaded: 0 }));
+  const transfer = downloadModel();
+  const duplicate = downloadModel();
+  const stopped = [transfer, duplicate].map(promise => assert.rejects(promise, { name: "AbortError" }));
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(9999);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(api.state.mock.callCount(), 1);
+  t.mock.timers.tick(1);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(api.state.mock.callCount(), 2);
+  t.mock.timers.tick(600000);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(api.download.mock.callCount(), 1);
+  assert.equal(api.cancel.mock.callCount(), 0);
+  const cancelled = cancelDownload();
+  t.mock.timers.tick(1000);
+  await Promise.all([...stopped, cancelled]);
+  assert.equal(api.cancel.mock.callCount(), 1);
+});
+
+
+test("temporary cache and bridge failures bubble up for Retry, unlike unavailable storage", async t => {
+  replace(t, globalThis, "Worker", class {});
+  const cache = browserCache(t);
+  const storage = globalThis.caches;
+  const open = storage.open;
+  storage.open = async () => { throw new Error("temporary"); };
+  await assert.rejects(getModelState(), /temporary/);
+  storage.open = async () => { throw new DOMException("forbidden", "SecurityError"); };
+  assert.equal((await getModelState()).supported, false);
+  storage.open = open;
+  const keys = cache.keys;
+  cache.keys = async () => { throw Error("not readable"); };
+  await assert.rejects(getModelState(), /not readable/);
+  cache.keys = keys;
+  assert.equal((await getModelState()).loaded, webSize - wasm.size);
+});
+
+test("interrupted native calls stop before sending the next segment", async t => {
+  const api = bridge(t);
+  const controller = new AbortController();
+  const run = api.run = t.mock.fn(api.run);
+  await assert.rejects(synthesize({
+    ...utterance, signal: controller.signal, onChunk: () => controller.abort(),
+  }), { name: "AbortError" });
+  assert.equal(run.mock.callCount(), 1);
+  assert.equal(api.release.mock.callCount(), 1);
+});
+
+test("a silent worker times out but a slow synthesis renews its deadline on each part", async t => {
+  const api = bridge(t);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  api.state = async () => { throw Error("temporary"); };
+  await assert.rejects(getModelState(), /temporary/);
+  api.state = async () => ({ supported: true, ready: true });
+  const worker = globalThis.Worker.prototype;
+  const postMessage = worker.postMessage;
+  worker.postMessage = () => {};
+  const stuck = synthesize(utterance);
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(240000);
+  await assert.rejects(stuck, { name: "TimeoutError" });
+  worker.postMessage = postMessage;
+  api.run = () => new Promise(resolve => setTimeout(() => resolve({ pcm: "AACAPw==" }), 180000));
+  const result = synthesize(utterance);
+  for (let index = 0; index < 2; index++) {
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(180000);
+  }
+  assert.equal((await result).size, 48);
 });

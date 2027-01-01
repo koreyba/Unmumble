@@ -5,7 +5,10 @@ import static org.junit.Assume.assumeTrue;
 
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.File;
+import java.io.RandomAccessFile;
 import java.util.Arrays;
+import org.json.JSONObject;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import org.junit.Test;
@@ -29,6 +32,22 @@ public class KokoroPluginTest {
             Thread.sleep(200);
         }
         fail("No result from " + variable);
+    }
+
+    @Test public void repairingOneChunkKeepsVerifiedNeighbours() throws Exception {
+        var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        File file = File.createTempFile("speech", ".onnx", context.getCacheDir());
+        try (RandomAccessFile bytes = new RandomAccessFile(file, "rw")) {
+            bytes.writeBytes("123xxx789");
+            var spec = new JSONObject().put("name", "model.001").put("size", 3)
+                .put("sha", "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+            var part = new KokoroFiles.Part(spec, file, 3);
+            assertFalse(part.valid());
+            part.store(new byte[]{97, 98, 99});
+            assertTrue(part.valid());
+            bytes.seek(0);
+            assertEquals("123abc789", bytes.readLine());
+        } finally { file.delete(); }
     }
 
     @Test public void speechViaWebViewAndNativeBridge() throws Exception {

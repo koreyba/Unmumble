@@ -1,15 +1,21 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import {
-  changeModel, inspectModel, installModel, modelSnapshot, observeModel, serverSnapshot,
+  availabilitySnapshot, changeModel, inspectModel, installModel, modelSnapshot, observeModel, serverSnapshot,
 } from "@/lib/chat-audio/model";
 import { useTranslate } from "../interface-language";
 import { Button } from "../ui";
 import "./style.css";
 
 export function useSpeechModel() {
-  const state = useSyncExternalStore(observeModel, modelSnapshot, serverSnapshot);
-  useEffect(() => { void inspectModel(); }, []);
-  return state;
+  return useSyncExternalStore(observeModel, availabilitySnapshot, serverSnapshot);
+}
+
+export function ModelRetry() {
+  const t = useTranslate();
+  return <div className="speech-row">
+    <small role="alert">{t("speech.error")}</small>
+    <Button size="sm" onClick={() => void inspectModel()}>{t("chat.retry")}</Button>
+  </div>;
 }
 
 export const mb = (value: number) => Math.ceil(value / 1_000_000);
@@ -19,7 +25,7 @@ export function ModelControls({ forPassage, onReady }: Readonly<{
   onReady?: () => void;
 }>) {
   const t = useTranslate();
-  const state = useSpeechModel();
+  const state = useSyncExternalStore(observeModel, modelSnapshot, serverSnapshot);
   const [wifiOnly, setWifiOnly] = useState(true);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);

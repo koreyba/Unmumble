@@ -140,3 +140,73 @@ it("reports each daily warning once as the counter crosses it", async () => {
     log.mockRestore();
   }
 });
+
+it("streams a known-size object without allocating another block beyond its end", async () => {
+  const { file } = speechAssets.get(voice)!;
+  const body = new Response(new Uint8Array(file.size).fill(17)).body!;
+  const reader = body.getReader({ mode: "byob" }) as ReadableStreamBYOBReader & {
+    readAtLeast(n: number, block: Uint8Array): Promise<ReadableStreamReadResult<Uint8Array>>;
+  };
+  const read = reader.readAtLeast.bind(reader);
+  let allocated = 0;
+  vi.spyOn(reader, "readAtLeast").mockImplementation((size, block) => {
+    allocated += block.byteLength;
+    return read(size, block);
+  });
+  const source = { size: file.size, body: { getReader: () => reader } };
+  const bucket = { get: async () => source } as unknown as R2Bucket;
+  const { response, bytes } = await send("allocation", voice, {}, { ...bindings, SPEECH_MODELS: bucket });
+  expect(response.status).toBe(200);
+  expect(bytes.byteLength).toBe(file.size);
+  expect(allocated).toBe(file.size);
+});
+
+it("repairs a stale cached variant instead of serving it as an immutable release", async () => {
+  const { file } = await fixture(voice);
+  const key = new Request("https://stale.example.test" + voice + "?sha=" + file.sha);
+  const cache = await caches.open("speech-models");
+  await cache.put(key, new Response(new Uint8Array(file.size), {
+    headers: { "Cache-Control": "public, max-age=3600", ETag: '"obsolete"' },
+  }));
+  const fresh = await send("stale", voice);
+  expect(fresh.response.headers.get("etag")).toBe('"' + file.sha + '"');
+  expect(fresh.bytes[0]).toBe(17);
+  expect((await send("stale", voice)).bytes[0]).toBe(17);
+  expect(await reads()).toBe(1);
+});
+
+it("rejects a matching-size object with a conflicting R2 checksum and recovers immediately", async () => {
+  const { file } = await fixture(voice);
+  const object = {
+    size: file.size,
+    body: new Response(new Uint8Array(file.size)).body,
+    checksums: { sha256: new Uint8Array(32).buffer },
+  };
+  const bucket = { get: async () => object } as unknown as R2Bucket;
+  const unavailable = await send("digest", voice, {}, { ...bindings, SPEECH_MODELS: bucket });
+  expect(unavailable.response.status).toBe(503);
+  expect(unavailable.response.headers.get("retry-after")).toBe("60");
+  expect((await send("digest", voice)).bytes[0]).toBe(17);
+  expect(await reads()).toBe(2);
+});
+
+it("streams a single R2 read when edge cache lookup or storage fails", async () => {
+  const { file } = await fixture(voice);
+  const open = vi.spyOn(caches, "open");
+  try {
+    open.mockRejectedValueOnce(new Error("Cache unavailable"));
+    const direct = await send("no-cache", voice);
+    expect(direct.bytes.length).toBe(file.size);
+    expect(direct.bytes[0]).toBe(17);
+    open.mockResolvedValueOnce({
+      match: async () => { throw new Error("Cache read error"); },
+      put: async () => { throw new Error("Cache write error"); },
+    } as unknown as Cache);
+    const failed = await send("cache-error", voice);
+    expect(failed.bytes.length).toBe(file.size);
+    expect(failed.bytes[0]).toBe(17);
+    expect(await reads()).toBe(2);
+  } finally {
+    open.mockRestore();
+  }
+});

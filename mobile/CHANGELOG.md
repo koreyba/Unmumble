@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/koreyba/Unmumble/compare/mobile-v0.3.0...mobile-v0.4.0) (2027-01-01)
+
+
+### Features
+
+* **mobile:** add opt-in Android reminders for words due today ([553b9aa](https://github.com/koreyba/Unmumble/commit/553b9aad733350979a911b2bc74fa5d7ad041a41))
+
 ## [0.3.0](https://github.com/koreyba/Unmumble/compare/mobile-v0.2.3...mobile-v0.3.0) (2026-12-31)
 
 

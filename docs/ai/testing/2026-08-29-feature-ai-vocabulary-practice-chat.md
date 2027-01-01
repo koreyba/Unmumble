@@ -17,10 +17,10 @@ description: Verified agent-tool contracts and remaining end-to-end gates
 - The template tests validate the six starting points, mixed sections, named disclosures, conditional fields, variable choices and bounded answer previews. The glare regression covers extra answer metadata.
 - Browser tests cover editable suggestions and revisions, custom questions, delayed hints, attempts and restart. The worker suite checks that the latest resolved source is available on demand for revisions and that reading it closes tool access.
 - Long flashcard fields and joined sentences cover the 180-character boundary. The 320px browser test checks both faces, wrapping and a complete sentence preview. The worker tests check that feedback and retries omit authoring and tool instructions while keeping the untrusted submission boundary.
-- Flashcards cover single cards, decks, flip animation, reduced motion, accessibility, restart, long text and custom styles.
-- Browser tests cover editable requests, direct validation, keyboard and pointer matching, touch emulation, changing groups, restarting and preserving drafts on desktop and mobile Chromium.
+- Flashcards cover single cards, decks that stop on the last card, flip animation, reduced motion, accessibility, restart, long text and custom styles.
+- Browser tests cover page-level checking, opt-in immediate feedback, keyboard and pointer matching, touch emulation, changing groups, restarting and preserving drafts on desktop and mobile Chromium.
 - Sentence building covers removable and reorderable pieces, duplicate words, partial progress across pages, alternative orders and feedback invalidation.
-- Layout tests cover inline dropdowns, check buttons next to hints, visible translation targets at 320px and the jump button staying clear of answers in earlier messages. Sentence movement is tested with motion enabled and disabled.
+- Layout tests cover inline dropdowns, one Check button below the hints, visible translation targets at 320px and the jump button staying clear of answers in earlier messages. Sentence movement is tested with motion enabled and disabled.
 - The worker suite exercises persisted template messages and tool-free feedback with a simulated provider. A live generation check is separate.
 
 ## 2026-09-01 Reliability Audit Addendum
@@ -171,7 +171,7 @@ Local DeepL was not configured, so provider translation itself was not claimed.
   cover auto-grow, full-screen dialog, focus trap/restoration, Escape, shared draft,
   and desktop/mobile layouts.
 - [x] Prompt tests import `lib/ai-chat/prompts/vocabulary-practice.ts`, assert ID
-  `unmumble.vocabulary-practice`/version `23`, learner-led/change/review rules,
+  `unmumble.vocabulary-practice`/version `24`, learner-led/change/review rules,
   English-learning scope with vocabulary-operation exceptions, same-turn fresh reads
   for current/latest claims, bounded continuation, and prompt ID/version on allowlisted
   lifecycle events. Teaching rules appear once in ordinary practice and are

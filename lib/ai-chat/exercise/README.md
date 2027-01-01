@@ -45,6 +45,8 @@ A single block can contain one template, an ordered group of fields, or a flat l
 
 - A template's `fields` repeat under each item. Item-specific fields follow them. For simple disclosures use `"fields":{"Pronunciation":"/ɡleə/","Meaning":"a strong, unpleasant light"}`. Each label opens its text on demand.
 - Use `text`, `reveal`, `input`, `choice` or `scale` in display order. Inputs and choices support an optional answer for local checking. Choices use 2–10 distinct options. Scales stay local. Labels allow 180 characters, text 600 and short answers 96. See [field definitions](templates/fields.ts).
+- Each section has one **Check** button per page by default. It becomes available when all visible graded questions have answers. Free writing and ratings are optional. Editing an answer clears its result. Checking again grades only the changed answers and any newly visible questions. Review and send are separate actions.
+- If the learner asks for immediate feedback, add `"immediateFeedback":true` to the relevant template or field group. In this mode a choice, a translation or a completed sentence gets feedback immediately. Text inputs show the result as the learner types and count a miss only when the learner leaves an incorrect answer in the field.
 - `when` defaults to always. Use `wrong`, `correct`, `checked` or a positive miss count. The condition tracks the parent question for graded templates, or the preceding keyed control in a free layout. A gap's optional `maxAttempts` locks that row after the given number of misses. Retrying resets just that row.
 - The review contains the visible questions and learner responses on the current page of the selected section. Changing a response closes its preview. The validator budgets for the longest possible replies and limits previews to 1,500 characters.
 - Unknown metadata such as an extra top-level `answer` is discarded. Only declared fields enter the renderer. Invalid keys used for grading, malformed controls, unsupported templates and embedded programs are rejected. A format error has its own message.
@@ -60,7 +62,7 @@ The composer menu inserts an editable request before the existing draft. A learn
 
 1. Register a stable ID in [the shared contract](templates/contract.ts) and add a description and valid example to [the server catalog](templates/catalog.ts). The menu imports just the IDs. The validator and tutor share field limits from the contract.
 2. Register an item schema that validates required data and strips unknown metadata in [the data model](templates/model.ts). Template names are checked against own keys. Invalid JSON objects and arrays fail closed. Render model values as text, never as markup, props, styles or action names.
-3. Add a component in [chat-exercises](../../../app/components/chat-exercises/) and register it in [session.tsx](../../../app/components/chat-exercises/session.tsx). The session owns numbering, progress, pagination and explicit feedback previews. The three gap formats share `gap-list.tsx`. Call `row.answer(value, false)` while typing to defer negative feedback until the learner checks.
+3. Add a component in [chat-exercises](../../../app/components/chat-exercises/) and register it in [session.tsx](../../../app/components/chat-exercises/session.tsx). The session owns numbering, grading, progress, pagination and feedback previews. The three gap formats share `gap-list.tsx`. Pass edits to `row.answer(value)` and display `row.mark` when available.
 4. Add `exercise.<id>` and `exercise.ask.<id>` to every locale. Update prompt provenance, template examples, unit tests and desktop and mobile browser tests.
 
 Item counts come from the payload. Matching uses groups of at most five pairs with drag or two activations. Gap formats show up to ten rows at once. Long prompts reduce page size to keep the current page’s answer preview within 1,500 characters. A page change retains answers but clears its preview. Local checking uses the exercise key. Feedback sends only the visible preview after confirmation. The tutor evaluates that response independently.
@@ -79,7 +81,7 @@ Use one entry per word or phrase. The prompt and answer are required. The transc
 {"template":"flashcards","items":[{"prompt":"departure","transcription":"/dɪˈpɑːtʃə/","answer":"отправление","example":"Our departure was delayed."}]}
 ```
 
-Each page shows a single card. Tap, click, Space or Enter flips it. Only the current face is exposed to assistive technology. Both faces share one grid cell to avoid a height change. The host provides a 3D transition when motion is enabled. Moving between cards and restarting always restore the front. Flips stay local and never submit answers, claim a score or change vocabulary progress.
+Each page shows a single card. Tap, click, Space or Enter flips it. Only the current face is exposed to assistive technology. Both faces share one grid cell to avoid a height change. The host provides a 3D transition when motion is enabled. The last card has only a Previous button for navigation. Moving between cards and restarting always restore the front. Flips stay local and never submit answers, claim a score or change vocabulary progress.
 
 ### Sentence building
 

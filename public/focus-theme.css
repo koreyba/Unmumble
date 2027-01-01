@@ -6,6 +6,8 @@
   --accent-ink: #ff8876;
   --mark: #63332d;
   --play: #ff604e;
+  --saved-ink: #76e4b7;
+  --saved-bg: #18382f;
   --wash: color-mix(in srgb, var(--ink) 6%, transparent);
   --hairline: color-mix(in srgb, var(--ink) 10%, transparent);
   --color-focus: var(--accent-ink);
@@ -21,6 +23,8 @@
     --accent-ink: #b83121;
     --mark: #ffd7cc;
     --play: #ef4936;
+    --saved-ink: #10845a;
+    --saved-bg: #dcf4e8;
   }
   body { background: var(--paper); color: var(--ink); }
   .site-navigation {

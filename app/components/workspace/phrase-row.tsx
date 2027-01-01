@@ -5,7 +5,7 @@ import {
   PRACTICE_FORMATS,
 } from "@/lib/catalog/connected-speech-catalog";
 import { TrashIcon } from "@/app/components/ai-chat-icons";
-import { Button, CheckIcon, ChevronRightIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, cx } from "@/app/components/ui";
+import { Button, ChevronRightIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, SoftCheckIcon, cx } from "@/app/components/ui";
 import { phraseTranslationOrIpa, TOUR_WORD_ID, type Phrase, type PhraseStatus, type Surface } from "./model";
 import { PhraseContext } from "./phrase-context";
 import { PhraseSpeakButton } from "./phrase-speak-button";
@@ -141,7 +141,7 @@ function LibraryActions({
       icon={
         <span className="phrase-row__toggle-icon" aria-hidden="true">
           <PlusIcon size={18} />
-          {previewRemoval ? <TrashIcon /> : <CheckIcon size={18} />}
+          {previewRemoval ? <TrashIcon /> : <SoftCheckIcon size={18} />}
         </span>
       }
       // Show the check after adding until the pointer comes back to the button.

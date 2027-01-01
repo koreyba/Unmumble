@@ -122,7 +122,7 @@ export function AiChatComposer({
           {!expanded && controls}
           <ExercisePicker
             hasExercise={hasExercise}
-            disabled={dictating || turnBusy || !generationConfigured}
+            disabled={dictating || !generationConfigured}
             draft={draft}
             insert={value => {
               onDraftChange(value, editDraft(currentDraft, value, { start: 0, end: 0 }).voice);

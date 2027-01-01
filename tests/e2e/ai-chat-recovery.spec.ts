@@ -78,7 +78,7 @@ test("an interrupted Retry converges to the saved terminal response", async ({ p
   await expect(page.getByRole("button", { name: "Send message" })).toBeDisabled();
 });
 
-test("Stop terminalizes a saved pending turn and leaves the composer usable", async ({ page }) => {
+test("a learner can draft an exercise during a pending reply and send it after Stop", async ({ page }) => {
   const user = chatMessage({
     id: "user-message-1",
     role: "user",
@@ -118,15 +118,26 @@ test("Stop terminalizes a saved pending turn and leaves the composer usable", as
   });
 
   await page.goto("/chat?chat=chat-1");
-  await page.getByRole("button", { name: "Stop response" }).click();
+  const stop = page.getByRole("button", { name: "Stop response" });
+  await expect(stop).toBeVisible();
+  const composer = page.getByLabel("Your practice request");
+  await composer.fill("Continue with a shorter example.");
+  const exercises = page.getByRole("button", { name: "Exercises", exact: true });
+  await expect(exercises).toBeEnabled();
+  await exercises.click();
+  await page.getByRole("button", { name: "Choose from a list" }).click();
+  await expect(composer).toHaveValue(/dropdown[\s\S]*Continue with a shorter example\./i);
+  const draft = await composer.inputValue();
+  const send = page.getByRole("button", { name: "Send message" });
+  await expect(send).toBeHidden();
+  await stop.click();
 
   await expect(page.getByText("You stopped this response. Some changes may already be saved. Press Retry.")).toBeVisible();
   await expect(page.getByText("Ready", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Retry" })).toBeEnabled();
 
-  const composer = page.getByLabel("Your practice request");
-  await composer.fill("Continue with a shorter example.");
-  await expect(page.getByRole("button", { name: "Send message" })).toBeEnabled();
+  await expect(composer).toHaveValue(draft);
+  await expect(send).toBeEnabled();
 });
 
 test("assistant Markdown keeps loose lists compact", async ({ page }) => {

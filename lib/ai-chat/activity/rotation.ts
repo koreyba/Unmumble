@@ -1,7 +1,7 @@
 import type { ChatActivity } from "./contract.ts";
 import { activityCopy, type ActivityPhrase } from "./copy.ts";
 
-const MIN_CAPTION_MS = 2_000;
+export const MIN_CAPTION_MS = 2_000;
 const MAX_CAPTION_MS = 5_000;
 
 /** Time left for this caption. A pending phase takes priority over another joke. */

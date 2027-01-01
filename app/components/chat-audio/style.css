@@ -1,0 +1,37 @@
+.speech-card.ui-card, .speech-model {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+}
+.speech-card .ui-button { justify-self: start; white-space: normal; }
+.speech-card small { line-height: 1.45; color: var(--color-text-secondary); }
+.speech-card progress, .speech-card audio { width: 100%; min-width: 0; accent-color: var(--color-interactive); }
+.speech-card audio[hidden] { display: none; }
+.speech-row, .speech-card label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.speech-row progress { flex: 1; }
+.speech-card summary { cursor: pointer; font-weight: 600; }
+.speech-card select {
+  border-radius: 8px;
+  padding: 6px;
+  font: inherit;
+  color: inherit;
+  background: var(--exercise-surface);
+  border: 1px solid var(--exercise-edge);
+}
+.speech-card p { margin: 8px 0 0; white-space: pre-wrap; }
+.speech-card mark { background: var(--exercise-tint); color: var(--exercise-accent); font-weight: 650; }
+.speech-voice { margin-inline-end: auto; }
+
+.speech-row .ui-button { max-width: 100%; }
+@media (max-width: 440px) {
+  .speech-card .speech-row { gap: 5px 8px; }
+  .speech-card .ui-button { --ui-pad-x: 9px; }
+  .speech-card.ui-card { gap: 10px; }
+}

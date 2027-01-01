@@ -108,6 +108,17 @@ export default function PrivacyPage() {
           with new requests. This leaves earlier messages and replies unchanged.
         </p>
         <p>
+          English audio in AI chat is optional. We keep the passage, voice and speed in the
+          chat. A voice and speed you explicitly save are also stored in your account for
+          future chats and included in tutor requests. You can reset them in Settings.
+          Voice samples and model files are downloaded from Unmumble when you request them.
+          Your device generates the speech locally. Generated audio is never uploaded.
+          We cache up to 50 MB on this device and remove clips after 30 days when you next
+          use the app. Deleting a chat here removes its cached clips. Signing out here or
+          switching accounts clears the audio cache. You can clear audio and remove the
+          shared speech model separately in Settings.
+        </p>
+        <p>
           Voice input is optional. We ask for microphone access when you start dictating.
           Unmumble downloads and caches the language files in your browser or app, remembers
           your language choice and transcribes speech on your device.

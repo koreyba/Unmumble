@@ -7,8 +7,8 @@ export default defineConfig({
   testDir: "tests/preview",
   use: { baseURL, locale: "en-US" },
   webServer: {
-    command: "wrangler dev --local --config wrangler.preview.jsonc --port 4191 --log-level error",
+    command: "node scripts/prepare-tinyasr.mjs --preview && wrangler dev --local --persist-to ./outputs/preview-bindings --config wrangler.preview.jsonc --port 4191 --log-level error",
     url: baseURL,
-    timeout: 45_000,
+    timeout: 150_000,
   },
 });

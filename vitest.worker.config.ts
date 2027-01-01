@@ -10,6 +10,7 @@ export default defineConfig({
         compatibilityDate: "2026-08-23",
         compatibilityFlags: ["nodejs_compat", "global_fetch_strictly_public"],
         kvNamespaces: ["OAUTH_KV"],
+        r2Buckets: ["SPEECH_MODELS"],
         d1Databases: ["DB"],
         bindings: {
           TEST_MIGRATIONS: await readD1Migrations(join(import.meta.dirname, "drizzle")),

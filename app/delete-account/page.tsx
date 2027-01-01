@@ -5,6 +5,7 @@ import { SiteNavigation } from "@/app/components/site-navigation";
 import { Button, ButtonLink, Card, Field, TextInput } from "@/app/components/ui";
 import { SupportEmail } from "@/app/privacy/legal-document";
 import { APP_LOGOUT_HREF, signInHref, type AccountSessionUser } from "@/lib/client-session";
+import { audioSession } from "@/lib/chat-audio/cache";
 import { clearAccountStorage } from "@/lib/clear-account-storage";
 import { copy } from "./copy";
 import "./delete-account.css";
@@ -68,6 +69,7 @@ export default function DeleteAccount() {
       return;
     }
     try {
+      await audioSession(null);
       clearAccountStorage(window.localStorage, user.id);
     } catch {
       setLocalWarning(true);

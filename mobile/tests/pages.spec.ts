@@ -21,9 +21,13 @@ async function content(page: Page) {
     const blocks = Array.from(document.querySelectorAll<HTMLElement>("main, body > footer, #root > footer"));
     const controls = Array.from(document.querySelectorAll<HTMLElement>(
       "main :is(button, input, select, textarea, a), footer a, .site-primary-links a"
-    )).filter(el => visible(el) && !el.closest("[data-install]"));
+    )).filter(el => visible(el) && !el.closest("[data-install]") && !el.matches('.speech-model input[type="checkbox"]'));
+    // The browser installs WASM, while the Android shell offers a Wi-Fi constraint.
+    // These platforms have different download sizes, asserted separately below.
+    const normalize = (text: string) => text.replace(/\s+/g, " ").replace(/(?:369|384) MB/g, "# MB")
+      .replace("Wi-Fi only ", "").trim();
     return {
-      text: blocks.map(el => el.innerText.replace(/\s+/g, " ").trim()),
+      text: blocks.map(el => normalize(el.innerText)),
       actions: controls.map(el => [el.tagName, el.getAttribute("href"), el.getAttribute("aria-label")]),
     };
   });
@@ -51,6 +55,12 @@ for (const [locale, width, signedIn] of [["ru-RU", 320, false], ["en-US", 412, t
       const title = webStatus ? "web responds with " + webStatus + " and native falls back to Home at " : "packaged page matches the website at ";
       test(title + path, async ({ page, context, baseURL }) => {
         const app = await context.newPage();
+        await app.addInitScript(() => {
+          Object.assign(window, { unmumbleKokoro: { state: async () => ({
+            supported: true, native: true, ready: false, loaded: 0, total: 368444206,
+            downloading: false, waitingForWifi: false,
+          }) } });
+        });
         const errors: string[] = [];
         const user = signedIn ? { id: "reader", name: "Reader", email: "reader@example.com" } : null;
         const now = new Date();
@@ -62,6 +72,7 @@ for (const [locale, width, signedIn] of [["ru-RU", 320, false], ["en-US", 412, t
           if (origin === packaged && /^\/api\/(admin|subscription)(\/|$)/.test(pathname)) billingRequests.push(pathname);
           if (pathname === "/api/catalog") return route.fulfill({ json: { cards: catalogFixture, formats: {}, mechanisms: {} } });
           if (pathname === "/api/settings/name" && user) return route.fulfill({ json: { accountId: user.id, name: user.name } });
+          if (pathname === "/api/settings/voice" && user) return route.fulfill({ json: { accountId: user.id, preference: null } });
           if (pathname === "/api/progress") {
             return route.fulfill({ json: { personal: buildProgress([], now, "UTC", DEFAULT_GOAL), league: null } });
           }
@@ -95,6 +106,12 @@ for (const [locale, width, signedIn] of [["ru-RU", 320, false], ["en-US", 412, t
           if (path === "/chat") await expect(current.locator("main")).toHaveAttribute("data-chat-state", signedIn ? "signed-in" : "guest");
           if (path === "/settings" && signedIn) {
             await expect(current.getByLabel("What should we call you?")).toHaveValue("Reader");
+          }
+          if (signedIn && (path === "/settings" || path === "/integrations")) {
+            await expect(current.locator(".speech-model button")).toHaveText("Download model · " + (current === app ? 369 : 384) + " MB");
+            const wifi = current.getByRole("checkbox", { name: "Wi-Fi only" });
+            if (current === app) await expect(wifi).toBeChecked();
+            else await expect(wifi).toHaveCount(0);
           }
           if (path === "/progress") {
             if (signedIn) {

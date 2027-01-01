@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readGenerateMessagePayload } from "../lib/ai-chat/api-contracts.ts";
+import { buildAiChatPrompt } from "../lib/ai-chat/prompts/vocabulary-practice.ts";
+import { pastExerciseMessage } from "../lib/ai-chat/exercise/instructions.ts";
+import { latestExerciseSource } from "../lib/ai-chat/exercise/history.ts";
+import { createFixture } from "./helpers/learner-repositories.mjs";
+import { splitAudio, voices, readVoice, markedTranscript } from "../lib/chat-audio/contract.ts";
+
+const preference = { voice: "bm_george", speed: 0.9 };
+const audio = { ...preference, text: "Time to figure out the time.", words: ["figure out", "time"] };
+
+test("only capable clients opt into the audio contract and never choose the stored default", () => {
+  const request = { content: "Try it", clientMessageId: "client" };
+  assert.deepEqual(readGenerateMessagePayload(request).value, request);
+  assert.equal(readGenerateMessagePayload({ ...request, supportsChatAudio: true }).value.supportsChatAudio, true);
+  assert.equal(readGenerateMessagePayload({ ...request, supportsChatAudio: preference }).ok, false);
+  assert.equal(readGenerateMessagePayload({ ...request, audio: preference }).ok, false);
+  const input = { explanationLanguage: "de", targets: [], history: [], currentUserMessage: "listen" };
+  assert.doesNotMatch(buildAiChatPrompt(input).system, /af_heart/);
+  const prompt = buildAiChatPrompt({ ...input, audio: preference }).system;
+  assert.equal(voices.length, 28);
+  for (const id of voices) assert.ok(prompt.includes(id));
+  assert.ok(prompt.includes(JSON.stringify(preference)));
+  assert.doesNotMatch(buildAiChatPrompt({ ...input, audio: preference, exerciseFeedback: true }).system, /af_heart/);
+});
+
+test("audio is independently valid alone, with an exercise, and in the latest revision", () => {
+  const section = { fields: [{ type: "text", text: "What happened?" }] };
+  const source = JSON.stringify({ audio, sections: [section] });
+  assert.deepEqual(splitAudio(source), { audio, exercise: JSON.stringify({ sections: [section] }) });
+  assert.deepEqual(splitAudio(JSON.stringify({ audio })), { audio, exercise: null });
+  const reply = (id, value) => ({ id, role: "assistant", clientMessageId: id, content: "```unmumble-v1\n" + value + "\n```" });
+  const demos = reply("b", '{"audio":{"samples":["af_heart","bf_emma"],"speed":1}}');
+  const reset = reply("c", '{"audio":{"reset":true}}');
+  assert.equal(latestExerciseSource([reply("a", source), demos, reset]), source);
+  assert.match(pastExerciseMessage("assistant", demos.content), /af_heart.*bf_emma/);
+  assert.ok(!pastExerciseMessage("assistant", reply("a", source).content).includes(audio.text));
+  assert.deepEqual(JSON.parse(latestExerciseSource([reply("a", source), reply("b", '{"restyle":{}}')])).audio, audio);
+  assert.deepEqual(markedTranscript(audio.text, audio.words).filter(x => x.mark).map(x => x.text), ["Time", "figure out", "time"]);
+  assert.deepEqual(markedTranscript("timeless", ["time"]), [{ text: "timeless", mark: false }]);
+});
+
+test("untrusted attachments cannot select a URL, run code, render non-English scripts, or write a preference", () => {
+  for (const patch of [
+    { text: " " }, { text: "Hello мир" }, { text: "A".repeat(1601) }, { text: "<audio>" },
+    { text: "https://example.com" }, { speed: 0 }, { speed: 12 }, { voice: "xx_private" },
+    { save: true }, { url: "https://example.com" }, { words: ["*"] },
+  ]) assert.equal(splitAudio(JSON.stringify({ audio: { ...audio, ...patch } })).audio, undefined);
+  assert.equal(readVoice('{"voice":"af_heart","speed":1,"inject":true}'), null);
+  assert.equal(readVoice("invalid"), null);
+  const samples = { samples: ["bf_emma", "af_heart"], speed: 1 };
+  assert.deepEqual(splitAudio(JSON.stringify({ audio: samples })).audio, samples);
+  assert.deepEqual(splitAudio('{"audio":{"reset":true}}').audio, { reset: true });
+});
+
+test("generation uses only the signed-in user's current voice in new chats", async t => {
+  const { repository, sqlite } = createFixture(t);
+  sqlite.prepare("UPDATE users SET chat_voice = ? WHERE id = 'user-a'").run(JSON.stringify(preference));
+  const chat = await repository.createChat("user-a");
+  assert.deepEqual((await repository.getGenerationSettings("user-a", chat.id)).chatVoice, preference);
+  assert.equal(await repository.getGenerationSettings("user-b", chat.id), null);
+  sqlite.exec("UPDATE users SET chat_voice = NULL WHERE id = 'user-a'");
+  assert.equal((await repository.getGenerationSettings("user-a", chat.id)).chatVoice, undefined);
+});

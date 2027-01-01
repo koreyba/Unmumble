@@ -1,0 +1,68 @@
+package online.unmumble.app;
+
+import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
+
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.util.Arrays;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import org.junit.Test;
+
+// Explicit opt-in on a disposable device-test install, with the loopback
+// fixture from node scripts/kokoro-smoke.mjs --serve and adb reverse tcp:8799 tcp:8799.
+public class KokoroPluginTest {
+    private static String evaluate(ActivityScenario<MainActivity> app, String script) throws Exception {
+        var result = new ArrayBlockingQueue<String>(1);
+        app.onActivity(activity -> activity.getBridge().getWebView().evaluateJavascript(script, result::add));
+        return result.poll(10, TimeUnit.SECONDS);
+    }
+
+    private static void waitFor(ActivityScenario<MainActivity> app, String variable, String expected) throws Exception {
+        for (int i = 0; i < 300; i++) {
+            String result = evaluate(app, variable);
+            if (result != null && !result.equals("null")) {
+                assertEquals(expected, result);
+                return;
+            }
+            Thread.sleep(200);
+        }
+        fail("No result from " + variable);
+    }
+
+    @Test public void speechViaWebViewAndNativeBridge() throws Exception {
+        var context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        assumeTrue(context.getPackageName().equals("online.unmumble.app.local"));
+        assumeTrue("true".equals(InstrumentationRegistry.getArguments().getString("kokoro")));
+        String[] assets = context.getAssets().list("public/assets");
+        assertFalse(Arrays.stream(assets).anyMatch(name -> name.endsWith(".wasm") || name.endsWith(".onnx")));
+        String module = Arrays.stream(assets).filter(name -> name.matches("kokoro-[\\w-]+\\.js")).findFirst().get();
+        try (var app = ActivityScenario.launch(MainActivity.class)) {
+            waitFor(app, "window.unmumbleKokoro && true", "true");
+            evaluate(app, """
+                (async () => {
+                  const engine = await import(location.origin + '/assets/%s');
+                  await engine.removeModel();
+                  await engine.downloadModel();
+                  const state = await engine.getModelState();
+                  if (!state.ready || !state.native || state.total !== state.loaded) throw new Error('incomplete');
+                  const chunks = [];
+                  const audio = await engine.synthesize({
+                    text: 'We walked across the river. The old bridge looked beautiful in the morning light.',
+                    speed: 1, voice: 'af_heart',
+                    onChunk: (pcm, progress) => {
+                      if (!pcm.every(Number.isFinite) || !pcm.some(s => Math.abs(s) > .01)) throw new Error('silent');
+                      chunks.push(progress);
+                    },
+                  });
+                  if (audio.size < 48000 || chunks.join() !== '0.5,1') throw new Error('missing chunks');
+                  await engine.removeModel();
+                  if ((await engine.getModelState()).loaded !== 0) throw new Error('not removed');
+                  window.speechResult = true;
+                })().catch(error => { window.speechResult = String(error); });
+                """.replace("%s", module));
+            waitFor(app, "window.speechResult", "true");
+        }
+    }
+}

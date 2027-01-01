@@ -6,6 +6,9 @@ import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { ArrowDownIcon, MenuIcon, RetryIcon, SparkleIcon } from "@/app/components/ai-chat-icons";
 import { ChatSelectionActions } from "@/app/components/ai-chat-selection-actions";
 import { AiChatComposer } from "@/app/components/ai-chat-composer";
+import { useSpeechModel } from "./chat-audio/model";
+import { ChatAudioCard } from "./chat-audio/card";
+import { splitAudio } from "@/lib/chat-audio/contract";
 import { ChatExercise } from "./chat-exercise";
 import { isExerciseAnswer, readExercise } from "@/lib/ai-chat/exercise/protocol";
 import { AI_CHAT_LIMITS } from "@/lib/ai-chat/contracts";
@@ -46,6 +49,7 @@ function generationFailureMessage(metadata: AiChatUiMetadata | undefined) {
 }
 
 export function ChatConversation({
+  accountId,
   readOnly,
   subscriptionsVisible,
   chat,
@@ -58,6 +62,7 @@ export function ChatConversation({
   refresh,
   sidebarOpen,
 }: Readonly<{
+  accountId: string;
   readOnly?: boolean;
   subscriptionsVisible?: boolean;
   chat: AiChatClientDetail;
@@ -71,6 +76,7 @@ export function ChatConversation({
   sidebarOpen: boolean;
 }>) {
   const t = useTranslate();
+  const speech = useSpeechModel();
   const [following, setFollowing] = useState<"reply" | "bottom" | null>("reply");
   const messageList = useRef<HTMLDivElement>(null);
   const followLatest = useCallback(() => setFollowing("reply"), []);
@@ -102,6 +108,9 @@ export function ChatConversation({
   const [openingMessageIds] = useState(() => new Set(messages.map((message) => message.id)));
   // Only saved assistant messages can start a worker. Keep one session per conversation.
   const { exercises, latest: latestExercise } = useMemo(() => savedExercises(chat.messages), [chat.messages]);
+  const attachments = useMemo(() => new Map(Array.from(exercises, ([id, entry]) =>
+    [id, entry.source ? splitAudio(entry.source) : null])), [exercises]);
+  const recent = chat.messages.slice(-AI_CHAT_LIMITS.historyMessages).some(row => row.id === latestExercise);
   const [chosen, setChosen] = useState<{ latest: string; id: string } | null>(null);
   const active = chosen?.latest === latestExercise ? chosen.id : latestExercise;
 
@@ -147,13 +156,14 @@ export function ChatConversation({
           {messages.length === 0 ? (
             <EmptyState
               className="ai-chat-empty"
-              description={t("chat.suggestions")}
+              description={t("chat.suggestions") + (speech?.supported ? " " + t("speech.askTutor") : "")}
               icon={<SparkleIcon />}
               title={t("chat.lead")}
             />
           ) : messages.map((message) => {
             const content = aiChatUiMessageText(message);
             const exercise = message.role === "assistant" ? exercises.get(message.id) : null;
+            const attachment = attachments.get(message.id);
             const incoming = message.role === "assistant" && !message.metadata && readExercise(content);
             const text = exercise?.intro ?? (incoming ? incoming.intro : content);
             const failed = message.metadata?.status === "failed";
@@ -196,11 +206,23 @@ export function ChatConversation({
                 <span className="ai-chat-message-role">{message.role === "user" ? t("chat.you") : "Unmumble AI"}</span>
                 {message.role === "user" && isExerciseAnswer(message.id) && <strong>{t("exercise.response")}</strong>}
                 {body}
-                {exercise?.source && (
+                {attachment?.audio && (
+                  <ChatAudioCard
+                    audio={attachment.audio}
+                    inContext={recent && latestExercise === message.id}
+                    accountId={accountId}
+                    chatId={chat.id}
+                    messageId={message.id}
+                    onAsk={text => updateDraft(draft.text ? draft.text + "\n" + text : text, draft.voice)}
+                    room={AI_CHAT_LIMITS.messageCharacters - draft.text.length - 1}
+                    busy={turnBusy || !generationConfigured || Boolean(readOnly)}
+                  />
+                )}
+                {attachment?.exercise && (
                   <ChatExercise
                     active={active === message.id}
                     open={() => setChosen({ latest: latestExercise, id: message.id })}
-                    source={exercise.source}
+                    source={attachment.exercise}
                     busy={turnBusy || !generationConfigured || Boolean(readOnly)}
                     onSubmit={answer => void sendDraft({ messageId: message.id, answer })}
                   />
@@ -259,7 +281,7 @@ export function ChatConversation({
       </Notice> : <AiChatComposer
         cancelling={cancelling}
         chatId={chat.id}
-        hasExercise={chat.messages.slice(-AI_CHAT_LIMITS.historyMessages).some(row => row.id === latestExercise)}
+        hasExercise={recent}
         dictationProvider={dictationProvider}
         dictationLanguage={dictationLanguage}
         draft={draft}

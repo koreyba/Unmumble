@@ -3,7 +3,8 @@ import { AI_CHAT_MESSAGE_MAX_CHARACTERS } from "@/lib/ai-chat/contracts";
 import { templateIds } from "@/lib/ai-chat/exercise/templates/contract";
 import { useTranslate } from "../interface-language";
 import { ExerciseIcon, SparkleIcon, PencilIcon } from "../ai-chat-icons";
-import { BottomSheet, Button, IconButton } from "../ui";
+import { useSpeechModel } from "../chat-audio/model";
+import { BottomSheet, Button, IconButton, SpeakerIcon } from "../ui";
 
 export function ExercisePicker({ hasExercise, draft, disabled, insert }: Readonly<{
   hasExercise: boolean;
@@ -13,8 +14,10 @@ export function ExercisePicker({ hasExercise, draft, disabled, insert }: Readonl
 }>) {
   const t = useTranslate();
   const [open, setOpen] = useState(false);
+  const speech = useSpeechModel();
   const choices = [
-    ...(hasExercise ? ["revise" as const] : []), "suggest" as const, ...templateIds,
+    ...(hasExercise ? ["revise" as const] : []), "suggest" as const,
+    ...(speech?.supported ? ["audio" as const] : []), ...templateIds,
   ];
   return (
     <>
@@ -27,7 +30,7 @@ export function ExercisePicker({ hasExercise, draft, disabled, insert }: Readonl
         <div className="ai-chat-sheet-menu exercise-menu">
           {choices.map(id => {
             const prompt = t("exercise.ask." + id) + (draft || id === "revise" ? "\n" + draft : "");
-            const icon = id === "suggest" ? <SparkleIcon size={18} /> : id === "revise" ? <PencilIcon /> : <ExerciseIcon template={id} />;
+            const icon = id === "audio" ? <SpeakerIcon /> : id === "suggest" ? <SparkleIcon size={18} /> : id === "revise" ? <PencilIcon /> : <ExerciseIcon template={id} />;
             return (
               <Button key={id} block icon={icon} variant={id === "revise" || id === "suggest" ? "soft" : "ghost"}
                 disabled={disabled || prompt.length > AI_CHAT_MESSAGE_MAX_CHARACTERS} onClick={() => {

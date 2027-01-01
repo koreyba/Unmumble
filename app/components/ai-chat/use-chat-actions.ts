@@ -2,12 +2,13 @@ import { useCallback, useRef, useState } from "react";
 import type { ChatActionMode } from "@/app/components/ai-chat-list-actions";
 import type { AiChatClientSummary } from "@/lib/ai-chat/client";
 import { requestAiChatJson, requestChatDetail } from "@/lib/ai-chat/client-http";
+import { clearAudio } from "@/lib/chat-audio/cache";
 import type { ChatDraft } from "@/lib/dictation/draft";
 import { asSummary, updateChatUrl, type useChatNavigation } from "./use-chat-navigation";
 
 export function useChatActions({
   chat, chats, setChat, setChats, setSidebarOpen, setError, openChat, interruptOpening, openRequestId,
-}: ReturnType<typeof useChatNavigation>) {
+}: ReturnType<typeof useChatNavigation>, accountId: string) {
   const [drafts, setDrafts] = useState<Record<string, ChatDraft>>({});
   const [creating, setCreating] = useState(false);
   const [manage, setManage] = useState<{ id: string; mode: ChatActionMode } | null>(null);
@@ -83,6 +84,7 @@ export function useChatActions({
       setManageBusy(false);
       return;
     }
+    void clearAudio(accountId, chatId).catch(() => {});
     const index = chats.findIndex((item) => item.id === chatId);
     const remaining = chats.filter((item) => item.id !== chatId);
     setChats(remaining);

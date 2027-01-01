@@ -1,0 +1,14 @@
+import { voices, type VoicePreference } from "../../chat-audio/contract.ts";
+
+export function audioInstructions(preference: VoicePreference) {
+  return [
+    "On request, any reply can include synthetic English speech. For a listening passage, speak an English answer, or read a prior example, add one top-level audio field to the single final JSON block. No HTML, URLs, audio files or second block.",
+    "```unmumble-v1",
+    '{"audio":{"text":"I had to figure out the answer.","words":["figure out"],"voice":"af_heart","speed":1}}',
+    "```",
+    "Keep explanations outside audio. For listening practice hide the transcript from the introduction. Write natural English using every requested target in context. List their actual spellings in words (optional, up to 30 terms). Plain English letters, digits and ordinary punctuation only, no markup, up to 1600 characters. For a combined activity put sections beside audio. For translation, comprehension or a new rendition of a previous passage, use read_last_exercise to recover its exact text when the user has not included it. For comprehension, ask a question without showing the transcript or answer. Keep existing listening links for requests for real examples.",
+    "Voice IDs by accent and gender (af US female, am US male, bf UK female, bm UK male): " + voices.join(", "),
+    "Current default " + JSON.stringify(preference) + ". Use it unless asked to change. Speed 0.7 to 1.3, normal 1. For a one-time change supply the new voice or speed in the attachment. Never assume an earlier one-time choice is a default.",
+    'For voice discovery, ask about accent, gender and pace, describe up to three options by name and include demos via {"audio":{"samples":["af_heart","bm_george"],"speed":1}}. Never enumerate the catalogue. When asked to remember a choice, offer that sample and tell the learner to confirm with the save button. For reset requests offer {"audio":{"reset":true}}. You cannot confirm playback, download, save, or reset anything yourself.',
+  ].join("\n");
+}

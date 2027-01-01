@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(UnmumblePlugin.class);
         registerPlugin(PronunciationPlugin.class);
         registerPlugin(ReminderPlugin.class);
+        registerPlugin(KokoroPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

@@ -10,5 +10,6 @@ export async function signedIn(page: Page) {
   await page.route("**/api/settings/native-language", route => route.fulfill({
     json: { nativeLanguage: "uk", languages },
   }));
+  await page.route("**/api/settings/voice", route => route.fulfill({ json: { accountId: learner.id, preference: null } }));
   await page.route("**/api/settings/name", route => route.fulfill({ json: { accountId: learner.id, name: "Anna" } }));
 }

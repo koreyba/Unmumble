@@ -12,6 +12,7 @@ import {
 import { observeCanonicalMessages } from "@/lib/ai-chat/canonical-sync";
 import { useTranslate } from "@/app/components/interface-language";
 import { localTime } from "@/app/components/subscription-panel";
+import { audioAvailable } from "@/lib/chat-audio/model";
 import { getBrowserTimeZone } from "@/app/components/workspace/practice-memory-client";
 import type { ChatRefresh } from "./use-turn-recovery";
 import type { TurnState } from "./use-turn-state";
@@ -46,7 +47,7 @@ export function useTurnTransport(
   const transport = useMemo(() => new DefaultChatTransport<AiChatUiMessage>({
     api: `/api/ai/chats/${chat.id}/messages`,
     headers: { Accept: "text/event-stream" },
-    prepareSendMessagesRequest: (options) => prepareAiChatMessageRequest(options, getBrowserTimeZone()),
+    prepareSendMessagesRequest: async (options) => prepareAiChatMessageRequest(options, getBrowserTimeZone(), await audioAvailable()),
   }), [chat.id]);
 
   const {

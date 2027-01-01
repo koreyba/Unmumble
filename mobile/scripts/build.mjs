@@ -8,6 +8,7 @@ import { mode, site, scheme } from "./target.mjs";
 
 const common = (popupHash = "") => ({
   configFile: false, publicDir: false, logLevel: "error", mode,
+  worker: { format: "es" },
   define: {
     "import.meta.env.MOBILE_POPUP_HASH": JSON.stringify(popupHash),
     "import.meta.env.MOBILE_CHANNEL": JSON.stringify(site + "/mobile/v2/"),

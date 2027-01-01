@@ -11,7 +11,7 @@ import { ChatList } from "./ai-chat/chat-list";
 import { useChatActions } from "./ai-chat/use-chat-actions";
 import { useChatNavigation } from "./ai-chat/use-chat-navigation";
 
-export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readonly<{ readOnly?: boolean; subscriptionsVisible?: boolean }>) {
+export function ChatWorkspace({ accountId, readOnly = false, subscriptionsVisible }: Readonly<{ accountId: string; readOnly?: boolean; subscriptionsVisible?: boolean }>) {
   const t = useTranslate();
   const navigation = useChatNavigation();
   const {
@@ -21,7 +21,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
   const {
     drafts, setDrafts, creating, createChat, manage, manageBusy, manageError, setManage, setManageError,
     openMenu, closeManage, renameChat, deleteChat,
-  } = useChatActions(navigation);
+  } = useChatActions(navigation, accountId);
   const sidebarRef = useRef<HTMLElement | null>(null);
   const sidebarWasOpen = useRef(false);
 
@@ -142,6 +142,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
         )}
         {!initialLoading && chat && (
           <ChatConversation
+            accountId={accountId}
             chat={chat}
             draft={drafts[chat.id] ?? { text: "" }}
             readOnly={readOnly}

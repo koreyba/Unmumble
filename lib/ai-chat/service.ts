@@ -1,3 +1,4 @@
+import { defaultVoice } from "../chat-audio/contract.ts";
 import {
   buildAiChatPrompt,
   protectVocabularyOpeningForModel,
@@ -57,6 +58,7 @@ export type AiChatGenerationRequest = {
   /** Tools shared with MCP, already bound to this learner. */
   sharedTools: readonly AgentTool[];
   timeZone?: string;
+  supportsChatAudio?: true;
   previewText?: boolean;
   abortSignal?: AbortSignal;
   releaseAllowance?: () => Promise<void>;
@@ -246,6 +248,7 @@ export async function prepareAiChatGeneration(
       omittedExercises,
       explanationLanguage: chat.explanationLanguage,
       preferredName: chat.preferredName,
+      ...(input.supportsChatAudio ? { audio: chat.chatVoice ?? defaultVoice } : {}),
       targets: practiceContext,
       history: messages.filter(message => message.content.length > 0),
       currentUserMessage: feedback ? feedbackRequest(turn.user.content, task) : turn.user.content,

@@ -44,6 +44,18 @@ if (Capacitor.isNativePlatform()) {
   void App.addListener("appUrlOpen", callback);
   void App.getLaunchUrl().then(callback);
   if (Capacitor.getPlatform() === "android") {
+    if (Capacitor.isPluginAvailable("Kokoro")) {
+      const speech = registerPlugin("Kokoro");
+      window.unmumbleKokoro = {
+        state: () => speech.state(),
+        download: options => speech.download(options),
+        cancel: () => speech.cancel(),
+        remove: () => speech.remove(),
+        open: async () => Capacitor.convertFileSrc((await speech.open()).directory),
+        run: options => speech.run(options),
+        release: () => speech.release(),
+      };
+    }
     // A signed web update can run inside an older Android app.
     if (Capacitor.isPluginAvailable("ReviewReminders")) {
       const reminders = registerPlugin("ReviewReminders");

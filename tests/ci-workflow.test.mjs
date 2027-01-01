@@ -25,6 +25,19 @@ test("GitHub Actions runs the complete repository validation on pull requests", 
   assert.match(workflow, /^  validation:\n(?:    .*\n)*?    timeout-minutes: 20$/m);
 });
 
+test("Four independent Playwright shards and validation must pass before release", async () => {
+  const workflow = await readFile(workflowPath, "utf8");
+  const e2e = workflow.split("\n  e2e:\n")[1]?.split(/\n  \w+:\n/)[0];
+
+  assert.ok(e2e);
+  assert.doesNotMatch(e2e, /^    needs:/m);
+  assert.match(e2e, /^      fail-fast: false$/m);
+  assert.match(e2e, /^        shard: \[1, 2, 3, 4\]$/m);
+  assert.ok(e2e.includes("npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --workers=2"));
+  assert.equal(workflow.match(/npm run test:e2e\b/g)?.length, 1);
+  assert.match(workflow, /^  mobile_release:\n(?:    .*\n)*?    needs: \[validation, e2e\]$/m);
+});
+
 test("CI test command uses the repository-owned GitHub summary reporter", async () => {
   const packageJson = JSON.parse(await readFile(packageJsonPath, "utf8"));
   const command = packageJson.scripts["test:ci"];

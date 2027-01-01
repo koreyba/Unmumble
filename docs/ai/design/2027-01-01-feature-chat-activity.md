@@ -39,27 +39,11 @@ Use a 24-unit grid, a 1.5-unit rounded stroke, the interface ink color and one c
 
 ## Copy and timing
 
-Use the interface language. The learner may be studying English with a Ukrainian interface. The activity text stays outside the selectable English reply.
+Use the interface language. The learner may be studying English with a Ukrainian interface. The caption stays outside the selectable English reply. The [103 approved lines](#approved-copy) are grouped by their actual action in the [copy registry](../../../lib/ai-chat/activity/copy.ts). Other released languages use the same IDs in their own catalogs.
 
-| Phase | English | Русский | Українська |
-| --- | --- | --- | --- |
-| `waiting` | Preparing a response… | Готовим ответ… | Готуємо відповідь… |
-| `waiting` | Scratching my head… | Чешу затылок… | Чухаю потилицю… |
-| `waiting` | Warming up my neurons… | Разминаю извилины… | Розминаю звивини… |
-| `waiting` | Getting the gears turning… | Запускаю шестерёнки… | Запускаю шестерні… |
-| `waiting` | Working for the good of humanity… | Работаю на благо человечества… | Працюю на благо людства… |
-| `thinking` | Pondering… | Размышляю… | Міркую… |
-| `thinking` | Scratching my head… | Чешу затылок… | Чухаю потилицю… |
-| `thinking` | Catching a thought by the tail… | Ловлю мысль за хвост… | Ловлю думку за хвіст… |
-| `thinking` | Connecting the dots… | Соображаю… | Зводжу все докупи… |
-| `tool` | Hammering away… | Стучу молотком… | Гупаю молотком… |
-| `exercise` | Brewing an exercise… | Колдую над упражнением… | Чаклую над вправою… |
-| `exercise` | Mixing up some practice… | Замешиваю задание… | Замішую завдання… |
-| `exercise` | Adding a pinch of magic… | Добавляю щепотку магии… | Додаю дрібку магії… |
-| `checking` | Inspecting your masterpiece… | Проверяю твой шедевр… | Перевіряю твій шедевр… |
-| `writing` | Putting thoughts into words… | Облекаю мысли в слова… | Втілюю думки у слова… |
+Each open conversation has six independent shuffled lists. Moving to a different phase interrupts the current list immediately. Returning to a phase takes the next unused line, including on the next turn. Exhausting a list reshuffles it without repeating the last line at the boundary. Opening another chat or reloading starts fresh. Nothing is written to storage.
 
-Each action has one or more entries in the [copy registry](../../../lib/ai-chat/activity/copy.ts). The random turn UUID chooses a stable starting phrase. A single phrase stays put. Alternatives rotate in order every five seconds while the page is visible. The first entry supplies the stable accessible label. A new phase takes effect immediately. Never hold a finished reply for an animation.
+A continuing phase advances every three seconds while visible. A single option stays put. Reduced motion stops the automatic rotation. A separate stable label announces the action to screen readers. Never wait for a timer to show a new action or to finish the reply.
 
 ## What stays on the base animation
 
@@ -92,3 +76,111 @@ The client ignores unknown codes. Activities have no message ID, durable history
 The transient part carries no reasoning content, tool identifiers, inputs, outputs, provider fields or exercise source. Consecutive identical codes are suppressed. A disconnected listener cannot fail a tool. No extra inference, polling, writes or asset requests are needed.
 
 The caption stays under the latest reply. The existing live region announces a single stable label per phase. Rotating variants are decorative. Reduced motion stops both illustration loops and automatic caption rotation. See the [extension guide](../implementation/2027-01-01-feature-chat-activity.md) and [checks](../testing/2027-01-01-feature-chat-activity.md).
+
+## Approved copy
+
+| № | Action | Українська | Русский | English |
+| --- | --- | --- | --- | --- |
+| 1 | `waiting` | Працюю на благо людства… | Работаю на благо человечества… | Working for the good of humanity… |
+| 2 | `waiting` | Ой, щось буде… | Ой, что сейчас будет… | Oh, this is gonna be good… |
+| 3 | `waiting` | Як заваримо кашу! | Сейчас такую кашу заварим! | Let’s stir up some trouble! |
+| 4 | `waiting` | Роблю серйозне обличчя… | Делаю серьёзное лицо… | Putting on my serious face… |
+| 5 | `waiting` | Так, без паніки. Це я собі… | Так, без паники. Это я себе… | Don’t panic. That was for me… |
+| 6 | `waiting` | Усе під контролем. Майже… | Всё под контролем. Почти… | Everything’s under control. Mostly… |
+| 7 | `waiting` | Тримай мій чай! | Подержи мой чай! | Hold my tea! |
+| 8 | `waiting` | Закочую віртуальні рукави… | Засучиваю виртуальные рукава… | Rolling up my virtual sleeves… |
+| 9 | `waiting` | Вмикаю режим генія… | Включаю режим гения… | Activating genius mode… |
+| 10 | `waiting` | Так, коте, злізь із клавіатури… | Так, кот, слезь с клавиатуры… | Okay, kitty. Off the keyboard… |
+| 11 | `waiting` | Зараз буде фокус! | А сейчас будет фокус! | And now, for my next trick! |
+| 12 | `waiting` | Десь тут була моя геніальність… | Где-то тут была моя гениальность… | I left my genius around here somewhere… |
+| 13 | `waiting` | Скасовую обідню перерву… | Отменяю обеденный перерыв… | There goes my lunch break… |
+| 14 | `waiting` | Ще трохи — і я собою пишатимусь! | Ещё чуть-чуть — и я буду собой гордиться! | I’m this close to being proud of myself! |
+| 15 | `waiting` | Рятую світ по одному запиту… | Спасаю мир. Запрос за запросом… | Saving the world, one prompt at a time… |
+| 16 | `thinking` | Чухаю потилицю… | Чешу затылок… | Scratching my head… |
+| 17 | `thinking` | Ловлю думку за хвіст… | Ловлю мысль за хвост… | Catching a thought by the tail… |
+| 18 | `thinking` | Підкуповую музу печивом… | Подкупаю музу печеньками… | Bribing my muse with cookies… |
+| 19 | `thinking` | Зважую всі «за» і одне «ой»… | Взвешиваю все «за» и одно «ой»… | Weighing all the pros and one “uh-oh”… |
+| 20 | `thinking` | Насуплю брови. Так краще думається… | Нахмурю брови. Так лучше думается… | Furrowing my brow. Helps me think… |
+| 21 | `thinking` | Пірнаю в роздуми. Бульк! | Ныряю в раздумья. Бульк! | Diving deep into thought. Bloop! |
+| 22 | `thinking` | Ліва півкуля просить слова… | Левое полушарие просит слова… | My left brain would like a word… |
+| 23 | `thinking` | Торгуюся зі здоровим глуздом… | Торгуюсь со здравым смыслом… | Haggling with common sense… |
+| 24 | `thinking` | Позичаю у сови трохи мудрості… | Беру у совы немного мудрости взаймы… | Borrowing a little wisdom from an owl… |
+| 25 | `thinking` | Думаю аж до хрускоту… | Думаю, аж извилины хрустят… | Thinking so hard my brain’s creaking… |
+| 26 | `thinking` | Так-так-так… Ні-ні-ні… | Так-так-так… Нет-нет-нет… | Yes, yes, yes… No, no, no… |
+| 27 | `thinking` | Десь тут промайнула геніальна думка… | Где-то тут мелькнула гениальная мысль… | A brilliant idea just zipped past… |
+| 28 | `thinking` | Скликаю консиліум нейронів… | Созываю консилиум нейронов… | Calling an emergency meeting of my neurons… |
+| 29 | `thinking` | Занурююся в роздуми. Дна не видно… | Погружаюсь в раздумья. Дна не видно… | Deep in thought. Still can’t see the bottom… |
+| 30 | `thinking` | Перевіряю, чи логіка вдома… | Проверяю, дома ли логика… | Knock, knock. Is logic home? |
+| 31 | `thinking` | О, здається, щось накльовується! | О, кажется, что-то наклёвывается! | Ooh, I think I’ve got a bite! |
+| 32 | `tool` | Гупаю молотком… | Стучу молотком… | Hammering away… |
+| 33 | `tool` | Викликаю посіпак… | Вызываю миньонов… | Summoning the minions… |
+| 34 | `tool` | Так, хто взяв мою викрутку? | Так, кто взял мою отвёртку? | Okay, who took my screwdriver? |
+| 35 | `tool` | Підкручую гайки. Ніжно… | Подкручиваю гайки. Нежно… | Tightening the bolts. Gently… |
+| 36 | `tool` | Кую слова, поки гарячі… | Кую слова, пока горячие… | Forging words while they’re hot… |
+| 37 | `tool` | Надягаю каску про всяк випадок… | Надеваю каску. На всякий случай… | Hard hat on. Just in case… |
+| 38 | `tool` | Змащую механізм кавою… | Смазываю механизм кофе… | Oiling the gears with coffee… |
+| 39 | `tool` | Скотч є. Можна починати! | Скотч есть. Можно начинать! | Got the duct tape. Let’s do this! |
+| 40 | `tool` | Обережно, летять іскри! | Осторожно, искры летят! | Watch out for flying sparks! |
+| 41 | `tool` | Шукаю кнопку «Зробити красиво»… | Ищу кнопку «Сделать красиво»… | Looking for the “Make it pretty” button… |
+| 42 | `tool` | Паяльник гріється. Я теж… | Паяльник греется. Я тоже… | The soldering iron’s warming up. So am I… |
+| 43 | `tool` | Так, де мій ключ на тринадцять? | Так, где мой ключ на тринадцать? | Now where’s my 10 mm socket? |
+| 44 | `tool` | Прикручую слова до словника… | Прикручиваю слова к словарю… | Bolting words onto your dictionary… |
+| 45 | `tool` | Розкладаю слова по шухлядках… | Раскладываю слова по полочкам… | Tucking words into little drawers… |
+| 46 | `tool` | Викликаю бригаду фахівців… | Вызываю бригаду специалистов… | Calling in the pros… |
+| 47 | `tool` | Відкриваю таємну скриньку з інструментами… | Открываю секретный ящик с инструментами… | Cracking open the secret toolbox… |
+| 48 | `tool` | Зараз буде трохи шумно… | Сейчас будет немного шумно… | It’s about to get a little loud… |
+| 49 | `tool` | Інструкція? Яка ще інструкція? | Инструкция? Какая ещё инструкция? | Instructions? What instructions? |
+| 50 | `tool` | Тримай ліхтарик, будь ласка… | Подержи фонарик, пожалуйста… | Hold the flashlight for me, would you? |
+| 51 | `exercise` | Чаклую над вправою… | Колдую над упражнением… | Conjuring up an exercise… |
+| 52 | `exercise` | Займаюся алхімією… | Занимаюсь алхимией… | Dabbling in alchemy… |
+| 53 | `exercise` | Змішую завдання… | Смешиваю задания… | Mixing up a batch of questions… |
+| 54 | `exercise` | Додаю дрібку магії… | Добавляю щепотку магии… | Adding a pinch of magic… |
+| 55 | `exercise` | Мариную дієслова… | Мариную глаголы… | Marinating the verbs… |
+| 56 | `exercise` | Додаю складнощів за смаком… | Добавляю сложностей по вкусу… | Adding difficulty to taste… |
+| 57 | `exercise` | Трохи підступу… Ой, забагато! | Щепотка коварства… Ой, перебор! | A dash of mischief… Oops, too much! |
+| 58 | `exercise` | Приручаю неправильні дієслова… | Приручаю неправильные глаголы… | Taming the irregular verbs… |
+| 59 | `exercise` | Ой, щось зашипіло… | Ой, что-то зашипело… | Uh-oh. Something’s hissing… |
+| 60 | `exercise` | Не заглядай у казан! | Не заглядывай в котёл! | No peeking in the cauldron! |
+| 61 | `exercise` | Готую контрольну. Жартую! | Готовлю контрольную. Шучу! | Pop quiz! Just kidding! |
+| 62 | `exercise` | Замовляю натхнення з доставкою… | Заказываю вдохновение с доставкой… | Ordering inspiration for delivery… |
+| 63 | `exercise` | Помішую за годинниковою стрілкою… | Помешиваю по часовой стрелке… | Stirring clockwise… |
+| 64 | `exercise` | Вправа вже в духовці… | Упражнение уже в духовке… | The exercise is in the oven… |
+| 65 | `exercise` | Так, дракона з останнього завдання прибираю… | Так, дракона из последнего задания убираю… | Okay, no dragon in the last question… |
+| 66 | `exercise` | Викликаю дух учителя англійської… | Вызываю дух учителя английского… | Summoning the spirit of my English teacher… |
+| 67 | `exercise` | Перевіряю, чи не пригоріло… | Проверяю, не пригорело ли… | Checking for burnt edges… |
+| 68 | `exercise` | Рецепт секретний. Навіть для мене… | Рецепт секретный. Даже для меня… | The recipe’s a secret. Even to me… |
+| 69 | `checking` | Перевіряю твій шедевр… | Проверяю твой шедевр… | Inspecting your masterpiece… |
+| 70 | `checking` | Протираю окуляри… | Протираю очки… | Polishing my glasses… |
+| 71 | `checking` | Так, де моя червона ручка? | Так, где моя красная ручка? | Now, where’s my red pen? |
+| 72 | `checking` | Вмикаю режим детектива… | Включаю режим детектива… | Switching to detective mode… |
+| 73 | `checking` | Допитую кожне слово окремо… | Допрашиваю каждое слово по отдельности… | Interrogating each word separately… |
+| 74 | `checking` | Звіряю показання дієслів… | Сверяю показания глаголов… | Checking if the verbs’ stories match… |
+| 75 | `checking` | Журі радиться. Журі — це я… | Жюри совещается. Жюри — это я… | The jury’s deliberating. I’m the jury… |
+| 76 | `checking` | Зазирну в шпаргалку. Мені можна! | Загляну в шпаргалку. Мне можно! | Just checking my cheat sheet. I’m allowed! |
+| 77 | `checking` | Одна кома просить адвоката… | Одна запятая требует адвоката… | One of the commas wants a lawyer… |
+| 78 | `checking` | Дивлюся одним оком. Тепер другим… | Смотрю одним глазом. Теперь другим… | Checking with one eye. Now the other… |
+| 79 | `checking` | Перечитую з розумним виглядом… | Перечитываю с умным видом… | Reading it again, trying to look clever… |
+| 80 | `checking` | Дістаю лупу… | Достаю лупу… | Out comes the magnifying glass… |
+| 81 | `checking` | Скликаю незалежну комісію… | Созываю независимую комиссию… | Convening an independent panel… |
+| 82 | `checking` | Про всяк випадок перевіряю й себе… | На всякий случай проверяю и себя… | Double-checking myself too. Just in case… |
+| 83 | `checking` | Гортаю підручник під партою… | Листаю учебник под партой… | Flipping through the textbook under my desk… |
+| 84 | `checking` | Полірую печатку «Перевірено»… | Начищаю штамп «Проверено»… | Polishing my stamp of approval… |
+| 85 | `checking` | Ваша честь, я ще читаю! | Ваша честь, я ещё читаю! | Your Honor, I’m still reading! |
+| 86 | `writing` | Втілюю думки у слова… | Облекаю мысли в слова… | Putting thoughts into words… |
+| 87 | `writing` | Пишу найкращим почерком… | Пишу своим лучшим почерком… | Using my very best handwriting… |
+| 88 | `writing` | Вмочую перо в пікселі… | Обмакиваю перо в пиксели… | Dipping my quill in pixels… |
+| 89 | `writing` | Перекладаю з роботячої на людську… | Перевожу с роботского на человеческий… | Translating from Robot to Human… |
+| 90 | `writing` | Пишу, аж клавіші димлять… | Печатаю, аж клавиши дымятся… | Typing so fast the keys are smoking… |
+| 91 | `writing` | ПИШУ… Ой, Caps Lock! | ПИШУ… Ой, Caps Lock! | TYPING… Oops, Caps Lock! |
+| 92 | `writing` | Умовляю слова стати в речення… | Уговариваю слова сложиться в предложение… | Coaxing the words into a sentence… |
+| 93 | `writing` | Вичавлюю воду з тексту… | Выжимаю воду из текста… | Squeezing the fluff out of my answer… |
+| 94 | `writing` | Так, як би це сказати по-людськи? | Так, как бы это сказать по-человечески? | Now, how would a human say this? |
+| 95 | `writing` | Слово за слово — і вже роман… | Слово за слово — и уже роман… | One word leads to another, and suddenly it’s a novel… |
+| 96 | `writing` | Внутрішній поет, сядь. Ми прозою! | Внутренний поэт, сядь. Мы прозой! | Sit down, inner poet. We’re doing prose! |
+| 97 | `writing` | Розставляю коми. Одна втекла… | Расставляю запятые. Одна сбежала… | Putting commas in place. One got away… |
+| 98 | `writing` | Хтоз’ївпробіли? | Ктосъелпробелы? | Whoateallthespaces? |
+| 99 | `writing` | Пишу дрібніше, щоб усе влізло… | Пишу помельче, чтобы всё влезло… | Writing smaller so it all fits… |
+| 100 | `writing` | Жонглюю словами… | Жонглирую словами… | Juggling words… |
+| 101 | `writing` | Скорочую передмову до передмови… | Сокращаю предисловие к предисловию… | Trimming the intro to the intro… |
+| 102 | `writing` | Причісую текст перед виходом… | Причёсываю текст перед выходом… | Combing my draft’s hair before it goes out… |
+| 103 | `writing` | Так, пафос викреслюємо… | Так, пафос вычёркиваем… | Okay, let’s dial down the drama… |

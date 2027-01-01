@@ -12,6 +12,8 @@ Check the same reply with different provider capabilities and chunk boundaries. 
 
 ## Unit Tests
 
+`node --test tests/ai-chat-rotation.test.mjs` checks the 103 distinct captions in every locale, independent queues over multiple turns, complete cycles, single choices, repeated React effects and constant random draw counts across list sizes.
+
 `node --test tests/ai-chat-activity.test.mjs tests/ai-chat-service.test.mjs` covers SDK V3 and V4 doubles, the installed OpenRouter adapter with local SSE fixtures, optional reasoning boundaries, quick and multi-batch imports, marker splits, fallback and cancellation. The fixtures cannot tell us whether any particular live request will emit reasoning.
 
 ## Integration Tests
@@ -20,7 +22,7 @@ Check the same reply with different provider capabilities and chunk boundaries. 
 
 ## End-to-End Tests
 
-`npm run test:e2e -- tests/e2e/ai-chat-activity.spec.ts tests/e2e/ai-chat-reading.spec.ts` runs the shared UI in desktop and mobile Chromium. It exercises rotation, reduced motion, an unknown phase, text before an exercise, Stop, errors and scrolling.
+`npm run test:e2e -- tests/e2e/ai-chat-activity.spec.ts tests/e2e/ai-chat-reading.spec.ts tests/e2e/ai-chat-recovery.spec.ts` runs the shared UI in desktop and mobile Chromium. It checks three consecutive sends, the 2999/3000 ms boundary, hidden tabs, reduced motion, accessible labels, an unknown phase, text before an exercise, Stop, errors, recovery and scrolling.
 
 ## Test Data
 

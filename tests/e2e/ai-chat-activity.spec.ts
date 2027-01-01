@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { chatActivities } from "../../lib/ai-chat/activity/contract";
-import { activityCopy } from "../../lib/ai-chat/activity/copy";
+import { activityCopy, activityLabels } from "../../lib/ai-chat/activity/copy";
 import en from "../../locales/en.json" with { type: "json" };
 import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
 
@@ -79,7 +79,7 @@ test("activity follows the stream even after visible prose, then disappears from
   await expect(cue).toHaveAttribute("data-activity", "exercise");
   await expect(cue).toHaveAttribute("aria-hidden", "true");
   await expect(cue).toBeInViewport();
-  await expect(page.locator(".ai-chat-generation-status")).toHaveText(en[activityCopy.exercise[0]]);
+  await expect(page.locator(".ai-chat-generation-status")).toHaveText(en[activityLabels.exercise]);
   await expect(text).toHaveText("Try this.");
   await phase("finishing");
   await expect(cue).toHaveAttribute("data-activity", "exercise");
@@ -111,30 +111,88 @@ test("reduced motion keeps the icon still and Stop removes the current phase", a
   await expect(composer).toHaveValue(draft);
 });
 
-test("every phase cycles through its own captions while keeping one accessible label", async ({ page }) => {
+test("each phase draws its own captions every three seconds with a stable accessible label", async ({ page }) => {
   await page.clock.install();
   const { cue, phase } = await open(page);
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 5000));
   const status = page.locator(".ai-chat-generation-status");
-  for (const name of chatActivities) {
+  // Move off the initial profile before checking individual intervals.
+  for (const name of [...chatActivities.slice(1), chatActivities[0]]) {
     await phase(name);
     await expect(cue).toHaveAttribute("data-activity", name);
     const choices = activityCopy[name].map(key => en[key]);
-    const start = choices.indexOf(await cue.innerText());
-    expect(start).toBeGreaterThanOrEqual(0);
-    for (let i = 0; i <= choices.length; i++) {
-      if (i) await page.clock.runFor(5000);
-      const caption = choices[(start + i) % choices.length];
-      await expect(cue).toHaveText(caption);
-      const icon = caption === en["chat.activity.scratch"] ? "waiting" : name;
-      await expect(cue.locator("svg")).toHaveAttribute("data-icon", icon);
-      await expect(cue).toHaveAttribute("data-activity", name);
-      await expect(status).toHaveText(choices[0]);
-    }
+    const caption = await cue.innerText();
+    expect(choices).toContain(caption);
+    await page.clock.runFor(2999);
+    await expect(cue).toHaveText(caption);
+    await page.clock.runFor(1);
+    await expect(cue).not.toHaveText(caption);
+    const next = await cue.innerText();
+    expect(choices).toContain(next);
+    const icon = next === en["chat.activity.scratch"] ? "waiting" : name;
+    await expect(cue.locator("svg")).toHaveAttribute("data-icon", icon);
+    await expect(cue).toHaveAttribute("data-activity", name);
+    await expect(status).toHaveText(en[activityLabels[name]]);
   }
-  await phase("thinking");
-  await expect(cue).toHaveAttribute("data-activity", "thinking");
+  const setHidden = (hidden: boolean) => page.evaluate(value => {
+    Object.defineProperty(document, "hidden", { configurable: true, value });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, hidden);
+  const beforeHide = await cue.innerText();
+  await setHidden(true);
+  await page.clock.runFor(9000);
+  await expect(cue).toHaveText(beforeHide);
+  await setHidden(false);
+  await page.clock.runFor(2999);
+  await expect(cue).toHaveText(beforeHide);
+  await page.clock.runFor(1);
+  await expect(cue).not.toHaveText(beforeHide);
+
   await page.emulateMedia({ reducedMotion: "reduce" });
   const held = await cue.innerText();
-  await page.clock.fastForward(5500);
+  await page.clock.runFor(9000);
   await expect(cue).toHaveText(held);
+});
+
+test("three consecutive sends in one conversation continue the base queue", async ({ page }) => {
+  const detail = chatDetail([]);
+  await mockAuthenticatedChat(page, () => detail);
+  const releases = Array.from({ length: 3 }, () => Promise.withResolvers<void>());
+  let index = 0;
+  await page.route("**/api/ai/chats/chat-1/messages", async route => {
+    const turn = index++;
+    const { clientMessageId, content } = route.request().postDataJSON();
+    await releases[turn].promise;
+    const id = "reply-" + turn;
+    const answer = "Answer " + turn;
+    detail.messages.push(
+      chatMessage({ id: "question-" + turn, role: "user", sequence: turn * 2 + 1,
+        content, status: "complete", clientMessageId }),
+      chatMessage({ id, role: "assistant", sequence: turn * 2 + 2,
+        content: answer, status: "complete", clientMessageId }),
+    );
+    detail.messageCount = detail.messages.length;
+    const parts = [
+      { type: "start", messageId: id }, { type: "text-start", id },
+      { type: "text-delta", id, delta: answer }, { type: "text-end", id },
+      { type: "finish", finishReason: "stop" },
+    ];
+    await route.fulfill({ contentType: "text/event-stream",
+      body: parts.map(part => "data: " + JSON.stringify(part) + "\n\n").join("") });
+  });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/chat?chat=chat-1");
+  const captions = new Set<string>();
+  const cue = page.locator(".chat-activity");
+  for (const [turn, release] of releases.entries()) {
+    await page.locator(".ai-chat-composer textarea").fill("Question " + turn);
+    await page.locator(".ai-chat-send").click();
+    try {
+      await expect(cue).toHaveAttribute("data-activity", "waiting");
+      captions.add(await cue.innerText());
+    } finally { release.resolve(); }
+    await expect(cue).toHaveCount(0);
+    await expect(page.locator('[data-chat-message-id="reply-' + turn + '"]')).toHaveText("Answer " + turn);
+  }
+  expect(captions.size).toBe(3);
 });

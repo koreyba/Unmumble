@@ -18,7 +18,8 @@ import { aiChatUiMessageText, type AiChatClientDetail, type AiChatUiMessage, typ
 import { aiChatApiError } from "@/lib/ai-chat/client-http";
 import type { ChatDraft, UpdateDraft } from "@/lib/dictation/draft";
 import { useChatSelection } from "./ai-chat/use-chat-selection";
-import { activityCopy } from "@/lib/ai-chat/activity/copy";
+import { activityLabels } from "@/lib/ai-chat/activity/copy";
+import { createActivityRotation } from "@/lib/ai-chat/activity/rotation";
 import { ActivityIndicator } from "./ai-chat/activity";
 import { useChatScroll } from "./ai-chat/use-chat-scroll";
 
@@ -102,8 +103,9 @@ export function ChatConversation({
     refresh,
   });
 
+  const [rotation] = useState(() => createActivityRotation());
   const indicator = activity && activeTurnId
-    ? <ActivityIndicator key={activity} activity={activity} turnId={activeTurnId} />
+    ? <ActivityIndicator key={activeTurnId + ":" + activity} activity={activity} queue={rotation(activity)} />
     : null;
 
   // Keep the same reply row while the stream assigns its message ID. The
@@ -146,7 +148,7 @@ export function ChatConversation({
           role="status"
           tone={turnBusy ? "warning" : "success"}
         >
-          {t(activity ? activityCopy[activity][0] : generationStatusLabel(cancelling, status, waitingForResponse))}
+          {t(activity ? activityLabels[activity] : generationStatusLabel(cancelling, status, waitingForResponse))}
         </Badge>
       </header>
 

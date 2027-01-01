@@ -67,7 +67,7 @@ const icons=${JSON.stringify(icons)};
 const byId=id=>document.getElementById(id);
 const lang=byId('lang'), buttons=document.querySelectorAll('nav button'), cue=byId('cue'), variant=byId('variant');
 const prompts={tool:'Добавь эти слова в словарь и переведи их.',checking:'I figured it out.'};
-let offset=1, selected=buttons[0];
+let offset=0, selected=buttons[0];
 function render() {
   const name=selected.value, choices=data[lang.value][name];
   for(const button of buttons) button.setAttribute('aria-pressed',String(button===selected));

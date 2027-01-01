@@ -19,7 +19,7 @@ Run `npm ci`, then `node scripts/preview-chat-activity.mjs`. Open the generated 
 | Change | Edit |
 | --- | --- |
 | New tool | Short and unclassified work keeps the base profile. Opt in potentially sustained work in `toolActivity` at execution time. Emit only the public code. |
-| Another joke | Add the key to all [catalogs](../../../locales) and append it to the phase array. Keep at least one entry. The first entry is the accessible label. The sampler and rotation tests use the array length. |
+| Another joke | Add the key to all [catalogs](../../../locales) and append it to the phase array. Keep at least one entry. Keep the descriptive label in `activityLabels` independent of jokes. The sampler and rotation tests use the array length. |
 | New phase | Add a public code and an observable start and end in the reporter. Supply a label set, drawing, motion and a [preview option](../../../scripts/preview-chat-activity.mjs). Both UI registries require every code at compile time. |
 | New model using the same SDK | Reuse the reporter. Run the existing cases with and without optional events. Model selection belongs to the runtime. |
 | Different streaming API | Adapt its step, text and optional reasoning boundaries to the reporter. Keep execution hooks inside the application runner. Preserve the existing public protocol. |
@@ -34,7 +34,11 @@ If the event is unknown, keep the current activity. If the stream disconnects, r
 
 ## Performance Considerations
 
-Only the active indicator owns a timer. The exercise detector retains a bounded suffix. Keep the tool hook inside the serial queue. If tools become parallel, track active executions per attempt before changing the queue.
+The [rotation](../../../lib/ai-chat/activity/rotation.ts) lives in the open conversation. Each phase copies its phrase IDs once on first use. Incremental Fisher–Yates picks a random entry from the unused prefix and swaps it to the end of that prefix in O(1). The next cycle initially excludes the last choice in slot zero. No array shifts, retries or full reshuffles are needed. Space is linear in the number of IDs across visited phases, independent of message count.
+
+Reading a caption never consumes it. A committed indicator advances only its own queue. Only the active indicator owns a three-second timer. It stops while the document is hidden or reduced motion is enabled. No polling, persistent storage or model calls are involved.
+
+The exercise detector retains a bounded suffix. Keep the tool hook inside the serial queue. If tools become parallel, track active executions per attempt before changing the queue.
 
 ## Security Notes
 

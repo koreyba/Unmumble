@@ -14,29 +14,24 @@ type Props = {
 export function ChatAudioCard({ accountId, chatId, messageId, audio, onAsk, busy, room, inContext }: Readonly<Props>) {
   const t = useTranslate();
   const title = t("text" in audio ? "exercise.audio" : "speech.voices");
-  return <Card as="section" flat className="chat-exercise speech-card" aria-label={title}>
+  return <Card as="section" flat className={`chat-exercise speech-card${"text" in audio ? " speech-passage" : ""}`} aria-label={title}>
     <div className="exercise-heading"><strong><SpeakerIcon />{title}</strong></div>
     {"reset" in audio ? <VoiceAction accountId={accountId} preference={null} />
       : "samples" in audio ? [...new Set(audio.samples)].map(voice => {
         const preference = { voice, speed: audio.speed };
-        return <div className="speech-row" key={voice}>
+        return <div className="speech-row speech-sample" key={voice}>
           <VoiceLabel preference={preference} />
           <Demo preference={preference} />
           <VoiceAction accountId={accountId} preference={preference} />
         </div>;
       }) : <>
-        <div className="speech-row">
-          <VoiceLabel preference={audio} />
-          <VoiceAction accountId={accountId} preference={{ voice: audio.voice, speed: audio.speed }} />
-        </div>
-        <Player audio={audio} accountId={accountId} chatId={chatId} messageId={messageId} />
-        <div className="speech-row">
+        <Player audio={audio} accountId={accountId} chatId={chatId} messageId={messageId}>
           {["translate", "check"].map(id => {
             const prompt = t("speech.ask." + id) + (inContext ? "" : "\n" + audio.text);
             return <Button key={id} size="sm" variant="soft" disabled={busy || prompt.length > room}
               onClick={() => onAsk(prompt)}>{t(id === "check" ? "speech.check" : "chat.translate")}</Button>;
           })}
-        </div>
+        </Player>
         <details>
           <summary>{t("speech.transcript")}</summary>
           <p lang="en">{markedTranscript(audio.text, audio.words).map(({ text, mark }, i) =>

@@ -35,3 +35,40 @@
   .speech-card .ui-button { --ui-pad-x: 9px; }
   .speech-card.ui-card { gap: 10px; }
 }
+
+.chat-exercise.speech-card { container-type: inline-size; }
+.speech-passage .speech-model { gap: 8px; }
+.speech-passage .speech-passage-voice {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) fit-content(49%);
+  text-wrap: balance;
+}
+.speech-passage-voice .speech-voice { margin-inline-end: 0; }
+.speech-passage-voice small { grid-column: 1 / -1; }
+.speech-actions { display: flex; gap: 8px; }
+
+.speech-row.speech-sample {
+  display: grid;
+  grid-template-columns: minmax(0, 18rem) minmax(0, 10rem) minmax(0, 13rem);
+  align-items: stretch;
+}
+.speech-sample .speech-voice { align-self: center; }
+.speech-sample .ui-button { justify-self: stretch; }
+.speech-sample small { grid-column: 1 / -1; order: 1; }
+
+@container (max-width: 579px) {
+  .speech-sample .speech-voice { grid-column: 1 / -1; }
+  .speech-actions, .speech-row.speech-sample {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .speech-passage > .ui-button--primary, .speech-passage .speech-model .ui-button,
+  .speech-passage .speech-actions .ui-button { justify-self: stretch; }
+  .speech-card :is(.speech-passage-voice, .speech-actions, .speech-sample) .ui-button {
+    --ui-pad-x: 7px;
+    min-width: 0;
+    padding-block: 6px;
+    line-height: 1.2;
+    text-wrap: balance;
+  }
+}

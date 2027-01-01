@@ -25,6 +25,8 @@ export function ModelControls({ forPassage, onReady }: Readonly<{
   const [pending, setPending] = useState(false);
   if (!state?.supported || (state.ready && forPassage)) return null;
   const { native, ready, downloading, loaded, total, waitingForWifi } = state;
+  const resume = loaded > 0 && loaded < total;
+  const remaining = mb(total - loaded);
   async function act(action: "install" | "cancelDownload" | "removeModel") {
     setError("");
     try {
@@ -47,13 +49,15 @@ export function ModelControls({ forPassage, onReady }: Readonly<{
       <Button size="sm" loading={pending} onClick={() => void act("cancelDownload")}>{t("chat.cancelVoiceDownload")}</Button>
     </> : <>
       {!ready && <>
-        <small>{t("speech.notice", { size: mb(total) })}</small>
+        <small>{forPassage
+          ? t(resume ? "speech.resumeNotice" : "speech.downloadNotice", { size: resume ? remaining : mb(total) })
+          : t("speech.notice", { size: mb(total) })}</small>
         {native && <label>
           <input type="checkbox" checked={wifiOnly} onChange={event => setWifiOnly(event.currentTarget.checked)} />
           {t("speech.wifi")}
         </label>}
         <Button size="sm" disabled={pending} variant="primary" onClick={() => void act("install")}>
-          {t(forPassage ? "speech.downloadCreate" : "speech.download", { size: mb(total - loaded) })}
+          {forPassage ? t(resume ? "speech.resume" : "speech.downloadCreate") : t("speech.download", { size: remaining })}
         </Button>
       </>}
       {!forPassage && loaded > 0 && <Button size="sm" loading={pending} quietDanger onClick={() => void act("removeModel")}>

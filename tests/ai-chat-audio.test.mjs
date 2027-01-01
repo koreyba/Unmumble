@@ -25,6 +25,20 @@ test("only capable clients opt into the audio contract and never choose the stor
   assert.doesNotMatch(buildAiChatPrompt({ ...input, audio: preference, exerciseFeedback: true }).system, /af_heart/);
 });
 
+test("remembering a voice requires a sample with a localized default action", () => {
+  const { system } = buildAiChatPrompt({
+    explanationLanguage: "ru", targets: [], history: [], audio: preference,
+    currentUserMessage: "Запомни голос Эммы и темп 0,9.",
+  });
+  const instruction = system.split("\n").find(line => line.includes("asked to remember"));
+  const example = instruction?.match(/\{"audio":\{"samples":\["[^"]+"\],"speed":[\d.]+\}\}/)?.[0];
+  assert.ok(example, "include a single sample for confirmation");
+  assert.deepEqual(splitAudio(example).audio, { samples: ["bf_emma"], speed: 0.9 });
+  assert.match(instruction, /Use by default.*learner.s language/);
+  assert.match(instruction, /voice and pace to future replies/);
+  assert.doesNotMatch(system, /save button/);
+});
+
 test("audio is independently valid alone, with an exercise, and in the latest revision", () => {
   const section = { fields: [{ type: "text", text: "What happened?" }] };
   const source = JSON.stringify({ audio, sections: [section] });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { audioCached, audioKey, observeAudio, readAudio, saveAudio } from "@/lib/chat-audio/cache";
 import { compressedClip } from "@/lib/chat-audio/compress";
 import type { AudioPassage } from "@/lib/chat-audio/contract";
@@ -7,11 +7,11 @@ import { inspectModel } from "@/lib/chat-audio/model";
 import { useTranslate } from "../interface-language";
 import { Button, PlayIcon } from "../ui";
 import { ModelControls, useSpeechModel } from "./model";
-import { Demo, playAlone } from "./preferences";
+import { Demo, playAlone, VoiceLabel } from "./preferences";
 
-type Clip = { accountId: string; chatId: string; messageId: string; audio: AudioPassage };
+type Clip = { accountId: string; chatId: string; messageId: string; audio: AudioPassage; children: ReactNode };
 
-export function Player({ accountId, chatId, messageId, audio }: Readonly<Clip>) {
+export function Player({ accountId, chatId, messageId, audio, children }: Readonly<Clip>) {
   const t = useTranslate();
   const model = useSpeechModel();
   const key = audioKey(accountId, chatId, messageId, audio);
@@ -22,6 +22,7 @@ export function Player({ accountId, chatId, messageId, audio }: Readonly<Clip>) 
   const [listening, setListening] = useState(false);
   const url = useRef("");
   const [ready, setReady] = useState(false);
+  const [hasPlayed, setHasPlayed] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [slow, setSlow] = useState(false);
   const [error, setError] = useState(false);
@@ -48,6 +49,7 @@ export function Player({ accountId, chatId, messageId, audio }: Readonly<Clip>) 
     URL.revokeObjectURL(url.current);
     url.current = URL.createObjectURL(blob);
     player.src = url.current;
+    setHasPlayed(false);
     player.playbackRate = rate;
     setReady(true);
     return player;
@@ -101,9 +103,16 @@ export function Player({ accountId, chatId, messageId, audio }: Readonly<Clip>) 
     void load(clip).play().catch(() => {});
   }
 
+  const needsAudio = !ready && !generating;
+  const canListen = cached && !error;
   return <>
+    <div className="speech-row speech-passage-voice">
+      <VoiceLabel preference={audio} />
+      {needsAudio && !canListen && model?.supported && !model.ready && <Demo preference={audio} />}
+    </div>
     <audio data-chat-audio aria-label={t("exercise.audio")} controls hidden={!ready || listening} loop={loop}
-      ref={element} onPlay={event => playAlone(event.currentTarget)} onError={() => {
+      ref={element} onPlay={event => playAlone(event.currentTarget)} onPlaying={() => setHasPlayed(true)}
+      onError={() => {
         setReady(false);
         setError(true);
       }} />
@@ -122,7 +131,7 @@ export function Player({ accountId, chatId, messageId, audio }: Readonly<Clip>) 
         {t("speech.loop")}
       </Button>
     </div>}
-    {!ready && (generating ? <div className="speech-row">
+    {!ready && generating && <div className="speech-row">
       <progress aria-label={t("speech.create")} max={1} value={progress} />
       <small role="status">{Math.round(progress * 100)}%</small>
       <Button size="sm" onClick={() => current.current?.abort()}>{t("chat.cancel")}</Button>
@@ -133,14 +142,15 @@ export function Player({ accountId, chatId, messageId, audio }: Readonly<Clip>) 
         }}>{t("speech.early")}</Button>
       )}
       {slow && <small>{t("speech.slow")}</small>}
-    </div> : cached && !error ? (
-      <Button icon={<PlayIcon />} variant="soft" onClick={() => void playCached()}>{t("home.listen")}</Button>
+    </div>}
+    {needsAudio && (canListen ? (
+      <Button size="sm" icon={<PlayIcon />} variant="primary" onClick={() => void playCached()}>{t("home.listen")}</Button>
     ) : model?.ready ? (
       <Button size="sm" variant="primary" onClick={() => void generate()}>{t("speech.create")}</Button>
-    ) : model?.supported ? <>
-      <Demo preference={audio} />
+    ) : model?.supported ? (
       <ModelControls forPassage onReady={() => void generate()} />
-    </> : model && <small>{t("speech.unsupported")}</small>)}
+    ) : model && <small>{t("speech.unsupported")}</small>)}
+    {ready && hasPlayed && <div className="speech-actions">{children}</div>}
     {error && <small role="alert">{t("speech.error")}</small>}
   </>;
 }

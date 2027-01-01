@@ -1,7 +1,7 @@
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
-import { answerKey, correct } from "@/lib/ai-chat/exercise/templates/model";
+import { answerKey } from "@/lib/ai-chat/exercise/templates/model";
 import { useTranslate } from "../interface-language";
-import { Button, CheckIcon, ChipButton, PlusIcon } from "../ui";
+import { Button, CheckIcon, ChipButton, CloseIcon, PlusIcon } from "../ui";
 import type { TemplateProps } from "./session";
 import { shuffled, useChipDrag } from "./use-chip-drag";
 
@@ -10,31 +10,25 @@ export function MatchTranslations({ rows }: TemplateProps) {
   const [bank] = useState(() => shuffled(rows.map(row => ({id: row.index, word: answerKey(row.item)}))));
   const [selected, setSelected] = useState<number | null>(null);
   const [target, setTarget] = useState<number | null>(null);
-  const [miss, setMiss] = useState<number | null>(null);
   // Count occurrences so repeated translations still have one chip per answer.
-  const remaining = rows.filter(row => row.mark !== "yes").map(row => answerKey(row.item));
+  const placed = rows.map(row => row.value);
   const used = bank.map(({ word }) => {
-    const i = remaining.indexOf(word);
-    if (i === -1) return true;
-    remaining.splice(i, 1);
-    return false;
+    const i = placed.indexOf(word);
+    if (i === -1) return false;
+    placed.splice(i, 1);
+    return true;
   });
 
   function resetChoice() {
     setSelected(null);
     setTarget(null);
-    setMiss(null);
   }
 
   function place(chip: number, position: number) {
     const row = rows[position];
     if (!row || row.mark === "yes" || used[chip]) return;
     resetChoice();
-    if (correct(row.item, bank[chip].word)) row.answer(answerKey(row.item));
-    else {
-      row.miss();
-      setMiss(position);
-    }
+    row.answer(bank[chip].word);
   }
 
   function hit(root: HTMLDivElement, event: PointerEvent) {
@@ -50,29 +44,27 @@ export function MatchTranslations({ rows }: TemplateProps) {
     if (event.key === "Escape") { cancelDrag(); resetChoice(); }
   }
 
-  function targetLabel(value: string, index: number) {
-    if (value) return <><CheckIcon size={15} />{value}</>;
-    if (miss === index) return t("exercise.retry");
-    return <PlusIcon size={16} strokeWidth={2} />;
-  }
-
   return (
     <div className="exercise-matching" ref={root}>
       <ol className="exercise-rows" start={rows[0].index + 1}>
-        {rows.map(({index, item, mark, value, extras}, i) => (
+        {rows.map(({index, item, mark, value, extras, answer}, i) => (
           <li key={index} data-drop-row={i}>
-            <span className="exercise-index" aria-hidden="true" data-mark={value ? mark : undefined}>{index + 1}</span>
+            <span className="exercise-index" aria-hidden="true" data-mark={mark}>{index + 1}</span>
             <div className="exercise-pair">
               <span lang="en">{item.prompt}</span>
               <Button className="exercise-target" size="sm" disabled={mark === "yes"}
                 onKeyDown={handleKey}
-                aria-label={`${item.prompt} — ${value || t("exercise.match-translations")}`}
+                aria-label={[item.prompt, value || t("exercise.match-translations"),
+                  mark && t(mark === "yes" ? "exercise.correct" : "exercise.retry"),
+                  value && mark !== "yes" && selected === null && t("trainer.clear")].filter(Boolean).join(" — ")}
                 aria-pressed={target === i} data-over={lift?.over === i || undefined}
-                data-mark={value || miss === i ? mark : undefined} onClick={() => {
+                data-filled={!!value || undefined} data-mark={mark} onClick={() => {
                   if (selected !== null) place(selected, i);
-                  else { setMiss(null); setTarget(target === i ? null : i); }
+                  else if (value) { resetChoice(); answer(""); }
+                  else setTarget(target === i ? null : i);
                 }}>
-                {targetLabel(value, i)}
+                {value ? <>{value}{mark === "yes" ? <CheckIcon size={15} /> : <CloseIcon size={15} />}</>
+                  : <PlusIcon size={16} strokeWidth={2} />}
               </Button>
             </div>
             {extras}
@@ -85,7 +77,7 @@ export function MatchTranslations({ rows }: TemplateProps) {
             onKeyDown={handleKey}
             {...bind(i, () => {
               if (target !== null) place(i, target);
-              else { setMiss(null); setSelected(selected === i ? null : i); }
+              else setSelected(selected === i ? null : i);
             })}>{word}</ChipButton>
         ))}
       </div>

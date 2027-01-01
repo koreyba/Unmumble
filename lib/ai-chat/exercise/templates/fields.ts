@@ -31,16 +31,21 @@ export const fields = z.preprocess(value => {
 }, z.array(field).min(1));
 export type Field = z.infer<typeof field>;
 export type ResultMark = "yes" | "no" | undefined;
-export type Outcome = { mark: ResultMark; misses: number };
+export type Outcome = { mark: ResultMark; misses: number; pendingMiss?: boolean };
 export type FieldValue = Outcome & { value: string };
 export type FieldValues = Record<number, FieldValue>;
 
-export function setFieldValue(previous: FieldValue | undefined, field: Field, value: string, check: boolean): FieldValue {
-  const answer = "answer" in field && field.answer;
-  const mark = check && answer && value.trim()
-    ? normalizeAnswer(value) === normalizeAnswer(answer) ? "yes" : "no" : undefined;
-  const repeated = previous?.mark === "no" && previous.value === value;
-  return {value, mark, misses:(previous?.misses ?? 0) + (mark === "no" && !repeated ? 1 : 0)};
+// Live typing can show feedback, but only spend one attempt when the learner
+// leaves the field. A partial word must never lock a one-attempt question.
+export function grade(misses: number, passed: boolean | undefined, typing = false): Outcome {
+  const mark = passed === undefined ? undefined : passed ? "yes" : "no";
+  return {mark, misses:misses + (mark === "no" && !typing ? 1 : 0), pendingMiss:typing && mark === "no"};
+}
+
+export function editField(previous: FieldValue | undefined, value: string, answer?: string, typing = false): FieldValue {
+  if (previous?.value === value && (previous.mark || !answer)) return previous;
+  const passed = answer && value.trim() ? normalizeAnswer(value) === normalizeAnswer(answer) : undefined;
+  return {value, ...grade(previous?.misses ?? 0, passed, typing)};
 }
 
 function visibleField({when}: Field, {mark, misses}: Outcome) {
@@ -62,6 +67,24 @@ export function shownFields(list: Field[], values: FieldValues, parent?: Outcome
     if (!parent && "answer" in field && field.answer) outcome = values[index];
   }
   return shown;
+}
+
+// Take the visible questions before grading. A follow-up unlocked by this
+// check belongs to the next round, and unchanged answers cost no more tries.
+export function pendingFields(list: Field[], values: FieldValues, parent?: Outcome) {
+  return shownFields(list, values, parent).flatMap(({field, index}) => {
+    if (!("answer" in field) || !field.answer || values[index]?.mark) return [];
+    return [{index, answer:field.answer, value:values[index]?.value ?? ""}];
+  });
+}
+
+export function checkFields(values: FieldValues, pending: ReturnType<typeof pendingFields>): FieldValues {
+  const next = {...values};
+  for (const {index, answer, value} of pending) {
+    if (!value.trim()) continue;
+    next[index] = editField(values[index], value, answer);
+  }
+  return next;
 }
 
 // Local ratings, hints and keys never enter the review. Reserve space for

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { templateIds, TEMPLATE_LIMITS } from "../lib/ai-chat/exercise/templates/contract.ts";
 import { compositionExample, templates } from "../lib/ai-chat/exercise/templates/catalog.ts";
-import { fieldAnswers, setFieldValue, shownFields } from "../lib/ai-chat/exercise/templates/fields.ts";
+import { checkFields, editField, fieldAnswers, pendingFields, shownFields } from "../lib/ai-chat/exercise/templates/fields.ts";
 import { latestExerciseSource, savedExercises } from "../lib/ai-chat/exercise/history.ts";
 import { EXERCISE_INSTRUCTIONS, feedbackRequest, pastExerciseMessage } from "../lib/ai-chat/exercise/instructions.ts";
 import { MAX_ANSWER, MAX_SOURCE, readExercise } from "../lib/ai-chat/exercise/protocol.ts";
@@ -102,6 +102,7 @@ test("sentence alternatives can capitalize a moved word but must keep every chun
   assert.ok(task);
   assert.ok(correct(task.items[0], "in the morning I don't drink coffee."));
   assert.equal(responseText(task.items[0], [4,5,6,0,1,2,3]), "In the morning I don't drink coffee.");
+  assert.equal(responseText(task.items[0], [4,5,6,0,1,2,3], false), "in the morning I don't drink coffee.");
   assert.equal(responseText(task.items[0], [4,5,6,0,1,3,2]), "in the morning I don't coffee drink.");
   assert.equal(parse("During"), null);
 });
@@ -263,19 +264,26 @@ test("only explicit field types render, and styles, keys and review sizes remain
 test("free layouts can respond to a previous field without leaking hidden values, scales or keys", () => {
   const fields = [{type:"input",label:"Past of go",answer:"went"},{type:"input",label:"Why?",when:"wrong"},
     {type:"text",text:"Irregular verb.",when:2},{type:"scale",label:"Confidence",max:5}];
-  const values = {};
-  const check = (v, submit=true) => {values[0] = setFieldValue(values[0],fields[0],v,submit);};
-  check("go",false);
+  let values = {};
+  const check = () => {values = checkFields(values, pendingFields(fields, values));};
+  values[0] = editField(undefined, "go");
   assert.equal(values[0].misses,0);
-  check("go");
-  check("go");
+  assert.equal(values[0].mark,undefined);
+  check();
+  values[0] = editField(values[0], "go");
+  check();
   assert.equal(values[0].misses,1);
-  values[1] = setFieldValue(undefined,fields[1],"guess",false);
-  values[3] = setFieldValue(undefined,fields[3],"5",true);
+  values[1] = editField(undefined,"guess");
+  values[3] = editField(undefined,"5");
+  assert.deepEqual(pendingFields(fields, values), []);
   assert.deepEqual(fieldAnswers(fields,values),["Past of go → go","Why? → guess"]);
-  check("goed");
+  values[0] = editField(values[0], "goed");
+  check();
   assert.equal(shownFields(fields,values).length,4);
-  check("Went");
+  values[0] = editField(values[0], "Went");
+  assert.equal(values[0].mark,undefined);
+  check();
+  assert.equal(values[0].mark,"yes");
   assert.deepEqual(fieldAnswers(fields,values),["Past of go → Went"]);
 });
 

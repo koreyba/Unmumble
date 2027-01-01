@@ -62,8 +62,9 @@ export const themeSchema = z.strictObject({
 });
 export type ExerciseTheme = z.infer<typeof themeSchema>;
 const heading = { title: plain(limits.phrase).optional(), theme: themeSchema.optional() };
+const section = { ...heading, immediateFeedback: z.boolean().optional() };
 const envelope = z.object({
-  ...heading, ...additions, template: z.string(), items: z.array(z.unknown()).min(1),
+  ...section, ...additions, template: z.string(), items: z.array(z.unknown()).min(1),
   maxAttempts: z.number().int().min(1).max(99).optional(),
 });
 export type Template = Omit<z.infer<typeof envelope>, "template" | "items"> & {
@@ -110,7 +111,7 @@ export function parseTemplate(source: string) {
   return templateFrom(readData(source));
 }
 
-const form = z.object({ ...heading, fields }).refine(section =>
+const form = z.object({ ...section, fields }).refine(section =>
   fieldBudget(section.fields) <= MAX_ANSWER && section.fields.some(f => !f.when || f.when === "always"));
 const collection = z.object({ ...heading, sections:z.array(z.unknown()).min(1) });
 export type FieldSection = z.infer<typeof form>;
@@ -149,19 +150,19 @@ export function answerKey(item: ExerciseItem) {
 
 // A moved chunk may need different capitalization. Only use the spelling of
 // a complete accepted order, keeping the learner's actual sequence on a miss.
-export function orderedParts(item: Extract<ExerciseItem, { parts: string[] }>, order: number[]) {
+export function orderedParts(item: Extract<ExerciseItem, { parts: string[] }>, order: number[], useAcceptedSpelling = true) {
   const chosen = order.map(i => item.parts[i]);
-  if (order.length !== item.parts.length) return chosen;
+  if (!useAcceptedSpelling || order.length !== item.parts.length) return chosen;
   const normalized = chosen.map(normalizeAnswer);
   return [item.parts, ...(item.accept ?? [])].find(parts =>
     parts.every((part, i) => normalizeAnswer(part) === normalized[i])
   ) ?? chosen;
 }
 
-export function responseText(item: ExerciseItem, response: string | number[]) {
+export function responseText(item: ExerciseItem, response: string | number[], useAcceptedSpelling = true) {
   if (typeof response === "string") return response;
   if (!("parts" in item) || response.length !== item.parts.length) return "";
-  return orderedParts(item, response).join(" ") + item.end;
+  return orderedParts(item, response, useAcceptedSpelling).join(" ") + item.end;
 }
 
 export function correct(item: ExerciseItem, answer: string) {

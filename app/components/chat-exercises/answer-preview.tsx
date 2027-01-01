@@ -1,5 +1,5 @@
 import { useTranslate } from "../interface-language";
-import { Button } from "../ui";
+import { Button, CheckIcon } from "../ui";
 
 export type FeedbackProps = { busy: boolean; onSubmit: (answer: string) => void };
 
@@ -16,7 +16,9 @@ export function AnswerPreview({ answer, busy, onSubmit }: Readonly<FeedbackProps
   );
 }
 
-export function Review({ preview, review, setReview, privacy, matching, busy, onSubmit }: Readonly<FeedbackProps & {
+export function ExerciseFooter({ pending, onCheck, preview, review, setReview, privacy, matching, busy, onSubmit }: Readonly<FeedbackProps & {
+  pending: string[];
+  onCheck: () => void;
   preview: string;
   review: boolean;
   setReview: (value: boolean) => void;
@@ -24,13 +26,16 @@ export function Review({ preview, review, setReview, privacy, matching, busy, on
   matching?: boolean;
 }>) {
   const t = useTranslate();
-  if (!preview && !privacy && !matching) return null;
+  if (!pending.length && !preview && !privacy && !matching) return null;
   return (
     <>
       <div className="exercise-footer">
         {privacy && <small>{t("exercise.privacy")}</small>}
         {matching && <small>{t("exercise.drag")}</small>}
-        {!review && preview && <Button variant="ghost" size="sm" onClick={() => setReview(true)}>
+        {pending.length > 0 ? <Button variant="soft" size="sm" icon={<CheckIcon size={15} />}
+          disabled={pending.some(value => !value.trim())} onClick={onCheck}>
+          {t("exercise.check")}
+        </Button> : !review && preview && <Button variant="ghost" size="sm" onClick={() => setReview(true)}>
           {t("exercise.review")}
         </Button>}
       </div>

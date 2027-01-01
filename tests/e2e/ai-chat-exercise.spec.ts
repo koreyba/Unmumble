@@ -198,6 +198,7 @@ test("the chat stays usable without worker support and never falls back to page 
 
 const gap = { prompt: "I always ___ my best.", answer: "do", options: ["make", "do", "take"] };
 const template = (name: string, items: unknown[]) => message(block(JSON.stringify({ template: name, items })));
+const checkButton = (section: Locator) => section.getByRole("button", {name:"Check answers", exact:true});
 
 test("exercise picker inserts editable prompts without sending or losing the learner's draft", async ({page}) => {
   await load(page, []);
@@ -210,7 +211,7 @@ test("exercise picker inserts editable prompts without sending or losing the lea
   await expect(page.locator(".ai-chat-message")).toHaveCount(0);
 });
 
-test("saved dropdown exercises work without a worker and check on change", async ({page}) => {
+test("saved dropdowns wait for the full page and grade together without a worker", async ({page}) => {
   await page.addInitScript(() => { Object.defineProperty(window, "Worker", { value: undefined }); });
   await load(page, [template("gap-select", Array(7).fill(gap))]);
   const card = page.locator(".chat-exercise");
@@ -221,18 +222,30 @@ test("saved dropdown exercises work without a worker and check on change", async
   await first.click();
   await expect(card.getByRole("option")).toHaveText(gap.options);
   await card.getByRole("option", {name:"make"}).click();
+  await expect(checkButton(card)).toBeDisabled();
+  for (const choice of (await choices.all()).slice(1)) {
+    await choice.press("d");
+    await choice.press("Enter");
+  }
+  await expect(card.locator("[data-mark]")).toHaveCount(0);
+  await expect(card.getByText("0 of 7 correct")).toBeVisible();
+  await checkButton(card).click();
+  await expect(card.getByText("6 of 7 correct")).toBeVisible();
   await expect(card.getByText("Try again")).toBeVisible();
   await expect(first).toHaveAttribute("aria-invalid","true");
   await first.click();
   await expect(card.getByRole("option", {selected:true})).toHaveText("make");
   await card.getByRole("option", {name:"do"}).click();
-  await expect(card.getByText("1 of 7 correct")).toBeVisible();
+  await expect(first).toHaveAttribute("aria-invalid","false");
+  await expect(card.getByText("6 of 7 correct")).toBeVisible();
+  await checkButton(card).click();
+  await expect(card.getByText("7 of 7 correct")).toBeVisible();
   await card.getByRole("button", { name: "Restart" }).click();
   await expect(first).toHaveText("Choose");
   await expect(card.getByText("0 of 7 correct")).toBeVisible();
 });
 
-test("navigating a dropdown never grades until confirmed, including a one-attempt item", async ({page}) => {
+test("dropdown navigation and selection never spend the single attempt before Check", async ({page}) => {
   await load(page,[message(block(JSON.stringify({template:"gap-select",maxAttempts:1,items:[gap,gap]})))]);
   const card = page.locator(".chat-exercise");
   const first = card.getByRole("combobox").first();
@@ -257,10 +270,16 @@ test("navigating a dropdown never grades until confirmed, including a one-attemp
   await expect(menu.locator("[data-active]")).toHaveText("do");
   await first.press("Enter");
   await expect(first).toHaveText("do");
-  await expect(card.getByText("1 of 2 correct")).toBeVisible();
+  await expect(card.getByText("0 of 2 correct")).toBeVisible();
   await first.press("Enter");
   await first.press("Home");
   await first.press("Enter");
+  await expect(first).toBeEnabled();
+  const second = card.getByRole("combobox").last();
+  await second.press("d");
+  await second.press("Enter");
+  await checkButton(card).click();
+  await expect(card.getByText("1 of 2 correct")).toBeVisible();
   await expect(first).toBeDisabled();
   await expect(menu).toBeHidden();
   await card.getByRole("button",{name:"Retry this item"}).click();
@@ -303,7 +322,8 @@ test("long lists stay inside the phone viewport and scroll to the keyboard choic
   if (isMobile) await last.tap();
   else await last.click();
   await expect(blank).toHaveText(options.at(-1)!);
-  await expect(card.getByText("1 of 3 correct")).toBeVisible();
+  await expect(card.getByText("0 of 3 correct")).toBeVisible();
+  await expect(checkButton(card)).toBeDisabled();
   expect(await card.evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true);
 });
 
@@ -313,8 +333,12 @@ test("older WebViews keep a working native dropdown", async ({page}) => {
   const card = page.locator(".chat-exercise");
   const first = card.locator("select");
   await first.selectOption("make");
+  await expect(card.locator("[data-mark]")).toHaveCount(0);
+  await checkButton(card).click();
   await expect(card.getByText("Try again")).toBeVisible();
   await first.selectOption("do");
+  await expect(card.locator("[data-mark]")).toHaveCount(0);
+  await checkButton(card).click();
   await expect(card.getByText("1 of 1 correct")).toBeVisible();
   await card.getByRole("button", { name: "Restart" }).click();
   await expect(first).toHaveValue("");
@@ -329,6 +353,7 @@ test("a style-only reply reuses the saved exercise without changing the original
   await expect(firstWord).toHaveCSS("background-color","rgb(37, 99, 235)");
   await expect(firstWord).toHaveCSS("font-size","19px");
   await cards.last().getByRole("button",{name:"do",exact:true}).click();
+  await checkButton(cards.last()).click();
   await expect(cards.last().getByText("1 of 1 correct")).toBeVisible();
   await cards.first().getByRole("button",{name:"Open"}).click();
   await expect(cards.first().locator(".exercise-options .ui-chip").first()).not.toHaveCSS("border-radius","4px");
@@ -340,9 +365,15 @@ test("buttons insert the word and show a review only after an explicit request",
   await expect(card.locator(".exercise-options button")).toHaveCount(3);
   await card.getByRole("button", {name:"make",exact:true}).click();
   await expect(card.locator(".exercise-gap")).toHaveText("make");
+  await expect(card.locator("[data-mark]")).toHaveCount(0);
+  await checkButton(card).click();
   await expect(card.getByText("Try again")).toBeVisible();
   await card.getByRole("button", {name:"do",exact:true}).click();
   await expect(card.locator(".exercise-gap")).toHaveText("do");
+  await expect(card.locator("[data-mark]")).toHaveCount(0);
+  await expect(card.getByRole("button", {name:"Review answers"})).toHaveCount(0);
+  await checkButton(card).click();
+  await expect(card.getByText("1 of 1 correct")).toBeVisible();
   await expect(card.locator(".exercise-answer")).toHaveCount(0);
   await card.getByRole("button", {name:"Review answers"}).click();
   await expect(card.locator(".exercise-answer div")).toHaveText("1. I always ___ my best. → do");
@@ -350,28 +381,74 @@ test("buttons insert the word and show a review only after an explicit request",
   await expect(card.locator(".exercise-answer")).toHaveCount(0);
 });
 
-test("typed answers check via Enter or Check, show success immediately and never send automatically", async ({page}) => {
+test("typing and Enter never grade or submit, even for an accepted alternative", async ({page}) => {
   await load(page, [template("gap-input", [{prompt:"Let’s ___ a break.", answer:"take", accept:["have"], hint:"перерыв"}])]);
   const card = page.locator(".chat-exercise");
   const field = card.getByRole("textbox");
-  await field.fill("mak");
-  await expect(card.getByText("Try again")).toHaveCount(0);
-  await field.press("Enter");
-  await expect(card.getByText("Try again")).toBeVisible();
+  await field.fill("   ");
+  await expect(checkButton(card)).toBeDisabled();
   await field.fill("make");
-  await card.getByRole("button", {name:"Check answer", exact:true}).click();
+  await field.press("Enter");
+  await expect(card.locator("[data-mark]")).toHaveCount(0);
+  await checkButton(card).click();
   await expect(card.getByText("Try again")).toBeVisible();
   await field.fill(" HAVE ");
+  await field.press("Enter");
+  await expect(card.locator("[data-mark]")).toHaveCount(0);
+  await expect(card.getByText("0 of 1 correct")).toBeVisible();
+  await checkButton(card).click();
   await expect(card.getByText("1 of 1 correct")).toBeVisible();
   await expect(page.locator(".ai-chat-message.user")).toHaveCount(0);
 });
 
-test("selecting a translation is distinct from a mistake and clears the previous miss", async ({page}) => {
+test("requested immediate feedback stays in its own section and never spends an attempt per letter", async ({page}) => {
+  const task = {sections:[
+    {template:"gap-input", immediateFeedback:true, maxAttempts:1, items:[gap]},
+    {template:"gap-buttons", immediateFeedback:true, items:[gap]},
+    {immediateFeedback:true, fields:[
+      {type:"input",label:"Past of go",answer:"went"},
+      {type:"text",text:"Irregular verb.",when:1},
+      {type:"choice",label:"Past of do",options:["did","does"],answer:"did"},
+    ]},
+    {template:"gap-input", items:[gap]},
+  ]};
+  await load(page,[message(block(JSON.stringify(task)))]);
+  const sections = page.locator(".exercise-section");
+  const typed = sections.first();
+  const input = typed.getByRole("textbox");
+  await input.pressSequentially("d");
+  await expect(input).toHaveAttribute("data-mark","no");
+  await expect(typed.getByText("0 of 1 attempts used")).toBeVisible();
+  await input.pressSequentially("o");
+  await expect(typed.getByText("1 of 1 correct")).toBeVisible();
+  await input.fill("make");
+  await input.blur();
+  await expect(input).toBeDisabled();
+  const buttons = sections.nth(1);
+  await buttons.getByRole("button",{name:"do",exact:true}).click();
+  await expect(buttons.getByText("1 of 1 correct")).toBeVisible();
+  const form = sections.nth(2);
+  await form.getByRole("textbox").fill("goed");
+  await expect(form.getByText("Try again.")).toBeVisible();
+  await expect(form.getByText("Irregular verb.")).toHaveCount(0);
+  await form.getByRole("button",{name:"did",exact:true}).click();
+  await expect(form.getByText("Irregular verb.")).toBeVisible();
+  await expect(form.getByText("Correct")).toBeVisible();
+  await sections.last().getByRole("textbox").fill("do");
+  await expect(sections.last().locator("[data-mark]")).toHaveCount(0);
+  await expect(checkButton(page.locator(".chat-exercise"))).toHaveCount(1);
+  await checkButton(sections.last()).click();
+  await expect(sections.last().getByText("1 of 1 correct")).toBeVisible();
+});
+
+test("placed translations stay neutral until Check and mistakes can be returned or replaced", async ({page}) => {
   const pairs = [{prompt:"hold off",answer:"отложить"},{prompt:"point out",answer:"указать"}];
   await load(page, [template("match-translations", pairs)]);
   const card = page.locator(".chat-exercise");
   const word = card.getByRole("button", {name:"указать",exact:true});
+  const other = card.getByRole("button", {name:"отложить",exact:true});
   const slot = card.locator(".exercise-target").first();
+  const last = card.locator(".exercise-target").last();
   for (const theme of ["dark","light"] as const) {
     await page.emulateMedia({ colorScheme:theme, reducedMotion:"reduce" });
     await expect(page.locator("html")).toHaveAttribute("data-theme",theme);
@@ -379,13 +456,26 @@ test("selecting a translation is distinct from a mistake and clears the previous
     await expect(word).toHaveAttribute("aria-pressed","true");
     const color = await word.evaluate(el=>getComputedStyle(el).color);
     await slot.click();
-    await expect(slot).toHaveText("Try again.");
+    await expect(slot).toHaveText("указать");
+    await expect(checkButton(card)).toBeDisabled();
+    await other.click();
+    await last.click();
+    await expect(card.locator("[data-mark]")).toHaveCount(0);
+    await checkButton(card).click();
     await expect(slot).toHaveAttribute("data-mark","no");
     await expect(slot).not.toHaveCSS("color",color);
+    await slot.click();
+    await expect(word).toBeEnabled();
+    await expect(checkButton(card)).toBeDisabled();
     await word.click();
-    await expect(slot).not.toHaveAttribute("data-mark","no");
-    await expect(card.getByText("Try again.")).toHaveCount(0);
-    await word.press("Escape");
+    await last.click();
+    await other.click();
+    await slot.click();
+    await expect(card.locator("[data-mark]")).toHaveCount(0);
+    await checkButton(card).click();
+    await expect(card.getByText("2 of 2 correct")).toBeVisible();
+    await expect(slot).toBeDisabled();
+    await card.getByRole("button",{name:"Restart"}).click();
   }
 });
 
@@ -399,8 +489,8 @@ test("match ten translations using full-row drop targets, touch, keyboard and pa
   await expect(slot(4)).toBeVisible();
   await expect(slot(5)).toHaveCount(0);
   await word(2).dragTo(slot(0));
-  await expect(card.getByText("Try again")).toBeVisible();
-  await expect(word(2)).toBeEnabled();
+  await expect(slot(0)).toHaveText("ошибка");
+  await expect(word(2)).toBeDisabled();
   if (isMobile) {
     await touchDrag(page, word(0), slot(0));
   } else {
@@ -408,15 +498,27 @@ test("match ten translations using full-row drop targets, touch, keyboard and pa
   }
   await expect(slot(0)).toContainText("услуга");
   await expect(word(0)).toBeDisabled();
+  await expect(word(2)).toBeEnabled();
   await word(1).press("Enter");
   await slot(1).press("Enter");
-  await expect(card.getByText("2 of 10 correct")).toBeVisible();
+  for (const i of [2,3,4]) {
+    await word(i).click();
+    await slot(i).click();
+  }
+  await expect(card.getByText("0 of 10 correct")).toBeVisible();
   await card.getByRole("button",{name:"Next"}).click();
   await slot(0).click();
   await word(5).click();
-  await expect(card.getByText("3 of 10 correct")).toBeVisible();
+  await expect(checkButton(card)).toBeDisabled();
   await card.getByRole("button",{name:"Previous"}).click();
   await expect(slot(0)).toContainText("услуга");
+  await expect(slot(0)).toBeEnabled();
+  await checkButton(card).click();
+  await expect(card.getByText("5 of 10 correct")).toBeVisible();
+  await card.getByRole("button",{name:"Next"}).click();
+  await expect(slot(0)).toHaveText("цель");
+  await expect(slot(0)).toBeEnabled();
+  await expect(card.locator("[data-mark]")).toHaveCount(0);
   await card.getByRole("button",{name:"Restart"}).click();
   await expect(card.getByText("0 of 10 correct")).toBeVisible();
   expect(await card.evaluate(el=>el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -444,7 +546,7 @@ const sentences = [
   { prompt:"Я знаю, что знаю.", parts:["I","know","I","know"], end:"." },
 ];
 
-test("sentence builder keeps partial work, checks on completion and supports reordering and review", async ({page,isMobile}) => {
+test("sentence builder waits for Check after assembly and reordering, preserving partial work", async ({page,isMobile}) => {
   await load(page,[template("build-sentence",sentences)]);
   const card = page.locator(".chat-exercise");
   const tray = card.locator(".sentence-tray");
@@ -455,14 +557,20 @@ test("sentence builder keeps partial work, checks on completion and supports reo
   if (isMobile) await touchDrag(page, chip("How often"), tray);
   else await chip("How often").dragTo(tray);
   await expect(tray.locator("button")).toHaveCount(1);
+  await expect(checkButton(card)).toBeDisabled();
   await expect(card.getByRole("button",{name:"Review answers"})).toHaveCount(0);
   await card.getByRole("button",{name:"Next"}).click();
   await card.getByRole("button",{name:"Previous"}).click();
   await expect(chip("How often")).toBeDisabled();
   for (const word of ["you","do","go","to the gym"]) await chip(word).click();
+  await expect(card.getByText(sentences[0].hint!)).toHaveCount(0);
+  await expect(card.locator("[data-mark]")).toHaveCount(0);
+  await checkButton(card).click();
   await expect(card.getByText(sentences[0].hint!)).toBeVisible();
   await tray.getByRole("button",{name:"do",exact:true}).dragTo(tray.getByRole("button",{name:"you",exact:true}),
     {targetPosition:{x:3,y:12}});
+  await expect(card.locator("[data-mark]")).toHaveCount(0);
+  await checkButton(card).click();
   await expect(card.getByText("1 of 3 correct")).toBeVisible();
   await card.getByRole("button",{name:"Review answers"}).click();
   await expect(card.locator(".exercise-answer div")).toHaveText("1. Как часто ты ходишь в спортзал? → How often do you go to the gym?");
@@ -473,11 +581,15 @@ test("sentence builder keeps partial work, checks on completion and supports reo
   await expect(card.locator(".exercise-answer")).toHaveCount(0);
   await expect(card.getByText("0 of 3 correct")).toBeVisible();
   await chip("to the gym").press("Enter");
+  await checkButton(card).click();
   await card.getByRole("button",{name:"Next"}).click();
   for (const word of sentences[1].accept![0]) await chip(word).click();
+  await expect(card.getByText("1 of 3 correct")).toBeVisible();
+  await checkButton(card).click();
   await expect(card.getByText("2 of 3 correct")).toBeVisible();
   await card.getByRole("button",{name:"Next"}).click();
   for (const word of sentences[2].parts) await bank.getByRole("button",{name:word,exact:true,disabled:false}).first().click();
+  await checkButton(card).click();
   await expect(card.getByText("3 of 3 correct")).toBeVisible();
   await card.getByRole("button",{name:"Restart"}).click();
   await expect(card.getByText("0 of 3 correct")).toBeVisible();
@@ -507,6 +619,8 @@ test("accepted word order keeps its capitalization in the tray, feedback and pre
   const card = page.locator(".chat-exercise");
   const bank = card.locator(".sentence-bank");
   for (const name of ["yesterday","She","left"]) await bank.getByRole("button",{name,exact:true}).click();
+  await expect(card.locator(".sentence-tray button")).toHaveText(["yesterday","She","left"]);
+  await checkButton(card).click();
   await expect(card.locator(".sentence-tray button")).toHaveText(["Yesterday","she","left"]);
   await expect(card.locator(".sentence-feedback")).toContainText("Yesterday she left.");
   await card.getByRole("button",{name:"Review answers"}).click();
@@ -577,9 +691,16 @@ test("flashcards reset on page change, honor reduced motion and stay local", asy
     await expect(card).toHaveAccessibleName(new RegExp("^Translation "+i+" "));
     if (i<10) await next.click();
   }
-  await expect(next).toBeDisabled();
+  await expect(next).toHaveCount(0);
+  await expect(region.locator(".exercise-pages button")).toHaveCount(1);
+  await expect(checkButton(region)).toHaveCount(0);
+  await card.click();
+  await expect(card).toHaveAccessibleName(/^Word 10 /);
   await previous.click();
   await expect(card).toHaveAccessibleName(/^Word 9 /);
+  await next.click();
+  await expect(card).toHaveAccessibleName(/^Word 10 /);
+  await expect(next).toHaveCount(0);
   await region.getByRole("button",{name:"Restart"}).click();
   await expect(card).toHaveAccessibleName(/^Word 1 /);
   await expect(previous).toBeDisabled();
@@ -597,6 +718,7 @@ test("long phrases wrap and keep the full answer on a narrow phone", async ({pag
   const cards = page.locator(".chat-exercise");
   const builder = cards.last();
   for (const name of parts) await builder.locator(".sentence-bank").getByRole("button",{name,exact:true}).click();
+  await checkButton(builder).click();
   await expect(builder.getByText("1 of 1 correct")).toBeVisible();
   await builder.getByRole("button",{name:"Review answers"}).click();
   await expect(builder.locator(".exercise-answer div")).toHaveText("1. "+prompt+" → "+phrase);
@@ -629,16 +751,17 @@ test("flashcards keep long text readable on narrow screens with custom styles", 
   expect(await card.evaluate(el=>el.getBoundingClientRect().right<=innerWidth)).toBe(true);
 });
 
-test("short dropdown sentences use the whole row and typing keeps Check beside its hint", async ({page,isMobile}) => {
+test("short dropdowns use the whole row and typed questions share a footer below the hints", async ({page,isMobile}) => {
   const typed = message(block(JSON.stringify({template:"gap-input",items:[{
     prompt:"Yesterday I ___ to the cinema.",answer:"went",hint:"Use the past tense.",
   }]})),2);
   await load(page,[template("gap-select",[{...gap,prompt:"I always ___ my best at school."}]),typed]);
   const cards = page.locator(".chat-exercise");
-  const check = cards.last().getByRole("button",{name:"Check answer"});
-  const sentence = cards.last().locator(".exercise-sentence");
+  const check = checkButton(cards.last());
+  const hint = cards.last().getByText("Use the past tense.");
   await expect(check).toBeVisible();
-  expect(Math.abs((await check.boundingBox())!.x-(await sentence.boundingBox())!.x)).toBeLessThan(3);
+  await expect(hint).toBeVisible();
+  expect((await check.boundingBox())!.y).toBeGreaterThan((await hint.boundingBox())!.y);
   await cards.first().getByRole("button",{name:"Open"}).click();
   const line = cards.first().locator(".exercise-line");
   await expect(line.getByRole("combobox")).toBeVisible();
@@ -716,7 +839,10 @@ test("a saved glare template tolerates extra metadata and still scores every ans
   const card = page.locator(".chat-exercise");
   await expect(card.getByRole("textbox")).toHaveCount(6);
   await expect(card).not.toContainText("Exercise notes");
+  await expect(checkButton(card)).toHaveCount(1);
   for (const field of await card.getByRole("textbox").all()) await field.fill("glare");
+  await expect(card.getByText("0 of 6 correct")).toBeVisible();
+  await checkButton(card).click();
   await expect(card.getByText("6 of 6 correct")).toBeVisible();
   await expect(card.getByRole("alert")).toHaveCount(0);
 });
@@ -745,8 +871,10 @@ test("extended questions reveal hints on checked misses, reset independently and
   await field.fill("glare");
   await expect(row.getByText("0 of 3 attempts used")).toBeVisible();
   await field.press("Enter");
+  await expect(row.getByText("Look at the time marker.")).toHaveCount(0);
+  await checkButton(card).click();
   await expect(row.getByText("Look at the time marker.")).toBeVisible();
-  await field.press("Enter");
+  await expect(checkButton(card)).toHaveCount(0);
   await expect(row.getByText("1 of 3 attempts used")).toBeVisible();
   await row.getByLabel("Why?").fill("a guess");
   await card.getByRole("button",{name:"Review answers"}).click();
@@ -754,20 +882,53 @@ test("extended questions reveal hints on checked misses, reset independently and
   await field.fill("glaring");
   await expect(card.locator(".exercise-answer")).toHaveCount(0);
   await expect(row.getByLabel("Why?")).toHaveCount(0);
-  await row.getByRole("button",{name:"Check answer"}).click();
+  await checkButton(card).click();
   await expect(row.getByText("Add d to glare.")).toHaveCount(0);
   await field.fill("glares");
-  await field.press("Enter");
+  await checkButton(card).click();
   await expect(row.getByText("Add d to glare.")).toBeVisible();
   await expect(field).toBeDisabled();
   await row.getByRole("button",{name:"Retry this item"}).click();
   await expect(field).toHaveValue("");
   await expect(row.getByText("Add d to glare.")).toHaveCount(0);
   await field.fill("glared");
+  await expect(row.getByText("Past simple.")).toHaveCount(0);
+  await checkButton(card).click();
   await expect(row.getByText("Past simple.")).toBeVisible();
   await expect(card.getByText("2 of 2 correct")).toBeVisible();
   await card.getByRole("button",{name:"Review answers"}).click();
   await expect(card.locator(".exercise-answer div")).not.toContainText("a guess");
+});
+
+test("one Check covers visible keyed fields and only spends attempts on changed answers", async ({page}) => {
+  const task = {template:"gap-buttons", maxAttempts:2, items:[{...gap,fields:[
+    {type:"input",label:"Past of do",answer:"did"},
+    {type:"choice",label:"Third person",options:["does","do"],answer:"does",when:"wrong"},
+  ]},gap]};
+  await load(page,[message(block(JSON.stringify(task)))]);
+  const card = page.locator(".chat-exercise");
+  const row = card.getByRole("listitem").first();
+  const other = card.getByRole("listitem").last();
+  await row.getByRole("button",{name:"make",exact:true}).click();
+  await other.getByRole("button",{name:"take",exact:true}).click();
+  await expect(checkButton(card)).toBeDisabled();
+  await row.getByLabel("Past of do").fill("did");
+  await expect(card.locator("[data-mark]")).toHaveCount(0);
+  await checkButton(card).click();
+  await expect(row.getByLabel("Past of do")).toHaveAttribute("data-mark","yes");
+  await expect(checkButton(card)).toBeDisabled();
+  const choice = row.getByRole("button",{name:"does",exact:true});
+  await choice.click();
+  await expect(choice).not.toHaveAttribute("data-mark");
+  await other.getByRole("button",{name:"do",exact:true}).click();
+  await checkButton(card).click();
+  await expect(choice).toHaveAttribute("data-mark","yes");
+  await expect(row.getByText("1 of 2 attempts used")).toBeVisible();
+  await expect(card.getByText("1 of 2 correct")).toBeVisible();
+  await row.locator(".exercise-options").getByRole("button",{name:"do",exact:true}).click();
+  await expect(choice).toHaveCount(0);
+  await checkButton(card).click();
+  await expect(card.getByText("2 of 2 correct")).toBeVisible();
 });
 
 test("mixes a flashcard, standalone controls and a gap in one saved activity without a worker", async ({page}) => {
@@ -794,8 +955,12 @@ test("mixes a flashcard, standalone controls and a gap in one saved activity wit
   await expect(form.locator(".exercise-note")).toHaveText("<strong>Plain text</strong>");
   await expect(form.locator(".exercise-note strong")).toHaveCount(0);
   await form.getByRole("button",{name:"look",exact:true}).click();
+  await expect(form.locator("[data-mark]")).toHaveCount(0);
+  await checkButton(form).click();
   await expect(form.getByText("Try again.")).toBeVisible();
   await form.getByRole("button",{name:"glare",exact:true}).click();
+  await expect(form.locator("[data-mark]")).toHaveCount(0);
+  await checkButton(form).click();
   await expect(form.getByText("Correct")).toBeVisible();
   await form.getByRole("textbox").fill("She glared.");
   await form.getByRole("button",{name:"4"}).click();
@@ -804,6 +969,7 @@ test("mixes a flashcard, standalone controls and a gap in one saved activity wit
   await form.getByRole("textbox").fill("He glared.");
   await expect(form.locator(".exercise-answer")).toHaveCount(0);
   await sections.last().getByRole("button",{name:"do",exact:true}).click();
+  await checkButton(sections.last()).click();
   await expect(sections.last().getByText("1 of 1 correct")).toBeVisible();
   expect(await card.evaluate(el=>el.scrollWidth <= el.clientWidth+1)).toBe(true);
   await card.getByRole("button",{name:"Restart"}).click();
@@ -841,9 +1007,12 @@ test("a learner can use named details and keyed fields without a template", asyn
   const field = card.getByLabel("Past of go");
   await field.fill("goed");
   await field.press("Enter");
+  await expect(card.getByText("Irregular verb.")).toHaveCount(0);
+  await checkButton(card).click();
   await expect(card.getByText("Irregular verb.")).toBeVisible();
   await field.fill("went");
-  await card.getByRole("button",{name:"Check answer"}).click();
+  await expect(card.getByText("Great!")).toHaveCount(0);
+  await checkButton(card).click();
   await expect(card.getByText("Irregular verb.")).toHaveCount(0);
   await expect(card.getByText("Great!")).toBeVisible();
   await card.getByRole("button",{name:"Review answers"}).click();

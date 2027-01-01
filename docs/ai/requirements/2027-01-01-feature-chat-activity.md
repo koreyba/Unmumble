@@ -26,7 +26,7 @@ Only observed actions move the indicator to another phase. Select actions that c
 
 ## Constraints & Assumptions
 
-Keep the existing chat API, canonical recovery and native bridge. Avoid progress percentages, predictions and extra model calls. Use the interface language across web and mobile.
+Keep the existing chat API, canonical recovery and native bridge. Avoid progress percentages, predictions and extra model calls. Use the account’s native language for captions and exercise drafts across web and mobile, falling back to the interface when a catalog is unavailable. Keep each caption readable for two seconds during a live turn and rotate at five seconds. Never queue obsolete phases.
 
 ## Questions & Open Items
 

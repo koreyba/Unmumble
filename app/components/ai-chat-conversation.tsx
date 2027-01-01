@@ -18,7 +18,6 @@ import { aiChatUiMessageText, type AiChatClientDetail, type AiChatUiMessage, typ
 import { aiChatApiError } from "@/lib/ai-chat/client-http";
 import type { ChatDraft, UpdateDraft } from "@/lib/dictation/draft";
 import { useChatSelection } from "./ai-chat/use-chat-selection";
-import { activityLabels } from "@/lib/ai-chat/activity/copy";
 import { createActivityRotation } from "@/lib/ai-chat/activity/rotation";
 import { ActivityIndicator } from "./ai-chat/activity";
 import { useChatScroll } from "./ai-chat/use-chat-scroll";
@@ -105,7 +104,7 @@ export function ChatConversation({
 
   const [rotation] = useState(() => createActivityRotation());
   const indicator = activity && activeTurnId
-    ? <ActivityIndicator key={activeTurnId + ":" + activity} activity={activity} queue={rotation(activity)} />
+    ? <ActivityIndicator key={activeTurnId} activity={activity} rotation={rotation} />
     : null;
 
   // Keep the same reply row while the stream assigns its message ID. The
@@ -141,15 +140,16 @@ export function ChatConversation({
           <span className="ai-chat-conversation-label">{t("chat.vocabulary")}</span>
           <h2>{chat.title}</h2>
         </div>
-        <Badge
-          aria-live="polite"
-          data-inline={indicator ? true : undefined}
-          className={`ai-chat-generation-status ${turnBusy ? "busy" : ""}`}
-          role="status"
-          tone={turnBusy ? "warning" : "success"}
-        >
-          {t(activity ? activityLabels[activity] : generationStatusLabel(cancelling, status, waitingForResponse))}
-        </Badge>
+        {!indicator && (
+          <Badge
+            aria-live="polite"
+            className={`ai-chat-generation-status ${turnBusy ? "busy" : ""}`}
+            role="status"
+            tone={turnBusy ? "warning" : "success"}
+          >
+            {t(generationStatusLabel(cancelling, status, waitingForResponse))}
+          </Badge>
+        )}
       </header>
 
       <div className="ai-chat-log">

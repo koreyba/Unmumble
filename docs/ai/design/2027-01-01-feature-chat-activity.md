@@ -24,7 +24,7 @@ The [reporter](../../../lib/ai-chat/activity/server.ts) takes application events
 
 ## Visible actions
 
-The profile is the default from Send until the reply ends. A recognized action temporarily takes its place. A series of quick tool calls keeps the same profile, animation and phrase rotation. Choose exceptions by the kind of operation and its potential to take a second or two. There is no stopwatch, minimum display time or latency guarantee.
+The profile is the default from Send until the reply ends. A recognized action temporarily takes its place. A series of quick tool calls keeps the same profile, animation and phrase rotation. Choose exceptions by the kind of operation and its potential to take a second or two. The server reports changes as they happen. Only the client paces the captions.
 
 | Phase | Evidence | Motion |
 | --- | --- | --- |
@@ -39,11 +39,15 @@ Use a 24-unit grid, a 1.5-unit rounded stroke, the interface ink color and one c
 
 ## Copy and timing
 
-Use the interface language. The learner may be studying English with a Ukrainian interface. The caption stays outside the selectable English reply. The [103 approved lines](#approved-copy) are grouped by their actual action in the [copy registry](../../../lib/ai-chat/activity/copy.ts). Other released languages use the same IDs in their own catalogs.
+Use the account’s current native language for activity captions, accessible descriptions and editable exercise requests. Keep controls and picker labels in the interface language. Preserve the learner’s draft verbatim. Existing conversations keep their original explanation language. The caption stays outside the selectable English reply. The [103 approved lines](#approved-copy) are grouped by their actual action in the [copy registry](../../../lib/ai-chat/activity/copy.ts). Other released languages use the same IDs in their own catalogs.
 
-Each open conversation has six independent shuffled lists. Moving to a different phase interrupts the current list immediately. Returning to a phase takes the next unused line, including on the next turn. Exhausting a list reshuffles it without repeating the last line at the boundary. Opening another chat or reloading starts fresh. Nothing is written to storage.
+Each open conversation has six independent shuffled lists. Only a caption that reaches the screen consumes an entry. Returning to a phase takes the next unused line, including on the next turn. Exhausting a list reshuffles it without repeating the last line at the boundary. Opening another chat or reloading starts fresh. Nothing is written to storage.
 
-A continuing phase advances every three seconds while visible. A single option stays put. Reduced motion stops the automatic rotation. A separate stable label announces the action to screen readers. Never wait for a timer to show a new action or to finish the reply.
+Keep each displayed caption and its icon together for at least two visible seconds during a live turn. Only the latest activity matters. If several changes arrive in that window, show the current one at the deadline. Returning to the displayed action cancels a pending change without restarting the clock. After the minimum, a new activity appears immediately.
+
+A continuing phase advances every five visible seconds. Each new caption has its own two-second minimum. A single option stays put. Reduced motion stops automatic rotation. Stop, failure and completion remove the indicator immediately, even during the first two seconds. Text streams independently.
+
+For example, the hammer appears at 0 s, followed by signals for waiting at 0.3 s, writing at 1.1 s and an exercise at 1.7 s. At 2 s the flask replaces the hammer. If exercise generation continues, the next exercise caption appears at 7 s.
 
 ## What stays on the base animation
 
@@ -52,7 +56,7 @@ A continuing phase advances every three seconds while visible. A single option s
 - An [import](../../../lib/agent-tools/import.ts) with up to ten valid, already translated rows. Missing translations can involve an external request. More than ten rows require multiple saves. The hammer signifies import work, with no claim that translation occurred or that a write succeeded.
 - The final database write has no separate cue. The current reply remains visible until completion. The book, magnifier and sparkle are retained as unused drawings with localized copy.
 
-For example, listing cards, reading stats, importing 11 cards, reading examples and responding gives `waiting → tool → waiting → writing`. Only the import interrupts the profile before the response begins.
+For example, listing cards, reading stats, importing 11 cards, reading examples and responding gives `waiting → tool → waiting → writing`. The UI may skip brief phases in that stream.
 
 ## Design Decisions
 
@@ -62,6 +66,8 @@ For example, listing cards, reading stats, importing 11 cards, reading examples 
 - A model without reasoning events stays in preparation until another event arrives. A model without tools can still produce text and exercises. The existing model allowlist and tool capability requirements remain in effect.
 
 ## Data Models and API
+
+The existing chat list GET returns the account’s current `nativeLanguage` independently of dictation. The [chat copy hook](../../../app/components/ai-chat/native-copy.ts) resolves regional tags against the shipped catalogs. It reuses the active interface catalog or bundled English. Other supported languages need at most one static catalog load for the current preference while the workspace stays open. Mobile bundles these files. Unsupported languages, unavailable catalogs and missing keys fall back to the interface.
 
 A live message POST uses the existing SSE connection. Each change adds one transient AI SDK data part with the [public code](../../../lib/ai-chat/activity/contract.ts) as its only payload.
 
@@ -73,7 +79,7 @@ The client ignores unknown codes. Activities have no message ID, durable history
 
 ## Non-Functional Requirements
 
-The transient part carries no reasoning content, tool identifiers, inputs, outputs, provider fields or exercise source. Consecutive identical codes are suppressed. A disconnected listener cannot fail a tool. No extra inference, polling, writes or asset requests are needed.
+The transient part carries no reasoning content, tool identifiers, inputs, outputs, provider fields or exercise source. Consecutive identical codes are suppressed. A disconnected listener cannot fail a tool. Cycling through captions requires no inference, polling, storage writes or network requests.
 
 The caption stays under the latest reply. The existing live region announces a single stable label per phase. Rotating variants are decorative. Reduced motion stops both illustration loops and automatic caption rotation. See the [extension guide](../implementation/2027-01-01-feature-chat-activity.md) and [checks](../testing/2027-01-01-feature-chat-activity.md).
 

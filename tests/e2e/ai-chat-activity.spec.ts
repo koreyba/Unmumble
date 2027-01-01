@@ -2,13 +2,15 @@ import { expect, test, type Page } from "@playwright/test";
 import { chatActivities } from "../../lib/ai-chat/activity/contract";
 import { activityCopy, activityLabels } from "../../lib/ai-chat/activity/copy";
 import en from "../../locales/en.json" with { type: "json" };
+import uk from "../../locales/uk.json" with { type: "json" };
+import ru from "../../locales/ru.json" with { type: "json" };
 import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
 
 test.use({ serviceWorkers: "block" });
 
-async function open(page: Page, holdStart = false) {
+async function open(page: Page, holdStart = false, nativeLanguage?: string) {
   let detail = chatDetail([]);
-  await mockAuthenticatedChat(page, () => detail);
+  await mockAuthenticatedChat(page, () => detail, false, nativeLanguage);
   await page.addInitScript(hold => {
     const original = window.fetch;
     window.fetch = async (input, init) => {
@@ -55,8 +57,15 @@ async function open(page: Page, holdStart = false) {
   };
 }
 
+async function openWithClock(page: Page, holdStart = false) {
+  await page.clock.install();
+  const chat = await open(page, holdStart);
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 3000));
+  return chat;
+}
+
 test("activity follows the stream even after visible prose, then disappears from history", async ({ page }) => {
-  const { cue, send, phase, save } = await open(page, true);
+  const { cue, send, phase, save } = await openWithClock(page, true);
   const profile = await cue.locator("svg").elementHandle();
   await send({ type: "start", messageId: "reply" });
   await phase("waiting");
@@ -69,17 +78,20 @@ test("activity follows the stream even after visible prose, then disappears from
   await phase("tool");
   await expect(cue).toHaveAttribute("data-activity", "tool");
   await phase("waiting");
+  await page.clock.runFor(2000);
   await expect(cue.locator("svg")).toHaveAttribute("data-icon", "waiting");
   await phase("writing");
   await send({ type: "text-delta", id: "text-1", delta: "Try this." });
   const text = page.locator('[data-chat-message-id="reply"]');
+  await page.clock.runFor(2000);
   await expect(text).toHaveText("Try this.");
   await expect(cue).toHaveAttribute("data-activity", "writing");
   await phase("exercise");
+  await page.clock.runFor(2000);
   await expect(cue).toHaveAttribute("data-activity", "exercise");
   await expect(cue).toHaveAttribute("aria-hidden", "true");
   await expect(cue).toBeInViewport();
-  await expect(page.locator(".ai-chat-generation-status")).toHaveText(en[activityLabels.exercise]);
+  await expect(page.locator(".chat-activity-label")).toHaveText(en[activityLabels.exercise]);
   await expect(text).toHaveText("Try this.");
   await phase("finishing");
   await expect(cue).toHaveAttribute("data-activity", "exercise");
@@ -111,19 +123,66 @@ test("reduced motion keeps the icon still and Stop removes the current phase", a
   await expect(composer).toHaveValue(draft);
 });
 
-test("each phase draws its own captions every three seconds with a stable accessible label", async ({ page }) => {
-  await page.clock.install();
-  const { cue, phase } = await open(page);
-  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 5000));
-  const status = page.locator(".ai-chat-generation-status");
-  // Move off the initial profile before checking individual intervals.
-  for (const name of [...chatActivities.slice(1), chatActivities[0]]) {
+test("only the latest activity replaces a readable caption, with no backlog", async ({ page }) => {
+  const { cue, phase, send, save } = await openWithClock(page);
+  const label = page.locator(".chat-activity-label");
+  await phase("tool");
+  await expect(cue).toHaveAttribute("data-activity", "tool");
+  const hammer = await cue.innerText();
+  await page.clock.runFor(200);
+  await phase("thinking");
+  await page.clock.runFor(800);
+  await phase("waiting");
+  await page.clock.runFor(800);
+  await phase("exercise");
+  await page.clock.runFor(199);
+  await expect(cue).toHaveText(hammer);
+  await expect(label).toHaveText(en[activityLabels.tool]);
+  await page.clock.runFor(1);
+  await expect(cue).toHaveAttribute("data-activity", "exercise");
+  await expect(label).toHaveText(en[activityLabels.exercise]);
+  const flask = await cue.innerText();
+
+  // Returning to the visible action cancels a pending change without restarting its clock.
+  await page.clock.runFor(300);
+  await phase("writing");
+  await page.clock.runFor(500);
+  await phase("exercise");
+  await page.clock.runFor(4199);
+  await expect(cue).toHaveText(flask);
+  await page.clock.runFor(1);
+  await expect(cue).not.toHaveText(flask);
+  const nextFlask = await cue.innerText();
+  await phase("thinking");
+  await page.clock.runFor(1999);
+  await expect(cue).toHaveText(nextFlask);
+  await page.clock.runFor(1);
+  await expect(cue).toHaveAttribute("data-activity", "thinking");
+
+  // Mature captions yield immediately. Termination never waits for a new caption.
+  await page.clock.runFor(2500);
+  await phase("writing");
+  await expect(cue).toHaveAttribute("data-activity", "writing");
+  await phase("tool");
+  save("complete");
+  await send({ type: "finish", finishReason: "stop" });
+  await expect(cue).toHaveCount(0);
+  await page.clock.runFor(7000);
+  await expect(cue).toHaveCount(0);
+});
+
+test("each phase draws its own captions every five seconds with a stable accessible label", async ({ page }) => {
+  const { cue, phase } = await openWithClock(page);
+  const status = page.locator(".chat-activity-label");
+  // The initial profile is already past its minimum. Subsequent captions start at zero.
+  for (const [index, name] of [...chatActivities.slice(1), chatActivities[0]].entries()) {
+    if (index > 0) await page.clock.runFor(2000);
     await phase(name);
     await expect(cue).toHaveAttribute("data-activity", name);
     const choices = activityCopy[name].map(key => en[key]);
     const caption = await cue.innerText();
     expect(choices).toContain(caption);
-    await page.clock.runFor(2999);
+    await page.clock.runFor(4999);
     await expect(cue).toHaveText(caption);
     await page.clock.runFor(1);
     await expect(cue).not.toHaveText(caption);
@@ -143,7 +202,7 @@ test("each phase draws its own captions every three seconds with a stable access
   await page.clock.runFor(9000);
   await expect(cue).toHaveText(beforeHide);
   await setHidden(false);
-  await page.clock.runFor(2999);
+  await page.clock.runFor(4999);
   await expect(cue).toHaveText(beforeHide);
   await page.clock.runFor(1);
   await expect(cue).not.toHaveText(beforeHide);
@@ -152,6 +211,41 @@ test("each phase draws its own captions every three seconds with a stable access
   const held = await cue.innerText();
   await page.clock.runFor(9000);
   await expect(cue).toHaveText(held);
+});
+
+test("native captions and exercise drafts use the account language even in an older chat", async ({ page }) => {
+  let catalogs = 0;
+  page.on("request", request => {
+    if (new URL(request.url()).pathname === "/locales/uk.json") catalogs++;
+  });
+  // This chat was created in Russian. Its interface stays in English.
+  const { cue } = await open(page, false, "uk-UA");
+  await expect(cue).toHaveAttribute("lang", "uk");
+  expect(activityCopy.waiting.map(key => uk[key])).toContain(await cue.innerText());
+  await expect(page.locator(".chat-activity-label")).toHaveText(uk[activityLabels.waiting]);
+  const draft = page.getByLabel("Your practice request");
+  await draft.fill("Keep this English text.");
+  const button = page.getByRole("button", { name: "Exercises", exact: true });
+  await button.click();
+  await page.getByRole("button", { name: en["exercise.gap-select"] }).click();
+  await expect(draft).toHaveValue(uk["exercise.ask.gap-select"] + "\nKeep this English text.");
+  await button.click();
+  await page.getByRole("button", { name: en["exercise.suggest"] }).click();
+  await expect(draft).toHaveValue(uk["exercise.ask.suggest"] + "\n" + uk["exercise.ask.gap-select"] + "\nKeep this English text.");
+  expect(catalogs).toBe(1);
+});
+
+test("an unsupported native language falls back to the current interface without a catalog request", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("unmumble:interface-language", "ru"));
+  const requests: string[] = [];
+  page.on("request", request => requests.push(new URL(request.url()).pathname));
+  const { cue } = await open(page, false, "ja");
+  await expect(cue).toHaveAttribute("lang", "ru");
+  expect(activityCopy.waiting.map(key => ru[key])).toContain(await cue.innerText());
+  await page.getByRole("button", { name: ru["exercise.picker"], exact: true }).click();
+  await page.getByRole("button", { name: ru["exercise.flashcards"], exact: true }).click();
+  await expect(page.locator(".ai-chat-composer textarea")).toHaveValue(ru["exercise.ask.flashcards"]);
+  expect(requests).not.toContain("/locales/ja.json");
 });
 
 test("three consecutive sends in one conversation continue the base queue", async ({ page }) => {

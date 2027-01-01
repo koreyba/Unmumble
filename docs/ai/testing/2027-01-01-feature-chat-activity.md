@@ -22,7 +22,7 @@ Check the same reply with different provider capabilities and chunk boundaries. 
 
 ## End-to-End Tests
 
-`npm run test:e2e -- tests/e2e/ai-chat-activity.spec.ts tests/e2e/ai-chat-reading.spec.ts tests/e2e/ai-chat-recovery.spec.ts` runs the shared UI in desktop and mobile Chromium. It checks three consecutive sends, the 2999/3000 ms boundary, hidden tabs, reduced motion, accessible labels, an unknown phase, text before an exercise, Stop, errors, recovery and scrolling.
+`npm run test:e2e -- tests/e2e/ai-chat-activity.spec.ts tests/e2e/ai-chat-reading.spec.ts tests/e2e/ai-chat-recovery.spec.ts` runs the shared UI in desktop and mobile Chromium. It checks three consecutive sends, the 1999/2000 and 4999/5000 ms boundaries, rapid changes, return to the same activity, native captions and exercise drafts with a different interface and chat language, hidden tabs, reduced motion, accessible labels, an unknown phase, text before an exercise, Stop, errors, recovery and scrolling.
 
 ## Test Data
 
@@ -34,7 +34,7 @@ Run `npm test`, `npm run typecheck`, `npm run lint` and `npm test --prefix mobil
 
 ## Manual Testing
 
-Open the [sampler](../../../scripts/preview-chat-activity.mjs) output at a narrow width. Switch between Russian, Ukrainian and English. Verify a legible label and matching illustration in both themes. Confirm a screen reader announces a phase once even when the phrase changes.
+Open the [sampler](../../../scripts/preview-chat-activity.mjs) output at a narrow width. Switch between Russian, Ukrainian and English. In the actual app, set the interface to English and native language to Ukrainian, then open a previous chat. Check that Exercises stays in English and inserts Ukrainian text above the draft. Verify a legible label and matching illustration in both themes. Confirm a screen reader announces a phase once even when the phrase changes.
 
 ## Performance Testing
 

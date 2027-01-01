@@ -28,6 +28,8 @@ Run `npm ci`, then `node scripts/preview-chat-activity.mjs`. Open the generated 
 
 [Service](../../../lib/ai-chat/service.ts) creates one reporter for a live attempt. [Public stream](../../../lib/ai-chat/generation/public-stream.ts) attaches it after the assistant start part and disconnects it on every terminal path. [Conversation](../../../app/components/ai-chat-conversation.tsx) places the cue under the active message. The [mobile transport](../../../mobile/src/transport.js) already forwards SSE lines.
 
+[Chat copy](../../../app/components/ai-chat/native-copy.ts) uses the current native language for activity and `exercise.ask.*` only. Fetch the regional catalog from the registered list alongside chat detail when needed. The picker waits for the localized prompt before insertion and applies the size limit to that prompt plus the original draft. Buttons remain in the interface language.
+
 ## Error Handling
 
 If the event is unknown, keep the current activity. If the stream disconnects, rely on existing turn recovery. Never retry a tool or a message to restore an indicator.
@@ -36,7 +38,7 @@ If the event is unknown, keep the current activity. If the stream disconnects, r
 
 The [rotation](../../../lib/ai-chat/activity/rotation.ts) lives in the open conversation. Each phase copies its phrase IDs once on first use. Incremental Fisher–Yates picks a random entry from the unused prefix and swaps it to the end of that prefix in O(1). The next cycle initially excludes the last choice in slot zero. No array shifts, retries or full reshuffles are needed. Space is linear in the number of IDs across visited phases, independent of message count.
 
-Reading a caption never consumes it. A committed indicator advances only its own queue. Only the active indicator owns a three-second timer. It stops while the document is hidden or reduced motion is enabled. No polling, persistent storage or model calls are involved.
+Reading a caption never consumes it. A committed indicator advances only its own queue. The active indicator uses at most one timeout. `captionDelay` computes the remaining time from the displayed caption, with a two-second minimum for changes and a five-second rotation for continuing actions. The timer reads the latest action without storing an event list. Hidden tabs pause the clock. Reduced motion keeps real transitions and disables rotation. No polling, persistent storage or model calls are involved.
 
 The exercise detector retains a bounded suffix. Keep the tool hook inside the serial queue. If tools become parallel, track active executions per attempt before changing the queue.
 

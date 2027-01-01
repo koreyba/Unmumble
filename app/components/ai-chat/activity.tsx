@@ -1,46 +1,71 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { ChatActivity } from "@/lib/ai-chat/activity/contract";
-import { activityCopy, activityIconFor } from "@/lib/ai-chat/activity/copy";
-import { ACTIVITY_CAPTION_MS, type PhraseQueue } from "@/lib/ai-chat/activity/rotation";
-import { useTranslate } from "../interface-language";
+import { activityCopy, activityIconFor, activityLabels } from "@/lib/ai-chat/activity/copy";
+import { captionDelay, type ActivityRotation } from "@/lib/ai-chat/activity/rotation";
 import { ActivityIcon } from "./activity-icon";
+import { ChatCopy } from "./native-copy";
 
-export function ActivityIndicator({ activity, queue }: Readonly<{
+export function ActivityIndicator({ activity, rotation }: Readonly<{
   activity: ChatActivity;
-  queue: PhraseQueue;
+  rotation: ActivityRotation;
 }>) {
-  const t = useTranslate();
-  const [phrase, setPhrase] = useState(queue.peek);
-  useEffect(() => queue.markShown(phrase), [phrase, queue]);
+  const { t, lang, loading } = useContext(ChatCopy);
+  const [shown, setShown] = useState(() => ({ phase: activity, phrase: rotation(activity).peek() }));
+  const started = useRef(0);
+  const hiddenAt = useRef<number | null>(null);
+  const pending = activity !== shown.phase;
 
-  useEffect(() => {
-    if (activityCopy[activity].length < 2) return;
+  useLayoutEffect(() => {
+    if (loading) return;
+    rotation(shown.phase).markShown(shown.phrase);
+    started.current = performance.now();
+    hiddenAt.current = null;
+  }, [shown, rotation, loading, lang]);
+
+  // Read only the latest phase at the deadline. Intermediate events neither
+  // consume phrases nor restart the timer while a different phase is pending.
+  const advance = useEffectEvent(() => {
+    setShown({ phase: activity, phrase: rotation(activity).peek() });
+  });
+
+  useLayoutEffect(() => {
+    if (loading) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     let timer: number | undefined;
     function sync() {
-      window.clearInterval(timer);
-      if (!document.hidden && !reduced.matches) {
-        timer = window.setInterval(() => {
-          // A tick can already be queued when visibility or motion preferences change.
-          if (!document.hidden && !reduced.matches) setPhrase(queue.peek());
-        }, ACTIVITY_CAPTION_MS);
+      window.clearTimeout(timer);
+      const now = performance.now();
+      if (document.hidden) {
+        hiddenAt.current ??= now;
+        return;
       }
+      if (hiddenAt.current !== null) {
+        started.current += now - hiddenAt.current;
+        hiddenAt.current = null;
+      }
+      const rotate = !reduced.matches && activityCopy[shown.phase].length > 1;
+      const delay = captionDelay(now - started.current, pending, rotate);
+      if (delay === 0) advance();
+      else if (delay !== null) timer = window.setTimeout(sync, delay);
     }
     sync();
     document.addEventListener("visibilitychange", sync);
     reduced.addEventListener("change", sync);
     return () => {
-      window.clearInterval(timer);
+      window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", sync);
       reduced.removeEventListener("change", sync);
     };
-  }, [activity, queue]);
+  }, [pending, shown, loading, lang]);
 
-  // The existing status region announces the phase once, independently of rotating copy.
+  // Announce only the displayed phase in the existing live chat log.
   return (
-    <span className="chat-activity" data-activity={activity} aria-hidden="true">
-      <ActivityIcon activity={activityIconFor(activity, phrase)} />
-      <span key={phrase}>{t(phrase)}</span>
-    </span>
+    <>
+      <span className="ai-chat-visually-hidden chat-activity-label" lang={lang}>{t(activityLabels[shown.phase])}</span>
+      <span className="chat-activity" data-activity={shown.phase} lang={lang} aria-hidden="true">
+        <ActivityIcon activity={activityIconFor(shown.phase, shown.phrase)} />
+        {!loading && <span key={shown.phrase}>{t(shown.phrase)}</span>}
+      </span>
+    </>
   );
 }

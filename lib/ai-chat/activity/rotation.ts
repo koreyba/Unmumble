@@ -1,7 +1,14 @@
 import type { ChatActivity } from "./contract.ts";
 import { activityCopy, type ActivityPhrase } from "./copy.ts";
 
-export const ACTIVITY_CAPTION_MS = 3_000;
+const MIN_CAPTION_MS = 2_000;
+const MAX_CAPTION_MS = 5_000;
+
+/** Time left for this caption. A pending phase takes priority over another joke. */
+export function captionDelay(elapsed: number, pending: boolean, rotate: boolean) {
+  if (!pending && !rotate) return null;
+  return Math.max(0, Math.ceil((pending ? MIN_CAPTION_MS : MAX_CAPTION_MS) - elapsed));
+}
 
 // Incremental Fisher–Yates. Only the prefix [0, remaining) is still available.
 export function createPhraseQueue<T>(phrases: readonly [T, ...T[]], random = Math.random) {
@@ -28,7 +35,8 @@ export function createPhraseQueue<T>(phrases: readonly [T, ...T[]], random = Mat
   };
 }
 
-export type PhraseQueue = ReturnType<typeof createPhraseQueue<ActivityPhrase>>;
+type PhraseQueue = ReturnType<typeof createPhraseQueue<ActivityPhrase>>;
+export type ActivityRotation = ReturnType<typeof createActivityRotation>;
 
 /** One instance per open chat. Allocate a phase's queue only when first used. */
 export function createActivityRotation() {

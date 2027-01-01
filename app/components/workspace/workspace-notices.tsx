@@ -1,6 +1,6 @@
 import { useTranslate } from "@/app/components/interface-language";
-import { Button, Notice } from "@/app/components/ui";
-import type { Phrase, Surface } from "./model";
+import { Notice } from "@/app/components/ui";
+import type { Phrase } from "./model";
 import { UNDO_MS } from "./use-swipe-removal";
 
 type Props = {
@@ -9,14 +9,13 @@ type Props = {
   speechFailed: boolean;
   pending: Phrase[];
   handleUndoRemoval: () => void;
-  surface: Surface;
   notice: string;
-  recentlyAdded: string | null;
-  undoAdded: () => void;
+  libraryChange: Phrase | null;
+  undoLibraryChange: () => void;
 };
 
 export function WorkspaceNotices({
-  tourSaveFailed, error, speechFailed, pending, handleUndoRemoval, surface, notice, recentlyAdded, undoAdded,
+  tourSaveFailed, error, speechFailed, pending, handleUndoRemoval, notice, libraryChange, undoLibraryChange,
 }: Props) {
   const t = useTranslate();
   return (
@@ -47,14 +46,18 @@ export function WorkspaceNotices({
           <span aria-hidden="true" key={pending.length} style={{ animationDuration: `${UNDO_MS}ms` }} />
         </Notice>
       )}
-      {notice && surface !== "library" && (
+      {libraryChange && (
         <Notice
-          action={recentlyAdded ? <Button onClick={undoAdded} size="sm" variant="ghost">{t("library.undo")}</Button> : undefined}
+          key={libraryChange.id}
+          className="practice-undo"
           tone="success"
+          action={<button type="button" onClick={undoLibraryChange}>{t("library.undo")}</button>}
         >
-          {t(notice)}
+          {t(libraryChange.status === "pick" ? "library.added" : "library.removed")}
+          <span aria-hidden="true" style={{ animationDuration: `${UNDO_MS}ms` }} />
         </Notice>
       )}
+      {notice && <Notice tone="success">{t(notice)}</Notice>}
     </div>
   );
 }

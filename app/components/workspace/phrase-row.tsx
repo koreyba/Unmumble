@@ -1,11 +1,11 @@
-import type { CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { type Translate, useTranslate } from "@/app/components/interface-language";
 import {
   CONNECTED_SPEECH_MECHANISMS,
   PRACTICE_FORMATS,
 } from "@/lib/catalog/connected-speech-catalog";
 import { TrashIcon } from "@/app/components/ai-chat-icons";
-import { Badge, Button, CheckIcon, ChevronRightIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, cx } from "@/app/components/ui";
+import { Button, CheckIcon, ChevronRightIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, cx } from "@/app/components/ui";
 import { phraseTranslationOrIpa, TOUR_WORD_ID, type Phrase, type PhraseStatus, type Surface } from "./model";
 import { PhraseContext } from "./phrase-context";
 import { PhraseSpeakButton } from "./phrase-speak-button";
@@ -123,26 +123,41 @@ function LibraryActions({
   phrase,
   busy,
   onChangeStatus,
-}: Readonly<{ phrase: Phrase; busy: boolean; onChangeStatus: (id: string, status: PhraseStatus) => void }>) {
+  onOpenMenu,
+}: Readonly<Pick<PhraseRowProps, "phrase" | "busy" | "onChangeStatus" | "onOpenMenu">>) {
   const t = useTranslate();
-  if (phrase.status !== "pick") {
-    return (
-      <Badge className="phrase-row__added" title={t("phrase.addedHint")} tone="success">
-        <CheckIcon size={14} />
-        <span className="phrase-row__added-label">{t("phrase.added")}</span>
-      </Badge>
-    );
-  }
+  const [previewRemoval, setPreviewRemoval] = useState(false);
+  const added = phrase.status !== "pick";
+  const confirmRemoval = phrase.status === "learning_now" || phrase.status === "learnt";
+  const label = t(added ? "phrase.removePractice" : "phrase.add");
   return (
     <Button
       collapse
-      title={t("phrase.add")}
-      disabled={busy}
-      icon={<PlusIcon size={16} />}
-      onClick={() => onChangeStatus(phrase.id, "to_learn")}
+      className={cx("phrase-row__toggle", added && "phrase-row__added")}
+      title={label}
+      aria-disabled={busy || undefined}
+      aria-haspopup={confirmRemoval ? "dialog" : undefined}
+      data-removing={added && previewRemoval ? true : undefined}
+      icon={
+        <span className="phrase-row__toggle-icon" aria-hidden="true">
+          <PlusIcon size={18} />
+          {previewRemoval ? <TrashIcon /> : <CheckIcon size={18} />}
+        </span>
+      }
+      // Show the check after adding until the pointer comes back to the button.
+      onPointerEnter={event => setPreviewRemoval(added && event.pointerType === "mouse")}
+      onPointerLeave={() => setPreviewRemoval(false)}
+      onFocus={event => setPreviewRemoval(added && event.currentTarget.matches(":focus-visible"))}
+      onBlur={() => setPreviewRemoval(false)}
+      onClick={() => {
+        if (busy) return;
+        setPreviewRemoval(false);
+        if (confirmRemoval) onOpenMenu(phrase.id);
+        else onChangeStatus(phrase.id, added ? "pick" : "to_learn");
+      }}
       size="sm"
     >
-      {t("phrase.add")}
+      {label}
     </Button>
   );
 }
@@ -282,7 +297,7 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, landed, restor
 
       <div className="phrase-row__actions">
         {isLibrary
-          ? <LibraryActions busy={busy} onChangeStatus={onChangeStatus} phrase={phrase} />
+          ? <LibraryActions busy={busy} onChangeStatus={onChangeStatus} onOpenMenu={onOpenMenu} phrase={phrase} />
           : <PracticeActions busy={busy} focus={focus} onChangeStatus={onChangeStatus} onOpenMenu={onOpenMenu} onRemove={onRemove} phrase={phrase} />}
       </div>
     </article>

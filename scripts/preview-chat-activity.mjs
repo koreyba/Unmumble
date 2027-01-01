@@ -62,7 +62,7 @@ footer button { flex-shrink:0 }
 <footer><span id="phase"></span><button id="variant" title="Другая фраза"></button></footer></main>
 ${chatActivities.map(activity => `<template id="${activity}"><div class="chat-activity" data-activity="${activity}">${renderToStaticMarkup(ActivityIcon({ activity }))}<span></span></div></template>`).join("")}
 <script>
-const data=${JSON.stringify(data).replaceAll("<", "\\u003c")};
+const data=${JSON.stringify(data).replaceAll("<", String.raw`\u003c`)};
 const icons=${JSON.stringify(icons)};
 const byId=id=>document.getElementById(id);
 const lang=byId('lang'), buttons=document.querySelectorAll('nav button'), cue=byId('cue'), variant=byId('variant');

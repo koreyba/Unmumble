@@ -9,5 +9,5 @@ export type ChatActivity = typeof chatActivities[number];
 export type ActivityGroup = ChatActivity | "vocabulary" | "progress" | "finishing";
 
 export function isChatActivity(value: unknown): value is ChatActivity {
-  return chatActivities.some(activity => activity === value);
+  return (chatActivities as readonly unknown[]).includes(value);
 }

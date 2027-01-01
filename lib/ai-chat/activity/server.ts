@@ -14,32 +14,10 @@ function toolActivity(name: string | null, input?: Record<string, unknown>): Cha
 function exerciseDetector() {
   let tail = "";
   let state: "intro" | "exercise" | "done" = "intro";
-  return (delta: string, newStep: boolean) => {
-    if (state === "done") return false;
-    // A new step starts on a fresh line. Its opening marker may arrive one byte at a time.
-    if (newStep && state === "intro") tail = "";
-    let text = tail + delta;
-    const fence = "```";
-    if (state === "intro") {
-      const offset = text.indexOf(fence);
-      if (offset < 0) {
-        tail = text.slice(-3);
-        // A split opening marker alone should never flash the writing cue.
-        return text === "\n`" || text === "\n``" ? null : false;
-      }
-      const line = text.slice(offset);
-      const opening = EXERCISE_MARKER + "\n";
-      if (text[offset - 1] !== "\n" || (!opening.startsWith(line) && !line.startsWith(opening))) {
-        state = "done";
-        return false;
-      }
-      if (line.length < opening.length) {
-        tail = "\n" + line;
-        return offset === 1 ? null : false;
-      }
-      state = "exercise";
-      text = line.slice(opening.length - 1);
-    }
+  const fence = "```";
+  const opening = EXERCISE_MARKER + "\n";
+
+  function readBody(text: string) {
     const end = text.indexOf("\n" + fence);
     if (end < 0) {
       tail = text.slice(-3);
@@ -47,6 +25,33 @@ function exerciseDetector() {
     }
     state = "done";
     return !text.slice(end + 4).trim();
+  }
+
+  function readIntro(text: string) {
+    const offset = text.indexOf(fence);
+    if (offset < 0) {
+      tail = text.slice(-3);
+      // A split opening marker alone should never flash the writing cue.
+      return text === "\n`" || text === "\n``" ? null : false;
+    }
+    const line = text.slice(offset);
+    if (text[offset - 1] !== "\n" || (!opening.startsWith(line) && !line.startsWith(opening))) {
+      state = "done";
+      return false;
+    }
+    if (line.length < opening.length) {
+      tail = "\n" + line;
+      return offset === 1 ? null : false;
+    }
+    state = "exercise";
+    return readBody(line.slice(opening.length - 1));
+  }
+
+  return (delta: string, newStep: boolean) => {
+    if (state === "done") return false;
+    if (state === "exercise") return readBody(tail + delta);
+    // Each new step starts on a fresh line, even after prose in the previous step.
+    return readIntro(newStep ? delta : tail + delta);
   };
 }
 

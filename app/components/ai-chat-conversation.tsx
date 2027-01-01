@@ -22,6 +22,12 @@ import { createActivityRotation } from "@/lib/ai-chat/activity/rotation";
 import { ActivityIndicator } from "./ai-chat/activity";
 import { useChatScroll } from "./ai-chat/use-chat-scroll";
 
+// The placeholder and the streamed reply share the same user message.
+function rowKey(message: AiChatUiMessage, previous?: AiChatUiMessage) {
+  if (message.role === "assistant" && previous?.role === "user") return "reply:" + previous.id;
+  return message.role + ":" + message.id;
+}
+
 function generationStatusLabel(cancelling: boolean, status: string, waiting: boolean) {
   if (cancelling) return "chat.stopping";
   if (status === "submitted") return "chat.preparing";
@@ -171,8 +177,6 @@ export function ChatConversation({
             />
           ) : rows.map((message, index) => {
             const previous = rows[index - 1];
-            const rowKey = message.role === "assistant" && previous?.role === "user"
-              ? "reply:" + previous.id : message.role + ":" + message.id;
             const content = aiChatUiMessageText(message);
             const exercise = message.role === "assistant" ? exercises.get(message.id) : null;
             const incoming = message.role === "assistant" && !message.metadata && readExercise(content);
@@ -215,7 +219,7 @@ export function ChatConversation({
             return (
               <article
                 className={`ai-chat-message ${message.role}${openingMessageIds.has(message.id) ? "" : " ai-chat-message-enter"}`}
-                key={rowKey}
+                key={rowKey(message, previous)}
               >
                 <span className="ai-chat-message-role">{message.role === "user" ? t("chat.you") : "Unmumble AI"}</span>
                 {message.role === "user" && isExerciseAnswer(message.id) && <strong>{t("exercise.response")}</strong>}

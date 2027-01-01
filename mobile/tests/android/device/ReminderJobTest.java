@@ -21,6 +21,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.Calendar;
+import java.util.concurrent.TimeUnit;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -53,11 +54,15 @@ public class ReminderJobTest {
     }
 
     private void runCheck(int count, Runnable beforeResponse) throws Exception {
+        runCheck(200, count, beforeResponse);
+    }
+
+    private void runCheck(int status, int count, Runnable beforeResponse) throws Exception {
         try (ServerSocket server = new ServerSocket(8799, 1, InetAddress.getByName("127.0.0.1"))) {
             server.setSoTimeout(10000);
             Calendar now = Calendar.getInstance();
             int minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
-            ReminderJob.configure(context, minute, "en");
+            ReminderJob.configure(context, minute, "en", session.generation());
             int id = state.getInt("job", -1);
             // Bring the real scheduled job forward to the current minute.
             long slot = now.getTimeInMillis();
@@ -74,9 +79,11 @@ public class ReminderJobTest {
                 while (!input.readLine().isEmpty()) { /* drain headers */ }
                 beforeResponse.run();
                 String body = "{\"format\":\"count-v1\",\"dueCount\":" + count + "}";
-                String response = "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: " + body.length() + "\r\n\r\n" + body;
+                String response = "HTTP/1.1 " + status + " Result\r\nConnection: close\r\nContent-Length: " + body.length() + "\r\n\r\n" + body;
                 client.getOutputStream().write(response.getBytes(StandardCharsets.US_ASCII));
             }
+            // Cancellation can drop the pending job while its network callback is still executing.
+            ReminderJob.checks.submit(() -> {}).get(5, TimeUnit.SECONDS);
             for (int i = 0; i < 100 && jobs.getPendingJob(id) != null; i++) Thread.sleep(50);
             assertNull(jobs.getPendingJob(id));
         }
@@ -106,6 +113,13 @@ public class ReminderJobTest {
         assertEquals(0, notifications.getActiveNotifications().length);
     }
 
+    @Test public void expiredSessionStopsFurtherReminders() throws Exception {
+        runCheck(401, 3, () -> {});
+        assertFalse(state.getBoolean("enabled", false));
+        assertTrue(jobs.getAllPendingJobs().isEmpty());
+        assertEquals(0, notifications.getActiveNotifications().length);
+    }
+
     @Test public void openingTheAppDuringTheRequestSuppressesTheAlert() throws Exception {
         try {
             runCheck(3, () -> ReminderJob.setForeground(context, true));
@@ -120,7 +134,7 @@ public class ReminderJobTest {
     @Test public void onlyRestoreMissingWorkAfterOptIn() {
         ReminderJob.restoreIfMissing(context);
         assertTrue(jobs.getAllPendingJobs().isEmpty());
-        ReminderJob.configure(context, 487, "en");
+        ReminderJob.configure(context, 487, "en", session.generation());
         jobs.cancel(state.getInt("job", -1));
         ReminderJob.restoreIfMissing(context);
         assertEquals(1, jobs.getAllPendingJobs().size());
@@ -129,8 +143,10 @@ public class ReminderJobTest {
     }
 
     @Test public void accountReplacementCancelsPendingWork() throws Exception {
-        ReminderJob.configure(context, 0, "en");
+        int generation = session.generation();
+        ReminderJob.configure(context, 0, "en", generation);
         session.save("localTestAccountNoExternalServiceIsCalled02");
+        assertThrows(IllegalStateException.class, () -> ReminderJob.configure(context, 0, "en", generation));
         assertFalse(state.getBoolean("enabled", false));
         assertTrue(jobs.getAllPendingJobs().isEmpty());
     }

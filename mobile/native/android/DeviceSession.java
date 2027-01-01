@@ -34,6 +34,9 @@ final class DeviceSession {
         return generator.generateKey();
     }
 
+    // A non-secret generation lets a pending permission dialog detect a change of account.
+    int generation() { return storage.getInt("generation", 0); }
+
     String read() {
         String data = storage.getString("value", null);
         if (data == null) return "";
@@ -55,14 +58,16 @@ final class DeviceSession {
             Base64.encodeToString(cipher.doFinal(value.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
         synchronized (ReminderJob.class) {
             ReminderJob.disable(context);
-            if (!storage.edit().putString("value", encoded).commit()) throw new IllegalStateException();
+            if (!storage.edit().putString("value", encoded).putInt("generation", generation() + 1).commit()) {
+                throw new IllegalStateException();
+            }
         }
     }
 
     void clear() {
         synchronized (ReminderJob.class) {
             ReminderJob.disable(context);
-            storage.edit().clear().apply();
+            storage.edit().clear().putInt("generation", generation() + 1).apply();
         }
     }
 }

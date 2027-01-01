@@ -9,10 +9,12 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.net.Uri;
 import android.os.PersistableBundle;
-import com.getcapacitor.JSObject;
 import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import okhttp3.Call;
+import okhttp3.Response;
 import org.json.JSONObject;
 
 public final class ReminderJob extends JobService {
@@ -21,7 +23,9 @@ public final class ReminderJob extends JobService {
     // A check is invalid as soon as the user opens the app or changes settings/session.
     private static long revision;
     private static boolean foreground;
+    static final ExecutorService checks = Executors.newSingleThreadExecutor();
     private JobParameters running;
+    private Call request;
 
     static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences("review-reminders", MODE_PRIVATE);
@@ -68,8 +72,9 @@ public final class ReminderJob extends JobService {
         return true;
     }
 
-    static synchronized void configure(Context context, int minute, String language) {
-        if (new DeviceSession(context).read().isEmpty()) throw new IllegalStateException("Sign in first");
+    static synchronized void configure(Context context, int minute, String language, int generation) {
+        DeviceSession session = new DeviceSession(context);
+        if (session.generation() != generation || session.read().isEmpty()) throw new IllegalStateException("Session changed");
         if (!schedule(context, minute, true)) throw new IllegalStateException("Schedule failed");
         // The bridge runs off the UI thread. Flush the schedule before acknowledging the toggle.
         if (!prefs(context).edit().putString("language", language).commit()) {
@@ -116,11 +121,12 @@ public final class ReminderJob extends JobService {
                 jobFinished(params, true);
                 return true;
             }
+            ReminderNotification.cancel(this);
             if (!eligible(slot, zone)) return false;
             running = params;
             started = revision;
         }
-        new Thread(() -> check(params, slot, zone, started), "review-reminder").start();
+        checks.execute(() -> check(params, slot, zone, started));
         return true;
     }
 
@@ -129,17 +135,22 @@ public final class ReminderJob extends JobService {
             AccountApi api = new AccountApi(this);
             String token = api.account();
             if (token.isEmpty()) return;
-            String path = "/api/practice-memory?practiceBoard=count-v1&timeZone=" + Uri.encode(zone.getID());
-            JSObject response = api.request("GET", path, null, token);
-            int status = response.getInt("status");
-            if (status == 401) {
-                synchronized (ReminderJob.class) {
-                    if (running == params && started == revision) disable(this);
-                }
-                return;
+            Call call = api.reviewCount(zone.getID(), token);
+            synchronized (ReminderJob.class) {
+                if (running != params || revision != started) return;
+                request = call;
             }
-            if (status != 200) return;
-            JSONObject body = new JSONObject(response.getString("body"));
+            JSONObject body;
+            try (Response response = call.execute()) {
+                if (response.code() == 401) {
+                    synchronized (ReminderJob.class) {
+                        if (running == params && started == revision) disable(this);
+                    }
+                    return;
+                }
+                if (response.code() != 200) return;
+                body = new JSONObject(response.body().string());
+            }
             if (!"count-v1".equals(body.optString("format"))) return;
             if (!(body.opt("dueCount") instanceof Integer count) || count < 1) return;
             SharedPreferences state = prefs(this);
@@ -155,6 +166,7 @@ public final class ReminderJob extends JobService {
             synchronized (ReminderJob.class) {
                 if (running == params) {
                     running = null;
+                    request = null;
                     jobFinished(params, false);
                 }
             }
@@ -164,7 +176,11 @@ public final class ReminderJob extends JobService {
     @Override public boolean onStopJob(JobParameters params) {
         synchronized (ReminderJob.class) {
             // Android can deliver a new JobParameters instance for the stop callback.
-            if (running != null && running.getJobId() == params.getJobId()) running = null;
+            if (running != null && running.getJobId() == params.getJobId()) {
+                running = null;
+                if (request != null) request.cancel();
+                request = null;
+            }
         }
         return false;
     }

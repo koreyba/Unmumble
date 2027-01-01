@@ -23,14 +23,17 @@ public final class ReminderPlugin extends Plugin {
     @Override protected void handleOnStop() { ReminderJob.setForeground(getContext(), false); }
 
     private boolean canPrompt() {
-        return ReminderNotification.permissionRequired(getContext())
+        return !ReminderJob.prefs(getContext()).getBoolean("enabled", false)
+            && ReminderNotification.permissionRequired(getContext())
             && getPermissionState("notifications") == PermissionState.PROMPT;
     }
 
     @PluginMethod public void read(PluginCall call) {
         SharedPreferences state = ReminderJob.prefs(getContext());
+        DeviceSession session = new DeviceSession(getContext());
         call.resolve(new JSObject()
-            .put("signedIn", !new DeviceSession(getContext()).read().isEmpty())
+            .put("generation", session.generation())
+            .put("signedIn", !session.read().isEmpty())
             .put("enabled", state.getBoolean("enabled", false))
             .put("minute", state.getInt("minute", ReminderSchedule.DEFAULT_MINUTE))
             .put("blocked", !ReminderNotification.allowed(getContext()) && !canPrompt()));
@@ -60,7 +63,8 @@ public final class ReminderPlugin extends Plugin {
     private void enable(PluginCall call) {
         try {
             if (ReminderNotification.allowed(getContext())) {
-                ReminderJob.configure(getContext(), call.getInt("minute", -1), call.getString("language", "en"));
+                ReminderJob.configure(getContext(), call.getInt("minute", -1), call.getString("language", "en"),
+                    call.getInt("generation", -1));
             }
             read(call);
         } catch (Exception error) {

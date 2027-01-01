@@ -10,8 +10,10 @@ export function useWorkspaceEntry(practice: boolean, replay: boolean) {
     let active = true;
     void accountSession().then(async user => {
       if (!active) return;
-      // A login that resumes a pending save must finish that action first.
-      const eligible = practice && user && !new URLSearchParams(location.search).has("save");
+      // Finish the requested action first. The tour stays pending for the next ordinary visit.
+      const params = new URLSearchParams(location.search);
+      const reminder = params.get("tab") === "review" && params.get("from") === "reminder";
+      const eligible = practice && user && !params.has("save") && !reminder;
       const tour = Boolean(eligible && (replay || await needsTour("practice", user.id)));
       if (active) setEntry({ user, tour });
     });

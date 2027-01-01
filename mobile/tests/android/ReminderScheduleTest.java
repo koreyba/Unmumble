@@ -50,6 +50,20 @@ public class ReminderScheduleTest {
         assertEquals(at("2027-11-01T01:30:00Z"), reminder.next(second));
     }
 
+    @Test public void expiryRespectsLocalMidnight() {
+        assertEquals(2 * ReminderSchedule.WINDOW, ReminderSchedule.lifetime(
+            at("2027-01-01T10:00:00Z"), TimeZone.getTimeZone("UTC")));
+        assertEquals(600000L, ReminderSchedule.lifetime(
+            at("2027-01-01T22:50:00Z"), TimeZone.getTimeZone("Europe/Zagreb")));
+    }
+
+    @Test public void goingBackAcrossMidnightDoesNotResetTheLimit() {
+        ReminderSchedule reminder = schedule(19, 0, "UTC");
+        long yesterday = at("2027-01-01T19:00:00Z");
+        long today = reminder.next(yesterday);
+        assertFalse(reminder.canPost(yesterday, yesterday, reminder.day(today)));
+    }
+
     @Test(expected = IllegalArgumentException.class) public void rejectsInvalidMinutes() {
         schedule(24, 0, "UTC");
     }

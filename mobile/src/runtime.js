@@ -48,10 +48,12 @@ if (Capacitor.isNativePlatform()) {
     if (Capacitor.isPluginAvailable("ReviewReminders")) {
       const reminders = registerPlugin("ReviewReminders");
       window.unmumbleReminders = reminders;
-      window.addEventListener("unmumble-language", () => {
+      const syncLanguage = () => {
         const state = window.unmumbleLanguage?.state;
         if (state && !state.awaitingCatalog) void reminders.setLanguage({ language: state.lang }).catch(() => {});
-      });
+      };
+      window.addEventListener("unmumble-language", syncLanguage);
+      syncLanguage();
     }
     void App.addListener("backButton", ({ canGoBack }) => {
       if (canGoBack) history.back();

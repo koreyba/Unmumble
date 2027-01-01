@@ -5,6 +5,7 @@ import com.getcapacitor.JSObject;
 import java.io.IOException;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import okhttp3.Call;
 import okhttp3.ConnectionPool;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
@@ -45,12 +46,22 @@ final class AccountApi {
         return request(method, path, data, token, null);
     }
 
-    JSObject request(String method, String path, String data, String token, Consumer<String> onLine) throws Exception {
+    private Request.Builder authenticatedRequest(String path, String token) {
         if (!path.startsWith("/api/") || path.contains("\\") || path.contains("..")
             || path.contains("#") || path.startsWith("/api/mobile/")) throw new IllegalArgumentException();
         Request.Builder builder = new Request.Builder().url(origin + path);
         if (!token.isEmpty()) builder.header("Cookie", "__Host-unmumble_session=" + token);
         builder.header("Origin", origin);
+        return builder;
+    }
+
+    Call reviewCount(String zone, String token) {
+        String path = "/api/practice-memory?practiceBoard=count-v1&timeZone=" + android.net.Uri.encode(zone);
+        return reads.newCall(authenticatedRequest(path, token).build());
+    }
+
+    JSObject request(String method, String path, String data, String token, Consumer<String> onLine) throws Exception {
+        Request.Builder builder = authenticatedRequest(path, token);
         boolean stream = onLine != null && method.equals("POST") && path.matches("/api/ai/chats/[^/?]+/messages");
         if (stream) builder.header("Accept", "text/event-stream");
         RequestBody body = data == null ? null : RequestBody.create(data, JSON);

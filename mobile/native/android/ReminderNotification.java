@@ -1,9 +1,11 @@
 package online.unmumble.app;
 
 import android.Manifest;
+import android.app.AlarmManager;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -15,9 +17,10 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.stream.Collectors;
+import java.util.TimeZone;
 import org.json.JSONObject;
 
-final class ReminderNotification {
+public final class ReminderNotification {
     private static final String CHANNEL = "reviews";
     private static final int ID = 731;
 
@@ -48,6 +51,11 @@ final class ReminderNotification {
                 .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL);
         }
         return new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.getPackageName());
+    }
+
+    // Android 7 ignores NotificationCompat.setTimeoutAfter. Clear it without waking the device.
+    public static final class Expire extends BroadcastReceiver {
+        @Override public void onReceive(Context context, Intent intent) { cancel(context); }
     }
 
     static void cancel(Context context) {
@@ -85,15 +93,23 @@ final class ReminderNotification {
         if (count < 1) return;
         String title = labels.getString("reminder.reviewTitle");
         String body = labels.getString("reminder.count").replace("{count}", String.valueOf(count));
+        long now = System.currentTimeMillis();
+        long lifetime = ReminderSchedule.lifetime(now, TimeZone.getDefault());
         NotificationCompat.Builder notification = new NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_reminder)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentTitle(title).setContentText(body)
-            .setContentIntent(open("/practice?tab=review"))
+            .setContentIntent(open("/practice?tab=review&from=reminder"))
             .addAction(R.drawable.ic_reminder, labels.getString("nav.settings"), open("/settings?section=notifications"))
-            .setAutoCancel(true).setOnlyAlertOnce(true).setTimeoutAfter(2 * ReminderSchedule.WINDOW);
-        if (allowed(context)) context.getSystemService(NotificationManager.class).notify(ID, notification.build());
+            .setAutoCancel(true).setOnlyAlertOnce(true).setTimeoutAfter(lifetime);
+        if (!allowed(context)) return;
+        context.getSystemService(NotificationManager.class).notify(ID, notification.build());
+        if (Build.VERSION.SDK_INT < 26) {
+            PendingIntent expire = PendingIntent.getBroadcast(context, ID,
+                new Intent(context, Expire.class), PendingIntent.FLAG_IMMUTABLE);
+            context.getSystemService(AlarmManager.class).set(AlarmManager.RTC, now + lifetime, expire);
+        }
     }
 }

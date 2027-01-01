@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useInterfaceLanguage, useTranslate } from "@/app/components/interface-language";
 import { SiteNavigation } from "@/app/components/site-navigation";
 import { Button, ButtonLink, Card, Field, Skeleton, Switch, TextInput } from "@/app/components/ui";
-import { signInHref } from "@/lib/client-session";
+import { readAccountSession, signInHref } from "@/lib/client-session";
 
-type Settings = { enabled: boolean; blocked: boolean; signedIn: boolean; minute: number };
+type Settings = { enabled: boolean; blocked: boolean; signedIn: boolean; minute: number; generation: number };
 
 interface ReminderBridge {
   read(): Promise<Settings>;
-  save(input: { enabled: boolean; minute: number; language: string }): Promise<Settings>;
+  save(input: { enabled: boolean; minute: number; language: string; generation: number }): Promise<Settings>;
   openSettings(): Promise<void>;
 }
 
@@ -27,35 +27,49 @@ export function NotificationSettings({ bridge }: Readonly<{ bridge: ReminderBrid
   const language = useInterfaceLanguage()?.lang ?? "en";
   const [settings, setSettings] = useState<Settings>();
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<"read" | "save">();
+  const [retry, setRetry] = useState(0);
+  const revision = useRef(0);
 
   useEffect(() => {
-    let revision = 0;
+    let active = true;
     function refresh() {
-      if (document.hidden || saving) return;
-      const request = ++revision;
+      if (document.hidden) return;
+      const request = ++revision.current;
       void bridge.read().then(value => {
-        if (request === revision) setSettings(value);
+        if (!active || request !== revision.current) return;
+        setSettings(value);
+        setError(previous => previous === "read" ? undefined : previous);
       }).catch(() => {
-        if (request === revision) setError(true);
+        if (active && request === revision.current) setError("read");
       });
     }
     refresh();
     document.addEventListener("visibilitychange", refresh);
     return () => {
-      revision++;
+      active = false;
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [bridge, saving]);
+  }, [bridge, retry]);
 
   async function save(enabled: boolean, minute: number) {
+    if (!settings) return;
     setSaving(true);
-    setError(false);
+    setError(undefined);
     try {
-      setSettings(await bridge.save({ enabled, minute, language }));
+      // Only a new opt-in needs a live account. Turning reminders off must work offline.
+      if (enabled && !settings.enabled) {
+        const account = await readAccountSession();
+        if (!account || account.id.startsWith("demo:")) {
+          setSettings({ ...settings, signedIn: false });
+          return;
+        }
+      }
+      setSettings(await bridge.save({ enabled, minute, language, generation: settings.generation }));
     } catch {
-      setError(true);
+      setError("save");
     } finally {
+      revision.current++;
       setSaving(false);
     }
   }
@@ -89,11 +103,12 @@ export function NotificationSettings({ bridge }: Readonly<{ bridge: ReminderBrid
           </Field>
           {settings.blocked && <div className="settings-line">
             <p role="status">{t("reminder.blocked")}</p>
-            <Button onClick={() => void bridge.openSettings().catch(() => setError(true))}>{t("reminder.android")}</Button>
+            <Button onClick={() => void bridge.openSettings().catch(() => setError("save"))}>{t("reminder.android")}</Button>
           </div>}
         </>}
       </Card>}
       {error && <p role="alert">{t("reminder.error")}</p>}
+      {error === "read" && <Button onClick={() => setRetry(value => value + 1)}>{t("repeat.retry")}</Button>}
     </main>
   </>;
 }

@@ -29,7 +29,7 @@ const drawings = {
   exercise: <>
     <path d="M7.45 3h9.1m-7.3 0v6.2L3.53 18a1.95 1.95 0 0 0 1.64 3h13.66a1.95 1.95 0 0 0 1.64-3l-5.72-8.8V3" />
     <path className="accent liquid" d="M8.3 15.52c2.51-2.13 4.89 2.15 7.4 0" />
-    <circle className="accent bubble" cx="12" cy="11.64" r=".55" />
+    <circle className="accent bubble" cx="12" cy="11.64" r=".8" />
   </>,
   checking: <>
     <path d="M18.5 9.32V4.9a2 2 0 0 0-2-2H6.28a2 2 0 0 0-2 2v14.2a2 2 0 0 0 2 2h7.3M8.1 7.38h6.6M8.1 11.3h3.45" />
@@ -37,7 +37,7 @@ const drawings = {
   </>,
   writing: <>
     <path className="pencil" d="m3.45 18.56 1.22-4.83L15.28 3.12a2.54 2.54 0 0 1 3.6 3.6L8.27 17.33Zm9.63-13.24 3.6 3.6" />
-    <path className="accent ink" d="M3.3 21.12c5.59-2.31 11.7 1.71 17.38-.63" />
+    <path className="accent ink" pathLength="1" d="M3.3 21.12c5.59-2.31 11.7 1.71 17.38-.63" />
   </>,
   finishing: <>
     <path d="M10.06 4.94c.94 5.04 2.4 6.75 7.46 8.25-5.06 1.39-6.52 3.29-7.46 8.26-.96-4.97-2.5-6.87-7.52-8.26 5.02-1.5 6.56-3.21 7.52-8.25Z" />
@@ -48,7 +48,7 @@ const drawings = {
 export function ActivityIcon({ activity }: Readonly<{ activity: ActivityGroup }>) {
   return (
     <svg className="chat-activity-icon" data-icon={activity} aria-hidden="true" focusable="false"
-      width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
       {drawings[activity]}
     </svg>

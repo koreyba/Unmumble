@@ -8,7 +8,7 @@ import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
 
 test.use({ serviceWorkers: "block" });
 
-async function open(page: Page, holdStart = false, nativeLanguage?: string) {
+async function open(page: Page, holdStart = false, nativeLanguage?: string, waitForCaption = true) {
   let detail = chatDetail([]);
   await mockAuthenticatedChat(page, () => detail, false, nativeLanguage);
   await page.addInitScript(hold => {
@@ -43,7 +43,8 @@ async function open(page: Page, holdStart = false, nativeLanguage?: string) {
   await page.locator(".ai-chat-composer textarea").fill("Give me some practice.");
   await page.locator(".ai-chat-send").click();
   const cue = page.locator(".chat-activity");
-  await expect(cue).toHaveAttribute("data-activity", "waiting");
+  if (waitForCaption) await expect(cue).toHaveAttribute("data-activity", "waiting");
+  else await expect(cue).toBeAttached();
   return {
     cue, send,
     phase: (data: string) => send({ type: "data-activity", data, transient: true }),
@@ -67,6 +68,21 @@ async function openWithClock(page: Page, holdStart = false) {
 test("activity follows the stream even after visible prose, then disappears from history", async ({ page }) => {
   const { cue, send, phase, save } = await openWithClock(page, true);
   const profile = await cue.locator("svg").elementHandle();
+  const movement = await cue.locator("svg").evaluate(svg => {
+    const animations = svg.getAnimations({ subtree: true });
+    const sample = (ms: number) => {
+      for (const animation of animations) {
+        animation.pause();
+        animation.currentTime = ms;
+      }
+      return svg.querySelector(".scratch")!.getBoundingClientRect();
+    };
+    const start = sample(0);
+    const end = sample(380);
+    for (const animation of animations) animation.play();
+    return Math.hypot(end.x - start.x, end.y - start.y);
+  });
+  expect(movement).toBeGreaterThan(2);
   await send({ type: "start", messageId: "reply" });
   await phase("waiting");
   await send({ type: "text-start", id: "text-1" });
@@ -211,6 +227,49 @@ test("each phase draws its own captions every five seconds with a stable accessi
   const held = await cue.innerText();
   await page.clock.runFor(9000);
   await expect(cue).toHaveText(held);
+});
+
+test("a delayed catalog starts the first visible caption on the latest phase", async ({ page }) => {
+  const release = Promise.withResolvers<void>();
+  await page.route("**/locales/uk.json", async route => {
+    await release.promise;
+    await route.fulfill({ json: uk });
+  });
+  const { cue, phase, send } = await open(page, false, "uk", false);
+  await phase("writing");
+  await send({ type: "text-start", id: "text" });
+  await send({ type: "text-delta", id: "text", delta: "Try this." });
+  await phase("exercise");
+  await expect(page.locator('[data-chat-message-id="reply"]')).toHaveText("Try this.");
+  await expect(page.locator(".chat-activity-label")).toHaveCount(0);
+  await expect(cue).toHaveText("");
+  release.resolve();
+  await expect(cue).not.toHaveText("");
+  expect(activityCopy.exercise.map(key => uk[key])).toContain(await cue.innerText());
+  await expect(page.locator(".chat-activity-label")).toHaveText(uk[activityLabels.exercise]);
+});
+
+test("a turn started in the background only draws a caption when visible", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(document, "hidden", { configurable: true, value: true }));
+  const { cue, phase } = await open(page, false, undefined, false);
+  await phase("tool");
+  await expect(cue).toHaveText("");
+  await page.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: false });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(cue).not.toHaveText("");
+  expect(activityCopy.tool.map(key => en[key])).toContain(await cue.innerText());
+});
+
+test("a missing description in an older catalog uses the correct screen reader language", async ({ page }) => {
+  const partial: Record<string, string> = { ...uk };
+  delete partial[activityLabels.waiting];
+  await page.route("**/locales/uk.json", route => route.fulfill({ json: partial }));
+  const { cue } = await open(page, false, "uk");
+  await expect(cue).toHaveAttribute("lang", "uk");
+  await expect(page.locator(".chat-activity-label")).toHaveText(en[activityLabels.waiting]);
+  await expect(page.locator(".chat-activity-label")).toHaveAttribute("lang", "en");
 });
 
 test("native captions and exercise drafts use the account language even in an older chat", async ({ page }) => {

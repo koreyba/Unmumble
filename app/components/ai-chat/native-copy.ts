@@ -3,14 +3,14 @@ import { matchCatalog } from "@/lib/catalog-language";
 import english from "@/locales/en.json";
 import { useInterfaceLanguage, useTranslate } from "../interface-language";
 
-type Copy = { lang?: string; loading: boolean; t: (id: string) => string };
+type Copy = { loading: boolean; message: (id: string) => { lang?: string; text: string } };
 type Catalog = Record<string, unknown>;
 
 function isCatalog(value: unknown): value is Catalog {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
 }
 const englishCopy: Copy = {
-  lang: "en", loading: false, t: id => english[id as keyof typeof english] ?? id,
+  loading: false, message: id => ({ lang: "en", text: english[id as keyof typeof english] ?? id }),
 };
 export const ChatCopy = createContext<Copy>(englishCopy);
 
@@ -46,10 +46,13 @@ export function useChatCopy(nativeLanguage?: string): Copy {
   return useMemo(() => {
     if (lang === "en") return englishCopy;
     const catalog = load && loaded?.lang === load ? loaded.catalog : null;
-    if (!catalog) return { lang: ui?.lang, t, loading: Boolean(load && loaded?.lang !== load) };
-    return { lang, loading: false, t: (id: string) => {
-      const value = catalog[id];
-      return typeof value === "string" && value.trim() ? value : t(id);
-    } };
+    return {
+      loading: Boolean(load && loaded?.lang !== load),
+      message: (id: string) => {
+        const value = catalog?.[id];
+        return typeof value === "string" && value.trim()
+          ? { lang, text: value } : { lang: ui?.lang, text: t(id) };
+      },
+    };
   }, [lang, load, loaded, ui?.lang, t]);
 }

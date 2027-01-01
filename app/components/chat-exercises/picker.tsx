@@ -28,7 +28,7 @@ export function ExercisePicker({ hasExercise, draft, disabled, insert }: Readonl
         subtitle={t("exercise.pickerHelp")} onClose={() => setOpen(false)}>
         <div className="ai-chat-sheet-menu exercise-menu">
           {choices.map(id => {
-            const prompt = copy.t("exercise.ask." + id) + (draft || id === "revise" ? "\n" + draft : "");
+            const prompt = copy.message("exercise.ask." + id).text + (draft || id === "revise" ? "\n" + draft : "");
             const icon = id === "suggest" ? <SparkleIcon size={18} /> : id === "revise" ? <PencilIcon /> : <ExerciseIcon template={id} />;
             return (
               <Button key={id} block icon={icon} variant={id === "revise" || id === "suggest" ? "soft" : "ghost"}

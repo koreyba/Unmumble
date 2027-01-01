@@ -26,7 +26,7 @@ Run `npm ci`, then `node scripts/preview-chat-activity.mjs`. Open the generated 
 
 ## Integration Points
 
-[Service](../../../lib/ai-chat/service.ts) creates one reporter for a live attempt. [Public stream](../../../lib/ai-chat/generation/public-stream.ts) attaches it after the assistant start part and disconnects it on every terminal path. [Conversation](../../../app/components/ai-chat-conversation.tsx) places the cue under the active message. The [mobile transport](../../../mobile/src/transport.js) already forwards SSE lines.
+[Service](../../../lib/ai-chat/service.ts) creates one reporter for a live attempt. [Public stream](../../../lib/ai-chat/generation/public-stream.ts) attaches it after the assistant start part and disconnects it on every terminal path. [Conversation](../../../app/components/ai-chat-conversation.tsx) binds the cue to the current user message ID, even when the SDK publishes its status before the message list. The [mobile refresh handler](../../../mobile/src/pull-to-refresh.js) checks the conversation’s busy attribute independently of the visible status. The [mobile transport](../../../mobile/src/transport.js) already forwards SSE lines.
 
 [Chat copy](../../../app/components/ai-chat/native-copy.ts) uses the current native language for activity and `exercise.ask.*` only. Fetch the regional catalog from the registered list alongside chat detail when needed. The picker waits for the localized prompt before insertion and applies the size limit to that prompt plus the original draft. Buttons remain in the interface language.
 

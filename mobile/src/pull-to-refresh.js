@@ -4,7 +4,7 @@ const threshold = 96;
 const interruptions = [
   "dialog[open]", '[aria-modal="true"]', "[data-dragging]", ".practice-undo",
   ".practice-tour", ".trainer-tour:not([hidden])",
-  ".ai-chat-generation-status.busy", ".ai-chat-composer-field.has-draft",
+  ".ai-chat-conversation[data-turn-busy]", ".ai-chat-composer-field.has-draft",
 ].join(", ");
 
 function blocked() {

@@ -14,8 +14,10 @@ function toolActivity(name: string | null, input?: Record<string, unknown>): Cha
 function exerciseDetector() {
   let tail = "";
   let state: "intro" | "exercise" | "done" = "intro";
-  return (delta: string) => {
+  return (delta: string, newStep: boolean) => {
     if (state === "done") return false;
+    // A new step starts on a fresh line. Its opening marker may arrive one byte at a time.
+    if (newStep && state === "intro") tail = "";
     let text = tail + delta;
     const fence = "```";
     if (state === "intro") {
@@ -78,7 +80,7 @@ export function createChatActivity(feedback: boolean) {
       publish();
     },
     reasoning(active: boolean) {
-      if (feedback || phase === "exercise") return;
+      if (feedback || phase === "exercise" || (!active && phase !== "thinking")) return;
       phase = active ? "thinking" : "waiting";
       publish();
     },
@@ -93,8 +95,8 @@ export function createChatActivity(feedback: boolean) {
       const text = firstText ? delta.trimStart() : delta;
       if (!text) return;
       const normalized = (firstText ? "\n" : "") + text.replace(/\r\n?/gu, "\n");
+      const exercise = inExercise(normalized, firstText);
       firstText = false;
-      const exercise = inExercise(normalized);
       if (exercise === null) return;
       if (exercise) phase = "exercise";
       else if (text.trim()) phase = "writing";

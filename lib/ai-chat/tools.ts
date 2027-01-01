@@ -131,6 +131,8 @@ export function createAiChatTools(
         abortSignal?.throwIfAborted();
         if (editing || ++calls > AI_CHAT_MAX_TOOL_CALLS_PER_TURN) return reject("No further reads available.");
         editing = true;
+        onTool?.("read_last_exercise");
+        onTool?.(null);
         return {ok:true, source:exerciseSource};
       },
     });

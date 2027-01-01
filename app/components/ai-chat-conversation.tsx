@@ -125,7 +125,8 @@ export function ChatConversation({
   });
 
   return (
-    <section className="ai-chat-conversation" aria-label={t("chat.conversation", { title: chat.title })}>
+    <section className="ai-chat-conversation" data-turn-busy={turnBusy || undefined}
+      aria-label={t("chat.conversation", { title: chat.title })}>
       <header className="ai-chat-conversation-header">
         <Button
           aria-controls="ai-chat-sidebar"
@@ -177,7 +178,9 @@ export function ChatConversation({
             const incoming = message.role === "assistant" && !message.metadata && readExercise(content);
             const text = exercise?.intro ?? (incoming ? incoming.intro : content);
             const failed = message.metadata?.status === "failed";
-            const liveIndicator = message.role === "assistant" && message === rows.at(-1) && !failed && indicator;
+            // The SDK can publish "submitted" before the throttled list includes this turn.
+            const liveIndicator = message.role === "assistant" && message === rows.at(-1) && !failed
+              && previous?.role === "user" && previous.id === activeTurnId && indicator;
             let body: ReactNode = null;
             if (text) {
               body = (

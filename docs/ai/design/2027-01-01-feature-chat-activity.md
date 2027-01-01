@@ -28,20 +28,20 @@ The profile is the default from Send until the reply ends. A recognized action t
 
 | Phase | Evidence | Motion |
 | --- | --- | --- |
-| `waiting` | Send, gaps, unclassified work, ordinary tool calls and a stream with no activity events | Two coral strokes move behind a profile |
-| `thinking` | Optional reasoning start, until the boundary ends or text starts | Two rays brighten beside a light bulb |
+| `waiting` | Send, gaps, unclassified work, ordinary tool calls and a stream with no activity events | The head tilts as two coral strokes scratch behind it |
+| `thinking` | Optional reasoning start, until the boundary ends or text starts | The bulb lifts as two rays extend |
 | `tool` | The runner starts an import with missing translations or more than one batch of valid phrases | A hammer taps twice above two short marks |
-| `exercise` | The first code fence opens with the exact exercise marker on its own line | A bubble rises above a ripple in a flask |
-| `checking` | The saved turn is an exercise submission awaiting feedback. This is the request type, with no separate grading signal. | A check mark extends across the corner of a page |
-| `writing` | Nonblank reply text or prose after an exercise | A pencil moves above a coral underline |
+| `exercise` | The first code fence opens with the exact exercise marker on its own line | A bubble rises through the neck while the liquid rocks |
+| `checking` | The saved turn is an exercise submission awaiting feedback. This is the request type, with no separate grading signal. | A check is drawn as the page lifts and settles |
+| `writing` | Nonblank reply text or prose after an exercise | The pencil traces a coral underline and lifts |
 
-Use a 24-unit grid, a 1.5-unit rounded stroke, the interface ink color and one coral accent. The chat renders each SVG at 26 pixels. Keep the outline legible throughout the loop and the full drawing visible with reduced motion. “Scratching my head…” always uses the profile, including when it appears during `thinking`. The phase stays the same.
+Use a 24-unit grid, a 1.5-unit rounded stroke, the interface ink color and a 1.7-unit coral accent. The chat renders each SVG at 28 pixels. All six gestures loop in 1.8 seconds so each one fits inside the two-second minimum. Keep the outline legible throughout the loop and the full drawing visible with reduced motion. “Scratching my head…” always uses the profile, including when it appears during `thinking`. The phase stays the same.
 
 ## Copy and timing
 
 Use the account’s current native language for activity captions, accessible descriptions and editable exercise requests. Keep controls and picker labels in the interface language. Preserve the learner’s draft verbatim. Existing conversations keep their original explanation language. The caption stays outside the selectable English reply. The [103 approved lines](#approved-copy) are grouped by their actual action in the [copy registry](../../../lib/ai-chat/activity/copy.ts). Other released languages use the same IDs in their own catalogs.
 
-Each open conversation has six independent shuffled lists. Only a caption that reaches the screen consumes an entry. Returning to a phase takes the next unused line, including on the next turn. Exhausting a list reshuffles it without repeating the last line at the boundary. Opening another chat or reloading starts fresh. Nothing is written to storage.
+Each open conversation has six independent shuffled lists. Only a caption that reaches the screen consumes an entry. Before the native catalog is ready or when starting in the background, defer the first draw until the current action can be displayed. Returning to a phase takes the next unused line, including on the next turn. Exhausting a list reshuffles it without repeating the last line at the boundary. Opening another chat or reloading starts fresh. Nothing is written to storage.
 
 Keep each displayed caption and its icon together for at least two visible seconds during a live turn. Only the latest activity matters. If several changes arrive in that window, show the current one at the deadline. Returning to the displayed action cancels a pending change without restarting the clock. After the minimum, a new activity appears immediately.
 
@@ -69,13 +69,13 @@ For example, listing cards, reading stats, importing 11 cards, reading examples 
 
 The existing chat list GET returns the account’s current `nativeLanguage` independently of dictation. The [chat copy hook](../../../app/components/ai-chat/native-copy.ts) resolves regional tags against the shipped catalogs. It reuses the active interface catalog or bundled English. Other supported languages need at most one static catalog load for the current preference while the workspace stays open. Mobile bundles these files. Unsupported languages, unavailable catalogs and missing keys fall back to the interface.
 
-A live message POST uses the existing SSE connection. Each change adds one transient AI SDK data part with the [public code](../../../lib/ai-chat/activity/contract.ts) as its only payload.
+A live message POST uses the existing SSE connection. The server signals changes in transient AI SDK data parts with the [public code](../../../lib/ai-chat/activity/contract.ts) as its only payload.
 
 ```json
 {"type":"data-activity","data":"exercise","transient":true}
 ```
 
-The client ignores unknown codes. Activities have no message ID, durable history, prompt entry or replay. The connection scopes each event to its current attempt. The [transport](../../../app/components/ai-chat/use-turn-transport.ts) clears local state on finish and error. Cancellation suppresses the cue immediately. A reopened pending chat shows the existing waiting UI until canonical recovery.
+When the consumer is slow, keep only the latest pending hint. Response chunks stay ordered and complete. The client ignores unknown codes. Activities have no message ID, durable history, prompt entry or replay. The connection scopes each event to its current attempt. The [transport](../../../app/components/ai-chat/use-turn-transport.ts) clears local state on finish and error. Cancellation suppresses the cue immediately. A reopened pending chat shows the existing waiting UI until canonical recovery.
 
 ## Non-Functional Requirements
 

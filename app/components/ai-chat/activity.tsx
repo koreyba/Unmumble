@@ -1,6 +1,6 @@
 import { useContext, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { ChatActivity } from "@/lib/ai-chat/activity/contract";
-import { activityCopy, activityIconFor, activityLabels } from "@/lib/ai-chat/activity/copy";
+import { activityCopy, activityIconFor, activityLabels, type ActivityPhrase } from "@/lib/ai-chat/activity/copy";
 import { captionDelay, type ActivityRotation } from "@/lib/ai-chat/activity/rotation";
 import { ActivityIcon } from "./activity-icon";
 import { ChatCopy } from "./native-copy";
@@ -9,24 +9,24 @@ export function ActivityIndicator({ activity, rotation }: Readonly<{
   activity: ChatActivity;
   rotation: ActivityRotation;
 }>) {
-  const { t, lang, loading } = useContext(ChatCopy);
-  const [shown, setShown] = useState(() => ({ phase: activity, phrase: rotation(activity).peek() }));
+  const { message, loading } = useContext(ChatCopy);
+  const [shown, setShown] = useState<{ phase: ChatActivity; phrase: ActivityPhrase } | null>(null);
   const started = useRef(0);
   const hiddenAt = useRef<number | null>(null);
-  const pending = activity !== shown.phase;
-
-  useLayoutEffect(() => {
-    if (loading) return;
-    rotation(shown.phase).markShown(shown.phrase);
-    started.current = performance.now();
-    hiddenAt.current = null;
-  }, [shown, rotation, loading, lang]);
+  const pending = activity !== shown?.phase;
 
   // Read only the latest phase at the deadline. Intermediate events neither
   // consume phrases nor restart the timer while a different phase is pending.
   const advance = useEffectEvent(() => {
     setShown({ phase: activity, phrase: rotation(activity).peek() });
   });
+
+  useLayoutEffect(() => {
+    if (loading || !shown) return;
+    started.current = performance.now();
+    hiddenAt.current = null;
+    rotation(shown.phase).markShown(shown.phrase);
+  }, [shown, rotation, loading]);
 
   useLayoutEffect(() => {
     if (loading) return;
@@ -39,6 +39,8 @@ export function ActivityIndicator({ activity, rotation }: Readonly<{
         hiddenAt.current ??= now;
         return;
       }
+      // Wait until the first visible frame with a catalog before drawing a phrase.
+      if (!shown) return advance();
       if (hiddenAt.current !== null) {
         started.current += now - hiddenAt.current;
         hiddenAt.current = null;
@@ -56,15 +58,21 @@ export function ActivityIndicator({ activity, rotation }: Readonly<{
       document.removeEventListener("visibilitychange", sync);
       reduced.removeEventListener("change", sync);
     };
-  }, [pending, shown, loading, lang]);
+  }, [pending, shown, loading]);
+
+  if (!shown || loading) {
+    return <span className="chat-activity" aria-hidden="true"><ActivityIcon activity="waiting" /></span>;
+  }
 
   // Announce only the displayed phase in the existing live chat log.
+  const label = message(activityLabels[shown.phase]);
+  const caption = message(shown.phrase);
   return (
     <>
-      <span className="ai-chat-visually-hidden chat-activity-label" lang={lang}>{t(activityLabels[shown.phase])}</span>
-      <span className="chat-activity" data-activity={shown.phase} lang={lang} aria-hidden="true">
+      <span className="ai-chat-visually-hidden chat-activity-label" lang={label.lang}>{label.text}</span>
+      <span className="chat-activity" data-activity={shown.phase} lang={caption.lang} aria-hidden="true">
         <ActivityIcon activity={activityIconFor(shown.phase, shown.phrase)} />
-        {!loading && <span key={shown.phrase}>{t(shown.phrase)}</span>}
+        <span key={shown.phrase}>{caption.text}</span>
       </span>
     </>
   );

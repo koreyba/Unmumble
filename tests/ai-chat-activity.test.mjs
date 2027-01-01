@@ -6,6 +6,7 @@ import { z } from "zod";
 import { isChatActivity } from "../lib/ai-chat/activity/contract.ts";
 import { createChatActivity } from "../lib/ai-chat/activity/server.ts";
 import { startAiChatGeneration } from "../lib/ai-chat/generation.ts";
+import { withConsumerCancellation } from "../lib/ai-chat/generation/public-stream.ts";
 import { AI_CHAT_OPENROUTER_MODELS, createAiChatRuntime } from "../lib/ai-chat/runtime.ts";
 import { createAiChatTools } from "../lib/ai-chat/tools.ts";
 import { createHarness } from "./helpers/chat-generation.mjs";
@@ -189,17 +190,61 @@ test("only a complete opening line starts an exercise, independent of chunk boun
 });
 
 test("the first exercise line can follow a tool step that also contained prose", () => {
+  for (let split = 0; split <= opening.length; split++) {
+    const activity = createChatActivity(false);
+    const phases = [];
+    activity.connect(phase => phases.push(phase));
+    activity.step();
+    activity.text("Let me check.");
+    activity.onTool("get_phrase");
+    activity.onTool(null);
+    activity.step();
+    activity.text("   ");
+    activity.text(" " + opening.slice(0, split));
+    activity.text(opening.slice(split) + "source");
+    assert.deepEqual(phases, ["waiting", "writing", "waiting", "exercise"]);
+  }
+});
+
+test("late reasoning boundaries leave writing intact until an exercise read actually runs", async () => {
   const activity = createChatActivity(false);
   const phases = [];
   activity.connect(phase => phases.push(phase));
-  activity.step();
+  activity.reasoning(true);
   activity.text("Let me check.");
-  activity.onTool("get_phrase");
-  activity.onTool(null);
-  activity.step();
-  activity.text("   ");
-  activity.text(" " + opening);
-  assert.deepEqual(phases, ["waiting", "writing", "waiting", "exercise"]);
+  activity.reasoning(false);
+  assert.deepEqual(phases, ["waiting", "thinking", "writing"]);
+  const tools = createAiChatTools([], {}, undefined, "workbook", activity.onTool);
+  await tools.read_last_exercise.execute({}, { toolCallId: "read" });
+  assert.equal(phases.at(-1), "waiting");
+  activity.text("Here is a change.");
+  await tools.read_last_exercise.execute({}, { toolCallId: "rejected" });
+  assert.equal(phases.at(-1), "writing");
+});
+
+test("a paused reader receives only the latest pending phase, preserving every reply chunk", async () => {
+  const activity = createChatActivity(false);
+  const source = new TransformStream();
+  const writer = source.writable.getWriter();
+  const reader = withConsumerCancellation(source.readable, () => {}, async () => {}, activity).getReader();
+  await writer.write({ type: "start" });
+  assert.equal((await reader.read()).value.type, "start");
+  assert.equal((await reader.read()).value.data, "waiting");
+  activity.reasoning(true);
+  for (let i = 0; i < 200; i++) {
+    activity.reasoning(false);
+    activity.reasoning(true);
+  }
+  activity.text("Hello");
+  assert.equal((await reader.read()).value.data, "thinking");
+  assert.equal((await reader.read()).value.data, "writing");
+  for (const chunk of [{ type: "text-start", id: "1" }, { type: "text-delta", id: "1", delta: "Hello" },
+    { type: "text-end", id: "1" }, { type: "finish" }]) {
+    await writer.write(chunk);
+    assert.deepEqual((await reader.read()).value, chunk);
+  }
+  await writer.close();
+  assert.equal((await reader.read()).done, true);
 });
 
 test("a broken listener cannot block a tool run or trigger a second attempt", async () => {

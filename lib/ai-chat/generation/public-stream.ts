@@ -119,28 +119,48 @@ export function withConsumerCancellation(
   activity?: ChatActivityReporter,
 ) {
   const reader = stream.getReader();
+  let reading = false;
+  let pending: UIMessageChunk | undefined;
   return new ReadableStream<UIMessageChunk>({
-    async pull(controller) {
-      try {
-        const next = await reader.read();
+    pull(controller) {
+      // Only status hints can be coalesced. Never drop or reorder reply chunks.
+      if (pending) {
+        controller.enqueue(pending);
+        pending = undefined;
+        return;
+      }
+      // Leave pull available for the latest hint while a tool blocks the next text chunk.
+      if (reading) return;
+      reading = true;
+      void reader.read().then(next => {
+        reading = false;
         if (next.done) {
           activity?.disconnect();
           return controller.close();
         }
         const chunk = next.value;
         if (chunk.type === "finish" || chunk.type === "error" || chunk.type === "abort") {
+          pending = undefined;
           activity?.disconnect();
         }
         controller.enqueue(chunk);
         if (chunk.type === "start") {
-          activity?.connect(data => controller.enqueue({ type: "data-activity", data, transient: true }));
+          activity?.connect(data => {
+            const hint = { type: "data-activity", data, transient: true } as const;
+            if (!controller.desiredSize || controller.desiredSize < 0) pending = hint;
+            else {
+              pending = undefined;
+              controller.enqueue(hint);
+            }
+          });
         }
-      } catch (error) {
+      }).catch(error => {
         activity?.disconnect();
         controller.error(error);
-      }
+      });
     },
     async cancel(reason) {
+      pending = undefined;
       activity?.disconnect();
       onCancelStart();
       const sourceCancellation = reader.cancel(reason).catch(() => undefined);

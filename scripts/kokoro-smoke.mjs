@@ -2,44 +2,29 @@
 // --serve exposes the same loopback fixture for a disposable Android device test.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createReadStream, existsSync, statSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { writeFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
 import { build } from "vite";
 import { kokoroFiles, kokoroPath } from "../lib/kokoro/assets.ts";
+import { createKokoroFixture } from "./kokoro-fixture.mjs";
 
-const directory = "outputs/kokoro-web";
 const serve = process.argv.includes("--serve");
 const demos = process.argv.includes("--demos");
 const names = new Set(kokoroFiles.map(file => file.name));
-for (const name of names) assert.ok(existsSync("outputs" + kokoroPath + name), "Missing " + name);
 
-if (!serve) {
-  await build({
+async function buildWeb() {
+  const directory = "outputs/kokoro-web";
+  const { output } = await build({
     configFile: false, publicDir: false, worker: { format: "es" },
     build: { outDir: directory, rollupOptions: {
       input: "lib/kokoro/index.ts", preserveEntrySignatures: "strict", output: { entryFileNames: "speech.js" },
     } },
   });
+  return { directory, output };
 }
 
-const requests = [];
-const server = createServer((request, response) => {
-  const path = request.url;
-  if (path === "/") {
-    response.setHeader("Content-Type", "text/html");
-    return response.end("<!doctype html><title>Kokoro smoke</title>");
-  }
-  const asset = path.startsWith(kokoroPath) && names.has(path.slice(kokoroPath.length));
-  if (!asset && (!/^\/(?:assets\/)?[\w.-]+\.(?:js|wasm)$/.test(path) || serve)) {
-    return response.writeHead(404).end();
-  }
-  const file = (asset ? "outputs" : directory) + path;
-  if (!existsSync(file)) return response.writeHead(404).end();
-  requests.push(path);
-  const type = path.endsWith(".js") ? "text/javascript" : "application/octet-stream";
-  response.writeHead(200, { "Content-Type": type, "Content-Length": statSync(file).size });
-  createReadStream(file).pipe(response);
+const { server, requests } = createKokoroFixture({
+  directory: "outputs" + kokoroPath, files: kokoroFiles, web: serve ? undefined : await buildWeb(),
 });
 await new Promise(resolve => server.listen(serve ? 8799 : 0, "127.0.0.1", resolve));
 if (serve) {

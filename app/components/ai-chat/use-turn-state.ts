@@ -36,6 +36,9 @@ export function useTurnState(chat: AiChatClientDetail, draft: ChatDraft, onDraft
   const [activeClientMessageIdState, setActiveClientMessageIdState] = useState<string | null>(
     canonicalPendingClientMessageId,
   );
+  // A retry can reuse a clientMessageId. Bind background reads to the attempt.
+  const attempt = useRef<AbortController | null>(null);
+  useEffect(() => () => attempt.current?.abort(), [chat.id]);
   const outboundTurn = useRef<AiChatOutboundTurn | null>(null);
   const retryTerminalBaseline = useRef<{
     clientMessageId: string;
@@ -62,6 +65,8 @@ export function useTurnState(chat: AiChatClientDetail, draft: ChatDraft, onDraft
   }, [clearRetry]);
 
   function beginAttempt(clientMessageId: string, retrying: boolean, outbound?: AiChatOutboundTurn) {
+    attempt.current?.abort();
+    attempt.current = new AbortController();
     const terminal = retrying && chat.messages.find((message) => (
       message.role === "assistant"
       && message.clientMessageId === clientMessageId
@@ -125,7 +130,7 @@ export function useTurnState(chat: AiChatClientDetail, draft: ChatDraft, onDraft
     activeClientMessageId, activeClientMessageIdState, updateActiveClientMessageId,
     canonicalPendingClientMessageId, effectiveCanonicalPendingClientMessageId, setLocallyTerminalClientMessageId,
     turnControlError, setTurnControlError, turnRecoveryNotice, setTurnRecoveryNotice,
-    recoverableOutbound, setRecoverableOutbound, beginAttempt, clearAttempt, clearRetry, baselineTime,
+    recoverableOutbound, setRecoverableOutbound, attempt, beginAttempt, clearAttempt, clearRetry, baselineTime,
     updateDraft, preserveOutbound, restoreDraft, reconcileCanonicalDetail,
   };
 }

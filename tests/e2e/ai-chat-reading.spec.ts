@@ -14,6 +14,7 @@ async function sendQuestion(page: Page) {
     const original = window.fetch;
     window.fetch = async (input, init) => {
       if (input !== "/api/ai/chats/chat-1/messages") return original(input, init);
+      sessionStorage.streamClientId = JSON.parse(String(init?.body)).clientMessageId;
       if (new Headers(init?.headers).get("Accept") !== "text/event-stream") throw new Error("Missing stream request");
       const body = new ReadableStream({
         start(controller) {
@@ -38,6 +39,7 @@ async function sendQuestion(page: Page) {
   await page.locator(".ai-chat-send").click();
   await expect(page.getByText("Responding…", { exact: true })).toBeVisible();
   return {
+    clientMessageId: await page.evaluate(() => sessionStorage.streamClientId),
     delta: (text: string) => page.evaluate(detail => {
       window.dispatchEvent(new CustomEvent("reply-delta", { detail }));
     }, text),
@@ -76,8 +78,8 @@ test("a growing reply keeps its beginning visible and respects manual reading an
   await stream.delta(last);
   await expect(reply.locator("p").last()).toHaveText(last.trim());
   detail = chatDetail([...history,
-    chatMessage({ id: "user", role: "user", sequence: 15, status: "complete", content: question, clientMessageId: "sent" }),
-    chatMessage({ id: "reply", role: "assistant", sequence: 16, status: "complete", content: first + examples + last, clientMessageId: "sent" }),
+    chatMessage({ id: "user", role: "user", sequence: 15, status: "complete", content: question, clientMessageId: stream.clientMessageId }),
+    chatMessage({ id: "reply", role: "assistant", sequence: 16, status: "complete", content: first + examples + last, clientMessageId: stream.clientMessageId }),
   ]);
   await stream.finish("stop");
   await expect(page.getByRole("button", { name: "Report reply" })).toHaveCount(1);
@@ -98,7 +100,7 @@ test("a late content filter removes the preview before the history request retur
   await page.route("**/api/ai/chats/chat-1", async route => {
     await wait;
     await route.fulfill({ json: { chat: chatDetail([chatMessage({
-      id: "reply", role: "assistant", sequence: 2, status: "failed", content: "", clientMessageId: "sent",
+      id: "reply", role: "assistant", sequence: 2, status: "failed", content: "", clientMessageId: stream.clientMessageId,
       errorCode: "response_incomplete", terminal: { finishReason: "content-filter" },
     })]) } });
   });

@@ -71,7 +71,7 @@ export function VoiceAction({ accountId, preference, onSaved }: Readonly<{
     }
   }
   return <>
-    <Button size="sm" variant="ghost" disabled={confirmation?.pending} loading={status === "saving"} onClick={() => void save()}>
+    <Button variant="ghost" disabled={confirmation?.pending} loading={status === "saving"} onClick={() => void save()}>
       {t(preference ? "speech.save" : "speech.reset")}
     </Button>
     {status === "saved" && (!confirmation || confirmation.latest === actionId) && <small role="status">{t("repeat.savedRefresh")}</small>}
@@ -113,7 +113,7 @@ export function Demo({ voice, identifyVoice }: Readonly<{ voice: Voice; identify
       playAlone(event.currentTarget);
       setPlaying(true);
     }} onPause={() => setPlaying(false)} />
-    <Button size="sm" icon={playing ? <StopIcon /> : <PlayIcon />} onClick={toggle}
+    <Button variant="soft" icon={playing ? <StopIcon /> : <PlayIcon />} onClick={toggle}
       aria-label={identifyVoice ? `${label} · ${voiceName(voice)}` : undefined}>
       {label}
     </Button>

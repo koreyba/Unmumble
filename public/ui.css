@@ -219,6 +219,39 @@
 
 @keyframes ui-spin { to { transform: rotate(360deg); } }
 
+/* ───────────────────────── Progress ───────────────────────── */
+
+.ui-progress {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 6px;
+  accent-color: var(--ui-progress-fill, var(--color-interactive));
+}
+
+@media (forced-colors: none) {
+  .ui-progress[value] {
+    appearance: none;
+    border: 0;
+    border-radius: var(--radius-pill);
+    overflow: hidden;
+    background: var(--color-border);
+  }
+  .ui-progress::-webkit-progress-bar { background: transparent; }
+  .ui-progress::-webkit-progress-value {
+    border-radius: var(--radius-pill);
+    background: var(--ui-progress-fill, var(--color-interactive));
+  }
+  .ui-progress::-moz-progress-bar {
+    border-radius: var(--radius-pill);
+    background: var(--ui-progress-fill, var(--color-interactive));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-progress::-webkit-progress-value { transition: width 200ms ease-out; }
+}
+
 /* ───────────────────────── Text link ───────────────────────── */
 
 .ui-link {

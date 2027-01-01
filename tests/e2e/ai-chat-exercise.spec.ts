@@ -81,8 +81,7 @@ test("custom markup uses the site kit in both themes and keeps explicit colors s
   for (const mode of ["dark","light"]) {
     await page.locator("html").evaluate((root, mode) => root.setAttribute("data-theme",mode),mode);
     await expect(custom).toHaveCSS("background-color","rgb(37, 99, 235)");
-    await expect.poll(() => flip.evaluate(el => getComputedStyle(el).color)).toBe(
-      await page.locator(".chat-exercise").evaluate(el=>getComputedStyle(el).color));
+    await expectKitStyle(flip);
     colors.add(await flip.evaluate(el=>getComputedStyle(el).color));
   }
   expect(colors.size).toBe(2);
@@ -199,6 +198,51 @@ test("the chat stays usable without worker support and never falls back to page 
 const gap = { prompt: "I always ___ my best.", answer: "do", options: ["make", "do", "take"] };
 const template = (name: string, items: unknown[]) => message(block(JSON.stringify({ template: name, items })));
 const checkButton = (section: Locator) => section.getByRole("button", {name:"Check answers", exact:true});
+
+async function expectKitStyle(control: Locator) {
+  // Compare rendered controls with the same kit variants outside the exercise, in the same site theme.
+  await expect.poll(() => control.evaluate(element => {
+    const reference = element.cloneNode(false) as HTMLElement;
+    reference.className = [...element.classList].filter(name => name.startsWith("ui-")).join(" ");
+    reference.style.position = "fixed";
+    reference.style.visibility = "hidden";
+    document.querySelector(".ai-chat-shell")!.appendChild(reference);
+    const actual = getComputedStyle(element);
+    const kit = getComputedStyle(reference);
+    const properties = ["background-color", "color", "border-color", "border-radius", "box-shadow"];
+    if (!element.classList.contains("ui-card")) properties.push("font-family", "font-weight", "font-size");
+    const differences = properties.filter(key => actual.getPropertyValue(key) !== kit.getPropertyValue(key));
+    reference.remove();
+    return differences;
+  })).toEqual([]);
+}
+
+test("exercise controls follow the site kit and distinguish keyboard selection from grading", async ({page}) => {
+  const sections = ["gap-buttons", "gap-input", "gap-select"].map(template => ({template, items:[gap]}));
+  await load(page, [message(block(JSON.stringify({sections})))]);
+  const card = page.locator(".chat-exercise");
+  const chip = card.getByRole("button", {name:"make", exact:true}).first();
+  await expect(chip).toBeVisible();
+  for (const theme of ["dark", "light"] as const) {
+    await page.emulateMedia({ colorScheme:theme, reducedMotion:"reduce" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme",theme);
+    await expectKitStyle(card);
+    await expectKitStyle(chip);
+    await expectKitStyle(card.getByRole("textbox"));
+    await expectKitStyle(card.getByRole("combobox"));
+    await expectKitStyle(checkButton(card).first());
+  }
+  await expect(card.getByRole("progressbar").first()).toHaveClass(/ui-progress/);
+  await chip.press("Space");
+  await expect(chip).toHaveAttribute("aria-pressed","true");
+  await expect(chip).not.toHaveAttribute("data-mark");
+  await expectKitStyle(chip);
+  await expectKitStyle(checkButton(card).first());
+  const selectedColor = await chip.evaluate(el => getComputedStyle(el).color);
+  await checkButton(card).first().press("Enter");
+  await expect(chip).toHaveAttribute("data-mark","no");
+  await expect(chip).not.toHaveCSS("color",selectedColor);
+});
 
 test("exercise picker inserts editable prompts without sending or losing the learner's draft", async ({page}) => {
   await load(page, []);
@@ -342,6 +386,27 @@ test("older WebViews keep a working native dropdown", async ({page}) => {
   await expect(card.getByText("1 of 1 correct")).toBeVisible();
   await card.getByRole("button", { name: "Restart" }).click();
   await expect(first).toHaveValue("");
+});
+
+test("activity styling reaches nested controls without masking the local theme or grading", async ({page}) => {
+  const task = {theme:{accent:"#2563eb",radius:4,fontSize:19}, sections:[
+    {template:"gap-buttons", items:[gap]},
+    {template:"gap-select", theme:{radius:8}, items:[gap]},
+  ]};
+  await load(page,[message(block(JSON.stringify(task)))]);
+  const card = page.locator(".chat-exercise");
+  const chip = card.getByRole("button",{name:"do",exact:true});
+  const select = card.getByRole("combobox");
+  for (const control of [chip,select]) {
+    await expect(control).toHaveCSS("background-color","rgb(37, 99, 235)");
+    await expect(control).toHaveCSS("font-size","19px");
+  }
+  await expect(chip).toHaveCSS("border-radius","4px");
+  await expect(select).toHaveCSS("border-radius","8px");
+  await chip.click();
+  await checkButton(card).first().click();
+  await expect(chip).toHaveAttribute("data-mark","yes");
+  await expect(chip).not.toHaveCSS("background-color","rgb(37, 99, 235)");
 });
 
 test("a style-only reply reuses the saved exercise without changing the original", async ({page}) => {
@@ -804,6 +869,11 @@ test("translations keep visible drop zones and wrap long labels on a narrow phon
   const slot = card.locator(".exercise-target").first();
   await expect(slot).toHaveCSS("border-top-style","dashed");
   await expect(slot).toHaveCSS("border-top-width","1px");
+  await slot.press("Space");
+  await expect(slot).toHaveAttribute("aria-pressed","true");
+  await expect(slot).not.toHaveCSS("box-shadow","none");
+  await slot.press("Escape");
+  await expect(slot).toHaveAttribute("aria-pressed","false");
   await card.getByRole("button",{name:"посадочный талон",exact:true}).click();
   await slot.click();
   await expect(slot).toContainText("посадочный талон");

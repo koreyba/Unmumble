@@ -1,6 +1,6 @@
 /* Sharing a grid cell lets the longer face size both sides, even with enlarged text. */
 .exercise-flashcard {
-  --edge: var(--exercise-fill, var(--exercise-accent));
+  --edge: var(--exercise-fill, var(--color-interactive));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   width: min(100%, 300px);
@@ -9,7 +9,7 @@
   padding: 0;
   background: none;
   border: 0;
-  border-radius: var(--exercise-radius, var(--radius-xl));
+  border-radius: var(--exercise-radius, var(--radius-lg));
   font: inherit;
   text-align: center;
   cursor: pointer;
@@ -24,9 +24,6 @@
   min-width: 0;
   padding: 18px clamp(14px, 5cqi, 24px);
   border-radius: inherit;
-  border-color: color-mix(in srgb, var(--edge) 18%, var(--color-border));
-  background: var(--exercise-surface);
-  box-shadow: 0 4px 0 -1px var(--exercise-tint), 0 8px 18px #131c320d;
   font-size: var(--exercise-size, 17px);
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -59,13 +56,13 @@
   margin-top: 16px;
   padding: 6px 12px;
   border-radius: var(--radius-pill);
-  background: var(--exercise-tint);
+  background: var(--color-interactive-soft);
   font-weight: 550;
   font-size: 14px;
-  color: var(--exercise-accent);
+  color: var(--color-interactive);
 }
 .flashcard-back.ui-card {
-  background: color-mix(in srgb, var(--edge) 6%, var(--exercise-surface));
+  background: color-mix(in srgb, var(--edge) 6%, var(--color-surface-raised));
   transform: rotateY(180deg);
 }
 .flashcard-back strong { font-size: 1.5em; }

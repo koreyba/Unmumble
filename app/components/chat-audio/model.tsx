@@ -14,7 +14,7 @@ export function ModelRetry() {
   const t = useTranslate();
   return <div className="speech-row">
     <small role="alert">{t("speech.error")}</small>
-    <Button size="sm" onClick={() => void inspectModel()}>{t("chat.retry")}</Button>
+    <Button onClick={() => void inspectModel()}>{t("chat.retry")}</Button>
   </div>;
 }
 
@@ -51,8 +51,8 @@ export function ModelControls({ forPassage, onReady }: Readonly<{
   return <div className="speech-model">
     {downloading ? <>
       <small role="status">{waitingForWifi ? t("speech.wait") : t("chat.voiceDownload", { loaded: mb(loaded), total: mb(total) })}</small>
-      <progress value={loaded} max={total} />
-      <Button size="sm" loading={pending} onClick={() => void act("cancelDownload")}>{t("chat.cancelVoiceDownload")}</Button>
+      <progress className="ui-progress" aria-label={t("speech.modelTitle")} value={loaded} max={total} />
+      <Button loading={pending} onClick={() => void act("cancelDownload")}>{t("chat.cancelVoiceDownload")}</Button>
     </> : <>
       {!ready && <>
         <small>{forPassage
@@ -62,11 +62,11 @@ export function ModelControls({ forPassage, onReady }: Readonly<{
           <input type="checkbox" checked={wifiOnly} onChange={event => setWifiOnly(event.currentTarget.checked)} />
           {t("speech.wifi")}
         </label>}
-        <Button size="sm" disabled={pending} variant="primary" onClick={() => void act("install")}>
+        <Button disabled={pending} variant="primary" onClick={() => void act("install")}>
           {forPassage ? t(resume ? "speech.resume" : "speech.downloadCreate") : t("speech.download", { size: remaining })}
         </Button>
       </>}
-      {!forPassage && loaded > 0 && <Button size="sm" loading={pending} quietDanger onClick={() => void act("removeModel")}>
+      {!forPassage && loaded > 0 && <Button loading={pending} quietDanger onClick={() => void act("removeModel")}>
         {t("speech.remove", { size: mb(loaded) })}
       </Button>}
     </>}

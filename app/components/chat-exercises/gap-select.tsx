@@ -140,7 +140,7 @@ function WordSelect({ row, options }: Readonly<{ row: Question; options: string[
   }
   return (
     <>
-      <button ref={trigger} className="exercise-select" type="button" role="combobox" tabIndex={0}
+      <button ref={trigger} className="ui-input exercise-select" type="button" role="combobox" tabIndex={0}
         disabled={locked} aria-label={label} aria-invalid={mark === "no"} data-mark={mark}
         aria-expanded={open} aria-controls={open ? id : undefined}
         aria-activedescendant={open ? id + "-" + active : undefined}

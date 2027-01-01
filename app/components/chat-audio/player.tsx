@@ -5,7 +5,7 @@ import { markedTranscript, type AudioPassage } from "@/lib/chat-audio/contract";
 import { speechPreview } from "@/lib/chat-audio/preview";
 import { inspectModel } from "@/lib/chat-audio/model";
 import { useTranslate } from "../interface-language";
-import { Button, Card, PlayIcon, SpeakerIcon } from "../ui";
+import { Button, Card, PlayIcon, SpeakerIcon, StopIcon } from "../ui";
 import { ModelRetry } from "./model";
 import { playAlone, VoiceLabel } from "./preferences";
 import { usePassageTrack } from "./use-passage-track";
@@ -109,23 +109,26 @@ export function ListeningPassageWidget({
     <audio data-chat-audio aria-label={title} controls controlsList="noplaybackrate" preload="metadata"
       hidden={listening || (!pending && !ready)} style={pending ? { visibility: "hidden" } : undefined}
       ref={element} onPlay={event => playAlone(event.currentTarget)} />
-    {listening && (
-      <Button size="sm" onClick={() => preview.current?.stop()}>{t("speech.stop")}</Button>
-    )}
-    {!ready && generating && <div className="speech-row">
-      <progress aria-label={t("speech.create")} max={1} value={progress} />
-      <small role="status">{Math.round(progress * 100)}%</small>
-      <Button size="sm" onClick={() => current.current?.abort()}>{t("chat.cancel")}</Button>
-      {progress > 0 && !listening && typeof AudioContext === "function" && (
-        <Button size="sm" variant="soft" icon={<PlayIcon />} onClick={() => {
+    {generating && <>
+      <div className="speech-progress" role="status">
+        <span>{t("speech.creating")}</span>
+        <span>{Math.round(progress * 100)}%</span>
+      </div>
+      <progress className="ui-progress" aria-label={t("speech.creating")} max={1} value={progress} />
+    </>}
+    {(generating || listening) && <div className="speech-actions">
+      {typeof AudioContext === "function" && (
+        <Button variant="primary" icon={listening ? <StopIcon /> : <PlayIcon />} disabled={progress === 0} onClick={() => {
+          if (listening) return preview.current?.stop();
           playAlone();
           preview.current?.play();
-        }}>{t("speech.early")}</Button>
+        }}>{t(listening ? "speech.stop" : "speech.early")}</Button>
       )}
-      {slow && <small>{t("speech.slow")}</small>}
+      {generating && <Button onClick={() => current.current?.abort()}>{t("chat.cancel")}</Button>}
     </div>}
+    {generating && slow && <small>{t("speech.slow")}</small>}
     {needsAudio && (modelReady ? (
-      <Button size="sm" variant="primary" onClick={() => void generate()}>{t("speech.create")}</Button>
+      <Button variant="primary" onClick={() => void generate()}>{t("speech.create")}</Button>
     ) : stateFailed ? <ModelRetry /> : <small>{t("speech.unsupported")}</small>)}
     {showError && !stateFailed && <small role="alert">{t("speech.error")}</small>}
     <details>

@@ -59,8 +59,10 @@ async function setup(page: Page, messages = [message]) {
       localStorage.setItem("synthesized", JSON.stringify({text,voice,speed}));
       localStorage.setItem("synthesis-count", String(Number(localStorage.getItem("synthesis-count")) + 1));
       const tone = Float32Array.from({ length: 24000 }, (_, i) => 0.1 * Math.sin(i / 12));
-      onChunk(tone, .5);
-      await sleep(900);
+      onChunk(tone, .6);
+      if (localStorage.getItem("hold-synthesis")) {
+        await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
+      } else await sleep(900);
       signal.throwIfAborted();
       onChunk(tone, 1);
       return wav([tone,tone]);
@@ -248,7 +250,7 @@ test("installation keeps the transcript hidden until the model is ready", async 
   await page.addInitScript(() => localStorage.setItem("audio-model", "installing"));
   await setup(page);
   const card = page.locator(".speech-card");
-  await expect(card.getByRole("progressbar")).toBeVisible();
+  await expect(card.getByRole("progressbar", { name: "Voice model" })).toBeVisible();
   await expect(card.locator("summary")).toBeHidden();
   await expectNoPlaybackActions(card);
   await page.evaluate(() => localStorage.setItem("audio-model", "ready"));
@@ -365,16 +367,34 @@ test("new and cached passages play once without extra actions and leave the chat
 });
 
 test("early listening and cancellation never cache partial clips or run again on reload", async ({ page, isMobile }) => {
+  await page.addInitScript(() => localStorage.setItem("hold-synthesis", "true"));
   await setup(page);
   const card = page.locator(".speech-card");
   await card.getByRole("button", { name: "Download voice model", exact: true }).click();
-  await card.getByRole("button", { name: "Listen as it’s generated" }).click();
-  const stop = card.getByRole("button", { name: "Stop audio", exact: true });
+  const bar = card.getByRole("progressbar", { name: en["speech.creating"] });
+  await expect(bar).toHaveJSProperty("position", 0.6);
+  await expect(card.getByRole("status")).toContainText("60%");
+  const listen = card.getByRole("button", { name: en["speech.early"] });
+  const cancel = card.getByRole("button", { name: en["chat.cancel"] });
+  for (const width of isMobile ? [320, 375] : [1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [track, primary, secondary] = await Promise.all([bar, listen, cancel].map(el => el.boundingBox()));
+    expect(primary!.height).toBeGreaterThanOrEqual(44);
+    expect(secondary!.height).toEqual(primary!.height);
+    expect(Math.abs(primary!.y - secondary!.y)).toBeLessThanOrEqual(1);
+    expect(primary!.y).toBeGreaterThan(track!.y + track!.height);
+    expect(primary!.x + primary!.width).toBeLessThan(secondary!.x);
+    expect(secondary!.x + secondary!.width).toBeLessThanOrEqual(track!.x + track!.width + 1);
+  }
+  const position = await listen.boundingBox();
+  await listen.click();
+  const stop = card.getByRole("button", { name: en["speech.stop"], exact: true });
   await expect(stop).toBeVisible();
+  await expect.poll(async () => (await stop.boundingBox())?.width).toBeCloseTo(position!.width, 0);
   await expectNoPlaybackActions(card);
   await stop.click();
-  await expect(card.getByRole("button", { name: "Listen as it’s generated" })).toBeVisible();
-  await card.getByRole("button", { name: "Cancel" }).click();
+  await expect(listen).toBeVisible();
+  await cancel.click();
   await checkPassageLayout(page, !!isMobile, "Create audio");
   await page.evaluate(() => localStorage.removeItem("synthesized"));
   await page.reload();

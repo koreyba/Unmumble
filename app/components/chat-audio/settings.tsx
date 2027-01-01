@@ -36,7 +36,7 @@ export function SpeechSettings({ accountId }: Readonly<{ accountId: string }>) {
     <small>{t("speech.askTutor")}</small>
     {model?.failed ? <ModelRetry /> : <ModelControls />}
     <small>{t("speech.retention")}</small>
-    {cached > 0 && <Button size="sm" quietDanger onClick={() => {
+    {cached > 0 && <Button quietDanger onClick={() => {
       void clearAudio(accountId).catch(() => setError(true));
     }}>{t("speech.clear", { size: (cached / 1e6).toFixed(2) })}</Button>}
     <a href="/kokoro-licenses.html">{t("speech.licenses")}</a>

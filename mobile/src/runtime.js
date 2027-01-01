@@ -44,6 +44,17 @@ if (Capacitor.isNativePlatform()) {
   void App.addListener("appUrlOpen", callback);
   void App.getLaunchUrl().then(callback);
   if (Capacitor.getPlatform() === "android") {
+    // A signed web update can run inside an older Android app.
+    if (Capacitor.isPluginAvailable("ReviewReminders")) {
+      const reminders = registerPlugin("ReviewReminders");
+      window.unmumbleReminders = reminders;
+      const syncLanguage = () => {
+        const state = window.unmumbleLanguage?.state;
+        if (state && !state.awaitingCatalog) void reminders.setLanguage({ language: state.lang }).catch(() => {});
+      };
+      window.addEventListener("unmumble-language", syncLanguage);
+      syncLanguage();
+    }
     void App.addListener("backButton", ({ canGoBack }) => {
       if (canGoBack) history.back();
       else void App.minimizeApp();

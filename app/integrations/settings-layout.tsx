@@ -4,7 +4,7 @@ import { AppearanceSettings } from "@/app/components/appearance-settings";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { SiteNavigation } from "@/app/components/site-navigation";
-import { Card, GlobeIcon, Skeleton } from "@/app/components/ui";
+import { Card, ChevronRightIcon, GlobeIcon, Skeleton } from "@/app/components/ui";
 import type { AccountSessionUser } from "@/lib/client-session";
 import { AccountSection } from "./account-section";
 import { SettingsTools } from "./settings-tools";
@@ -41,6 +41,13 @@ export function SettingsLayout({ session, children }: Readonly<{ session: Accoun
               {children}
             </Card>
             <AppearanceSettings />
+            {typeof window !== "undefined" && window.unmumbleReminders && !session?.id.startsWith("demo:") && (
+              <Card interactive>
+                <a className="reminder-link" href="/settings?section=notifications">
+                  {t("reminder.title")} <ChevronRightIcon />
+                </a>
+              </Card>
+            )}
           </div>
           <div className="settings-column">
             <AccountSection session={session} />

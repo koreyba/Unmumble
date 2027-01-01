@@ -133,6 +133,25 @@ body:has(.site-navigation[data-focus]) .page-shell.preferences {
   :is(a, button:not([role="option"]), summary, select, input, details, .native-language-options, .settings-key-result) { scroll-margin-block: 12px; }
   :is(a, button, summary):focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 3px; }
 
+  .reminder-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: calc(-1 * var(--inset));
+    padding: var(--inset);
+    border-radius: inherit;
+    color: var(--ink);
+    font-size: 20px;
+    font-weight: 630;
+    text-decoration: none;
+  }
+  .reminder-link svg, .reminder-back { color: var(--accent-ink); }
+  .reminder-back { display: inline-block; padding-block: 12px; font-size: 15px; font-weight: 600; }
+  .reminder-settings { display: grid; gap: 20px; max-width: 480px; }
+  .reminder-settings .ui-switch { width: 100%; min-height: 44px; font-size: 18px; text-align: start; }
+  .reminder-settings .ui-field { border-top: 1px solid var(--hairline); padding-top: 18px; }
+  .reminder-settings input { min-height: 48px; font-size: 18px; }
+
   /* Languages */
   .settings-line:not(.install-settings) { display: grid; gap: 10px; }
   .settings-line + .settings-line, h2 + .settings-line { margin-top: 20px; }

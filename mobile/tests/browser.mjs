@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
+import { makeReviewBoard } from "../../tests/e2e/helpers/review.ts";
 import { catalogFixture } from "../../tests/e2e/helpers/catalog.ts";
 import { buildProgress, DEFAULT_GOAL } from "../../lib/progress/model.ts";
 import { chatDetail, chatMessage, mockAuthenticatedChat } from "../../tests/e2e/helpers/chat.ts";
@@ -74,6 +75,137 @@ test("tapping Google sign-in in the packaged app opens native login and preserve
     assert.equal(pending.savePath, savePath);
     assert.equal(page.url(), "https://localhost/");
   }
+});
+
+async function reminderPhone(t, { supported = true, blocked = false } = {}) {
+  const page = await packagedPhone(t);
+  await page.addInitScript(({ supported, blocked }) => {
+    window.androidBridge = {};
+    window.saves = [];
+    window.reminders = { enabled: false, minute: 1140, signedIn: true, blocked, generation: 1 };
+    window.account = { id: "learner" };
+    const plugin = (name, methods) => ({ name, methods: methods.map(name => ({ name, rtype: "promise" })) });
+    window.Capacitor = {
+      PluginHeaders: [
+        { name: "App", methods: [{ name: "addListener", rtype: "callback" }, { name: "getLaunchUrl", rtype: "promise" }] },
+        plugin("Unmumble", ["request"]),
+        ...(supported ? [plugin("ReviewReminders", ["read", "save", "openSettings", "setLanguage"])] : []),
+      ],
+      nativeCallback: () => "1",
+      nativePromise: async (name, method, args) => {
+        if (method === "request") return { status: 200, body: JSON.stringify({ user: window.account }) };
+        if (name !== "ReviewReminders") return;
+        if (method === "read" && window.failRead) throw new Error("Settings unavailable");
+        if (method === "openSettings") window.reminders.blocked = false;
+        if (method === "save") {
+          window.saves.push(args);
+          if (window.failSave) throw new Error("Schedule unavailable");
+          Object.assign(window.reminders, args);
+        }
+        return { ...window.reminders };
+      },
+    };
+  }, { supported, blocked });
+  return page;
+}
+
+test("Android notification settings save a local time without opting in and disable in one tap", async t => {
+  const page = await reminderPhone(t);
+  await page.goto("https://localhost/settings");
+  await page.getByRole("link", { name: "Notifications" }).tap();
+  await page.getByRole("heading", { name: "Notifications" }).waitFor();
+  const toggle = page.getByRole("switch", { name: "Word review reminder" });
+  const time = page.getByLabel("Local time");
+  assert.equal(await toggle.isChecked(), false);
+  assert.equal(await time.inputValue(), "19:00");
+  assert.deepEqual(await page.evaluate(() => window.saves), []);
+  await time.fill("08:07");
+  await toggle.tap();
+  await page.locator('[role="switch"][aria-checked="true"]').waitFor();
+  await time.fill("20:15");
+  await toggle.tap();
+  assert.equal(await toggle.isChecked(), false);
+  assert.deepEqual(await page.evaluate(() => window.saves), [
+    { enabled: false, minute: 487, language: "en", generation: 1 },
+    { enabled: true, minute: 487, language: "en", generation: 1 },
+    { enabled: true, minute: 1215, language: "en", generation: 1 },
+    { enabled: false, minute: 1215, language: "en", generation: 1 },
+  ]);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.evaluate(() => { window.failSave = true; });
+  await toggle.tap();
+  await page.getByRole("alert").waitFor();
+  assert.equal(await toggle.isChecked(), false);
+});
+
+test("Android permission recovery refreshes the switch without opting in", async t => {
+  const page = await reminderPhone(t, { blocked: true });
+  await page.goto("https://localhost/settings?section=notifications");
+  const toggle = page.getByRole("switch");
+  assert.equal(await toggle.isDisabled(), true);
+  await page.getByRole("button", { name: "Android settings" }).tap();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.locator('[role="switch"]:enabled').waitFor();
+  assert.equal(await toggle.isChecked(), false);
+  assert.deepEqual(await page.evaluate(() => window.saves), []);
+});
+
+test("direct links cannot opt in an expired session or shared demo account", async t => {
+  const page = await reminderPhone(t);
+  for (const account of [null, { id: "demo:play-1" }]) {
+    await page.goto("https://localhost/settings?section=notifications");
+    const toggle = page.getByRole("switch");
+    await toggle.waitFor();
+    await page.evaluate(user => { window.account = user; }, account);
+    await toggle.tap();
+    await page.locator('[role="switch"]:disabled').waitFor();
+    assert.deepEqual(await page.evaluate(() => window.saves), []);
+  }
+});
+
+test("blocked reminders can still be disabled offline and a read error can be retried", async t => {
+  const page = await reminderPhone(t);
+  await page.goto("https://localhost/settings?section=notifications");
+  const toggle = page.getByRole("switch");
+  await toggle.waitFor();
+  await page.evaluate(() => {
+    window.failRead = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await page.getByRole("alert").waitFor();
+  await page.evaluate(() => {
+    window.failRead = false;
+    window.reminders.enabled = true;
+    window.reminders.blocked = true;
+    window.fetch = () => Promise.reject(new Error("offline"));
+  });
+  await page.getByRole("button", { name: "Try again" }).tap();
+  await page.getByRole("alert").waitFor({ state: "hidden" });
+  assert.equal(await toggle.isChecked(), true);
+  assert.equal(await page.getByLabel("Local time").isDisabled(), true);
+  await toggle.tap();
+  assert.equal(await toggle.isChecked(), false);
+});
+
+test("a reminder opens the actual review queue even with a pending tour", async t => {
+  const page = await packagedPhone(t);
+  const accountId = "reviewer";
+  await page.route("**/api/session", route => route.fulfill({ json: { user: { id: accountId } } }));
+  await page.route("**/api/phrases", route => route.fulfill({ json: {
+    user: { id: accountId }, phrases: [{ id: "p-due", text: "run into", status: "learning_now" }],
+  } }));
+  await page.route("**/api/settings/practice-tour", route => route.fulfill({ json: { accountId, status: "pending" } }));
+  await page.route("**/api/practice-memory**", route => route.fulfill({ json: makeReviewBoard() }));
+  await page.goto("https://localhost/practice?tab=review&from=reminder");
+  await page.locator('.repeat-due [data-phrase-id="p-due"]').waitFor();
+  assert.equal(await page.getByRole("tab", { name: /Review/ }).getAttribute("aria-selected"), "true");
+});
+
+test("an older Android shell falls back to normal settings", async t => {
+  const page = await reminderPhone(t, { supported: false });
+  await page.goto("https://localhost/settings?section=notifications");
+  await page.getByRole("heading", { name: "Languages" }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "Notifications" }).count(), 0);
 });
 
 async function touchGesture(page) {

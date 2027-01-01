@@ -14,9 +14,11 @@ import javax.crypto.spec.GCMParameterSpec;
 
 final class DeviceSession {
     private static final String NAME = "unmumble-session";
+    private final Context context;
     private final SharedPreferences storage;
 
     DeviceSession(Context context) {
+        this.context = context.getApplicationContext();
         storage = context.getSharedPreferences(NAME, Context.MODE_PRIVATE);
     }
 
@@ -31,6 +33,9 @@ final class DeviceSession {
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
         return generator.generateKey();
     }
+
+    // A non-secret generation lets a pending permission dialog detect a change of account.
+    int generation() { return storage.getInt("generation", 0); }
 
     String read() {
         String data = storage.getString("value", null);
@@ -51,10 +56,18 @@ final class DeviceSession {
         cipher.init(Cipher.ENCRYPT_MODE, key());
         String encoded = Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP) + ":" +
             Base64.encodeToString(cipher.doFinal(value.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
-        if (!storage.edit().putString("value", encoded).commit()) throw new IllegalStateException();
+        synchronized (ReminderJob.class) {
+            ReminderJob.disable(context);
+            if (!storage.edit().putString("value", encoded).putInt("generation", generation() + 1).commit()) {
+                throw new IllegalStateException();
+            }
+        }
     }
 
     void clear() {
-        storage.edit().clear().apply();
+        synchronized (ReminderJob.class) {
+            ReminderJob.disable(context);
+            storage.edit().clear().putInt("generation", generation() + 1).apply();
+        }
     }
 }

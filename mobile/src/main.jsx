@@ -8,6 +8,7 @@ import { InterfaceLanguageProvider } from "@/app/components/interface-language";
 import Videos from "@/app/videos/page";
 import Progress from "@/app/progress/page";
 import Settings from "@/app/integrations/page";
+import { NotificationSettings } from "@/app/integrations/reminder-settings";
 import Logout from "@/app/logout/page";
 import Privacy from "@/app/privacy/page";
 import Terms from "@/app/terms/page";
@@ -25,7 +26,9 @@ const routes = {
   "/library": () => <PhraseWorkspace surface="library" focus />,
   "/progress": Progress,
   "/videos": Videos, "/chat": () => <AiPracticeChat focus askBeforeChat={window.Capacitor?.isNativePlatform()} />,
-  "/settings": Settings, "/integrations": Settings, "/logout": Logout,
+  "/settings": window.unmumbleReminders && new URLSearchParams(location.search).get("section") === "notifications"
+    ? () => <NotificationSettings bridge={window.unmumbleReminders} /> : Settings,
+  "/integrations": Settings, "/logout": Logout,
   "/privacy": Privacy, "/ai": Assistant, "/extension": Extension,
   "/terms": Terms, "/delete-account": DeleteAccount,
 };

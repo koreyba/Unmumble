@@ -2,6 +2,24 @@
 
 The Capacitor client packages the shared React screens, trainer and language catalogs. The PWA still builds and installs independently. Mobile navigation, API transport and OTA live in `src/`. The Android project is generated from `native/android/`. The iOS project includes an Action extension and is checked in.
 
+## Android review reminders
+
+Settings → Notifications is available on Android builds with the ReviewReminders plugin.
+It starts off. Enabling asks for Android notification access and schedules one quiet reminder
+at the chosen local time on this installation. A persisted JobScheduler task fetches the same
+authenticated count as the Review tab. Empty queues, unavailable counts, foreground use and
+delays of an hour or more skip the reminder. Tapping opens Review. Disabling, signing out or
+replacing the device session cancels pending work and dismisses the notification.
+
+To test delivery, use a disposable Android emulator without port forwarding on 8799.
+The device test replaces the local test session and serves a loopback count fixture.
+Run these commands from `mobile/`.
+
+```sh
+UNMUMBLE_LOCAL=1 npm run android
+(cd android && ./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=online.unmumble.app.ReminderJobTest)
+```
+
 ## AI Chat streaming
 
 The app requests a live reply only for a chat message POST. Android and iOS forward each SSE data line as a `chatChunk` event tied to the request's `streamId`. The bridge keeps credentials in native storage. Older shells ignore the ID and return one buffered response to the same POST. Streaming requires a native upgrade. Scrolling and table layout ship with the shared screens.
@@ -29,7 +47,7 @@ npm test
 node --test tests/browser.mjs
 npm run test:pages
 npm run android
-(cd android && ./gradlew :app:assembleDebug)
+(cd android && ./gradlew :app:testDebugUnitTest :app:assembleDebug)
 npm run ios
 ```
 
@@ -116,7 +134,7 @@ The runner derives the Android version code from the full commit count, signs an
 ```sh
 export UNMUMBLE_LOCAL=1
 npm run android
-(cd android && ./gradlew :app:assembleDebug)
+(cd android && ./gradlew :app:testDebugUnitTest :app:assembleDebug)
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 npm run ota
 adb shell am start -a android.intent.action.PROCESS_TEXT -t text/plain \

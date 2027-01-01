@@ -25,14 +25,17 @@ export async function GET(request: Request) {
   if (!user) return unauthorizedResponse();
   try {
     const repository = createAiChatRepository(getD1());
-    const chats = await repository.listChats(user.subject);
-    const native = usesTinyAsr(env) ? await getNativeLanguage(user.subject) : null;
+    const [chats, nativeLanguage] = await Promise.all([
+      repository.listChats(user.subject),
+      getNativeLanguage(user.subject),
+    ]);
     return noStoreJson({
       chats,
+      nativeLanguage,
       generationConfigured: isAiChatServerConfigured(),
       // Older clients treat every provider string as an instruction to upload.
       dictationProvider: getDictationProvider(env)?.name ?? null,
-      ...(native ? { localDictation: { model: "tinyasr-v10", native } } : {}),
+      ...(usesTinyAsr(env) ? { localDictation: { model: "tinyasr-v10", native: nativeLanguage } } : {}),
     });
   } catch (error) {
     return aiChatRouteErrorResponse(error);

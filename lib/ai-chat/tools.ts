@@ -76,6 +76,7 @@ export function createAiChatTools(
   executor: ReturnType<typeof createAiChatToolExecutor>,
   timeZone?: string,
   exerciseSource?: string,
+  onTool?: (name: string | null, input?: Input) => void,
 ): ToolSet {
   let calls = 0;
   let editing = false;
@@ -102,7 +103,14 @@ export function createAiChatTools(
             providerToolCallId: toolCallId,
             toolName: shared.name,
             args: input,
-            run: () => runTool(shared, input),
+            run: async () => {
+              onTool?.(shared.name, input);
+              try {
+                return await runTool(shared, input);
+              } finally {
+                onTool?.(null);
+              }
+            },
           });
         });
         queue = queued.catch(() => undefined);
@@ -123,6 +131,8 @@ export function createAiChatTools(
         abortSignal?.throwIfAborted();
         if (editing || ++calls > AI_CHAT_MAX_TOOL_CALLS_PER_TURN) return reject("No further reads available.");
         editing = true;
+        onTool?.("read_last_exercise");
+        onTool?.(null);
         return {ok:true, source:exerciseSource};
       },
     });

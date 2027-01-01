@@ -1,7 +1,7 @@
 // One versioned attachment inside the existing canonical text message.
 // Ordinary HTML, Markdown code fences and vocabulary openings are never runnable.
 const FENCE = "```";
-const MARKER = FENCE + "unmumble-v1";
+export const EXERCISE_MARKER = FENCE + "unmumble-v1";
 export const MAX_SOURCE = 12_000;
 export const MAX_ANSWER = 1_500;
 export const ANSWER_PREFIX = "exercise-v1:";
@@ -21,16 +21,16 @@ export const HTML_ATTRIBUTES = [
 export const CONTROL_TYPES = ["button", "text", "checkbox"];
 
 export function readExercise(text: string) {
-  const offset = text.indexOf(MARKER);
+  const offset = text.indexOf(EXERCISE_MARKER);
   if (offset < 0 || (offset > 0 && text[offset - 1] !== "\n")) return null;
   const intro = text.slice(0, offset).trim();
   const invalid = { intro, source: null };
   const block = text.slice(offset).trimEnd();
-  const end = block.indexOf(FENCE, MARKER.length);
-  if (intro.includes(FENCE) || !block.startsWith(MARKER + "\n") || end < 0 || block[end - 1] !== "\n") {
+  const end = block.indexOf(FENCE, EXERCISE_MARKER.length);
+  if (intro.includes(FENCE) || !block.startsWith(EXERCISE_MARKER + "\n") || end < 0 || block[end - 1] !== "\n") {
     return invalid;
   }
-  const source = block.slice(MARKER.length + 1, end).trim();
+  const source = block.slice(EXERCISE_MARKER.length + 1, end).trim();
   if (!source || source.length > MAX_SOURCE) return invalid;
   const after = block.slice(end + FENCE.length);
   if (!after) return { intro, source };

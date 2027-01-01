@@ -243,8 +243,8 @@ test("chat list never scrolls sideways and the phone status is a subtitle under 
   // One live status element carries the same words on every screen size.
   assert.match(conversationSource, /className=\{`ai-chat-generation-status \$\{turnBusy \? "busy" : ""\}`\}/);
   assert.match(conversationSource, /role="status"/);
-  for (const label of ["Stopping…", "Thinking…", "Responding…", "Waiting…", "Ready"]) {
-    assert.match(conversationSource, new RegExp(`"${label}"`, "u"));
+  for (const label of ["chat.stopping", "chat.preparing", "chat.responding", "chat.waiting", "chat.ready"]) {
+    assert.ok(conversationSource.includes(JSON.stringify(label)));
   }
 });
 

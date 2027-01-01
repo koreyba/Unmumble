@@ -194,6 +194,7 @@ test("chat reads each native event before completion and ignores other turns", {
   const end = Promise.withResolvers();
   const chat = nativeChat(async (streamId, emit) => {
     emit({ streamId: "another-turn", line: "data: wrong" });
+    emit({ streamId, line: 'data: {"type":"data-activity","data":"exercise","transient":true}' });
     emit({ streamId, line: 'data: {"delta":"Привет"}' });
     await end.promise;
     emit({ streamId, line: "data: [DONE]" });
@@ -202,6 +203,7 @@ test("chat reads each native event before completion and ignores other turns", {
   const reply = await chat.send();
   assert.equal(reply.headers.get("Content-Type"), "text/event-stream");
   const reader = reply.body.pipeThrough(new TextDecoderStream()).getReader();
+  assert.equal((await reader.read()).value, 'data: {"type":"data-activity","data":"exercise","transient":true}\n\n');
   assert.equal((await reader.read()).value, 'data: {"delta":"Привет"}\n\n');
   end.resolve();
   assert.equal((await reader.read()).value, "data: [DONE]\n\n");

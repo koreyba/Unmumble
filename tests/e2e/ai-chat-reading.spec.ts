@@ -36,7 +36,8 @@ async function sendQuestion(page: Page) {
   await page.goto("/chat?chat=chat-1");
   await page.locator(".ai-chat-composer textarea").fill(question);
   await page.locator(".ai-chat-send").click();
-  await expect(page.getByText("Responding…", { exact: true })).toBeVisible();
+  // Older streams without activity parts keep the same inline profile throughout.
+  await expect(page.locator('.chat-activity[data-activity="waiting"]')).toBeVisible();
   return {
     delta: (text: string) => page.evaluate(detail => {
       window.dispatchEvent(new CustomEvent("reply-delta", { detail }));

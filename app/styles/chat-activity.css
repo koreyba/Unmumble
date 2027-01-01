@@ -1,0 +1,125 @@
+.chat-activity {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 36px;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--quiet, var(--color-text-secondary));
+  user-select: none;
+}
+
+.chat-activity-icon {
+  flex: none;
+  color: var(--ink, var(--color-text-primary));
+  .accent { stroke: var(--play, #ef4936); stroke-width: 1.7; }
+}
+
+:root[data-theme="dark"] .chat-activity-icon .accent { stroke: var(--accent-ink, #ff8876); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-activity {
+    > span { animation: chat-caption .18s ease-out both; }
+    /* Each active drawing completes a full gesture inside the shortest caption. */
+    [data-icon="waiting"] { transform-origin: 50% 85%; animation: chat-nod 1.8s ease-in-out infinite; }
+    .scratch { animation: chat-scratch 1.8s ease-in-out infinite; }
+    [data-icon="thinking"] { transform-origin: 50% 75%; animation: chat-idea 1.8s ease-in-out infinite; }
+    .rays { transform-origin: 15px 9px; animation: chat-rays 1.8s ease-in-out infinite; }
+    .hammer { transform-origin: 20px 18px; animation: chat-tap 1.8s ease-in-out infinite; }
+    .impact { transform-origin: 6px 16px; animation: chat-impact 1.8s ease-out infinite; }
+    .bubble { animation: chat-bubble 1.8s ease-in-out infinite; }
+    .liquid { transform-origin: 12px 15.5px; animation: chat-liquid 1.8s ease-in-out infinite; }
+    [data-icon="checking"] { transform-origin: 50% 75%; animation: chat-stamp 1.8s ease-in-out infinite; }
+    .check { stroke-dasharray: 1; animation: chat-check 1.8s ease-in-out infinite; }
+    .pencil { transform-origin: 3.45px 18.56px; animation: chat-write 1.8s ease-in-out infinite; }
+    .ink { stroke-dasharray: 1; animation: chat-ink 1.8s ease-in-out infinite; }
+    .leaf { transform-origin: 12px 12px; animation: chat-leaf 3.6s ease-in-out infinite; }
+    .trend { transform-origin: 10px 12px; animation: chat-chart 3.4s ease-in-out infinite; }
+    .glint { transform-origin: 18.68px 5.31px; animation: chat-glint 3.4s ease-in-out infinite; }
+  }
+}
+
+@keyframes chat-caption { from { opacity: 0; transform: translateY(2px); } }
+@keyframes chat-nod {
+  0%, 100% { transform: rotate(2deg); }
+  27%, 48% { transform: rotate(-7deg); }
+  38% { transform: rotate(-4deg); }
+  75% { transform: rotate(3deg); }
+}
+@keyframes chat-scratch {
+  0%, 42%, 78%, 100% { transform: translate(.6px, -.7px); }
+  21%, 60% { transform: translate(-1.6px, 1.9px); }
+}
+@keyframes chat-idea {
+  0%, 100% { transform: translateY(1px) rotate(-5deg); }
+  36% { transform: translateY(-1px) rotate(5deg); }
+  60% { transform: rotate(1deg); }
+}
+@keyframes chat-rays {
+  0%, 100% { transform: scale(.54); opacity: .2; }
+  35% { transform: scale(1.2); opacity: 1; }
+  58% { transform: scale(.9); }
+  76% { transform: scale(1.08); opacity: 1; }
+}
+@keyframes chat-tap {
+  0%, 100% { transform: rotate(3deg); }
+  20%, 55% { transform: rotate(15deg); }
+  32%, 67% { transform: rotate(-13deg); }
+  41%, 78% { transform: rotate(-2deg); }
+}
+@keyframes chat-impact {
+  0%, 28%, 63%, 100% { opacity: 0; transform: scale(.4); }
+  33%, 68% { opacity: 1; transform: scale(.8); }
+  48%, 83% { opacity: 0; transform: scale(1.28); }
+}
+@keyframes chat-bubble {
+  0%, 100% { transform: translate(-.9px, 2.8px); opacity: 0; }
+  18% { opacity: 1; }
+  45% { transform: translate(.55px, -2.2px); }
+  76% { opacity: 1; }
+  90% { transform: translate(-.3px, -8px); opacity: 0; }
+}
+@keyframes chat-liquid {
+  0%, 100% { transform: translateY(.65px) rotate(-12deg); }
+  50% { transform: translateY(-.55px) rotate(12deg); }
+}
+@keyframes chat-stamp {
+  0%, 100% { transform: rotate(-4deg); }
+  46% { transform: translateY(-1.2px) rotate(3deg); }
+  58% { transform: translateY(1px); }
+  75% { transform: rotate(1deg); }
+}
+@keyframes chat-check {
+  0%, 100% { stroke-dashoffset: 1; opacity: 0; }
+  12% { stroke-dashoffset: .95; opacity: 1; }
+  52%, 82% { stroke-dashoffset: 0; opacity: 1; }
+  95% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes chat-write {
+  0%, 100% { transform: translate(0, -.5px) rotate(4deg) scale(.93); }
+  16% { transform: translate(1px, .7px) rotate(-4deg) scale(.9); }
+  31% { transform: translate(3.2px, -.3px) rotate(-9deg) scale(.86); }
+  45% { transform: translate(5px, 1px) rotate(-12deg) scale(.86); }
+  62% { transform: translate(8.6px, 0) rotate(-17deg) scale(.83); }
+  80% { transform: translate(6px, -2px) rotate(-6deg) scale(.77); }
+}
+@keyframes chat-ink {
+  0%, 100% { stroke-dashoffset: 1; opacity: 0; }
+  10% { stroke-dashoffset: .96; opacity: 1; }
+  68%, 82% { stroke-dashoffset: 0; opacity: 1; }
+  96% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes chat-leaf {
+  0%, 50%, 100% { transform: scaleX(1); }
+  25% { transform: scaleX(.78) skewY(-7deg); }
+}
+@keyframes chat-chart {
+  0%, 45%, 100% { transform: scaleY(1); }
+  16% { transform: scaleY(.65); }
+  35% { transform: scaleY(1.09); }
+}
+@keyframes chat-glint {
+  0%, 42%, 100% { transform: scale(1); }
+  16% { transform: scale(.65) rotate(-12deg); }
+  30% { transform: scale(1.09) rotate(5deg); }
+}

@@ -175,7 +175,7 @@ it.each(["ru", "uk", "de", "pt-BR", "zh-Hant"])("offers TinyASR for %s without e
   await env.DB.prepare("UPDATE users SET native_language = ? WHERE id = ?").bind(native, user.subject).run();
   Object.assign(env, { DICTATION_PROVIDER: "tinyasr", DICTATION_MODEL: "tinyasr-v10" });
   expect(await advertised()).toMatchObject({
-    dictationProvider: null, localDictation: { model: "tinyasr-v10", native },
+    nativeLanguage: native, dictationProvider: null, localDictation: { model: "tinyasr-v10", native },
   });
   expect((await submit()).status).toBe(503);
   expect(run).not.toHaveBeenCalled();
@@ -195,7 +195,11 @@ it("uses the saved speech language in chat without a translation key", async () 
     method: "PUT", headers, body: JSON.stringify({ nativeLanguage: "de" }),
   }));
   expect(saved.status).toBe(200);
-  expect(await advertised()).toMatchObject({ localDictation: { native: "de" } });
+  expect(await advertised()).toMatchObject({ nativeLanguage: "de", localDictation: { native: "de" } });
+  Object.assign(env, { DICTATION_PROVIDER: "" });
+  const list = await advertised();
+  expect(list).toMatchObject({ nativeLanguage: "de" });
+  expect(list).not.toHaveProperty("localDictation");
 });
 
 it("leaves typing available for unknown model versions", async () => {

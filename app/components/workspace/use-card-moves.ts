@@ -1,7 +1,5 @@
-import { useState } from "react";
 import { phraseDetail, type Phrase, type PhraseSort, type PhraseStatus, type Surface } from "./model";
 import { practiceReorder } from "./reorder";
-import { requestPhraseSave } from "@/lib/pending-save";
 import type { DropOrigin } from "./use-practice-drag";
 import { rowFlyOrigin, type usePracticeMotion } from "./use-practice-motion";
 import { planPracticeTimeReorder, practiceTimeBucket, type PracticeTimeBucket } from "@/lib/practice-time-groups";
@@ -29,7 +27,6 @@ export function useCardMoves({
     captureFlipSnapshot, findPracticeRowRect, launchRowGhost, launchFlyToTarget,
     flashLanded, flashTab, clearPulseTab,
   } = motion;
-  const [recentlyAdded, setRecentlyAdded] = useState<string | null>(null);
 
   async function reorderInTimeBucket(
     phrase: Phrase,
@@ -61,11 +58,7 @@ export function useCardMoves({
   }
 
   async function changeStatus(id: string, status: PhraseStatus, dragged?: Phrase, origin?: DropOrigin) {
-    if (!viewer) {
-      const phrase = phrases.find(item => item.id === id);
-      if (surface === "library" && phrase && status === "to_learn") requestPhraseSave(phrase.text);
-      return;
-    }
+    if (!viewer) return;
     const previous = dragged ?? phrases.find((item) => item.id === id);
     if (!previous) return;
     const previousStatus = previous.status;
@@ -105,13 +98,8 @@ export function useCardMoves({
       ) {
         void loadReviewBoard();
       }
-      if (surface === "library" && status === "to_learn") {
-        setRecentlyAdded(id);
-      } else if (status === "to_learn" && !dragged) {
+      if (status === "to_learn" && !dragged) {
         setNotice(focus ? "Phrase saved" : "Added to To Learn.");
-      } else if (status === "pick") {
-        setRecentlyAdded(null);
-        setNotice("Returned to the catalog.");
       }
     } catch (reason) {
       if (dragged) {
@@ -130,10 +118,5 @@ export function useCardMoves({
     if (changes.status && changes.status !== "pick") flashTab(changes.status);
   }
 
-  async function undoAdded() {
-    if (!recentlyAdded) return;
-    await changeStatus(recentlyAdded, "pick");
-  }
-
-  return { reorderInTimeBucket, changeStatus, applyReviewChange, recentlyAdded, undoAdded };
+  return { reorderInTimeBucket, changeStatus, applyReviewChange };
 }

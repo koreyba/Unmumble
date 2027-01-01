@@ -34,6 +34,10 @@ export function CheckIcon(props: IconProps) {
   return <Icon strokeWidth={2.5} {...props}><path d="m20 6-11 11-5-5" /></Icon>;
 }
 
+export function SoftCheckIcon({ strokeWidth = 3.3, ...props }: IconProps) {
+  return <Icon {...props}><path d="M4.6 12.35 9.03 16.54Q9.62 17.12 10.25 16.47L19.45 7.12" strokeWidth={strokeWidth} /></Icon>;
+}
+
 export function CloseIcon(props: IconProps) {
   return <Icon {...props}><path d="M6 6l12 12M18 6 6 18" /></Icon>;
 }

@@ -8,13 +8,14 @@ import { GuestPractice } from "./workspace/guest-practice";
 import { LibraryView } from "./workspace/library-view";
 import type { Phrase, PhraseStatus, Surface } from "./workspace/model";
 import { PhraseEditor } from "./workspace/phrase-editor";
-import { PhraseOptionsSheet } from "./workspace/phrase-options-sheet";
+import { LibraryRemovalSheet, PhraseOptionsSheet } from "./workspace/phrase-options-sheet";
 import { PhraseRow } from "./workspace/phrase-row";
 import { useWorkspaceEntry } from "./workspace/practice-onboarding";
 import { resultCount } from "./workspace/practice-selectors";
 import { currentTourStep, PracticeTour, swipeDirection } from "./workspace/practice-tour";
 import { PracticeView } from "./workspace/practice-view";
 import { useCardMoves } from "./workspace/use-card-moves";
+import { useLibraryToggle } from "./workspace/use-library-toggle";
 import { usePhraseEditor } from "./workspace/use-phrase-editor";
 import { usePracticeMotion } from "./workspace/use-practice-motion";
 import { useReviewBoard } from "./workspace/use-review-board";
@@ -85,6 +86,8 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
 
   const removal = useWorkspaceRemoval(surface, focus, data, loadReviewBoard, review.evaluatedAt);
   const { phrases, pending } = removal;
+  const menuPhrase = openMenuPhraseId ? phrases.find(phrase => phrase.id === openMenuPhraseId) : undefined;
+  const closeMenu = () => setOpenMenuPhraseId(null);
   const notice = tour || pending.length ? "" : noticeText;
 
   const filters = useWorkspaceFilters({ surface, focus, preferences, phrases, catalogCards });
@@ -99,7 +102,8 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
   const moves = useCardMoves({
     surface, focus, data, phrases, visible, motion, phraseSort, expandTimeBuckets, loadReviewBoard,
   });
-  const { changeStatus, applyReviewChange, recentlyAdded, undoAdded } = moves;
+  const { changeStatus, applyReviewChange } = moves;
+  const library = useLibraryToggle(data);
   const { handleUndoRemoval, scheduleRemoval, removeNow } = removalActions(
     removal, motion, data, timeGroups.grouped, expandTimeBuckets,
   );
@@ -141,13 +145,13 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
 
   const cardActions = {
     focus,
-    onChangeStatus: changeStatus,
+    onChangeStatus: surface === "library" ? library.changeStatus : changeStatus,
     onEdit: (phrase: Phrase) => setEditor({ phrase }),
     onRemove: surface === "practice" ? scheduleRemoval : removeNow,
   };
   const renderRow = (phrase: Phrase) => (
     <PhraseRow
-      busy={focus && surface === "practice" ? Boolean(busyId) : busyId === phrase.id}
+      busy={surface === "library" ? library.pending.includes(phrase.id) : focus ? Boolean(busyId) : busyId === phrase.id}
       dragging={drag?.phrase.id === phrase.id}
       dragShiftY={dragShifts.get(phrase.id)}
       dropPosition={drag?.target?.kind === "row" && drag.target.phraseId === phrase.id ? drag.target.position : undefined}
@@ -199,8 +203,8 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
 
         <WorkspaceNotices
           tourSaveFailed={tourSaveFailed} error={error} speechFailed={speech.failed}
-          pending={pending} handleUndoRemoval={handleUndoRemoval} surface={surface} notice={notice}
-          recentlyAdded={recentlyAdded} undoAdded={undoAdded}
+          pending={pending} handleUndoRemoval={handleUndoRemoval} notice={notice}
+          libraryChange={library.previous} undoLibraryChange={library.undo}
         />
 
         <div className="workspace-layout">
@@ -249,12 +253,18 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
         <WorkspaceFilterSheet filters={filters} preferences={preferences} />
 
         {!editor && renderTour(setPracticeSearch)}
-        <PhraseOptionsSheet
-          busy={busyId === openMenuPhraseId}
-          {...cardActions}
-          onClose={() => setOpenMenuPhraseId(null)}
-          phrase={openMenuPhraseId ? phrases.find((phrase) => phrase.id === openMenuPhraseId) ?? null : null}
-        />
+        {menuPhrase && (surface === "library" ? (
+          <LibraryRemovalSheet
+            phrase={menuPhrase}
+            onClose={closeMenu}
+            onConfirm={() => {
+              closeMenu();
+              void library.changeStatus(menuPhrase.id, "pick");
+            }}
+          />
+        ) : (
+          <PhraseOptionsSheet {...cardActions} busy={busyId === menuPhrase.id} onClose={closeMenu} phrase={menuPhrase} />
+        ))}
         {editor && (
           <PhraseEditor
             phrase={editor.phrase}

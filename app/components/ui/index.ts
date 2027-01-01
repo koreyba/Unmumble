@@ -33,6 +33,7 @@ export {
   ProgressIcon,
   SearchIcon,
   SettingsIcon,
+  SoftCheckIcon,
   SpeakerIcon,
   StopIcon,
 } from "./icons";

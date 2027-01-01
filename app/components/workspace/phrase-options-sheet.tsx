@@ -2,6 +2,30 @@ import { useTranslate } from "@/app/components/interface-language";
 import { BottomSheet, Button } from "@/app/components/ui";
 import type { Phrase, PhraseStatus } from "./model";
 
+export function LibraryRemovalSheet({ phrase, onClose, onConfirm }: Readonly<{
+  phrase: Phrase;
+  onClose: () => void;
+  onConfirm: () => void;
+}>) {
+  const t = useTranslate();
+  return (
+    <BottomSheet
+      open
+      onClose={onClose}
+      title={t("library.confirmRemoval", { phrase: phrase.text })}
+      subtitle={t("library.removalHint", {
+        status: t(phrase.status === "learnt" ? "practice.learned" : "practice.learning"),
+        queue: t("practice.toLearn"),
+      })}
+    >
+      <div className="ui-sheet__actions library-removal">
+        <Button size="lg" onClick={onClose}>{t("chat.cancel")}</Button>
+        <Button size="lg" variant="danger" onClick={onConfirm}>{t("videos.remove")}</Button>
+      </div>
+    </BottomSheet>
+  );
+}
+
 const forwardActions: Partial<Record<PhraseStatus, { label: string; next: PhraseStatus }>> = {
   to_learn: { label: "phrase.startLearning", next: "learning_now" },
   learning_now: { label: "phrase.markLearned", next: "learnt" },

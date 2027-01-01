@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { runInNewContext } from "node:vm";
+import { buildSync } from "esbuild";
 import { readGenerateMessagePayload } from "../lib/ai-chat/api-contracts.ts";
 import { buildAiChatPrompt } from "../lib/ai-chat/prompts/vocabulary-practice.ts";
 import { pastExerciseMessage } from "../lib/ai-chat/exercise/instructions.ts";
@@ -153,10 +155,40 @@ test("transcript highlights preserve spelling, case and whole accented words", (
   assert.deepEqual(markedTranscript("café éclair", ["caf", "clair"]), [{ text: "café éclair", mark: false }]);
 });
 
+test("saved speech opens and keeps adjacent highlights without RegExp lookbehind", () => {
+  // The mobile build lowers unsupported literals to RegExp constructors.
+  const { outputFiles } = buildSync({
+    target: "safari15.4", bundle: true, write: false, globalName: "speech",
+    stdin: { resolveDir: import.meta.dirname, contents: [
+      'export { savedExercises } from "../lib/ai-chat/exercise/history.ts";',
+      'export { splitAudio, markedTranscript } from "../lib/chat-audio/contract.ts";',
+      'export { encodeSpeech } from "../lib/kokoro/audio.ts";',
+    ].join("\n") },
+  });
+  const legacy = runInNewContext(outputFiles[0].text + "\nspeech", {
+    Intl: {},
+    RegExp: class extends RegExp {
+      constructor(pattern, flags) {
+        if (/\(\?<[!=]/.test(pattern)) throw new SyntaxError("Unsupported lookbehind");
+        super(pattern, flags);
+      }
+    },
+  });
+  assert.equal(legacy.savedExercises([reply("hello", '{"audio":{"text":"Hello."}}')]).latest, "hello");
+  const source = JSON.stringify({ audio: { text: "Cafe\u0301 café,#1 24/7! cafés", words: ["café", "#1", "24/7"] } });
+  const { text, words } = legacy.splitAudio(source).audio;
+  const parts = legacy.markedTranscript(text, words);
+  assert.equal(parts.map(part => part.text).join(""), "Café café,#1 24/7! cafés");
+  assert.deepEqual(Array.from(parts.filter(part => part.mark), part => part.text), ["Café", "café", "#1", "24/7"]);
+  const spoken = [];
+  legacy.encodeSpeech("Café #1!  Open 24/7?\nYes.", sentence => { spoken.push(sentence); return "hˈI!"; });
+  assert.deepEqual(spoken, ["Cafe number 1!", "Open 24/7?", "Yes."]);
+});
+
 test("new speech punctuation still excludes URLs, markup, other scripts and oversized inputs", () => {
   for (const text of [
     "Visit https://test.example", "Visit //example.org", "Visit www.example.org", "Browse example.org/page",
-    "<b>café</b>", "[café](link)", "Hello мир", "Hello 中文", "Say #hello", "A / B",
+    "<b>café</b>", "[café](link)", "Hello мир", "Hello 中文", "Say #hello", "A / B", "/7 days", "Open 24/", "Open A/7",
   ]) {
     assert.equal(resolvePassage({ text }, preference), undefined);
     assert.equal(resolvePassage({ text: "Hello.", words: [text] }, preference), undefined);

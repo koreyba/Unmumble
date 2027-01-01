@@ -5,7 +5,7 @@ import { vocab } from "./vocab.ts";
 export function encodeSpeech(text: string, phonemize: (sentence: string) => string) {
   const segments = typeof Intl.Segmenter === "function"
     ? Array.from(new Intl.Segmenter("en", { granularity: "sentence" }).segment(text), s => s.segment)
-    : text.split(/(?<=[.!?])\s+/);
+    : text.split(/([.!?])\s+/).flatMap((part, i, parts) => i % 2 ? [] : [part + (parts[i + 1] ?? "")]);
   const chunks: number[][] = [];
   for (const sentence of segments) {
     // Misaki's English lexicon uses unaccented spellings. Keep the original transcript.

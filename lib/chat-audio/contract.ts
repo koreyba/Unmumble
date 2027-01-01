@@ -17,7 +17,7 @@ function english(limit: number) {
   return z.string().trim().max(limit).normalize()
     .regex(/^[a-zà-åç-ïñ-öù-ýÿ0-9 \n.,!?'"“”‘’()…—–:;£$€%&+@#/-]+$/i)
     // Allow numeric notation (24/7, #1) without admitting paths or links.
-    .refine(text => !/(?<!\d)\/|[/#](?!\d)/.test(text))
+    .refine(text => !/(?:^|\D)\/|[/#](?!\d)/.test(text))
     .refine(text => !/\b(?:www\.|https?:|ftp:|mailto:)|[\p{L}\d]\.[a-z]{2,}\b/iu.test(text));
 }
 const passage = preferenceSchema.extend({
@@ -63,6 +63,8 @@ export function markedTranscript(text: string, words: readonly string[] = []) {
   const terms = [...new Set(words)].sort((a, b) => b.length - a.length)
     .map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   if (!terms.length) return [{ text, mark: false }];
-  return text.split(new RegExp("(?<![\\p{L}\\p{N}_])(" + terms.join("|") + ")(?![\\p{L}\\p{N}_])", "giu"))
-    .map((text, index) => ({ text, mark: index % 2 === 1 }));
+  // Capture the left separator for older WebKit. Each split keeps the
+  // unmatched text, the separator and the term. Leave the right separator for the next match.
+  return text.split(new RegExp("(^|[^\\p{L}\\p{N}_])(" + terms.join("|") + ")(?![\\p{L}\\p{N}_])", "giu"))
+    .map((text, index) => ({ text, mark: index % 3 === 2 }));
 }

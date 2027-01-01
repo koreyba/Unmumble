@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { expectIdlePlayer, mockSpeechRuntime } from "./helpers/chat-audio";
 import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
 
 test.use({ serviceWorkers: "block" });
@@ -95,6 +96,18 @@ test("a silent open stream recovers the saved audio reply without a Stop or rese
   expect(api.reads).toBe(1);
   expect(api.lists).toBe(0);
   await expect(draft).toHaveValue("Keep my next question.");
+});
+
+test("an idle stream automatically prepares the saved audio once on an installed model", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("audio-model", "ready"));
+  await mockSpeechRuntime(page);
+  const { api, stop } = await startReply(page);
+  await page.clock.fastForward(16_000);
+  await expectIdlePlayer(page.getByRole("region", { name: "Listening passage" }), 2);
+  await expect(stop).toBeHidden();
+  expect(await page.evaluate(() => [sessionStorage.posts, localStorage.getItem("synthesis-count")])).toEqual(["1", "1"]);
+  expect(api.reads).toBe(1);
+  expect(api.cancels).toBe(0);
 });
 
 test("progress needs no probes and a final finish settles without HTTP EOF", async ({ page }) => {

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readGenerateMessagePayload } from "../lib/ai-chat/api-contracts.ts";
 import { buildAiChatPrompt } from "../lib/ai-chat/prompts/vocabulary-practice.ts";
 import { pastExerciseMessage } from "../lib/ai-chat/exercise/instructions.ts";
-import { latestExerciseSource } from "../lib/ai-chat/exercise/history.ts";
+import { latestExerciseSource, savedExercises } from "../lib/ai-chat/exercise/history.ts";
 import { createFixture } from "./helpers/learner-repositories.mjs";
 import { splitAudio, voices, readVoice, markedTranscript, resolvePassage } from "../lib/chat-audio/contract.ts";
 
@@ -23,7 +23,9 @@ test("only capable clients opt into the audio contract and never choose the stor
   for (const id of voices) assert.ok(prompt.includes(id));
   assert.ok(prompt.includes(JSON.stringify(preference)));
   assert.match(prompt, /Always include both voice and speed.*even when using the current default/);
-  assert.match(prompt, /learner.s device generates the audio.*Never claim.*already ready/);
+  assert.match(prompt, /audio.text only.*read aloud.*listening practice.*new rendition/);
+  assert.match(prompt, /ordinary questions, translations or voice comparisons/);
+  assert.match(prompt, /learner.s device generates the audio automatically.*download.*playback.*Never claim.*already ready/);
   assert.doesNotMatch(buildAiChatPrompt({ ...input, audio: preference, exerciseFeedback: true }).system, /af_heart/);
 });
 
@@ -63,6 +65,10 @@ test("audio is independently valid alone, with an exercise, and in the latest re
   assert.match(pastExerciseMessage("assistant", demos.content), /af_heart.*bf_emma/);
   assert.ok(!pastExerciseMessage("assistant", reply("a", source).content).includes(audio.text));
   assert.deepEqual(JSON.parse(latestExerciseSource([reply("a", source), reply("b", '{"restyle":{}}')])).audio, audio);
+  const revisions = [reply("a", source), reply("b", '{"restyle":{}}')];
+  const { exercises } = savedExercises(revisions.map(row => ({ ...row, status: "complete" })));
+  assert.equal(exercises.get("a").inheritedAudio, undefined);
+  assert.equal(exercises.get("b").inheritedAudio, true);
   assert.deepEqual(markedTranscript(audio.text, audio.words).filter(x => x.mark).map(x => x.text), ["Time", "figure out", "time"]);
   assert.deepEqual(markedTranscript("timeless", ["time"]), [{ text: "timeless", mark: false }]);
 });

@@ -27,9 +27,9 @@ export function SpeechSettings({ accountId }: Readonly<{ accountId: string }>) {
   const showSample = model?.supported && !model.ready;
   return <Card as="section" className="speech-card speech-settings" aria-labelledby="speech-title">
     <h2 id="speech-title"><SpeakerIcon />{t("speech.voices")}</h2>
-    {!error && <div className="speech-row">
+    {!error && <div className={showSample ? "speech-row speech-sample" : "speech-row"}>
+      {showSample && <Demo key={voice} voice={voice} />}
       <VoiceLabel voice={voice} speed={!showSample && speed !== 1 ? speed : undefined} />
-      {showSample && <Demo voice={voice} />}
       {preference && <VoiceAction accountId={accountId} preference={null} onSaved={() => setPreference(null)} />}
     </div>}
     {!error && showSample && <SamplePace speed={speed} saved />}

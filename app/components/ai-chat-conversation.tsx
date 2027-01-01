@@ -83,6 +83,7 @@ export function ChatConversation({
   const { selection, setSelection, chooseText, dismissSelection } = useChatSelection(messageList);
   const {
     cancelling,
+    freshReplyId,
     messages,
     recoverableOutbound,
     retry,
@@ -209,6 +210,7 @@ export function ChatConversation({
                 {attachment?.audio && (
                   <ChatAudioCard
                     audio={attachment.audio}
+                    autoGenerate={message.id === freshReplyId && !exercise?.inheritedAudio}
                     accountId={accountId}
                     chatId={chat.id}
                     messageId={message.id}

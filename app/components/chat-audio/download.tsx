@@ -13,9 +13,9 @@ export function VoiceModelDownloadWidget({ voice, onReady }: Readonly<{
   return <Card as="section" flat className="chat-exercise speech-card speech-download" aria-label={title}>
     <div className="exercise-heading"><strong><SpeakerIcon />{title}</strong></div>
     {(["af_heart", "am_michael"] as const).map(sample => (
-      <div key={sample} className="speech-row speech-download-voice">
+      <div key={sample} className="speech-row speech-sample">
+        <Demo voice={sample} />
         <VoiceLabel voice={sample} />
-        <Demo voice={sample} identifyVoice />
       </div>
     ))}
     <div className="speech-download-controls">

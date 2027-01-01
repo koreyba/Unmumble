@@ -6,6 +6,7 @@
   --accent-ink: #ff8876;
   --mark: #63332d;
   --play: #ff604e;
+  --on-play: white;
   --wash: color-mix(in srgb, var(--ink) 6%, transparent);
   --hairline: color-mix(in srgb, var(--ink) 10%, transparent);
   --color-focus: var(--accent-ink);

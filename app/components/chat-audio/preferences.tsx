@@ -1,7 +1,7 @@
-import { createContext, type ReactNode, useContext, useId, useRef, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
 import { type VoicePreference } from "@/lib/chat-audio/contract";
 import { useInterfaceLanguage, useTranslate } from "../interface-language";
-import { Button, PlayIcon, StopIcon } from "../ui";
+import { Button, PlayButton } from "../ui";
 
 type Voice = VoicePreference["voice"];
 
@@ -86,11 +86,20 @@ export function playAlone(element?: HTMLAudioElement) {
   });
 }
 
-export function Demo({ voice, identifyVoice }: Readonly<{ voice: Voice; identifyVoice?: boolean }>) {
+export function Demo({ voice }: Readonly<{ voice: Voice }>) {
   const t = useTranslate();
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    const element = audio.current;
+    return () => element?.pause();
+  }, []);
+  function fail() {
+    audio.current?.removeAttribute("src");
+    setPlaying(false);
+    setFailed(true);
+  }
   async function toggle() {
     const element = audio.current;
     if (!element) return;
@@ -104,19 +113,16 @@ export function Demo({ voice, identifyVoice }: Readonly<{ voice: Voice; identify
       }
       await element.play();
     } catch (reason) {
-      if (!(reason instanceof Error && reason.name === "AbortError")) setFailed(true);
+      if (!(reason instanceof Error && reason.name === "AbortError")) fail();
     }
   }
   const label = t(playing ? "speech.stop" : "speech.demo");
   return <>
-    <audio data-chat-audio key={voice} ref={audio} preload="none" onPlay={event => {
+    <audio data-chat-audio ref={audio} preload="none" onError={fail} onPlay={event => {
       playAlone(event.currentTarget);
       setPlaying(true);
     }} onPause={() => setPlaying(false)} />
-    <Button variant="soft" icon={playing ? <StopIcon /> : <PlayIcon />} onClick={toggle}
-      aria-label={identifyVoice ? `${label} · ${voiceName(voice)}` : undefined}>
-      {label}
-    </Button>
+    <PlayButton label={`${label} · ${voiceName(voice)}`} playing={playing} onClick={toggle} />
     {failed && <small role="alert">{t("speech.error")}</small>}
   </>;
 }

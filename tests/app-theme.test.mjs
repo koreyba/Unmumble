@@ -86,9 +86,13 @@ test("Practice queue counts keep their shape for two and three digit values", as
 
 test("Library keeps Practice compact and Add to Learn secondary", async () => {
   const row = await readFile(new URL("../app/components/workspace/phrase-row.tsx", import.meta.url), "utf8");
+  const play = await readFile(new URL("../app/components/ui/play-button.tsx", import.meta.url), "utf8");
 
   // The trainer shortcut is a small round icon button; adding is the neutral secondary button.
-  assert.match(row, /<IconButton[\s\S]*?label=\{t\("phrase\.open"\)\}[\s\S]*?pill[\s\S]*?size="sm"/);
+  assert.match(row, /<PlayButton[^>]*label=\{t\("phrase\.open"\)\}/);
+  assert.match(play, /Pick<IconButtonProps,[^>]*"label"/);
+  assert.match(play, /<IconButton\s+\{\.\.\.props\}[^>]*pill\s+size="sm"/);
+  assert.match(play, /<PlayIcon size=\{14\} \/>/);
   const addButton = row.match(/<Button\s+collapse[\s\S]*?>\s*\{t\("phrase\.add"\)\}\s*<\/Button>/)?.[0] ?? "";
   assert.ok(addButton, "Add to Learn button must exist");
   assert.doesNotMatch(addButton, /variant=/, "Add to Learn stays the default secondary style");

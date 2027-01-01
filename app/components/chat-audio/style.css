@@ -9,6 +9,26 @@
 .speech-passage > small { text-wrap: pretty; }
 .speech-card audio { width: 100%; min-width: 0; accent-color: var(--color-interactive); }
 .speech-card audio[hidden] { display: none; }
+.speech-timeline {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  padding: 5px 16px 5px 2px;
+  border-radius: var(--radius-pill);
+  background: var(--color-control-background);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.speech-timeline .ui-button { --ui-fg: var(--color-text-primary); }
+.speech-timeline span { margin-inline-end: 10px; }
+.speech-timeline input {
+  width: 100%;
+  min-width: 0;
+  height: var(--control-md);
+  margin: 0;
+  accent-color: var(--color-text-primary);
+  cursor: pointer;
+}
 .speech-row, .speech-card label {
   display: flex;
   gap: 8px;
@@ -31,6 +51,7 @@
 .speech-actions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
   gap: 8px;
 }
 .speech-actions .ui-button { justify-self: stretch; text-wrap: balance; }
@@ -50,47 +71,49 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
-.speech-settings .ui-button {
+.speech-settings .ui-button:not(.ui-play) {
   width: 100%;
   padding-block: 4px;
   text-wrap: balance;
 }
 
 .chat-exercise.speech-card { container-type: inline-size; }
-.speech-download .speech-download-voice, .speech-download-controls {
+.speech-download-controls {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
 .speech-download .speech-model { gap: 8px; }
-.speech-download .ui-button, .speech-actions { width: min(100%, 19rem); }
+.speech-download-controls .ui-button, .speech-actions { width: min(100%, 19rem); }
 
 .speech-row.speech-sample {
   display: grid;
-  grid-template-columns: minmax(0, 18rem) minmax(0, 10rem) minmax(0, 13rem);
-  align-items: stretch;
+  grid-template-columns: auto minmax(0, 1fr);
 }
-.speech-sample .speech-voice { align-self: center; }
-.speech-sample .ui-button { justify-self: stretch; }
+.speech-sample .ui-button--ghost { grid-column: 1 / -1; justify-self: stretch; }
 .speech-sample small { grid-column: 1 / -1; order: 1; }
+
+.speech-choice .ui-button--ghost {
+  --ui-pad-x: 8px;
+  justify-self: start;
+  justify-content: start;
+  margin-inline-start: -8px;
+  text-align: start;
+  grid-column: 3;
+}
+.speech-row.speech-choice { grid-template-columns: auto minmax(0, 18rem) minmax(0, 1fr); }
+@container (max-width: 579px) {
+  .speech-card .speech-choice { grid-template-columns: auto minmax(0, 1fr); row-gap: 0; }
+  .speech-choice .ui-play { grid-row: 1 / span 2; align-self: start; }
+  .speech-choice .speech-voice { padding-top: calc((var(--control-md) - 1.5em) / 2); }
+  .speech-choice .ui-button--ghost, .speech-choice small { grid-column: 2; }
+}
 
 @container (max-width: 279px) {
   .speech-actions .ui-button { --ui-pad-x: 9px; --ui-font-size: 13px; gap: 5px; }
 }
 
 @container (max-width: 579px) {
-  .speech-sample .speech-voice { grid-column: 1 / -1; }
-  .speech-download .ui-button, .speech-actions { width: 100%; }
-  .speech-row.speech-sample {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+  .speech-download-controls .ui-button, .speech-actions { width: 100%; }
   .speech-passage > .ui-button--primary { justify-self: stretch; }
-  .speech-card .speech-sample .ui-button {
-    --ui-pad-x: 7px;
-    min-width: 0;
-    padding-block: 6px;
-    line-height: 1.2;
-    text-wrap: balance;
-  }
 }

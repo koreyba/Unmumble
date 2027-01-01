@@ -16,7 +16,7 @@ export function PhrasePlayLink({ text, phraseId, onOpen, className }: Readonly<{
       aria-label={`${t("phrase.open")}: ${text}`}
       className={buttonClassName({
         variant: "soft", size: "sm", pill: true, icon: true,
-        className: cx("phrase-row__play", className),
+        className: cx("ui-play", "phrase-row__play", className),
       })}
       href={phraseId ? buildTrainerHref(phraseId, text, true) : listenHref(text)}
       onClick={onOpen}

@@ -2,8 +2,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import en from "../../locales/en.json" with { type: "json" };
 import ru from "../../locales/ru.json" with { type: "json" };
 import de from "../../locales/de.json" with { type: "json" };
-import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
-import { checkPassagePlayback, expectIdlePlayer, expectNoPlaybackActions } from "./helpers/chat-audio";
+import { stubAccount } from "./helpers/account";
+import { chatMessage } from "./helpers/chat";
+import { setupSpeech, clipCount, checkPassagePlayback, expectIdlePlayer, expectNoPlaybackActions } from "./helpers/chat-audio";
 
 test.use({ serviceWorkers: "block" });
 const url = "/chat?chat=chat-1&view=focus";
@@ -20,57 +21,54 @@ const attachment = (sequence: number, audio: object) => ({
   content: "```unmumble-v1\n" + JSON.stringify({ audio }) + "\n```",
 });
 
-async function setup(page: Page, messages = [message]) {
-  await mockAuthenticatedChat(page, () => chatDetail(messages));
-  const writes: unknown[] = [];
-  let saved: unknown = null;
-  await page.route("**/api/settings/voice", route => {
-    if (route.request().method() === "PUT") {
-      const body = route.request().postDataJSON();
-      writes.push(body);
-      saved = body.preference;
-    }
-    return route.fulfill({ json: { accountId: "user-1", preference: saved } });
-  });
-  // Keep the entire interface, IndexedDB, compression and audio element real.
-  // Replace only the on-device runtime with a deterministic 2 s test signal.
-  await page.route("**/lib/kokoro/index.ts*", route => route.fulfill({ contentType: "application/javascript", body: `
-    import { wav } from "/lib/kokoro/audio.ts";
-    export function demoUrl(voice) {
-      const url = URL.createObjectURL(wav([new Float32Array(24000 * 4)]));
-      localStorage.setItem(url, voice);
-      return url;
-    }
-    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-    const total = 368444206;
-    export async function getModelState() {
-      const state = localStorage.getItem("audio-model");
-      const ready = state === "ready";
-      return { supported: state !== "unsupported", native: true, ready, total,
-        downloading: state === "installing", loaded: ready ? total : state === "partial" ? 123000000 : 0 };
-    }
-    export async function downloadModel({ wifiOnly }) {
-      if (!wifiOnly) throw Error();
-      localStorage.setItem("audio-model","ready");
-    }
-    export async function removeModel() { localStorage.removeItem("audio-model"); }
-    export async function synthesize({ text, voice, speed, signal, onChunk }) {
-      if (!(await getModelState()).ready) throw Error("Missing speech files");
-      localStorage.setItem("synthesized", JSON.stringify({text,voice,speed}));
-      localStorage.setItem("synthesis-count", String(Number(localStorage.getItem("synthesis-count")) + 1));
-      const tone = Float32Array.from({ length: 24000 }, (_, i) => 0.1 * Math.sin(i / 12));
-      onChunk(tone, .6);
-      if (localStorage.getItem("hold-synthesis")) {
-        await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }));
-      } else await sleep(900);
-      signal.throwIfAborted();
-      onChunk(tone, 1);
-      return wav([tone,tone]);
-    }
-  ` }));
-  await page.goto(url);
-  return writes;
+function setup(page: Page, messages = [message]) {
+  return setupSpeech(page, messages);
 }
+
+async function playAppearance(control: Locator) {
+  await expect(control).toBeVisible();
+  return control.evaluate(el => {
+    const css = getComputedStyle(el);
+    const icon = el.querySelector("svg")!;
+    return {
+      width: css.width, height: css.height, radius: css.borderRadius, color: css.color,
+      background: css.backgroundColor, image: css.backgroundImage,
+      iconWidth: getComputedStyle(icon).width, iconHeight: getComputedStyle(icon).height,
+      glyph: icon.querySelector("path")?.getAttribute("d"), text: el.textContent?.trim(),
+    };
+  });
+}
+
+test("both previews use the Library Play control in chat, comparison and settings", async ({ page, isMobile }) => {
+  await stubAccount(page);
+  await page.goto("/library?view=focus");
+  const play = await playAppearance(page.locator(".phrase-row__play").first());
+  expect(play).toMatchObject({ width: "44px", height: "44px", iconWidth: "21px", text: "" });
+  await setup(page, [message, attachment(2, { samples: ["bf_emma", "bm_george"], speed: 1 })]);
+  async function check(voice: string) {
+    const name = "Voice sample · " + voice;
+    const sample = page.getByRole("button", { name, exact: true });
+    expect(await playAppearance(sample)).toEqual(play);
+    await expect(sample).toHaveAttribute("title", name);
+  }
+  for (const voice of ["Heart", "Michael", "Emma", "George"]) await check(voice);
+  if (isMobile) await page.setViewportSize({ width: 320, height: 900 });
+  const picker = page.getByRole("region", { name: en["speech.voices"] });
+  const positions = await picker.locator(".speech-sample").evaluateAll(rows => rows.map(row => {
+    const left = (selector: string) => {
+      const range = document.createRange();
+      range.selectNodeContents(row.querySelector(selector)!);
+      return range.getBoundingClientRect().x;
+    };
+    return { name: left(".speech-voice b"), action: left(".ui-button--ghost") };
+  }));
+  expect(positions).toHaveLength(2);
+  for (const { name, action } of positions) {
+    expect(Math.abs(action - (isMobile ? name : positions[0].action))).toBeLessThanOrEqual(1);
+  }
+  await page.goto("/settings");
+  await check("Heart");
+});
 
 async function checkPassageLayout(page: Page, compact: boolean, main?: string, labels = en) {
   const installing = main === labels["speech.downloadCreate"] || main === labels["speech.resume"];
@@ -106,11 +104,11 @@ async function checkPassageLayout(page: Page, compact: boolean, main?: string, l
       await expect(label).toContainText(description);
       const voice = (await label.boundingBox())!;
       const preview = (await sample.boundingBox())!;
-      expect(preview.y, "sample below the voice").toBeGreaterThanOrEqual(voice.y + voice.height);
-      expect(Math.abs(preview.x - voice.x), "left-aligned with the voice").toBeLessThanOrEqual(1);
-      for (const key of ["x", "width", "height"] as const) {
-        expect(Math.abs(preview[key] - primary[key]), "same " + key + " as download").toBeLessThanOrEqual(1);
-      }
+      expect(preview).toMatchObject({ width: 44, height: 44 });
+      expect(preview.x + preview.width, "Play before the voice name").toBeLessThan(voice.x);
+      expect(Math.abs(preview.y + preview.height / 2 - voice.y - voice.height / 2), "vertically aligned").toBeLessThanOrEqual(1);
+      expect(Math.abs(preview.x - primary.x), "left-aligned with download").toBeLessThanOrEqual(1);
+      expect(preview.y + preview.height).toBeLessThan(primary.y);
     }
   } else {
     await expect(card.locator("summary")).toBeVisible();
@@ -157,19 +155,6 @@ test("interrupted download shows only the remaining size outside the resume butt
   expect((await card.innerText()).match(/\b246\b/g)).toHaveLength(1);
   await checkPassageLayout(page, !!isMobile, "Resume download");
 });
-
-function clipCount(page: Page) {
-  return page.evaluate(() => new Promise<number>((resolve, reject) => {
-    const open = indexedDB.open("unmumble-chat-audio");
-    open.onerror = () => reject(open.error);
-    open.onsuccess = () => {
-      const request = open.result.transaction("audio").objectStore("audio").count();
-      open.result.close();
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    };
-  }));
-}
 
 test("installation generates only the requested reply and leaves earlier passages idle", async ({ page }) => {
   const history = [message];
@@ -275,12 +260,15 @@ test("US previews are exclusive, stoppable and never start a download or a lesso
   const playing = () => card.locator("audio").evaluateAll((nodes: HTMLAudioElement[]) => nodes
     .filter(audio => !audio.paused && audio.currentTime > 0)
     .map(audio => [localStorage.getItem(audio.src), audio.playbackRate]));
-  await button("Voice sample · Heart").click();
+  await button("Voice sample · Heart").press("Enter");
   await expect.poll(playing).toEqual([["af_heart", 1]]);
+  await expect(button("Stop audio · Heart")).toHaveAttribute("title", "Stop audio · Heart");
+  await expect(button("Stop audio · Heart").locator("svg rect")).toBeVisible();
   await expectNoPlaybackActions(card);
   await button("Voice sample · Michael").click();
   await expect.poll(playing).toEqual([["am_michael", 1]]);
   await expect(button("Voice sample · Heart")).toBeEnabled();
+  await expect(button("Stop audio · Michael").locator("svg rect")).toBeVisible();
   await button("Stop audio · Michael").click();
   await expect.poll(playing).toEqual([]);
   await button("Voice sample · Heart").click();
@@ -315,9 +303,9 @@ test("new and cached passages play once without extra actions and leave the chat
   expect(writes).toEqual([]);
   const picker = page.getByRole("region", { name: en["speech.voices"] });
   await expect(picker).toContainText(en["speech.samplePace"].replace("{speed}", "0.9"));
-  await picker.getByRole("button", { name: "Voice sample", exact: true }).first().click();
+  await picker.getByRole("button", { name: "Voice sample · Emma", exact: true }).click();
   await expect(picker.locator("audio").first()).toHaveJSProperty("playbackRate", 1);
-  await picker.getByRole("button", { name: "Stop audio", exact: true }).click();
+  await picker.getByRole("button", { name: "Stop audio · Emma", exact: true }).click();
   await picker.getByRole("button", { name: "Use by default", exact: true }).first().click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes).toEqual([{ accountId: "user-1", preference }]);
@@ -339,7 +327,7 @@ test("new and cached passages play once without extra actions and leave the chat
   await expect(page.getByRole("button", { name: "Send message", exact: true })).toBeEnabled();
   await page.goto("/settings");
   const settings = page.locator(".speech-card");
-  const sample = settings.getByRole("button", { name: "Voice sample", exact: true });
+  const sample = settings.getByRole("button", { name: /^Voice sample/ });
   const samplePace = en["speech.defaultPace"].replace("{speed}", "0.9");
   const remove = settings.getByRole("button", { name: /Remove speech model/ });
   const download = settings.getByRole("button", { name: /Download model/ });
@@ -349,6 +337,7 @@ test("new and cached passages play once without extra actions and leave the chat
   await expect(settings).not.toContainText(samplePace);
   await remove.click();
   await expect(sample).toBeVisible();
+  await expect(sample).toHaveAccessibleName("Voice sample · Emma");
   await expect(settings).toContainText(samplePace);
   await expect(settings.locator(".speech-voice")).toHaveText("Emma · UK female");
   await download.click();
@@ -361,6 +350,7 @@ test("new and cached passages play once without extra actions and leave the chat
   await remove.click();
   await expect(download).toBeVisible();
   await expect(sample).toBeVisible();
+  await expect(sample).toHaveAccessibleName("Voice sample · Heart");
   await expect(settings.locator(".speech-voice")).toHaveText("Heart · US female");
   await page.goto(url);
   await expect(installer.getByRole("button", { name: "Download voice model", exact: true })).toBeVisible();
@@ -394,7 +384,12 @@ test("early listening and cancellation never cache partial clips or run again on
   await expectNoPlaybackActions(card);
   await stop.click();
   await expect(listen).toBeVisible();
+  await listen.click();
+  await expect(stop).toBeVisible();
   await cancel.click();
+  await expect(stop).toHaveCount(0);
+  await expect(card.locator("audio[controls]")).toHaveJSProperty("paused", true);
+  expect(await clipCount(page)).toBe(0);
   await checkPassageLayout(page, !!isMobile, "Create audio");
   await page.evaluate(() => localStorage.removeItem("synthesized"));
   await page.reload();
@@ -463,4 +458,35 @@ test("only the latest confirmed voice choice or reset shows as saved across the 
     await expect(choice.getByText("Change saved.", { exact: true })).toBeVisible();
     await expect(cards.getByText("Change saved.", { exact: true })).toHaveCount(1);
   }
+});
+
+test("resetting the voice in Settings also resets the active sample", async ({ page }) => {
+  const writes = await setup(page, [attachment(1, { samples: ["bf_emma"], speed: 1 })]);
+  await page.getByRole("button", { name: "Use by default" }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  await page.goto("/settings");
+  const settings = page.locator(".speech-settings");
+  await expect(settings.locator(".speech-voice")).toContainText("Emma");
+  await settings.getByRole("button", { name: "Voice sample · Emma" }).click();
+  await expect(settings.getByRole("button", { name: "Stop audio · Emma" })).toBeVisible();
+  await settings.getByRole("button", { name: "Reset voice and pace" }).click();
+  await expect(settings.locator(".speech-voice")).toContainText("Heart");
+  await expect(settings.getByRole("button", { name: /^Stop audio/ })).toHaveCount(0);
+  await expect(settings.getByRole("button", { name: "Voice sample · Heart" })).toBeEnabled();
+  await expect(settings.locator("audio")).toHaveJSProperty("paused", true);
+});
+
+test("a broken preview returns to Play and retries without installing the model", async ({ page }) => {
+  const writes = await setup(page);
+  await page.evaluate(() => localStorage.setItem("bad-sample", "1"));
+  const card = page.getByRole("region", { name: "Voice model" });
+  const play = card.getByRole("button", { name: "Voice sample · Heart" });
+  await play.click();
+  await expect(card.getByRole("alert")).toHaveText(en["speech.error"]);
+  await expect(play).toBeEnabled();
+  await play.click();
+  await expect(card.getByRole("button", { name: "Stop audio · Heart" })).toBeVisible();
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  expect(await page.evaluate(() => [localStorage.getItem("audio-model"), localStorage.getItem("synthesized")])).toEqual([null, null]);
+  expect(writes).toEqual([]);
 });

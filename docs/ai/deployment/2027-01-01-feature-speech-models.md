@@ -77,6 +77,10 @@ unverified.
 3. **Branch preview.** Open the PR's preview for that commit, sign in normally
    and open a saved listening passage. Try a sample, start the download, cancel
    after a complete part, resume, play the passage and reopen it from cache.
+   With the model installed, request a new passage. Synthesis should start
+   automatically and playback should wait for a click. Cancel, reload and
+   check that synthesis stays stopped. Start it manually and choose **Listen now**.
+   When generation finishes, the timeline should appear without restarting playback.
    If it fails, record the first failed path, status and retained byte count.
    A sign-in redirect or 401/403 on `/assets/*.wasm` can leave zero bytes and
    no Resume button. For `/kokoro/v1/assets/*` check 429/503 and `Retry-After`.

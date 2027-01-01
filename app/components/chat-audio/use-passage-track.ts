@@ -68,7 +68,8 @@ type Track = { saved: boolean; release: () => void };
 export function usePassageTrack(accountId: string, clipKey: string, cached: boolean, generating: boolean) {
   const element = useRef<HTMLAudioElement>(null);
   const track = useRef<Track | null>(null);
-  const [status, setStatus] = useState<"empty" | "loading" | "ready" | "failed">("empty");
+  // A positive duration is the ready state, including during early playback.
+  const [status, setStatus] = useState<"empty" | "loading" | "failed" | number>("empty");
 
   const load = useCallback((blob: Blob, restored = false) => {
     const player = element.current;
@@ -86,7 +87,7 @@ export function usePassageTrack(accountId: string, clipKey: string, cached: bool
     }
     const played = restored ? () => { void markAudioPlayed(accountId, clipKey, blob); } : undefined;
     try {
-      const release = bindClip(player, blob, () => setStatus("ready"), fail, played);
+      const release = bindClip(player, blob, () => setStatus(player.duration), fail, played);
       track.current = { saved: restored, release };
       return true;
     } catch {
@@ -129,8 +130,17 @@ export function usePassageTrack(accountId: string, clipKey: string, cached: bool
     return () => { cancelled = true; stop(); };
   }, [accountId, clipKey, cached, generating, load]);
 
+  function seek(position: number, play: boolean) {
+    const player = element.current;
+    if (!player || !Number.isFinite(player.duration)) return;
+    player.currentTime = position;
+    // Keep the seek inside the user gesture. Even if playback is blocked,
+    // the native controls can resume manually at the requested position.
+    if (play && position < player.duration) void player.play().catch(() => {});
+  }
+
   return {
-    element, load, ready: status === "ready", failed: status === "failed",
+    element, load, seek, duration: typeof status === "number" ? status : 0, failed: status === "failed",
     pending: status === "loading" || (cached && status === "empty" && !generating),
   };
 }

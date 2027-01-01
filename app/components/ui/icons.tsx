@@ -77,6 +77,10 @@ export function StopIcon(props: IconProps) {
   return <Icon strokeWidth={0} {...props}><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" /></Icon>;
 }
 
+export function PauseIcon(props: IconProps) {
+  return <Icon strokeWidth={4} strokeLinecap="butt" {...props}><path d="M8 5v14M16 5v14" /></Icon>;
+}
+
 export function PlayIcon(props: IconProps) {
   return <Icon strokeWidth={0} {...props}><path d="M8 5.6v12.8a1 1 0 0 0 1.5.86l10.4-6.4a1 1 0 0 0 0-1.72L9.5 4.74A1 1 0 0 0 8 5.6z" fill="currentColor" /></Icon>;
 }

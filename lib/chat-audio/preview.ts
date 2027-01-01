@@ -34,6 +34,12 @@ export function speechPreview(changed: (playing: boolean) => void) {
   }
 
   return {
+    // At finish all remaining buffers are queued back-to-back. Prior gaps
+    // waiting for synthesis aren't playback time, so count from the end.
+    position(duration: number) {
+      const remaining = context ? Math.max(0, end - context.currentTime) : 0;
+      return Math.max(0, duration - remaining);
+    },
     add(chunk: Float32Array) {
       chunks.push(chunk);
       schedule(chunk);

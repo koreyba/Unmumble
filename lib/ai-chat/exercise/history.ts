@@ -4,7 +4,7 @@ import type { AiChatPublicMessage } from "../public-contracts.ts";
 import { MAX_SOURCE, readExercise } from "./protocol.ts";
 import { parseActivity, themeSchema } from "./templates/model.ts";
 
-type Attachment = NonNullable<ReturnType<typeof readExercise>>;
+type Attachment = NonNullable<ReturnType<typeof readExercise>> & { inheritedAudio?: boolean };
 const change = z.strictObject({ restyle: themeSchema });
 
 // Only a previous validated data template can be reused. Never copy or run earlier HTML.
@@ -23,7 +23,11 @@ function resolveStyle(exercise: Attachment, previous?: Attachment): Attachment {
   const { restyle } = parsed.data;
   const theme = Object.keys(restyle).length ? { ...task.theme, ...restyle } : undefined;
   const updated = JSON.stringify({ ...task, theme, audio });
-  return { ...exercise, intro: exercise.intro || previous.intro, source: updated.length <= MAX_SOURCE ? updated : null };
+  return {
+    ...exercise, intro: exercise.intro || previous.intro,
+    source: updated.length <= MAX_SOURCE ? updated : null,
+    ...(audio && { inheritedAudio: true }),
+  };
 }
 
 type SavedMessage = Pick<AiChatPublicMessage, "id" | "role" | "content" | "clientMessageId" | "status">;

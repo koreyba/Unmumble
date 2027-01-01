@@ -67,7 +67,7 @@ async function downloadFile(url: string, file: SpeechFile) {
     const request = new AbortController();
     const timer = setTimeout(() => request.abort(new DOMException("Download timed out", "TimeoutError")), 120_000);
     try {
-      const response = await fetch(url, { signal: request.signal, cache: "no-store", credentials: "omit", redirect: "error" });
+      const response = await fetch(url, { signal: request.signal, cache: "no-store", credentials: "same-origin", redirect: "error" });
       if (response.ok) return await readFile(response, file);
       await response.body?.cancel();
       const delay = Number(response.headers.get("Retry-After") || 2);

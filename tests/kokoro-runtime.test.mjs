@@ -84,6 +84,25 @@ function browserCache(t) {
   return cache;
 }
 
+test("WASM and model downloads use the site's sign-in only on the same origin and reject redirects", async t => {
+  const cache = browserCache(t);
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    const request = new Request(new URL(url, location.origin), options);
+    requests.push([url, request.credentials, request.redirect]);
+    return new Response(null, { status: 401 });
+  });
+  const install = () => storeFiles("/runtime.wasm", () => {});
+  await assert.rejects(install(), /Speech download failed/);
+  cache.keys = async () => [{ url: location.origin + kokoroPath + wasm.name + "?v=" + wasm.sha }];
+  await assert.rejects(install(), /Speech download failed/);
+  assert.deepEqual(requests, [
+    ["/runtime.wasm", "same-origin", "error"],
+    [kokoroPath + kokoroFiles[0].name, "same-origin", "error"],
+  ]);
+  assert.equal(cache.put.mock.callCount(), 0);
+});
+
 test("missing files resume once, honor bounded server retries and never transfer intact parts", async t => {
   const cache = browserCache(t);
   const bytes = readFileSync(new URL(import.meta.resolve("onnxruntime-web/ort-wasm-simd-threaded.wasm")));

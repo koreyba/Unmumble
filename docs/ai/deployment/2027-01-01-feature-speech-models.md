@@ -58,6 +58,30 @@ splitting it. Each part is at most 8 MiB. Keep
    Verify cache hits and CPU on the deployed custom domain. Local timings
    include simulated storage and do not measure billed CPU.
 
+## Browser acceptance
+
+Record **passed**, **failed** or **not run** for each check against the same
+commit. A successful CI run or a reachable preview URL alone leaves step 3
+unverified.
+
+1. **Built app.** Run `npm run build` then
+   `npm run test:preview -- tests/preview/kokoro.spec.ts`. Check the first
+   WASM and model requests with the local sign-in fixture. The test stops
+   the first model part deliberately and expects **Resume download**.
+2. **Local FP32.** With Playwright Chromium and the 77 verified files in
+   `outputs/kokoro/v1/assets/`, run
+   `KOKORO_LOCAL_FP32=1 npm run test:preview -- tests/preview/kokoro.spec.ts`
+   for the full chat flow through replay. `node scripts/kokoro-smoke.mjs`
+   separately checks cancellation, resume, two voices and removal.
+   Both use local fixtures without live AI or R2 calls.
+3. **Branch preview.** Open the PR's preview for that commit, sign in normally
+   and open a saved listening passage. Try a sample, start the download, cancel
+   after a complete part, resume, play the passage and reopen it from cache.
+   If it fails, record the first failed path, status and retained byte count.
+   A sign-in redirect or 401/403 on `/assets/*.wasm` can leave zero bytes and
+   no Resume button. For `/kokoro/v1/assets/*` check 429/503 and `Retry-After`.
+   Omit cookies, login URLs and chat content from reports.
+
 ## Cost controls
 
 | Environment | Kokoro including previews | TinyASR |

@@ -109,6 +109,8 @@ test("time rotates only captions within a phase and never repeats announcements"
   for (let index = 0; index < 4; index++) {
     const previous = await cue.innerText();
     captions.add(previous);
+    const icon = previous === "Scratching my head…" ? "waiting" : "thinking";
+    await expect(cue.locator("svg")).toHaveAttribute("data-icon", icon);
     await page.clock.runFor(5100);
     await expect(cue).not.toHaveText(previous);
     await expect(cue).toHaveAttribute("data-activity", "thinking");

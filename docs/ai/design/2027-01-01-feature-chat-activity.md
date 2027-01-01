@@ -27,15 +27,17 @@ The [reporter](../../../lib/ai-chat/activity/server.ts) takes application events
 
 | Phase | Evidence | Motion |
 | --- | --- | --- |
-| `waiting` | Send, start of an ordinary step, gap after a tool or reasoning | A speech bubble scratches its head with a tiny glove |
-| `thinking` | Optional reasoning start, until the boundary ends or text starts | A light bulb tilts, blinks and lights up |
-| `vocabulary` | Phrase list, phrase detail or saved examples are being read | A book turns a page |
-| `progress` | Vocabulary stats, practice history, upcoming reviews or review candidates are being read | A magnifier scans a chart |
-| `tool` | Another shared tool is executing | A hammer taps twice with a spark |
-| `exercise` | The first code fence opens with the exact exercise marker on its own line | Bubbles rise in a flask |
-| `checking` | The saved user turn submits an exercise answer | A mint seal bounces onto a clipboard and a check mark appears |
-| `writing` | Nonblank reply text or prose after an exercise | A pencil draws a violet squiggle |
-| `finishing` | The final validated answer enters the save operation | A smiling star rocks gently among smaller glints |
+| `waiting` | Send, start of an ordinary step, gap after a tool or reasoning | Two coral strokes move behind a profile |
+| `thinking` | Optional reasoning start, until the boundary ends or text starts | Two rays brighten beside a light bulb |
+| `vocabulary` | Phrase list, phrase detail or saved examples are being read | A raised page shifts in an open book |
+| `progress` | Vocabulary stats, practice history, upcoming reviews or review candidates are being read | A trend line rises inside a magnifier |
+| `tool` | Another shared tool is executing | A hammer taps twice above two short marks |
+| `exercise` | The first code fence opens with the exact exercise marker on its own line | A bubble rises above a ripple in a flask |
+| `checking` | The saved user turn submits an exercise answer | A check mark extends across the corner of a page |
+| `writing` | Nonblank reply text or prose after an exercise | A pencil moves above a coral underline |
+| `finishing` | The final validated answer enters the save operation | A small glint pulses beside a four-point star |
+
+Use a 24-unit grid, a 1.5-unit rounded stroke, the interface ink color and one coral accent. The chat renders each SVG at 26 pixels. Keep the outline legible throughout the loop and the full drawing visible with reduced motion. “Scratching my head…” always uses the profile, including when it appears during `thinking`. The phase stays the same.
 
 ## Copy and timing
 

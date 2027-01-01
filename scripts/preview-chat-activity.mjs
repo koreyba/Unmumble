@@ -3,7 +3,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { renderToStaticMarkup } from "react-dom/server";
 import { build } from "esbuild";
 import { chatActivities } from "../lib/ai-chat/activity/contract.ts";
-import { activityCopy } from "../lib/ai-chat/activity/copy.ts";
+import { activityCopy, activityIconFor } from "../lib/ai-chat/activity/copy.ts";
 
 const icon = await build({
   entryPoints: ["app/components/ai-chat/activity-icon.tsx"], bundle: true, write: false,
@@ -12,6 +12,8 @@ const icon = await build({
 const { ActivityIcon } = await import("data:text/javascript;base64," + Buffer.from(icon.outputFiles[0].contents).toString("base64"));
 const styles = await readFile("app/styles/chat-activity.css", "utf8");
 const logo = (await readFile("public/brand/app.svg")).toString("base64");
+const icons = Object.fromEntries(chatActivities.map(phase =>
+  [phase, activityCopy[phase].map(key => activityIconFor(phase, key))]));
 const data = {};
 for (const file of await readdir("locales")) {
   if (!file.endsWith(".json")) continue;
@@ -31,7 +33,7 @@ const html = `<!DOCTYPE html>
 ${styles}
 * { box-sizing: border-box }
 :root { color-scheme: light dark; --paper:#fdfcf9; --ink:#20201f; --quiet:#706f6b; --accent-ink:#b83121 }
-@media(prefers-color-scheme:dark) { :root { --paper:#141416; --ink:#f7f5f2; --quiet:#aca9a6; --accent-ink:#ff8876 } }
+@media(prefers-color-scheme:dark) { :root { --paper:#141416; --ink:#f7f5f2; --quiet:#aca9a6; --play:#ff8876; --accent-ink:#ff8876 } }
 body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.5 system-ui; display:grid; min-height:100svh; place-items:center }
 main { width:min(540px, 90vw); padding:24px 0 }
 header,footer,nav { display:flex; align-items:center; gap:10px }
@@ -62,6 +64,7 @@ footer button { flex-shrink:0 }
 ${chatActivities.map(activity => `<template id="${activity}"><div class="chat-activity" data-activity="${activity}">${renderToStaticMarkup(ActivityIcon({ activity }))}<span></span></div></template>`).join("")}
 <script>
 const data=${JSON.stringify(data).replaceAll("<", "\\u003c")};
+const icons=${JSON.stringify(icons)};
 const byId=id=>document.getElementById(id);
 const lang=byId('lang'), buttons=document.querySelectorAll('nav button'), cue=byId('cue'), variant=byId('variant');
 const prompts={progress:'Как у меня дела с повторением?',vocabulary:'Какие слова я добавил вчера?',tool:'Добавь «figure out» в мой словарь.',checking:'I figured it out.'};
@@ -72,8 +75,10 @@ function render() {
   byId('phase').textContent=selected.title;
   byId('prompt').textContent=prompts[name] || 'Сделай упражнение с моими словами.';
   cue.lang=lang.value;
-  cue.replaceChildren(byId(name).content.cloneNode(true));
-  cue.querySelector('span').textContent=choices[offset%choices.length];
+  const index=offset%choices.length;
+  cue.replaceChildren(byId(icons[name][index]).content.cloneNode(true));
+  cue.firstElementChild.dataset.activity=name;
+  cue.querySelector('span').textContent=choices[index];
   variant.disabled=choices.length===1;
 }
 lang.onchange=render;

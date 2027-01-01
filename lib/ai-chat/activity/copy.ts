@@ -14,3 +14,8 @@ export const activityCopy = {
   writing: ["chat.activity.words"],
   finishing: ["chat.activity.touch"],
 } satisfies Record<ChatActivity, [MessageId, ...MessageId[]]>;
+
+// A head scratch can be a waiting or thinking caption. Only its drawing changes.
+export function activityIconFor(phase: ChatActivity, phrase: MessageId): ChatActivity {
+  return phrase === "chat.activity.scratch" ? "waiting" : phase;
+}

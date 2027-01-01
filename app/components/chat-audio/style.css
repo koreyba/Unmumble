@@ -7,27 +7,65 @@
 .speech-card .ui-button { justify-self: start; white-space: normal; }
 .speech-card small { line-height: 1.45; color: var(--color-text-secondary); }
 .speech-passage > small { text-wrap: pretty; }
-.speech-card audio { width: 100%; min-width: 0; accent-color: var(--color-interactive); }
 .speech-card audio[hidden] { display: none; }
+.speech-track-pending { height: var(--control-md); }
 .speech-timeline {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto auto 76px;
   align-items: center;
-  padding: 5px 16px 5px 2px;
-  border-radius: var(--radius-pill);
-  background: var(--color-control-background);
+  gap: 10px;
   font-size: 13px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.speech-timeline .ui-button { --ui-fg: var(--color-text-primary); }
-.speech-timeline span { margin-inline-end: 10px; }
 .speech-timeline input {
+  --thumb: 12px;
+  --fill: var(--play, var(--color-interactive));
+  --track: linear-gradient(to right, var(--fill) var(--speech-fill), color-mix(in srgb, var(--color-text-primary) 18%, transparent) var(--speech-fill));
   width: 100%;
   min-width: 0;
   height: var(--control-md);
   margin: 0;
-  accent-color: var(--color-text-primary);
+  padding: 0;
   cursor: pointer;
+}
+.speech-timeline input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+@media (forced-colors: none) {
+  .speech-timeline input { appearance: none; background: none; }
+  .speech-timeline input::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--track);
+  }
+  .speech-timeline input::-moz-range-track {
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--track);
+  }
+  .speech-timeline input::-webkit-slider-thumb {
+    appearance: none;
+    margin-top: calc(2px - var(--thumb) / 2);
+    width: var(--thumb);
+    height: var(--thumb);
+    border-radius: 50%;
+    background: var(--fill);
+  }
+  .speech-timeline input::-moz-range-thumb {
+    width: var(--thumb);
+    height: var(--thumb);
+    border: none;
+    border-radius: 50%;
+    background: var(--fill);
+  }
+  .speech-timeline input.speech-volume { --thumb: 10px; --fill: var(--color-text-secondary); }
+}
+@container (width < 440px) {
+  .speech-timeline { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; }
+  .speech-timeline .speech-volume { display: none; }
+}
+@container (width < 280px) {
+  .speech-timeline { gap: 5px; font-size: 12px; }
 }
 .speech-row, .speech-card label {
   display: flex;
@@ -56,9 +94,36 @@
 }
 .speech-actions .ui-button { justify-self: stretch; text-wrap: balance; }
 .speech-actions .ui-button:only-child { grid-column: 1 / -1; }
-.speech-card summary { cursor: pointer; font-weight: 600; }
-.speech-card p { margin: 8px 0 0; white-space: pre-wrap; }
-.speech-card mark { background: var(--color-interactive-soft); color: var(--color-interactive); font-weight: 650; }
+.speech-transcript {
+  border-top: 1px solid var(--color-border);
+  padding-top: 4px;
+}
+.speech-transcript:not([open]) { margin-bottom: -10px; }
+.speech-transcript summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: var(--control-md);
+  padding-inline: 6px;
+  border-radius: var(--radius-sm);
+  list-style: none;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+.speech-transcript summary::-webkit-details-marker { display: none; }
+.speech-transcript summary svg { flex: none; color: var(--color-text-secondary); }
+.speech-transcript summary svg:last-child { margin-inline-start: auto; transform: rotate(90deg); }
+.speech-transcript[open] summary svg:last-child { transform: rotate(-90deg); }
+.speech-transcript summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+@media (hover: hover) {
+  .speech-transcript summary:hover { background: var(--color-control-background); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .speech-transcript summary svg:last-child { transition: transform var(--duration-base) var(--ease-out); }
+}
+.speech-transcript p { max-width: 68ch; margin: 4px 0 0; white-space: pre-wrap; font-size: 16px; line-height: 1.65; }
+.speech-transcript mark { background: var(--color-interactive-soft); color: var(--color-interactive); font-weight: 650; }
 .speech-voice { margin-inline-end: auto; }
 
 .speech-row .ui-button { max-width: 100%; }

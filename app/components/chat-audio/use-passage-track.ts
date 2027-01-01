@@ -35,7 +35,7 @@ function whenNear(card: HTMLElement, read: () => void) {
 }
 
 // The PCM WAV and finalized Opus WebM both carry a duration. Keep the
-// native controls hidden until the browser has actually published it.
+// timeline hidden until the browser has actually published it.
 function bindClip(player: HTMLAudioElement, clip: Blob, ready: () => void, fail: () => void, played?: () => void) {
   const url = URL.createObjectURL(clip);
   const timeout = setTimeout(fail, 10_000);
@@ -130,17 +130,8 @@ export function usePassageTrack(accountId: string, clipKey: string, cached: bool
     return () => { cancelled = true; stop(); };
   }, [accountId, clipKey, cached, generating, load]);
 
-  function seek(position: number, play: boolean) {
-    const player = element.current;
-    if (!player || !Number.isFinite(player.duration)) return;
-    player.currentTime = position;
-    // Keep the seek inside the user gesture. Even if playback is blocked,
-    // the native controls can resume manually at the requested position.
-    if (play && position < player.duration) void player.play().catch(() => {});
-  }
-
   return {
-    element, load, seek, duration: typeof status === "number" ? status : 0, failed: status === "failed",
+    element, load, duration: typeof status === "number" ? status : 0, failed: status === "failed",
     pending: status === "loading" || (cached && status === "empty" && !generating),
   };
 }

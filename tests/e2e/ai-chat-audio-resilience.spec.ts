@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
-import { checkPassagePlayback, expectIdlePlayer } from "./helpers/chat-audio";
+import { checkPassagePlayback, expectIdlePlayer, passagePlayer } from "./helpers/chat-audio";
 
 test.use({ serviceWorkers: "block" });
 const url = "/chat?chat=chat-1&view=focus";
@@ -83,7 +83,7 @@ test("a saved passage without voice or speed survives reload and uses Heart on e
   }
   await install.click();
   const player = page.getByRole("region", { name: "Listening passage" });
-  await expect(player.locator("audio[controls]")).toBeVisible();
+  await expectIdlePlayer(player, 1);
   await expect(player.locator(".speech-voice")).toHaveText(/Heart .* 1×/);
   expect(await page.evaluate(() => JSON.parse(localStorage.synthesized))).toEqual({ text, voice: "af_heart", speed: 1 });
   await player.locator("summary").click();
@@ -142,10 +142,9 @@ test("quota failure retries only on request, and audio still plays with IndexedD
   expect(await counters(page)).toMatchObject({ installs: 1, generations: 0 });
   await page.evaluate(() => { localStorage.mode = "missing"; localStorage.denyStorage = "yes"; });
   await download.click();
-  const audio = page.locator("audio[controls]");
-  await expect(audio).toBeVisible();
-  await audio.evaluate((el: HTMLAudioElement) => el.play());
-  await checkPassagePlayback(page.getByRole("region", { name: "Listening passage" }));
+  const card = page.getByRole("region", { name: "Listening passage" });
+  await expectIdlePlayer(card, 1);
+  await checkPassagePlayback(card);
   expect(await counters(page)).toMatchObject({ installs: 2, generations: 1 });
 });
 
@@ -215,7 +214,6 @@ test("long chats load only nearby clips and count playback only when heard", asy
   await expectIdlePlayer(last, 1);
   expect(await reads()).toBe(2);
   expect(await cachedTimes(page)).toEqual(times);
-  await last.locator("audio[controls]").press("Space");
   await checkPassagePlayback(last);
   await expect.poll(async () => Math.max(...await cachedTimes(page))).toBeGreaterThan(Math.max(...times));
   expect(await reads()).toBe(2);
@@ -265,7 +263,8 @@ for (const trigger of ["focus", "read failure", "transaction failure"]) {
       await card.scrollIntoViewIfNeeded();
     }
     await expect(card.getByRole("button", { name: "Download voice model" })).toBeVisible();
-    await expect(card.locator("audio[controls]")).toHaveCount(0);
+    await expect(passagePlayer(card).group).toHaveCount(0);
+    await expect(passagePlayer(card).engine).toHaveCount(0);
     expect(await counters(page)).toMatchObject({ installs: 0, generations: 1 });
   });
 }
@@ -308,7 +307,7 @@ for (const state of ["known", "pending", "pending and a later cache clear"]) {
     } finally { model.resolve(); }
     await expect(create).toBeEnabled();
     await expect(card.getByRole("alert")).toBeVisible();
-    await expect(card.locator("audio[controls]")).toBeHidden();
+    await expect(passagePlayer(card).group).toBeHidden();
     if (state === "pending and a later cache clear") {
       await removeClipsInOtherTab(page);
       await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -332,7 +331,7 @@ test("competing install clicks share one download and never repeat on remount", 
     buttons[1].click();
   });
   const cards = page.getByRole("region", { name: "Listening passage" });
-  await expect(cards.first().locator("audio[controls]")).toBeVisible();
+  await expectIdlePlayer(cards.first(), 1);
   await expect(cards.last().getByRole("button", { name: "Create audio" })).toBeVisible();
   expect(await counters(page)).toMatchObject({ installs: 1, generations: 1 });
   await page.reload();
@@ -357,7 +356,6 @@ test("an aborted clip write remains playable and leaves no partial entry after r
   const create = page.getByRole("button", { name: "Create audio" });
   await create.click();
   await expect.poll(() => page.evaluate(() => localStorage.failedWrite)).toBe("yes");
-  await page.locator("audio[controls]").evaluate((el: HTMLAudioElement) => el.play());
   await checkPassagePlayback(page.getByRole("region", { name: "Listening passage" }));
   await page.reload();
   await expect(create).toBeVisible();

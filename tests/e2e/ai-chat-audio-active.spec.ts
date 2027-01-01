@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import en from "../../locales/en.json" with { type: "json" };
 import { chatDetail, chatMessage } from "./helpers/chat";
-import { clipCount, expectIdlePlayer, setupSpeech } from "./helpers/chat-audio";
+import { clipCount, expectIdlePlayer, passagePlayer, setupSpeech } from "./helpers/chat-audio";
 
 test.use({ serviceWorkers: "block" });
 
@@ -13,11 +13,35 @@ function passage(id: string, audio: object = selected) {
   });
 }
 
-test("Listen now hands the current position to the full track before the audio ends", async ({ page }) => {
+async function longRecording(page: Page, samples = false) {
   await page.addInitScript(() => {
     localStorage.setItem("audio-model", "ready");
     localStorage.setItem("hold-synthesis", "long");
-    // Measure real Web Audio progress independently of the final HTML player.
+  });
+  const messages = [passage("previous")];
+  if (samples) messages.push({ ...passage("samples", { samples: ["bf_emma"], speed: 1 }), sequence: 2 });
+  await setupSpeech(page, messages);
+  const card = page.getByRole("region", { name: "Listening passage" });
+  await card.getByRole("button", { name: "Create audio" }).click();
+  await expect(card.getByRole("progressbar")).toHaveJSProperty("position", 0.6);
+  const stop = card.getByRole("button", { name: en["speech.stop"], exact: true });
+  const listenEarly = async () => {
+    await card.getByRole("button", { name: en["speech.early"] }).click();
+    await expect(stop).toBeVisible();
+  };
+  const finish = () => page.evaluate(() => window.dispatchEvent(new Event("finish-synthesis")));
+  return { card, stop, listenEarly, finish, ...passagePlayer(card) };
+}
+
+test("Listen now hands the current position to the full track before the audio ends", async ({ page, isMobile }) => {
+  await page.addInitScript(() => {
+    // Observe the real Web Audio clock and gain independently of the player UI.
+    const createGain = AudioContext.prototype.createGain;
+    AudioContext.prototype.createGain = function () {
+      const gain = createGain.call(this);
+      Object.defineProperty(window, "previewGain", { get: () => gain.gain.value, configurable: true });
+      return gain;
+    };
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function (...args) {
       if (!Object.hasOwn(window, "elapsedPreview")) {
@@ -26,13 +50,8 @@ test("Listen now hands the current position to the full track before the audio e
       return start.apply(this, args);
     };
   });
-  await setupSpeech(page, [passage("previous")]);
-  const card = page.getByRole("region", { name: "Listening passage" });
-  const audio = card.locator("audio[controls]");
-  const stop = card.getByRole("button", { name: en["speech.stop"], exact: true });
-  await card.getByRole("button", { name: "Create audio" }).click();
-  await card.getByRole("button", { name: en["speech.early"] }).click();
-  await expect(stop).toBeVisible();
+  const { card, engine, position: seek, mute, unmute, volume, pause, play, listenEarly, stop } = await longRecording(page);
+  await listenEarly();
   await page.waitForFunction(() => Reflect.get(window, "elapsedPreview") > 1.1);
   const elapsed = await page.evaluate(() => {
     const position: number = Reflect.get(window, "elapsedPreview");
@@ -40,7 +59,6 @@ test("Listen now hands the current position to the full track before the audio e
     return position;
   });
   await expect(card.getByRole("progressbar")).toHaveCount(0);
-  const seek = card.getByRole("slider", { name: en["trainer.position"] });
   await expect(seek).toBeVisible({ timeout: 1_500 });
   await expect(stop).toHaveCount(0);
   await expect(seek).toHaveAttribute("max", "8");
@@ -50,15 +68,148 @@ test("Listen now hands the current position to the full track before the audio e
   const current = await position();
   expect(current).toBeLessThan(elapsed + 1.5);
   await expect.poll(position).toBeGreaterThan(current);
-  await expect(audio).toHaveJSProperty("paused", true);
-  await card.getByRole("button", { name: en["trainer.pause"] }).click();
-  await expect(seek).toHaveCount(0);
-  await expect(audio).toBeVisible();
-  await expect(audio).toHaveJSProperty("duration", 8);
-  await expect(audio).toHaveJSProperty("paused", true);
-  expect(await audio.evaluate((el: HTMLAudioElement) => el.currentTime)).toBeGreaterThanOrEqual(current - 0.1);
+  const gain = () => page.evaluate(() => Reflect.get(window, "previewGain"));
+  await mute.press("Space");
+  await expect(unmute).toBeFocused();
+  await expect.poll(gain).toBe(0);
+  await unmute.press("Space");
+  await expect.poll(gain).toBe(1);
+  let level = 1;
+  if (isMobile) await expect(volume).toBeHidden();
+  else {
+    // Two quick keys can arrive before the first native volumechange.
+    await engine.evaluate(el => el.addEventListener("volumechange", event => event.stopImmediatePropagation(),
+      { capture: true, once: true }));
+    await volume.press("ArrowLeft");
+    await volume.press("ArrowLeft");
+    level = 0.98;
+    await expect(volume).toHaveValue("98");
+    await expect.poll(gain).toBeCloseTo(level, 4);
+  }
+  await expect(engine).toHaveJSProperty("paused", true);
+  await pause.press("Space");
+  await expect(play).toBeFocused();
+  await expect(seek).toBeVisible();
+  await expect(engine).toBeHidden();
+  await expect(engine).toHaveJSProperty("duration", 8);
+  await expect(engine).toHaveJSProperty("volume", level);
+  const atPause = await engine.evaluate((el: HTMLAudioElement) => el.currentTime);
+  expect(atPause).toBeGreaterThanOrEqual(current - 0.1);
+  await expect.poll(async () => Math.abs(await position() - atPause)).toBeLessThan(0.15);
   await expect.poll(() => clipCount(page)).toBe(1);
-  await expect(audio).toHaveJSProperty("paused", true);
+  await expect(engine).toHaveJSProperty("paused", true);
+  expect(await page.evaluate(() => localStorage.getItem("synthesis-count"))).toBe("1");
+});
+
+test("seeking during early playback keeps playing with focus and mute intact", async ({ page }) => {
+  const { engine, position, pause, mute, unmute, listenEarly, finish } = await longRecording(page);
+  await listenEarly();
+  await finish();
+  await mute.click();
+  await position.click(); // Middle of the 8 s track.
+  await expect(engine).toHaveJSProperty("paused", false);
+  await expect(engine).toHaveJSProperty("muted", true);
+  await expect(unmute).toBeVisible();
+  await expect(pause).toBeVisible();
+  const current = await engine.evaluate((el: HTMLAudioElement) => el.currentTime);
+  expect(current).toBeGreaterThan(3.8);
+  expect(current).toBeLessThan(5);
+  await position.press("Home");
+  await expect(position).toBeFocused();
+  expect(await engine.evaluate((el: HTMLAudioElement) => el.currentTime)).toBeLessThan(1);
+  await expect(engine).toHaveJSProperty("paused", false);
+});
+
+test("switching from early playback to a sample pauses the track at its actual position", async ({ page }) => {
+  const { engine, play, pause, position, listenEarly, finish } = await longRecording(page, true);
+  await listenEarly();
+  await finish();
+  await expect(pause).toBeVisible();
+  const elapsed = () => position.evaluate((el: HTMLInputElement) => el.valueAsNumber);
+  await expect.poll(elapsed).toBeGreaterThan(0.5);
+  const before = await elapsed();
+  await page.getByRole("button", { name: "Voice sample · Emma" }).click();
+  await expect(page.getByRole("button", { name: "Stop audio · Emma" })).toBeVisible();
+  await expect(play).toBeVisible();
+  await expect(engine).toHaveJSProperty("paused", true);
+  const paused = await engine.evaluate((el: HTMLAudioElement) => el.currentTime);
+  expect(paused).toBeGreaterThanOrEqual(before - 0.1);
+  expect(paused).toBeLessThan(8);
+  await expect.poll(async () => Math.abs(await elapsed() - paused)).toBeLessThan(0.1);
+});
+
+test("Transcript toggles from the whole row and keyboard without interrupting playback", async ({ page }) => {
+  const { card, engine, group, play, pause, finish } = await longRecording(page);
+  await finish();
+  await play.click();
+  await expect(pause).toBeVisible();
+  const summary = card.locator("summary");
+  const text = card.locator("details p");
+  await expect(summary).toHaveText(en["speech.transcript"]);
+  await expect(text).toBeHidden();
+  const row = (await summary.boundingBox())!;
+  expect(row.height).toBeGreaterThanOrEqual(44);
+  expect(row.width).toBeGreaterThanOrEqual((await group.boundingBox())!.width - 1);
+  const time = () => engine.evaluate((el: HTMLAudioElement) => el.currentTime);
+  await expect.poll(time).toBeGreaterThan(0);
+  const before = await time();
+  await summary.click({ position: { x: row.width - 4, y: row.height / 2 } });
+  await expect(text).toBeVisible();
+  await expect(text).toHaveText(selected.text);
+  await summary.press("Space");
+  await expect(summary).toBeFocused();
+  await expect(text).toBeHidden();
+  await summary.press("Enter");
+  await expect(text).toBeVisible();
+  await expect(engine).toHaveJSProperty("paused", false);
+  await expect.poll(time).toBeGreaterThan(before);
+});
+
+test("a finished track supports paused keyboard seeking and plays exclusively with voice samples", async ({ page }) => {
+  const { card, engine, position, play, pause, mute, unmute, finish } = await longRecording(page, true);
+  await finish();
+  await expectIdlePlayer(card, 8);
+  await position.press("ArrowRight");
+  await expect(position).toBeFocused();
+  const time = await position.evaluate((el: HTMLInputElement) => el.valueAsNumber);
+  expect(time).toBeGreaterThan(0);
+  await expect(engine).toHaveJSProperty("currentTime", time);
+  await expect(engine).toHaveJSProperty("paused", true);
+  await mute.press("Enter");
+  await expect(unmute).toBeFocused();
+  await expect(engine).toHaveJSProperty("muted", true);
+  await unmute.press("Enter");
+  await expect(engine).toHaveJSProperty("muted", false);
+  await play.click();
+  await expect(pause).toBeVisible();
+  const demo = page.getByRole("button", { name: "Voice sample · Emma" });
+  await demo.click();
+  await expect(engine).toHaveJSProperty("paused", true);
+  await expect(page.getByRole("button", { name: "Stop audio · Emma" })).toBeVisible();
+  await play.click();
+  await expect(engine).toHaveJSProperty("paused", false);
+  await expect(demo).toBeVisible();
+  await expect(page.locator(".speech-sample audio")).toHaveJSProperty("paused", true);
+});
+
+test("a denied Play can be retried without synthesizing the track again", async ({ page }) => {
+  const { card, engine, play, pause, finish } = await longRecording(page);
+  await finish();
+  await expect(play).toBeVisible();
+  await engine.evaluate((el: HTMLAudioElement) => {
+    const original = el.play;
+    el.play = () => {
+      el.play = original;
+      return Promise.reject(new DOMException("Denied", "NotAllowedError"));
+    };
+  });
+  await play.click();
+  await expect(card.getByRole("alert")).toBeVisible();
+  await expect(engine).toHaveJSProperty("paused", true);
+  await play.click();
+  await expect(pause).toBeVisible();
+  await expect(card.getByRole("alert")).toHaveCount(0);
+  await expect(engine).toHaveJSProperty("paused", false);
   expect(await page.evaluate(() => localStorage.getItem("synthesis-count"))).toBe("1");
 });
 
@@ -72,7 +223,7 @@ test("stopping an early preview keeps the completed audio paused", async ({ page
   await page.evaluate(() => window.dispatchEvent(new Event("finish-synthesis")));
   await expectIdlePlayer(card, 8);
   await expect.poll(() => clipCount(page)).toBe(1);
-  await expect(card.locator("audio[controls]")).toHaveJSProperty("paused", true);
+  await expect(passagePlayer(card).engine).toHaveJSProperty("paused", true);
 });
 
 async function liveChat(page: Page, mode: "normal" | "new" | "retry" | "samples" | "held" = "normal") {

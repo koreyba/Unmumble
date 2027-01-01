@@ -1,22 +1,46 @@
 import { chatDetail, mockAuthenticatedChat } from "./chat";
 import { expect, type Locator, type Page } from "@playwright/test";
+import en from "../../../locales/en.json" with { type: "json" };
 
 export async function expectNoPlaybackActions(card: Locator) {
   await expect(card.getByRole("button", { name: /^(Loop|Translate|Check comprehension)$/ })).toHaveCount(0);
 }
 
+export function passagePlayer(card: Locator) {
+  const group = card.getByRole("group", { name: en["exercise.audio"], exact: true });
+  const button = (name: string) => group.getByRole("button", { name, exact: true });
+  return {
+    group, engine: card.locator("audio[data-chat-audio][preload=metadata]"),
+    play: button(en["speech.play"]), pause: button(en["trainer.pause"]),
+    mute: button(en["speech.mute"]), unmute: button(en["speech.unmute"]),
+    position: group.getByRole("slider", { name: en["trainer.position"], exact: true }),
+    volume: group.getByRole("slider", { name: en["speech.volume"], exact: true }),
+  };
+}
+
 export async function expectIdlePlayer(card: Locator, seconds?: number) {
-  const audio = card.locator("audio[controls]");
-  await expect(audio).toBeVisible();
+  const { engine, group, play, position, mute } = passagePlayer(card);
+  await expect(play).toBeVisible();
+  await expect(mute).toBeVisible();
+  await expect(position).toBeVisible();
   await expect(card.getByRole("button", { name: "Listen", exact: true })).toHaveCount(0);
-  await expect(audio).toHaveJSProperty("autoplay", false);
-  await expect.poll(() => audio.evaluate((el: HTMLAudioElement) =>
-    Number.isFinite(el.duration) && el.duration > 0)).toBe(true);
-  await expect(audio).toHaveJSProperty("paused", true);
-  await expect(audio).toHaveJSProperty("currentTime", 0);
-  const duration = await audio.evaluate((el: HTMLAudioElement) => el.duration);
+  await expect(card.getByRole("combobox")).toHaveCount(0);
+  await expect(engine).toBeHidden();
+  await expect(engine).toHaveJSProperty("controls", false);
+  await expect(engine).toHaveAttribute("controlslist", /\bnoplaybackrate\b/);
+  await expect(engine).toHaveJSProperty("playbackRate", 1);
+  await expect(engine).toHaveJSProperty("autoplay", false);
+  await expect(engine).toHaveJSProperty("paused", true);
+  await expect(engine).toHaveJSProperty("currentTime", 0);
+  const duration = await engine.evaluate((el: HTMLAudioElement) => el.duration);
+  expect(Number.isFinite(duration) && duration > 0).toBe(true);
   if (seconds !== undefined) expect(duration).toBeCloseTo(seconds, 1);
-  const bounds = (await audio.boundingBox())!;
+  const time = "0:00 / " + Math.floor(duration / 60) + ":" + String(Math.floor(duration % 60)).padStart(2, "0");
+  await expect(group.getByText(time, { exact: true })).toBeVisible();
+  await expect(position).toHaveAttribute("aria-valuetext", time);
+  await expect(position).toHaveJSProperty("valueAsNumber", 0);
+  expect(Number(await position.getAttribute("max"))).toBeCloseTo(duration, 2);
+  const bounds = (await group.boundingBox())!;
   const parent = (await card.boundingBox())!;
   expect(bounds.x).toBeGreaterThanOrEqual(parent.x);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(parent.x + parent.width + 1);
@@ -24,12 +48,15 @@ export async function expectIdlePlayer(card: Locator, seconds?: number) {
 }
 
 export async function checkPassagePlayback(card: Locator) {
-  const audio = card.locator("audio[controls]");
-  await expect.poll(() => audio.evaluate((el: HTMLAudioElement) => el.currentTime)).toBeGreaterThan(0.1);
-  await expect(audio).toHaveJSProperty("loop", false);
+  const { engine, play, pause } = passagePlayer(card);
+  await play.press("Space");
+  await expect(pause).toBeFocused();
+  await expect.poll(() => engine.evaluate((el: HTMLAudioElement) => el.currentTime)).toBeGreaterThan(0.1);
+  await expect(engine).toHaveJSProperty("loop", false);
   await expectNoPlaybackActions(card);
-  await audio.evaluate((el: HTMLAudioElement) => el.pause());
-  await expect(audio).toHaveJSProperty("paused", true);
+  await pause.press("Space");
+  await expect(play).toBeFocused();
+  await expect(engine).toHaveJSProperty("paused", true);
 }
 
 export async function setupSpeech(page: Page, messages: ReturnType<typeof chatDetail>["messages"]) {

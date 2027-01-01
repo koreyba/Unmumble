@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { saveAudio, type AudioStatus } from "@/lib/chat-audio/cache";
 import { compressedClip } from "@/lib/chat-audio/compress";
 import { markedTranscript, type AudioPassage } from "@/lib/chat-audio/contract";
@@ -6,10 +6,10 @@ import { speechPreview } from "@/lib/chat-audio/preview";
 import { enqueueSpeech } from "@/lib/chat-audio/queue";
 import { inspectModel } from "@/lib/chat-audio/model";
 import { useTranslate } from "../interface-language";
-import { Button, Card, PlayIcon, SpeakerIcon, StopIcon } from "../ui";
+import { Button, Card, ChevronRightIcon, PlayIcon, SpeakerIcon, StopIcon, TextIcon } from "../ui";
 import { ModelRetry } from "./model";
 import { playAlone, VoiceLabel } from "./preferences";
-import { PreviewTimeline } from "./preview-timeline";
+import { PassageTimeline } from "./passage-timeline";
 import { usePassageTrack } from "./use-passage-track";
 
 export type PassageProps = {
@@ -37,19 +37,8 @@ export function ListeningPassageWidget({
   const generating = progress !== null;
   const waiting = progress === "queued";
   const cached = cacheStatus === "available";
-  const { element, load, seek, duration, pending, failed } = usePassageTrack(accountId, clipKey, cached, generating);
+  const { element, load, duration, pending, failed } = usePassageTrack(accountId, clipKey, cached, generating);
   const ready = duration > 0;
-  const focusPlayer = useRef(false);
-  useLayoutEffect(() => {
-    if (focusPlayer.current && !listening && ready) element.current?.focus({ preventScroll: true });
-    focusPlayer.current = false;
-  }, [element, listening, ready]);
-  function transfer(position: number, play: boolean, keyboard: boolean) {
-    if (!listening || !ready) return;
-    focusPlayer.current = keyboard;
-    listening.stop();
-    seek(position, play);
-  }
   function cancel() {
     preview.current?.stop();
     current.current?.abort();
@@ -67,7 +56,13 @@ export function ListeningPassageWidget({
     cancel();
     const controller = current.current = new AbortController();
     const { signal } = controller;
-    const stream = preview.current = speechPreview(playing => setListening(playing ? stream : null));
+    const stream = preview.current = speechPreview((playing, remaining) => {
+      const player = element.current;
+      if (remaining !== undefined && player && Number.isFinite(player.duration)) {
+        player.currentTime = Math.max(0, player.duration - remaining);
+      }
+      setListening(playing ? stream : null);
+    });
     setSlow(false);
     setError(false);
     try {
@@ -125,10 +120,10 @@ export function ListeningPassageWidget({
       <VoiceLabel voice={audio.voice} speed={modelReady || cached || ready ? audio.speed : undefined} />
     </div>
     {modelReady && <small>{t("speech.askPace")}</small>}
-    <audio data-chat-audio aria-label={title} controls controlsList="noplaybackrate" preload="metadata"
-      hidden={!!listening || (!pending && !ready)} style={pending ? { visibility: "hidden" } : undefined}
-      ref={element} onPlay={event => playAlone(event.currentTarget)} />
-    {ready && listening && <PreviewTimeline stream={listening} duration={duration} onTransfer={transfer} />}
+    <audio data-chat-audio hidden controlsList="noplaybackrate" preload="metadata"
+      ref={element} onPlay={event => { if (!event.currentTarget.paused) playAlone(event.currentTarget); }} />
+    {pending && !listening && !generating && <div className="speech-track-pending" aria-hidden="true" />}
+    {ready && <PassageTimeline stream={listening} duration={duration} playerRef={element} />}
     {generating && !waiting && <>
       <div className="speech-progress" role="status">
         <span>{t("speech.creating")}</span>
@@ -152,8 +147,8 @@ export function ListeningPassageWidget({
       <Button variant="primary" onClick={() => void generate()}>{t("speech.create")}</Button>
     ) : stateFailed ? <ModelRetry /> : <small>{t("speech.unsupported")}</small>)}
     {showError && !stateFailed && <small role="alert">{t("speech.error")}</small>}
-    <details>
-      <summary>{t("speech.transcript")}</summary>
+    <details className="speech-transcript">
+      <summary><TextIcon />{t("speech.transcript")}<ChevronRightIcon /></summary>
       <p lang="en">{markedTranscript(audio.text, audio.words).map(({ text, mark }, i) =>
         mark ? <mark key={i}>{text}</mark> : text)}</p>
     </details>

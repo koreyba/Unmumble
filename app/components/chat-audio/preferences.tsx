@@ -79,16 +79,21 @@ export function VoiceAction({ accountId, preference, onSaved }: Readonly<{
   </>;
 }
 
+// A later choice takes priority, even while a sample is importing its URL helper.
+let playbackRequest = 0;
 export function playAlone(element?: HTMLAudioElement) {
+  const request = ++playbackRequest;
   document.dispatchEvent(new Event("chat-audio-play"));
   document.querySelectorAll<HTMLAudioElement>("audio[data-chat-audio]").forEach(other => {
-    if (other !== element) other.pause();
+    if (other !== element && !other.paused) other.pause();
   });
+  return request;
 }
 
 export function Demo({ voice }: Readonly<{ voice: Voice }>) {
   const t = useTranslate();
   const audio = useRef<HTMLAudioElement>(null);
+  const attempt = useRef(0);
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -96,6 +101,7 @@ export function Demo({ voice }: Readonly<{ voice: Voice }>) {
     return () => element?.pause();
   }, []);
   function fail() {
+    if (attempt.current !== playbackRequest) return;
     audio.current?.removeAttribute("src");
     setPlaying(false);
     setFailed(true);
@@ -103,25 +109,33 @@ export function Demo({ voice }: Readonly<{ voice: Voice }>) {
   async function toggle() {
     const element = audio.current;
     if (!element) return;
-    if (!element.paused) return element.pause();
+    if (!element.paused) {
+      playbackRequest++;
+      return element.pause();
+    }
+    // Claim playback on click. Media events from previous clicks can still
+    // arrive after the next sample has started.
+    const request = attempt.current = playAlone(element);
+    const current = () => audio.current === element && request === playbackRequest;
     setFailed(false);
     try {
-      if (!element.src) {
+      if (!element.src || element.error) {
         const runtime = await import("@/lib/kokoro");
-        if (audio.current !== element) return;
+        if (!current()) return;
         element.src = runtime.demoUrl(voice);
       }
+      if (element.currentTime) element.currentTime = 0;
       await element.play();
     } catch (reason) {
-      if (!(reason instanceof Error && reason.name === "AbortError")) fail();
+      if (current() && !(reason instanceof Error && reason.name === "AbortError")) fail();
     }
+  }
+  function sync() {
+    setPlaying(audio.current?.paused === false);
   }
   const label = t(playing ? "speech.stop" : "speech.demo");
   return <>
-    <audio data-chat-audio ref={audio} preload="none" onError={fail} onPlay={event => {
-      playAlone(event.currentTarget);
-      setPlaying(true);
-    }} onPause={() => setPlaying(false)} />
+    <audio data-chat-audio ref={audio} preload="none" onError={fail} onPlay={sync} onPause={sync} />
     <PlayButton label={`${label} · ${voiceName(voice)}`} playing={playing} onClick={toggle} />
     {failed && <small role="alert">{t("speech.error")}</small>}
   </>;

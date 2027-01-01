@@ -27,6 +27,7 @@ export {
   FilterIcon,
   GlobeIcon,
   MoreIcon,
+  MutedIcon,
   PauseIcon,
   PlayIcon,
   PlusIcon,
@@ -37,6 +38,7 @@ export {
   SoftCheckIcon,
   SpeakerIcon,
   StopIcon,
+  TextIcon,
 } from "./icons";
 export { InfoPopover } from "./info-popover";
 export { Notice, type NoticeTone } from "./notice";

@@ -77,6 +77,14 @@ export function SpeakerIcon(props: IconProps) {
   );
 }
 
+export function MutedIcon(props: IconProps) {
+  return <Icon strokeWidth={1.8} {...props}><path d="M3 9h4l5-4v14l-5-4H3zM16 9l6 6m0-6-6 6" /></Icon>;
+}
+
+export function TextIcon(props: IconProps) {
+  return <Icon strokeWidth={1.8} {...props}><path d="M3 5h18M3 10h13M3 15h18M3 20h9" /></Icon>;
+}
+
 export function StopIcon(props: IconProps) {
   return <Icon strokeWidth={0} {...props}><rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" /></Icon>;
 }

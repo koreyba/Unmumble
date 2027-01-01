@@ -4,7 +4,7 @@ import ru from "../../locales/ru.json" with { type: "json" };
 import de from "../../locales/de.json" with { type: "json" };
 import { stubAccount } from "./helpers/account";
 import { chatMessage } from "./helpers/chat";
-import { setupSpeech, clipCount, checkPassagePlayback, expectIdlePlayer, expectNoPlaybackActions } from "./helpers/chat-audio";
+import { setupSpeech, clipCount, passagePlayer, checkPassagePlayback, expectIdlePlayer, expectNoPlaybackActions } from "./helpers/chat-audio";
 
 test.use({ serviceWorkers: "block" });
 const url = "/chat?chat=chat-1&view=focus";
@@ -74,7 +74,7 @@ async function checkPassageLayout(page: Page, compact: boolean, main?: string, l
   const installing = main === labels["speech.downloadCreate"] || main === labels["speech.resume"];
   const card = page.getByRole("region", { name: installing ? labels["speech.modelTitle"] : labels["exercise.audio"], exact: true });
   const button = (name: string) => card.getByRole("button", { name, exact: true });
-  const action = main ? button(main) : card.locator("audio[controls]");
+  const action = main ? button(main) : passagePlayer(card).group;
   await expect(action).toBeVisible();
   await expect(button(labels["speech.save"])).toBeHidden();
   await expect(button("Save voice and pace")).toBeHidden();
@@ -119,10 +119,7 @@ async function checkPassageLayout(page: Page, compact: boolean, main?: string, l
 }
 
 async function checkPlayback(card: Locator) {
-  const audio = card.locator("audio[controls]");
-  await expect(audio).toHaveAttribute("controlslist", /\bnoplaybackrate\b/);
-  await expect(audio).toHaveJSProperty("playbackRate", 1);
-  await expect(card.getByRole("combobox")).toHaveCount(0);
+  await expect(passagePlayer(card).engine).toHaveJSProperty("playbackRate", 1);
   await checkPassagePlayback(card);
   await expect(card).toContainText(en["speech.askPace"]);
   await expect(card.getByRole("button", { name: /^(Use by default|Save voice and pace)$/ })).toBeHidden();
@@ -186,7 +183,7 @@ test("installation generates only the requested reply and leaves earlier passage
   await installers.last().getByRole("button", { name: "Download voice model" }).click();
   await expect(passages).toHaveCount(2);
   await expect(installers).toHaveCount(0);
-  await expect(passages.last().locator("audio[controls]")).toBeVisible();
+  await expectIdlePlayer(passages.last(), 2);
   await expect(passages.first().getByRole("button", { name: "Create audio" })).toBeVisible();
   await expect.poll(() => clipCount(page)).toBe(1);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("synthesized")!))).toEqual(selected);
@@ -223,7 +220,6 @@ test("removing the model keeps cached recordings playable offline without instal
   const passage = page.getByRole("region", { name: "Listening passage" });
   await expectIdlePlayer(passage, 2);
   await context.setOffline(true);
-  await passage.locator("audio[controls]").press("Space");
   await checkPassagePlayback(passage);
   await expect(passage.locator("summary")).toBeVisible();
   await expect(passage).not.toContainText(en["speech.askPace"]);
@@ -236,7 +232,8 @@ test("installation keeps the transcript hidden until the model is ready", async 
   await setup(page);
   const card = page.locator(".speech-card");
   await expect(card.getByRole("progressbar", { name: "Voice model" })).toBeVisible();
-  await expect(card.locator("summary")).toBeHidden();
+  await expect(card.locator("summary")).toHaveCount(0);
+  await expect(card.getByText(en["speech.transcript"], { exact: true })).toHaveCount(0);
   await expectNoPlaybackActions(card);
   await page.evaluate(() => localStorage.setItem("audio-model", "ready"));
   await expect(card.getByRole("button", { name: "Create audio" })).toBeVisible();
@@ -286,17 +283,17 @@ test("new and cached passages play once without extra actions and leave the chat
   await expect(installer.getByRole("checkbox")).toBeChecked();
   await installer.getByRole("button", { name: "Download voice model", exact: true }).click();
   await expect(card.getByRole("progressbar")).toBeVisible();
-  const audio = card.locator("audio[controls]");
+  const { engine, play } = passagePlayer(card);
   await expectIdlePlayer(card, 2);
   await expect(card.locator("summary")).toBeVisible();
   await expect(card.locator("details p")).toBeHidden();
   await expect(card.locator(".speech-voice")).toContainText("Emma");
   await expectNoPlaybackActions(card);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("synthesized")!))).toEqual({ text, ...preference });
-  await audio.evaluate((el: HTMLAudioElement) => el.play());
   await checkPlayback(card);
-  await audio.evaluate((el: HTMLAudioElement) => el.play());
-  await expect(audio).toHaveJSProperty("ended", true);
+  await play.click();
+  await expect(engine).toHaveJSProperty("ended", true);
+  await expect(play).toBeVisible();
   await card.locator("summary").click();
   await expect(card.locator("details p")).toHaveText(text);
   await expect(card.locator("mark")).toHaveCount(10);
@@ -319,7 +316,6 @@ test("new and cached passages play once without extra actions and leave the chat
     await page.setViewportSize({ width, height: 900 });
     await checkPassageLayout(page, !!isMobile);
   }
-  await audio.press("Space");
   await checkPlayback(card);
   expect(await page.evaluate(() => localStorage.getItem("synthesized"))).toBeNull();
   await expect(composer).toBeEditable();
@@ -388,7 +384,8 @@ test("early listening and cancellation never cache partial clips or run again on
   await expect(stop).toBeVisible();
   await cancel.click();
   await expect(stop).toHaveCount(0);
-  await expect(card.locator("audio[controls]")).toHaveJSProperty("paused", true);
+  await expect(passagePlayer(card).engine).toHaveJSProperty("paused", true);
+  await expect(passagePlayer(card).group).toHaveCount(0);
   expect(await clipCount(page)).toBe(0);
   await checkPassageLayout(page, !!isMobile, "Create audio");
   await page.evaluate(() => localStorage.removeItem("synthesized"));
@@ -458,6 +455,63 @@ test("only the latest confirmed voice choice or reset shows as saved across the 
     await expect(choice.getByText("Change saved.", { exact: true })).toBeVisible();
     await expect(cards.getByText("Change saved.", { exact: true })).toHaveCount(1);
   }
+});
+
+async function voiceComparison(page: Page) {
+  const voices = ["am_michael", "af_bella", "bm_daniel"];
+  await setup(page, [attachment(1, { samples: voices, speed: 1 })]);
+  const card = page.getByRole("region", { name: en["speech.voices"] });
+  const button = (name: string) => card.getByRole("button", { name, exact: true });
+  const bella = card.locator("audio").nth(1);
+  await card.getByRole("button", { name: en["speech.save"] }).nth(1).click();
+  await expect(card.getByText("Change saved.")).toBeVisible();
+  await bella.evaluate((el: HTMLAudioElement) => {
+    el.addEventListener("play", () => {
+      el.dataset.starts = String(Number(el.dataset.starts || 0) + 1);
+      el.dataset.from = String(el.currentTime);
+    });
+  });
+  const playing = () => card.locator("audio").evaluateAll((clips: HTMLAudioElement[]) =>
+    clips.filter(el => !el.paused && el.currentTime > 0.1).map(el => localStorage.getItem(el.src)));
+  return { card, button, bella, playing };
+}
+
+test("rapid sample clicks leave only the last choice playing through to the end", async ({ page }) => {
+  const { card, bella, button, playing } = await voiceComparison(page);
+  await button("Voice sample · Daniel").click();
+  await expect.poll(playing).toEqual(["bm_daniel"]);
+  // Michael and Bella are clicked before either browser play event has run.
+  await card.getByRole("button", { name: /^Voice sample/ }).evaluateAll((buttons: HTMLButtonElement[]) => {
+    buttons[0].click();
+    buttons[1].click();
+  });
+  await expect.poll(playing).toEqual(["af_bella"]);
+  await expect(button("Stop audio · Bella")).toBeVisible();
+  await expect(card.getByRole("button", { name: /^Stop audio/ })).toHaveCount(1);
+  await expect(bella).toHaveJSProperty("ended", true, { timeout: 8_000 });
+  await expect(bella).toHaveAttribute("data-starts", "1");
+  await expect(button("Voice sample · Bella")).toBeVisible();
+  await expect(card.getByRole("alert")).toHaveCount(0);
+});
+
+test("returning to an interrupted sample restarts from zero and Stop does not restart it", async ({ page }) => {
+  const { button, bella, playing } = await voiceComparison(page);
+  await button("Voice sample · Michael").click();
+  await expect.poll(playing).toEqual(["am_michael"]);
+  await button("Voice sample · Bella").click();
+  await expect.poll(playing).toEqual(["af_bella"]);
+  await bella.evaluate((el: HTMLAudioElement) => { el.currentTime = el.duration - 1; });
+  await button("Voice sample · Daniel").click();
+  await expect.poll(playing).toEqual(["bm_daniel"]);
+  await button("Voice sample · Bella").click();
+  await expect.poll(playing).toEqual(["af_bella"]);
+  await expect(bella).toHaveAttribute("data-starts", "2");
+  expect(Number(await bella.getAttribute("data-from"))).toBeLessThan(0.5);
+  await button("Stop audio · Bella").click();
+  await expect(bella).toHaveJSProperty("paused", true);
+  await expect(button("Voice sample · Bella")).toBeVisible();
+  await expect(bella).toHaveAttribute("data-starts", "2");
+  expect(await playing()).toEqual([]);
 });
 
 test("resetting the voice in Settings also resets the active sample", async ({ page }) => {

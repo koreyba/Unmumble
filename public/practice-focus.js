@@ -36,6 +36,7 @@
 
   const topBar = find(".site-navigation-inner");
   const nav = find(".site-primary-links");
+  window.UnmumbleTrainer.observeNavigationLabels?.(nav);
   const account = find(".site-account");
 
   // Only the account and player actions change position on phones or in full video.

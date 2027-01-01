@@ -3,6 +3,7 @@ export { readMigratedStorage, writeMigratedStorage } from "../browser-storage.ts
 export {
   createGuestLibrary, GUEST_LIBRARY_STORAGE_KEY, LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
 } from "../guest-library.ts";
+export { observeNavigationLabels } from "../navigation-labels.ts";
 export { parseVideoTime } from "../video-time.ts";
 export { guestPhraseKey, guestCards, loadGuestLibrary } from "./guest.ts";
 export { saveReturnTo, storePendingSave } from "../pending-save.ts";

@@ -254,7 +254,8 @@
     z-index: 2100;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 2px;
+    grid-template-rows: 50px;
+    gap: 0;
     padding: 6px max(6px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
     border: 0;
     border-top: 1px solid var(--line);
@@ -264,11 +265,11 @@
   }
 
   .site-primary-link {
+    position: relative;
     min-width: 0;
     min-height: 50px;
-    padding: 0 4px;
-    gap: 2px;
-    grid-template-rows: auto auto;
+    padding: 0;
+    row-gap: 2px;
     align-content: center;
     border: 0;
     border-radius: var(--radius-md);
@@ -277,6 +278,35 @@
   }
 
   .site-primary-link:hover { background: transparent; }
+
+  .site-primary-links[data-labels-fit] {
+    grid-template-columns: repeat(5, minmax(max-content, 1fr));
+  }
+
+  .site-primary-link-label {
+    width: max-content;
+    min-width: 48px;
+    padding-inline: 6px;
+    text-align: center;
+    line-height: 1.2;
+  }
+
+  /* Keep the localized link name measurable and accessible in icon-only mode. */
+  .site-primary-links:not([data-labels-fit]) .site-primary-link-label {
+    position: absolute;
+    right: 0;
+    clip-path: inset(50%);
+  }
+
+  .site-primary-links:not([data-labels-fit]) .site-primary-link-icon {
+    width: 48px;
+    height: 34px;
+  }
+
+  .site-primary-links:not([data-labels-fit]) .site-primary-link-svg {
+    width: 26px;
+    height: 26px;
+  }
 
   .site-primary-link-icon {
     display: grid;
@@ -330,15 +360,4 @@
   .site-primary-link-icon,
   .theme-toggle-sun,
   .theme-toggle-moon { transition: none; }
-}
-
-/* Allow a longer label to borrow space from its neighbours on narrow phones. */
-@media (max-width: 480px) {
-  .site-primary-links { grid-template-columns: repeat(5, minmax(max-content, 1fr)); }
-  .site-primary-link { padding-inline: 1px; }
-
-  .site-primary-link-label {
-    font-size: clamp(9px, 2.85vw, 11px);
-    letter-spacing: -.025em;
-  }
 }

@@ -23,14 +23,16 @@ export function SpeechSettings({ accountId }: Readonly<{ accountId: string }>) {
     return () => controller.abort();
   }, [accountId]);
   if (!model?.supported && !model?.failed && !cached && !preference) return null;
-  return <Card as="section" className="speech-card" aria-labelledby="speech-title">
+  const { voice, speed } = preference ?? defaultVoice;
+  const showSample = model?.supported && !model.ready;
+  return <Card as="section" className="speech-card speech-settings" aria-labelledby="speech-title">
     <h2 id="speech-title"><SpeakerIcon />{t("speech.voices")}</h2>
     {!error && <div className="speech-row">
-      <VoiceLabel voice={(preference ?? defaultVoice).voice} />
-      <Demo voice={(preference ?? defaultVoice).voice} />
+      <VoiceLabel voice={voice} speed={!showSample && speed !== 1 ? speed : undefined} />
+      {showSample && <Demo voice={voice} />}
       {preference && <VoiceAction accountId={accountId} preference={null} onSaved={() => setPreference(null)} />}
     </div>}
-    {!error && preference && <SamplePace speed={preference.speed} saved />}
+    {!error && showSample && <SamplePace speed={speed} saved />}
     <small>{t("speech.askTutor")}</small>
     {model?.failed ? <ModelRetry /> : <ModelControls />}
     <small>{t("speech.retention")}</small>

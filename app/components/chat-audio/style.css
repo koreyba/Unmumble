@@ -28,6 +28,28 @@
   .speech-card.ui-card { gap: 10px; }
 }
 
+.speech-settings .speech-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.speech-settings .ui-button {
+  --ui-height: 44px;
+  --ui-radius: var(--radius-md);
+  --ui-font-size: 14px;
+  width: 100%;
+  padding-block: 4px;
+  text-wrap: balance;
+}
+.speech-settings .ui-button:enabled {
+  --ui-bg: var(--color-interactive-soft);
+  --ui-bg-hover: var(--color-control-background-hover);
+  --ui-fg: var(--color-text-primary);
+  --ui-border: transparent;
+  --ui-shadow: none;
+  --ui-shadow-hover: none;
+}
+.speech-settings .ui-button--quiet-danger:enabled { --ui-fg: var(--color-danger); }
+
 .chat-exercise.speech-card { container-type: inline-size; }
 .speech-download .speech-download-voice, .speech-download-controls {
   display: grid;

@@ -2,8 +2,9 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { env } from "cloudflare:workers";
-import { applyD1Migrations, createExecutionContext, type D1Migration } from "cloudflare:test";
-import { beforeAll, expect, it, vi } from "vitest";
+import { createExecutionContext } from "cloudflare:test";
+import { expect, it, vi } from "vitest";
+import { setupD1 } from "./d1-fixture";
 import { appSessionCookie, issueAppSession } from "../../lib/app-session";
 import { d1AppSessionStore } from "../../lib/d1-app-sessions";
 import { guestLoginRedirect } from "../../lib/guest-access";
@@ -19,9 +20,7 @@ const resource = origin + "/mcp";
 const redirect = "https://client.example/callback";
 const verifier = "a".repeat(64);
 
-beforeAll(async () => {
-  await applyD1Migrations(env.DB, (env as Env & { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS);
-});
+setupD1();
 
 function send(path: string, init?: RequestInit) {
   return worker.fetch(new Request(new URL(path, origin), init), env, createExecutionContext());
@@ -533,7 +532,9 @@ it("returns only the selected translation even when a legacy card has many store
   const report = await call("add_phrases", { phrases: [{ text, translation: "first" }] });
   const phraseId = (report.structuredContent as { rows: { phraseId: string }[] }).rows[0].phraseId;
   const repo = createVocabularyRepository(env.DB);
-  for (let i = 2; i <= 25; i++) await repo.addMeaning(subject, { phraseId, translation: "meaning-" + i });
+  // A generated meaning ID can itself start with "meaning-22".
+  const hidden = "hidden-translation-";
+  for (let i = 2; i <= 25; i++) await repo.addMeaning(subject, { phraseId, translation: hidden + i });
   const selected = await repo.addMeaning(subject, { phraseId, translation: "selected", context: "selected example" });
   await env.DB.prepare("UPDATE phrase_progress SET practice_meaning_id = ? WHERE user_id = ? AND phrase_id = ?")
     .bind(selected.id, subject, phraseId).run();
@@ -545,9 +546,9 @@ it("returns only the selected translation even when a legacy card has many store
     const page = await call("list_phrases", args);
     expect(page.structuredContent).toMatchObject({ entries: [card] });
     expect(page.structuredContent).not.toHaveProperty("entries.0.meanings");
-    expect(JSON.stringify(page)).not.toContain("meaning-22");
+    expect(JSON.stringify(page)).not.toContain(hidden);
   }
-  expect((await call("list_phrases", { query: "meaning-22" })).structuredContent).toMatchObject({ entries: [] });
+  expect((await call("list_phrases", { query: hidden + 22 })).structuredContent).toMatchObject({ entries: [] });
   const edited = await call("update_phrase", { phraseId, meaningId: selected.id, translation: "edited" });
   expect(edited.structuredContent).toMatchObject({ ...card, translation: "edited" });
   expect(edited.structuredContent).not.toHaveProperty("meanings");

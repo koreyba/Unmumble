@@ -34,20 +34,21 @@ type SavedMessage = Pick<AiChatPublicMessage, "id" | "role" | "content" | "clien
 export function savedExercises(messages: readonly SavedMessage[]) {
   const exercises = new Map<string, Attachment>();
   let latest = "";
+  let latestActivity = "";
   for (const message of messages) {
     if (message.role !== "assistant" || message.status !== "complete"
       || message.clientMessageId.startsWith("opening:")) continue;
     const exercise = readExercise(message.content);
     if (!exercise) continue;
-    const resolved = resolveStyle(exercise, exercises.get(latest));
+    const resolved = resolveStyle(exercise, exercises.get(latestActivity));
     exercises.set(message.id, resolved);
-    if (resolved.source) {
-      // Voice demos and reset prompts do not supersede a passage or activity.
-      const { audio, exercise: activity } = splitAudio(resolved.source);
-      if (activity || (audio && "text" in audio)) latest = message.id;
-    }
+    if (!resolved.source) continue;
+    // A standalone passage can be revised without replacing the open exercise.
+    const { audio, exercise: activity } = splitAudio(resolved.source);
+    if (activity) latestActivity = message.id;
+    if (activity || (audio && "text" in audio)) latest = message.id;
   }
-  return { exercises, latest };
+  return { exercises, latest, latestActivity };
 }
 
 // The repository already scopes this window to completed turns in the owner's

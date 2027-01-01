@@ -17,7 +17,7 @@ import { localTime } from "@/app/components/subscription-panel";
 import { audioAvailable } from "@/lib/chat-audio/model";
 import { getBrowserTimeZone } from "@/app/components/workspace/practice-memory-client";
 import type { ChatRefresh } from "./use-turn-recovery";
-import type { TurnState } from "./use-turn-state";
+import type { SavedTurnCheck, TurnState } from "./use-turn-state";
 
 const STREAM_IDLE_MS = 15_000;
 
@@ -61,6 +61,7 @@ export function useTurnTransport(
   const {
     activeClientMessageId, updateActiveClientMessageId, attempt, preserveOutbound, clearAttempt, baselineTime,
     setLocallyTerminalClientMessageId, setTurnControlError, setTurnRecoveryNotice, setRecoverableOutbound, restoreDraft,
+    unverifiedReply, setUnverifiedReply,
   } = state;
   const t = useTranslate();
   const canonicalMessages = useMemo(() => toAiChatUiMessages(chat.messages), [chat.messages]);
@@ -68,7 +69,7 @@ export function useTurnTransport(
   const transport = useMemo(() => closeAtFinish(new DefaultChatTransport<AiChatUiMessage>({
     api: `/api/ai/chats/${chat.id}/messages`,
     headers: { Accept: "text/event-stream" },
-    prepareSendMessagesRequest: async (options) => prepareAiChatMessageRequest(options, getBrowserTimeZone(), await audioAvailable()),
+    prepareSendMessagesRequest: options => prepareAiChatMessageRequest(options, getBrowserTimeZone(), audioAvailable()),
   })), [chat.id]);
 
   const {
@@ -85,6 +86,8 @@ export function useTurnTransport(
     transport,
     throttle: 50,
     onFinish: ({ message, finishReason, isAbort, isDisconnect, isError }) => {
+      const signal = attempt.current?.signal;
+      if (!signal || signal.aborted) return;
       // Revoke the draft immediately, even if fetching the saved failure is slow.
       if (finishReason !== "stop" || isAbort || isDisconnect || isError) {
         setMessages(current => current.filter(item =>
@@ -102,14 +105,14 @@ export function useTurnTransport(
         return;
       }
       const clientMessageId = activeClientMessageId.current;
-      const signal = attempt.current?.signal;
-      if (!clientMessageId || !signal || signal.aborted) return;
-      void checkSavedTurn(clientMessageId, signal, "finished");
+      if (!clientMessageId) return;
+      void checkSavedTurn({ clientMessageId, signal, terminalBaselineUpdatedAt: baselineTime(clientMessageId) }, "finished");
       clearAttempt();
       setLocallyTerminalClientMessageId(clientMessageId);
       updateActiveClientMessageId(null);
     },
     onError: (reason) => {
+      if (attempt.current?.signal.aborted) return;
       const denial = messageDenial(reason);
       if (!denial) return void recoverPendingTurn();
       const restored = restoreDraft(chat);
@@ -139,16 +142,17 @@ export function useTurnTransport(
   });
 
   const busy = status === "submitted" || status === "streaming";
-  function checkSavedTurn(clientMessageId: string, signal: AbortSignal, mode: "idle" | "finished") {
-    const terminalBaselineUpdatedAt = baselineTime(clientMessageId);
+  async function checkSavedTurn(turn: SavedTurnCheck, mode: "idle" | "finished" | "retry") {
+    const { clientMessageId, terminalBaselineUpdatedAt, signal } = turn;
+    if (signal.aborted) return;
     const idle = mode === "idle";
     // After finish, keep the normal workspace refresh. If it stalls (even
     // just the sidebar), fall back once to the detail alone. Idle streams
     // only read the detail and never apply pending or stale snapshots.
-    let detailOnly = idle;
-    return recoverAiChatCanonicalTurn({
+    let detailOnly = mode !== "finished";
+    const result = await recoverAiChatCanonicalTurn({
       clientMessageId, terminalBaselineUpdatedAt, signal,
-      delaysMs: idle ? [0] : [0, 0],
+      delaysMs: detailOnly ? [0] : [0, 0],
       recoveryWindowMs: idle ? AI_CHAT_CANONICAL_RECOVERY_WINDOW_MS - STREAM_IDLE_MS : 0,
       pollIntervalMs: STREAM_IDLE_MS,
       maxPollIntervalMs: 30_000,
@@ -164,10 +168,22 @@ export function useTurnTransport(
         return response;
       },
     }).catch(() => null); // Superseded by another chunk, turn or navigation.
+    // A finish event confirms delivery. Only the saved detail may be retried,
+    // even if the SDK has no visible text outside the attachment.
+    if (!idle && !signal.aborted) {
+      setUnverifiedReply(result?.state === "terminal" ? null : { ...turn, checking: false });
+    }
+    return result;
+  }
+
+  function retrySavedReply() {
+    if (!unverifiedReply || unverifiedReply.checking || unverifiedReply.signal.aborted) return;
+    setUnverifiedReply({ ...unverifiedReply, checking: true });
+    void checkSavedTurn(unverifiedReply, "retry");
   }
 
   const probe = useEffectEvent(async (clientMessageId: string, signal: AbortSignal) => {
-    const result = await checkSavedTurn(clientMessageId, signal, "idle");
+    const result = await checkSavedTurn({ clientMessageId, signal, terminalBaselineUpdatedAt: baselineTime(clientMessageId) }, "idle");
     if (signal.aborted || result?.state === "terminal" || activeClientMessageId.current !== clientMessageId) return;
     // The full recovery window elapsed. Preserve a safe Retry and the draft
     // before stopping the local reader, without starting a second recovery.
@@ -215,5 +231,5 @@ export function useTurnTransport(
     settleReader(clientMessageId);
   }, [busy, chat.messages, activeClientMessageId, baselineTime]);
 
-  return { busy, clearError, error, messages, sendMessage, status, stop };
+  return { busy, clearError, error, messages, retrySavedReply, sendMessage, status, stop };
 }

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { saveAudio, type AudioStatus } from "@/lib/chat-audio/cache";
+import { prepareAudioSave, type AudioStatus } from "@/lib/chat-audio/cache";
 import { compressedClip } from "@/lib/chat-audio/compress";
 import { markedTranscript, type AudioPassage } from "@/lib/chat-audio/contract";
 import { speechPreview } from "@/lib/chat-audio/preview";
@@ -56,6 +56,7 @@ export function ListeningPassageWidget({
     cancel();
     const controller = current.current = new AbortController();
     const { signal } = controller;
+    const pendingSave = prepareAudioSave(accountId, chatId, clipKey, signal);
     const stream = preview.current = speechPreview((playing, remaining) => {
       const player = element.current;
       if (remaining !== undefined && player && Number.isFinite(player.duration)) {
@@ -84,7 +85,7 @@ export function ListeningPassageWidget({
       if (!load(wav)) return;
       setProgress(null);
       const clip = await compressedClip(wav, signal);
-      if (!signal.aborted) await saveAudio(accountId, chatId, clipKey, clip, signal);
+      if (!signal.aborted) await pendingSave.save(clip, wav);
     } catch (reason) {
       stream.stop();
       stream.finish();
@@ -93,6 +94,7 @@ export function ListeningPassageWidget({
         void inspectModel();
       }
     } finally {
+      pendingSave.release();
       if (current.current === controller) setProgress(null);
     }
   }

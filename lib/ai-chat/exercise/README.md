@@ -145,7 +145,12 @@ catalogue and the signed-in learner's current voice and pace in the ordinary
 prompt. A single top-level `audio` slot in the final JSON block may accompany
 `sections` or stand alone. It holds a bounded English passage, an ordered demo
 selection or a reset prompt. The schema accepts no URL, file or write request.
-Demos preserve only their IDs and pace in the shortened history. They leave the
-previous passage available via `read_last_exercise` for one-shot revisions.
-Only the learner can start a model download, synthesis, playback, or a request
-to save or reset their preference. Generated clips stay on the device.
+The shortened history lists distinct demo IDs in display order and their pace.
+Demos and reset prompts leave the previous passage available via `read_last_exercise`.
+A standalone passage keeps the current exercise open. Style changes still target
+the latest exercise.
+
+The learner starts the model download, playback and preference changes. Once
+the model is ready, a fresh passage generates automatically on the device.
+Downloading from a passage also starts that recording when the download finishes.
+Reopening chat or restyling an exercise never starts synthesis. Clips stay on the device.

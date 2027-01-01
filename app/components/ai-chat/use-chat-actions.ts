@@ -94,16 +94,13 @@ export function useChatActions({
     setManage(null);
     setManageBusy(false);
     if (chat?.id !== chatId) return;
-    // The open chat is gone: land on its neighbour, or on the empty state.
+    // Drop the deleted player (and its synthesis) even if the next GET stalls.
+    setChat(null);
+    setSidebarOpen(false);
+    updateChatUrl("", "replace");
     const next = remaining[Math.min(Math.max(index, 0), remaining.length - 1)];
-    if (next) {
-      await openChat(next.id, "replace");
-    } else {
-      interruptOpening();
-      setChat(null);
-      setSidebarOpen(false);
-      updateChatUrl("", "replace");
-    }
+    if (next) await openChat(next.id, "replace");
+    else interruptOpening();
   }
 
   const openMenu = useCallback((id: string) => {

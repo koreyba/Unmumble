@@ -18,6 +18,15 @@ test("Kokoro maps English phonemes to ONNX IDs, preserving sentences and droppin
   assert.throws(() => encodeSpeech("…", () => ""));
 });
 
+test("English phonemization receives plain spellings and spoken number signs", () => {
+  const spoken = [];
+  encodeSpeech("The naïve guest chose café #1, open 24/7.", sentence => {
+    spoken.push(sentence);
+    return "hˈI!";
+  });
+  assert.deepEqual(spoken, ["The naive guest chose cafe number 1, open 24/7."]);
+});
+
 test("long expanded phonemes are split without dropped words or style overflow", () => {
   const output = encodeSpeech("One.", () => "wˈʌn ".repeat(120) + "w".repeat(900));
   assert.ok(output.length > 10);

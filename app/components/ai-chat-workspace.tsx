@@ -141,9 +141,10 @@ export function ChatWorkspace({ accountId, readOnly = false, subscriptionsVisibl
             title={t("chat.start")}
           />
         )}
-        {!initialLoading && chat && (
-          <VoiceConfirmations key={chat.id}>
+        <VoiceConfirmations key={accountId}>
+          {!initialLoading && chat && (
             <ChatConversation
+              key={chat.id}
               accountId={accountId}
               chat={chat}
               draft={drafts[chat.id] ?? { text: "" }}
@@ -159,8 +160,8 @@ export function ChatWorkspace({ accountId, readOnly = false, subscriptionsVisibl
               refresh={(signal, options) => refreshWorkspace(chat.id, signal, options)}
               sidebarOpen={sidebarOpen}
             />
-          </VoiceConfirmations>
-        )}
+          )}
+        </VoiceConfirmations>
         {openingChatId && chat && openingChatId !== chat.id && (
           <Chip className="ai-chat-opening" role="status"><Spinner /> {t("chat.opening")}</Chip>
         )}

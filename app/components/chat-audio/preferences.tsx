@@ -49,8 +49,7 @@ export function VoiceAction({ accountId, preference, onSaved }: Readonly<{
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   if (accountId.startsWith("demo:")) return null;
   async function save() {
-    // Serialize all save and reset actions in the chat. A slower response must
-    // never replace the confirmation of a more recent preference.
+    // Voice settings are shared across chats, including while a save is in flight.
     if (confirmation?.pending) return;
     confirmation?.setPending(true);
     setStatus("saving");

@@ -13,13 +13,19 @@ export const preferenceSchema = z.strictObject({ voice, speed });
 export type VoicePreference = z.infer<typeof preferenceSchema>;
 export const defaultVoice: VoicePreference = { voice: "af_heart", speed: 1 };
 
-const english = z.string().trim().regex(/[A-Za-z]/).regex(/^[A-Za-z0-9 \n.,!?'"“”‘’()…—–:;\-£$%&]+$/);
+function english(limit: number) {
+  return z.string().trim().max(limit).normalize()
+    .regex(/^[a-zà-åç-ïñ-öù-ýÿ0-9 \n.,!?'"“”‘’()…—–:;£$€%&+@#/-]+$/i)
+    // Allow numeric notation (24/7, #1) without admitting paths or links.
+    .refine(text => !/(?<!\d)\/|[/#](?!\d)/.test(text))
+    .refine(text => !/\b(?:www\.|https?:|ftp:|mailto:)|[\p{L}\d]\.[a-z]{2,}\b/iu.test(text));
+}
 const passage = preferenceSchema.extend({
-  text: english.max(1600),
-  words: z.array(english.max(80)).max(30).optional(),
+  text: english(1600).regex(/[a-z]/i),
+  words: z.array(english(80).regex(/[a-z0-9]/i)).max(30).optional(),
 });
 const voiceAction = z.union([
-  z.strictObject({ samples: z.array(voice).min(1).max(3), speed }),
+  z.strictObject({ samples: z.array(voice).min(1).max(3).transform(ids => [...new Set(ids)]), speed }),
   z.strictObject({ reset: z.literal(true) }),
 ]);
 export type AudioPassage = z.infer<typeof passage>;
@@ -47,13 +53,16 @@ export function splitAudio(source: string): { audio?: AudioAttachment; exercise:
   const { audio, ...rest } = json;
   const resolved = resolvePassage(audio, defaultVoice) ?? voiceAction.safeParse(audio).data;
   if (!resolved) return ordinary;
-  return { audio: resolved, exercise: Object.keys(rest).length ? JSON.stringify(rest) : null };
+  // Metadata alone (e.g. a demo title) isn't an activity. Keep incomplete
+  // activity payloads intact so the exercise validator can report them.
+  const hasActivity = ["sections", "template", "items", "fields", "restyle"].some(key => Object.hasOwn(rest, key));
+  return { audio: resolved, exercise: hasActivity ? JSON.stringify(rest) : null };
 }
 
 export function markedTranscript(text: string, words: readonly string[] = []) {
   const terms = [...new Set(words)].sort((a, b) => b.length - a.length)
     .map(word => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   if (!terms.length) return [{ text, mark: false }];
-  return text.split(new RegExp("\\b(" + terms.join("|") + ")\\b", "gi"))
+  return text.split(new RegExp("(?<![\\p{L}\\p{N}_])(" + terms.join("|") + ")(?![\\p{L}\\p{N}_])", "giu"))
     .map((text, index) => ({ text, mark: index % 2 === 1 }));
 }

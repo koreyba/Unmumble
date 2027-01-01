@@ -7,6 +7,12 @@ import {
 } from "@/lib/ai-chat/client";
 import type { ChatDraft, UpdateDraft } from "@/lib/dictation/draft";
 
+export type SavedTurnCheck = {
+  clientMessageId: string;
+  terminalBaselineUpdatedAt: string | null;
+  signal: AbortSignal;
+};
+
 function pendingId(messages: AiChatClientDetail["messages"]) {
   for (let i = messages.length - 1; i >= 0; i--) {
     const message = messages[i];
@@ -18,6 +24,7 @@ function pendingId(messages: AiChatClientDetail["messages"]) {
 export function useTurnState(chat: AiChatClientDetail, draft: ChatDraft, onDraftChange: UpdateDraft) {
   const [turnControlError, setTurnControlError] = useState("");
   const [turnRecoveryNotice, setTurnRecoveryNotice] = useState("");
+  const [unverifiedReply, setUnverifiedReply] = useState<(SavedTurnCheck & { checking: boolean }) | null>(null);
   const [recoverableOutbound, setRecoverableOutbound] = useState<AiChatOutboundTurn | null>(null);
   const [locallyTerminalClientMessageId, setLocallyTerminalClientMessageId] = useState<string | null>(null);
   const draftRef = useRef(draft.text);
@@ -67,6 +74,7 @@ export function useTurnState(chat: AiChatClientDetail, draft: ChatDraft, onDraft
   function beginAttempt(clientMessageId: string, retrying: boolean, outbound?: AiChatOutboundTurn) {
     attempt.current?.abort();
     attempt.current = new AbortController();
+    setUnverifiedReply(null);
     const terminal = retrying && chat.messages.find((message) => (
       message.role === "assistant"
       && message.clientMessageId === clientMessageId
@@ -130,6 +138,7 @@ export function useTurnState(chat: AiChatClientDetail, draft: ChatDraft, onDraft
     activeClientMessageId, activeClientMessageIdState, updateActiveClientMessageId,
     canonicalPendingClientMessageId, effectiveCanonicalPendingClientMessageId, setLocallyTerminalClientMessageId,
     turnControlError, setTurnControlError, turnRecoveryNotice, setTurnRecoveryNotice,
+    unverifiedReply, setUnverifiedReply,
     recoverableOutbound, setRecoverableOutbound, attempt, beginAttempt, clearAttempt, clearRetry, baselineTime,
     updateDraft, preserveOutbound, restoreDraft, reconcileCanonicalDetail,
   };

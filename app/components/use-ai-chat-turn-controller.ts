@@ -36,11 +36,11 @@ export function useAiChatTurnController({
   const {
     activeClientMessageId, activeClientMessageIdState, beginAttempt,
     effectiveCanonicalPendingClientMessageId, updateDraft,
-    turnControlError, turnRecoveryNotice,
+    turnControlError, turnRecoveryNotice, unverifiedReply,
     recoverableOutbound, setRecoverableOutbound,
   } = state;
   const { cancelling, cancelPendingTurn, recover } = useTurnRecovery(chat, refresh, state);
-  const { busy, error, messages, sendMessage, clearError, status, stop } = useTurnTransport(chat, refresh, state, recover);
+  const { busy, error, messages, retrySavedReply, sendMessage, clearError, status, stop } = useTurnTransport(chat, refresh, state, recover);
 
   // Only a turn started in this conversation may request local synthesis.
   // Recovery can deliver the saved reply before the SDK has finished streaming.
@@ -117,6 +117,7 @@ export function useAiChatTurnController({
     recoverableOutbound,
     retry,
     retryRecoverableOutbound,
+    savedReplyCheck: unverifiedReply && { checking: unverifiedReply.checking, retry: retrySavedReply },
     sendDraft,
     status,
     stopPendingTurn,

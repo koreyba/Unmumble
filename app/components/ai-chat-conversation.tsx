@@ -88,6 +88,7 @@ export function ChatConversation({
     recoverableOutbound,
     retry,
     retryRecoverableOutbound,
+    savedReplyCheck,
     sendDraft,
     status,
     stopPendingTurn,
@@ -108,12 +109,12 @@ export function ChatConversation({
   // Messages that were already in the chat when it opened do not animate in.
   const [openingMessageIds] = useState(() => new Set(messages.map((message) => message.id)));
   // Only saved assistant messages can start a worker. Keep one session per conversation.
-  const { exercises, latest: latestExercise } = useMemo(() => savedExercises(chat.messages), [chat.messages]);
+  const { exercises, latest, latestActivity } = useMemo(() => savedExercises(chat.messages), [chat.messages]);
   const attachments = useMemo(() => new Map(Array.from(exercises, ([id, entry]) =>
     [id, entry.source ? splitAudio(entry.source) : null])), [exercises]);
-  const recent = chat.messages.slice(-AI_CHAT_LIMITS.historyMessages).some(row => row.id === latestExercise);
+  const recent = chat.messages.slice(-AI_CHAT_LIMITS.historyMessages).some(row => row.id === latest);
   const [chosen, setChosen] = useState<{ latest: string; id: string } | null>(null);
-  const active = chosen?.latest === latestExercise ? chosen.id : latestExercise;
+  const active = chosen?.latest === latestActivity ? chosen.id : latestActivity;
 
   const { handleMessageScroll, jumpToBottom } = useChatScroll({
     messages, status, selection, setSelection, messageList, following, setFollowing,
@@ -196,7 +197,7 @@ export function ChatConversation({
                   />
                 </div>
               );
-            } else if (!failed && !exercise) {
+            } else if (!failed && !exercise && !savedReplyCheck && message === messages.at(-1)) {
               body = <ThinkingIndicator />;
             }
             return (
@@ -219,7 +220,7 @@ export function ChatConversation({
                 {attachment?.exercise && (
                   <ChatExercise
                     active={active === message.id}
-                    open={() => setChosen({ latest: latestExercise, id: message.id })}
+                    open={() => setChosen({ latest: latestActivity, id: message.id })}
                     source={attachment.exercise}
                     busy={turnBusy || !generationConfigured || Boolean(readOnly)}
                     onSubmit={answer => void sendDraft({ messageId: message.id, answer })}
@@ -269,6 +270,9 @@ export function ChatConversation({
         />
       )}
 
+      {savedReplyCheck && <Notice tone="warning" action={
+        <Button size="sm" loading={savedReplyCheck.checking} onClick={savedReplyCheck.retry}>{t("chat.retry")}</Button>
+      }>{t("chat.savedCheck")}</Notice>}
       {readOnly ? <Notice action={turnBusy && (
         <Button size="sm" disabled={cancelling} onClick={stopPendingTurn}>
           {t(cancelling ? "chat.stoppingResponse" : "chat.stop")}

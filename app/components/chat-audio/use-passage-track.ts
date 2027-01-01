@@ -36,7 +36,7 @@ function whenNear(card: HTMLElement, read: () => void) {
 
 // The PCM WAV and finalized Opus WebM both carry a duration. Keep the
 // timeline hidden until the browser has actually published it.
-function bindClip(player: HTMLAudioElement, clip: Blob, ready: () => void, fail: () => void, played?: () => void) {
+function bindClip(player: HTMLAudioElement, clip: Blob, ready: () => void, fail: () => void, played: () => void) {
   const url = URL.createObjectURL(clip);
   const timeout = setTimeout(fail, 10_000);
   function metadata() {
@@ -47,7 +47,10 @@ function bindClip(player: HTMLAudioElement, clip: Blob, ready: () => void, fail:
   player.addEventListener("loadedmetadata", metadata);
   player.addEventListener("durationchange", metadata);
   player.addEventListener("error", fail);
-  if (played) player.addEventListener("playing", played, { once: true });
+  // Only a new play arms the first audible frame. Seeking and buffering can
+  // fire more playing events without starting a new listen.
+  const arm = () => player.addEventListener("playing", played, { once: true });
+  player.addEventListener("play", arm);
   player.src = url;
   player.load();
   return () => {
@@ -55,7 +58,8 @@ function bindClip(player: HTMLAudioElement, clip: Blob, ready: () => void, fail:
     player.removeEventListener("loadedmetadata", metadata);
     player.removeEventListener("durationchange", metadata);
     player.removeEventListener("error", fail);
-    if (played) player.removeEventListener("playing", played);
+    player.removeEventListener("play", arm);
+    player.removeEventListener("playing", played);
     player.pause();
     player.removeAttribute("src");
     player.load();
@@ -85,7 +89,7 @@ export function usePassageTrack(accountId: string, clipKey: string, cached: bool
       // component remounts while the model check is still pending.
       setStatus(restored && audioStatus(clipKey) !== "available" ? "empty" : "failed");
     }
-    const played = restored ? () => { void markAudioPlayed(accountId, clipKey, blob); } : undefined;
+    const played = () => { void markAudioPlayed(accountId, clipKey, blob); };
     try {
       const release = bindClip(player, blob, () => setStatus(player.duration), fail, played);
       track.current = { saved: restored, release };

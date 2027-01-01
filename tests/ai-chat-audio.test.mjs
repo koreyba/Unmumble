@@ -4,11 +4,16 @@ import { readGenerateMessagePayload } from "../lib/ai-chat/api-contracts.ts";
 import { buildAiChatPrompt } from "../lib/ai-chat/prompts/vocabulary-practice.ts";
 import { pastExerciseMessage } from "../lib/ai-chat/exercise/instructions.ts";
 import { latestExerciseSource, savedExercises } from "../lib/ai-chat/exercise/history.ts";
+import { parseActivity } from "../lib/ai-chat/exercise/templates/model.ts";
 import { createFixture } from "./helpers/learner-repositories.mjs";
 import { splitAudio, voices, readVoice, markedTranscript, resolvePassage } from "../lib/chat-audio/contract.ts";
 
 const preference = { voice: "bm_george", speed: 0.9 };
 const audio = { ...preference, text: "Time to figure out the time.", words: ["figure out", "time"] };
+
+function reply(id, source) {
+  return { id, role: "assistant", clientMessageId: id, status: "complete", content: "```unmumble-v1\n" + source + "\n```" };
+}
 
 test("only capable clients opt into the audio contract and never choose the stored default", () => {
   const request = { content: "Try it", clientMessageId: "client" };
@@ -58,7 +63,6 @@ test("audio is independently valid alone, with an exercise, and in the latest re
   const source = JSON.stringify({ audio, sections: [section] });
   assert.deepEqual(splitAudio(source), { audio, exercise: JSON.stringify({ sections: [section] }) });
   assert.deepEqual(splitAudio(JSON.stringify({ audio })), { audio, exercise: null });
-  const reply = (id, value) => ({ id, role: "assistant", clientMessageId: id, content: "```unmumble-v1\n" + value + "\n```" });
   const demos = reply("b", '{"audio":{"samples":["af_heart","bf_emma"],"speed":1}}');
   const reset = reply("c", '{"audio":{"reset":true}}');
   assert.equal(latestExerciseSource([reply("a", source), demos, reset]), source);
@@ -66,11 +70,52 @@ test("audio is independently valid alone, with an exercise, and in the latest re
   assert.ok(!pastExerciseMessage("assistant", reply("a", source).content).includes(audio.text));
   assert.deepEqual(JSON.parse(latestExerciseSource([reply("a", source), reply("b", '{"restyle":{}}')])).audio, audio);
   const revisions = [reply("a", source), reply("b", '{"restyle":{}}')];
-  const { exercises } = savedExercises(revisions.map(row => ({ ...row, status: "complete" })));
+  const { exercises } = savedExercises(revisions);
   assert.equal(exercises.get("a").inheritedAudio, undefined);
   assert.equal(exercises.get("b").inheritedAudio, true);
   assert.deepEqual(markedTranscript(audio.text, audio.words).filter(x => x.mark).map(x => x.text), ["Time", "figure out", "time"]);
   assert.deepEqual(markedTranscript("timeless", ["time"]), [{ text: "timeless", mark: false }]);
+});
+
+test("standalone audio is available for revision while restyle still targets the active exercise", () => {
+  const task = { fields: [{ type: "input", label: "Your example" }] };
+  const passage = JSON.stringify({ audio });
+  const history = [
+    reply("task", JSON.stringify(task)), reply("passage", passage),
+    reply("demos", '{"title":"Listen","audio":{"samples":["af_heart"],"speed":1}}'),
+    reply("reset", '{"title":"Start over","audio":{"reset":true}}'),
+  ];
+  assert.equal(latestExerciseSource(history), passage);
+  const restyle = reply("style", '{"restyle":{"radius":8}}');
+  assert.deepEqual(JSON.parse(latestExerciseSource([...history, restyle])), { ...task, theme: { radius: 8 } });
+  assert.equal(savedExercises([history[1], restyle]).exercises.get("style").source, null);
+});
+
+test("demo IDs keep their first visible order in the tutor's history and still respect the raw limit", () => {
+  const samples = ["bf_emma", "bf_emma", "af_heart"];
+  const source = JSON.stringify({ title: "Compare", audio: { samples, speed: 0.9 } });
+  const visible = { samples: ["bf_emma", "af_heart"], speed: 0.9 };
+  assert.deepEqual(splitAudio(source), { audio: visible, exercise: null });
+  const history = pastExerciseMessage("assistant", reply("demo", source).content);
+  assert.deepEqual(JSON.parse(history.split("EXERCISE_DATA ")[1]), visible);
+  const oversized = JSON.stringify({ audio: { samples: [...samples, "af_heart"], speed: 1 } });
+  assert.deepEqual(splitAudio(oversized), { exercise: oversized });
+});
+
+test("audio metadata keeps real activities intact and malformed activities visible to validation", () => {
+  const fields = { fields: { Meaning: "Light" } };
+  const gap = { template: "gap-input", items: [{ prompt: "I ___ my best.", answer: "do" }] };
+  const split = task => splitAudio(JSON.stringify({ audio, title: "Listen", ...task })).exercise;
+  assert.equal(split({}), null);
+  for (const task of [fields, gap, { sections: [fields, gap] }]) {
+    assert.deepEqual(JSON.parse(split(task)), { title: "Listen", ...task });
+    assert.ok(parseActivity(split(task)));
+  }
+  for (const task of [{ fields: [] }, { template: "gap-input" }, { items: [] }, { sections: null }]) {
+    const source = split(task);
+    assert.ok(source);
+    assert.equal(parseActivity(source), null);
+  }
 });
 
 test("saved listening passages fill only missing parameters, independently of the current preference", () => {
@@ -88,6 +133,39 @@ test("saved listening passages fill only missing parameters, independently of th
   const mixed = splitAudio(JSON.stringify({ audio: passage, sections }));
   assert.deepEqual(mixed.audio, { ...passage, voice: "af_heart", speed: 1 });
   assert.deepEqual(JSON.parse(mixed.exercise), { sections });
+});
+
+test("English listening passages keep accented words and common numeric expressions", () => {
+  const text = "We met at a café at 9/10. Open 24/7. A naïve résumé. Meet @ noon. Our #1 meal costs €20. Add 5 + 3.";
+  const words = ["café", "9/10", "24/7", "naïve", "résumé", "#1", "€20", "5 + 3"];
+  const expected = { text, words, ...preference };
+  assert.deepEqual(resolvePassage({ text, words }, preference), expected);
+  assert.deepEqual(splitAudio(JSON.stringify({ audio: expected })), { audio: expected, exercise: null });
+  assert.equal(resolvePassage({ text: "The cafe\u0301 is open." }, preference).text, "The café is open.");
+});
+
+test("transcript highlights preserve spelling, case and whole accented words", () => {
+  const text = "CAFÉ, cafés, résumé, naïve, éclair, #1, €20, 24/7, 5 + 3.";
+  const words = ["café", "résumé", "naïve", "éclair", "#1", "€20", "24/7", "5 + 3"];
+  const parts = markedTranscript(text, words);
+  assert.equal(parts.map(part => part.text).join(""), text);
+  assert.deepEqual(parts.filter(part => part.mark).map(part => part.text), ["CAFÉ", ...words.slice(1)]);
+  assert.deepEqual(markedTranscript("café éclair", ["caf", "clair"]), [{ text: "café éclair", mark: false }]);
+});
+
+test("new speech punctuation still excludes URLs, markup, other scripts and oversized inputs", () => {
+  for (const text of [
+    "Visit https://test.example", "Visit //example.org", "Visit www.example.org", "Browse example.org/page",
+    "<b>café</b>", "[café](link)", "Hello мир", "Hello 中文", "Say #hello", "A / B",
+  ]) {
+    assert.equal(resolvePassage({ text }, preference), undefined);
+    assert.equal(resolvePassage({ text: "Hello.", words: [text] }, preference), undefined);
+  }
+  assert.equal(resolvePassage({ text: "24/7" }, preference), undefined);
+  assert.equal(resolvePassage({ text: "café".repeat(401) }, preference), undefined);
+  for (const words of [["café".repeat(21)], Array(31).fill("café")]) {
+    assert.equal(resolvePassage({ text: "The café is open.", words }, preference), undefined);
+  }
 });
 
 test("new passages inherit only absent fields from the supplied voice preference", () => {

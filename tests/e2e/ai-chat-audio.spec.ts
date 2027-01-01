@@ -3,8 +3,8 @@ import en from "../../locales/en.json" with { type: "json" };
 import ru from "../../locales/ru.json" with { type: "json" };
 import de from "../../locales/de.json" with { type: "json" };
 import { stubAccount } from "./helpers/account";
-import { chatMessage } from "./helpers/chat";
-import { setupSpeech, clipCount, passagePlayer, checkPassagePlayback, expectIdlePlayer, expectNoPlaybackActions } from "./helpers/chat-audio";
+import { chatDetail, chatMessage, mockAuthenticatedChat } from "./helpers/chat";
+import { setupSpeech, mockSpeechRuntime, clipCount, passagePlayer, checkPassagePlayback, expectIdlePlayer, expectNoPlaybackActions } from "./helpers/chat-audio";
 
 test.use({ serviceWorkers: "block" });
 const url = "/chat?chat=chat-1&view=focus";
@@ -16,9 +16,9 @@ const message = chatMessage({
   content: "Listen first.\n```unmumble-v1\n" + JSON.stringify({ audio: { ...preference, text, words } }) + "\n```",
 });
 
-const attachment = (sequence: number, audio: object) => ({
+const attachment = (sequence: number, audio: object, extra: object = {}) => ({
   ...message, sequence, id: "choice-" + sequence, clientMessageId: "turn-" + sequence,
-  content: "```unmumble-v1\n" + JSON.stringify({ audio }) + "\n```",
+  content: "```unmumble-v1\n" + JSON.stringify({ audio, ...extra }) + "\n```",
 });
 
 function setup(page: Page, messages = [message]) {
@@ -153,8 +153,8 @@ test("interrupted download shows only the remaining size outside the resume butt
   await checkPassageLayout(page, !!isMobile, "Resume download");
 });
 
-test("installation generates only the requested reply and leaves earlier passages idle", async ({ page }) => {
-  const history = [message];
+test("standalone audio keeps exercise drafts and installation generates only the requested reply", async ({ page }) => {
+  const history = [attachment(1, { ...preference, text, words }, { fields: [{ type: "input", label: "Your example" }] })];
   const selected = { text: "The whole town was quiet.", voice: "am_michael", speed: 1.1 };
   const prompts: string[] = [];
   await setup(page, history);
@@ -174,9 +174,12 @@ test("installation generates only the requested reply and leaves earlier passage
   const installers = page.getByRole("region", { name: "Voice model" });
   const passages = page.getByRole("region", { name: "Listening passage" });
   await expect(installers).toHaveCount(1);
+  const answer = page.getByRole("textbox", { name: "Your example" });
+  await answer.fill("An unfinished example");
   await page.locator(".ai-chat-composer textarea").first().fill("Read me another story");
   await page.getByRole("button", { name: "Send message", exact: true }).click();
   await expect(installers).toHaveCount(2);
+  await expect(answer).toHaveValue("An unfinished example");
   await expect(passages).toHaveCount(0);
   await expect(page.getByText("Transcript", { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("audio-model"))).toBeNull();
@@ -184,6 +187,7 @@ test("installation generates only the requested reply and leaves earlier passage
   await expect(passages).toHaveCount(2);
   await expect(installers).toHaveCount(0);
   await expectIdlePlayer(passages.last(), 2);
+  await expect(answer).toHaveValue("An unfinished example");
   await expect(passages.first().getByRole("button", { name: "Create audio" })).toBeVisible();
   await expect.poll(() => clipCount(page)).toBe(1);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem("synthesized")!))).toEqual(selected);
@@ -428,12 +432,14 @@ test("switching accounts, deleting a chat and signing out clear local clips but 
 
 test("only the latest confirmed voice choice or reset shows as saved across the conversation", async ({ page }) => {
   await setup(page, [
-    attachment(1, { samples: ["bf_emma", "bm_george"], speed: 1 }),
+    attachment(1, { samples: ["bf_emma", "bf_emma", "bm_george"], speed: 1 }, { title: "Compare" }),
     { ...message, sequence: 2 },
     attachment(3, { reset: true }),
   ]);
   const cards = page.locator(".speech-card");
   const rows = cards.first().locator(".speech-row");
+  await expect(rows.locator(".speech-voice b")).toHaveText(["Emma", "George"]);
+  await expect(page.getByRole("region", { name: en["exercise.title"] })).toHaveCount(0);
   await expect(cards.first().getByRole("button", { name: "Use by default", exact: true })).toHaveCount(2);
   await expect(cards.nth(1).getByRole("button", { name: /^(Use by default|Save voice and pace)$/ })).toBeHidden();
   const choices = [rows.first(), rows.last(), cards.last()];
@@ -455,6 +461,37 @@ test("only the latest confirmed voice choice or reset shows as saved across the 
     await expect(choice.getByText("Change saved.", { exact: true })).toBeVisible();
     await expect(cards.getByText("Change saved.", { exact: true })).toHaveCount(1);
   }
+});
+
+test("switching chats keeps voice changes serialized until the previous save completes", async ({ page, isMobile }) => {
+  const first = chatDetail([attachment(1, { samples: ["bf_emma"], speed: 1 })]);
+  const second = { ...chatDetail([attachment(2, { samples: ["bm_george"], speed: 1 })]), id: "other", title: "Second" };
+  await mockAuthenticatedChat(page, () => first);
+  await mockSpeechRuntime(page);
+  await page.route("**/api/ai/chats", route => route.fulfill({ json: { generationConfigured: true, chats: [first, second] } }));
+  await page.route("**/api/ai/chats/other", route => route.fulfill({ json: { chat: second } }));
+  const held = Promise.withResolvers<void>();
+  const saved: string[] = [];
+  await page.route("**/api/settings/voice", async route => {
+    const { accountId, preference } = route.request().postDataJSON();
+    if (preference.voice === "bf_emma") await held.promise;
+    saved.push(preference.voice);
+    await route.fulfill({ json: { accountId, preference } });
+  });
+  await page.goto(url);
+  const save = page.getByRole("button", { name: en["speech.save"] });
+  try {
+    await save.click();
+    if (isMobile) await page.locator(".ai-chat-mobile-chats").click();
+    await page.locator(".ai-chat-list-item", { hasText: second.title }).click();
+    await expect(page.locator(".speech-voice b")).toHaveText("George");
+    await expect(save).toBeDisabled();
+  } finally { held.resolve(); }
+  await expect(save).toBeEnabled();
+  await expect(page.getByText("Change saved.")).toHaveCount(0);
+  await save.click();
+  await expect(page.getByText("Change saved.")).toBeVisible();
+  expect(saved).toEqual(["bf_emma", "bm_george"]);
 });
 
 async function voiceComparison(page: Page) {

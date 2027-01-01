@@ -15,15 +15,17 @@ function Passage({ autoGenerate, ...props }: Readonly<PassageProps & { autoGener
   const model = useSpeechModel();
   const cacheStatus = useSyncExternalStore(observeAudio, () => audioStatus(props.clipKey), () => "missing" as const);
   const cached = cacheStatus === "available";
-  // Sample readiness only on mount. A later install must not start old
-  // passages. Only the download button that was pressed can opt in again.
-  const [continueOnce, setContinueOnce] = useState(autoGenerate && !!model?.ready && cacheStatus === "missing");
+  // Only the first device check may start a fresh reply. A missing model,
+  // failure or cancellation leaves later checks and other installs idle.
+  const initial = autoGenerate && cacheStatus === "missing" && model?.ready;
+  const [continueOnce, setContinueOnce] = useState(initial);
+  if (continueOnce === undefined && initial !== undefined) setContinueOnce(initial);
   if (!model && !cached) return null;
   if (model?.supported && !model.ready && !cached) {
     return <VoiceModelDownloadWidget voice={props.audio.voice} onReady={() => setContinueOnce(true)} />;
   }
   return <ListeningPassageWidget {...props} cacheStatus={cacheStatus} modelReady={!!model?.ready}
-    stateFailed={!!model?.failed} continueOnce={continueOnce} onConsumed={() => setContinueOnce(false)} />;
+    stateFailed={!!model?.failed} continueOnce={!!continueOnce} onConsumed={() => setContinueOnce(false)} />;
 }
 
 export const ChatAudioCard = memo(function ChatAudioCard({ accountId, chatId, messageId, audio, autoGenerate }: Readonly<Props>) {
@@ -37,7 +39,7 @@ export const ChatAudioCard = memo(function ChatAudioCard({ accountId, chatId, me
     <div className="exercise-heading"><strong><SpeakerIcon />{title}</strong></div>
     {"reset" in audio ? <VoiceAction accountId={accountId} preference={null} /> : <>
       <SamplePace speed={audio.speed} />
-      {[...new Set(audio.samples)].map(voice => (
+      {audio.samples.map(voice => (
         <div className="speech-row speech-sample speech-choice" key={voice}>
           <Demo voice={voice} />
           <VoiceLabel voice={voice} />

@@ -33,7 +33,6 @@ test("signed-in chat uses AI SDK useChat with the compact canonical transport", 
   const source = await readChatSource();
   assert.match(source, /useChat<AiChatUiMessage>/);
   assert.match(source, /new DefaultChatTransport/);
-  assert.match(source, /prepareSendMessagesRequest: async \(options\) => prepareAiChatMessageRequest\(options, getBrowserTimeZone\(\), await audioAvailable\(\)\)/);
   assert.match(source, /\/api\/ai\/chats\/\$\{chat\.id\}\/messages/);
   assert.match(source, /sendMessage\(/);
   assert.match(source, /Retry/);

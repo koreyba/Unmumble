@@ -8,7 +8,9 @@ export function encodeSpeech(text: string, phonemize: (sentence: string) => stri
     : text.split(/(?<=[.!?])\s+/);
   const chunks: number[][] = [];
   for (const sentence of segments) {
-    let line = phonemize(sentence.trim()).trim();
+    // Misaki's English lexicon uses unaccented spellings. Keep the original transcript.
+    const spoken = sentence.trim().normalize("NFD").replace(/\p{M}/gu, "").replace(/#(?=\d)/g, "number ");
+    let line = phonemize(spoken).trim();
     while (line) {
       let end = Math.min(line.length, 120);
       if (end < line.length) {

@@ -237,6 +237,10 @@ async function liveChat(page: Page, mode: "normal" | "new" | "retry" | "samples"
     chatMessage({ id: "reply", sequence: 2, role: "assistant", content: "", status: "failed", errorCode: "provider_timeout", clientMessageId: "retry" }),
   ] : [passage("previous")];
   await setupSpeech(page, initial);
+  if (mode === "normal") {
+    // The existing passage can be created only after the device check succeeds.
+    await expect(page.getByRole("button", { name: "Create audio" })).toBeVisible();
+  }
   if (mode === "new") {
     const created = () => ({ ...chatDetail(initial), id: "created", title: "New chat" });
     await page.route("**/api/ai/chats", route => {
@@ -257,7 +261,8 @@ async function liveChat(page: Page, mode: "normal" | "new" | "retry" | "samples"
   let posts = 0;
   await page.route("**/api/ai/chats/*/messages", async route => {
     posts++;
-    const { content, clientMessageId } = route.request().postDataJSON();
+    const { content, clientMessageId, supportsChatAudio } = route.request().postDataJSON();
+    if (mode === "normal") expect(supportsChatAudio).toBe(true);
     if (mode === "retry") initial.length = 0;
     const answer = passage("reply", mode === "samples" ? { samples: ["bf_emma"], speed: 1 } : selected);
     initial.push(

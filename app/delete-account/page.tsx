@@ -69,11 +69,11 @@ export default function DeleteAccount() {
       return;
     }
     try {
-      await audioSession(null);
       clearAccountStorage(window.localStorage, user.id);
     } catch {
       setLocalWarning(true);
     }
+    if (!await audioSession(null)) setLocalWarning(true);
     // Older native bridges clear the stored session token only on logout.
     const bridge = (window as Window & { Capacitor?: { isNativePlatform(): boolean } }).Capacitor;
     if (bridge?.isNativePlatform()) {

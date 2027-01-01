@@ -18,19 +18,35 @@ export function expiredKeys(items: Entry[], now: number) {
   return remove;
 }
 
+type Pending = { account: string; chat: string; since: number };
+const pendingSaves = new Set<Pending>();
+// Comparable across tabs, with enough precision for short-lived transfers.
+const timestamp = () => performance.timeOrigin + performance.now();
+
+// Other tabs can reject late results without keeping IDs of deleted chats.
+// Locally we can also preserve pending work for unaffected conversations.
+function clearPending(owner: IDBObjectStore, cutoff: number, account: string, chat?: string) {
+  const at = timestamp();
+  owner.put(at, "clearedAt");
+  if (!chat) return;
+  for (const job of pendingSaves) {
+    if (job.account === account && job.chat !== chat && job.since >= cutoff) job.since = at;
+  }
+}
+
 type Action =
   | { kind: "refresh" }
   | { kind: "session"; account: string | null }
   | { kind: "clear"; account: string; chat?: string }
   | { kind: "read" | "played"; account: string; key: string; created: number }
-  | { kind: "write"; account: string; chat: string; key: string; blob: Blob; signal: AbortSignal };
+  | { kind: "write"; job: Pending; key: string; blob: Blob; source: Blob; signal: AbortSignal };
 
 let entries = new Map<string, Entry>();
 const versions = new WeakMap<Blob, number>();
 const unavailable = new Map<string, number>();
 const listeners = new Set<() => void>();
 let unsubscribe: (() => void) | undefined;
-let session: { account: string | null; pending: Promise<Blob | undefined> } | undefined;
+let session: { account: string | null; pending: Promise<boolean> } | undefined;
 
 export function observeAudio(listener: () => void) {
   listeners.add(listener);
@@ -57,7 +73,7 @@ export function cacheBytes(account: string) {
 // Keep lightweight metadata apart from binary data. Session changes and eviction
 // commit atomically with writes, including those finishing in another tab.
 async function update(action: Action) {
-  if (typeof indexedDB === "undefined") return;
+  if (typeof indexedDB === "undefined") throw new Error("Audio storage unavailable");
   return new Promise<Blob | undefined>((resolve, reject) => {
     const open = indexedDB.open("unmumble-chat-audio", 1);
     let expired = false;
@@ -87,11 +103,13 @@ async function update(action: Action) {
       const owner = tx.objectStore("owner");
       const identity = owner.get("current");
       let clip: Blob | undefined;
+      let written: Entry | undefined;
       let snapshot: Map<string, Entry> | undefined;
       tx.onabort = () => { clearTimeout(timeout); reject(tx.error); };
       tx.oncomplete = () => {
         clearTimeout(timeout);
         if (expired) return;
+        if (written && action.kind === "write") versions.set(action.source, written.created);
         if (snapshot) {
           entries = snapshot;
           for (const [key, created] of unavailable) if (entries.get(key)?.created !== created) unavailable.delete(key);
@@ -119,10 +137,12 @@ async function update(action: Action) {
         };
         return;
       }
+      const cleared = action.kind === "clear" || action.kind === "write" ? owner.get("clearedAt") : undefined;
       const records = meta.getAll();
       records.onsuccess = () => {
         const now = Date.now();
-        const account = action.kind === "refresh" ? identity.result : action.account;
+        const account = action.kind === "refresh" ? identity.result :
+          action.kind === "write" ? action.job.account : action.account;
         const next = new Map((records.result as Entry[]).map(row => [row.key, row]));
         snapshot = next;
         const drop = (key: string) => {
@@ -131,8 +151,12 @@ async function update(action: Action) {
           audio.delete(key);
         };
         if (action.kind !== "session" && identity.result !== session?.account) session = undefined;
-        if (action.kind === "session") owner.put(account, "current");
-        else if (identity.result !== account) return;
+        if (action.kind === "session") {
+          if (identity.result !== undefined && identity.result !== account) owner.put(timestamp(), "clearedAt");
+          owner.put(account, "current");
+        } else if (identity.result !== account) return;
+        const cutoff = cleared?.result ?? 0;
+        if (action.kind === "clear") clearPending(owner, cutoff, action.account, action.chat);
         for (const row of next.values()) {
           if (row.account !== account || row.created <= now - maxAge
             || (action.kind === "clear" && (!action.chat || action.chat === row.chat))) drop(row.key);
@@ -144,9 +168,11 @@ async function update(action: Action) {
             const available = new Set(keys.result);
             for (const key of next.keys()) if (!available.has(key)) drop(key);
           };
-        } else if (action.kind === "write" && !action.signal.aborted && action.blob.size <= maxBytes) {
-          const { key, blob, chat } = action;
-          const entry = { key, account: action.account, chat, size: blob.size, created: now, played: now };
+        } else if (action.kind === "write") {
+          const { key, blob, job } = action;
+          if (!pendingSaves.has(job) || job.since < cutoff || action.signal.aborted || blob.size > maxBytes) return;
+          const entry = { key, account: job.account, chat: job.chat, size: blob.size, created: now, played: now };
+          written = entry;
           next.set(key, entry);
           meta.put(entry, key);
           audio.put(blob, key);
@@ -163,13 +189,14 @@ export function audioSession(account: string | null) {
     return session.pending;
   }
   if (session?.account !== account) {
+    pendingSaves.clear();
     entries.clear();
     unavailable.clear();
     for (const listener of listeners) listener();
   }
-  const pending = update({ kind: "session", account }).catch(() => {
+  const pending = update({ kind: "session", account }).then(() => true).catch(() => {
     if (session?.pending === pending) session = undefined;
-    return undefined;
+    return false;
   });
   session = { account, pending };
   return pending;
@@ -205,6 +232,11 @@ export function invalidateAudio(account: string, key: string, clip: Blob) {
   unavailable.set(key, row.created);
   for (const listener of listeners) listener();
 }
-export function saveAudio(account: string, chat: string, key: string, blob: Blob, signal: AbortSignal) {
-  return update({ kind: "write", account, chat, key, blob, signal }).catch(() => undefined);
+export function prepareAudioSave(account: string, chat: string, key: string, signal: AbortSignal) {
+  const job = { account, chat, since: timestamp() };
+  pendingSaves.add(job);
+  return {
+    save: (blob: Blob, source: Blob) => update({ kind: "write", job, key, blob, source, signal }).catch(() => undefined),
+    release: () => pendingSaves.delete(job),
+  };
 }

@@ -37,7 +37,7 @@ export function ModelControls({ forPassage, onReady }: Readonly<{
     setError("");
     try {
       if (action === "install") {
-        if (await installModel(wifiOnly)) onReady?.();
+        await installModel(wifiOnly, onReady);
       } else {
         setPending(true);
         await changeModel(action);

@@ -70,6 +70,7 @@ test("signed-in interface language never writes the native translation target", 
 });
 
 test("a partial live catalog supplies UI messages on each main screen, with English per-key fallback", async ({ page }) => {
+  await stubCatalog(page);
   await page.route("**/locales/es.json", route => route.fulfill({ json: {
     "home.browse": "[browse]", "home.why": "[why]", "filters.placeholder": "[search]",
     "practice.toLearn": "[later]", "videos.continueWatching": "[watch]", "chat.examples": "[examples]",

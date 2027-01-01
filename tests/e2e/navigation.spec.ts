@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { stubCatalog } from "./helpers/catalog";
 
 const pages = [
   { path: "/library", label: "Library", heading: "Library" },
@@ -9,6 +10,10 @@ const pages = [
 ];
 
 test.describe("site navigation", () => {
+  test.beforeEach(async ({ page }) => {
+    await stubCatalog(page);
+  });
+
   for (const { path, label, heading } of pages) {
     test(`${path} opens its own page without runtime errors`, async ({ page }) => {
       const errors: string[] = [];

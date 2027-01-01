@@ -1,6 +1,6 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
 import { env } from "cloudflare:workers";
-import { applyD1Migrations, type D1Migration } from "cloudflare:test";
+import { setupD1 } from "./d1-fixture";
 import { beforeAll, beforeEach, expect, it } from "vitest";
 import { GET, POST } from "@/app/api/progress/route";
 import type { ProgressResponse } from "@/lib/progress/model";
@@ -16,8 +16,9 @@ const bob = "progress-bob";
 const members = [alice, bob, "carla", "dan", "eli", "farah", "gus"];
 const cards = Array.from({ length: 8 }, (_, i) => `progress-card-${i}`);
 
+setupD1();
+
 beforeAll(async () => {
-  await applyD1Migrations(env.DB, (env as Env & { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS);
   await env.DB.batch(cards.map(id => env.DB.prepare(`
     INSERT INTO phrases (id, text, pattern, source_type, created_at, updated_at)
     VALUES (?, 'secret phrase', 'x', 'preset', 'x', 'x')

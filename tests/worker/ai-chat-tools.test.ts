@@ -2,7 +2,7 @@
 import { MockLanguageModelV4 } from "ai/test";
 import { simulateReadableStream } from "ai";
 import { env } from "cloudflare:workers";
-import { applyD1Migrations, type D1Migration } from "cloudflare:test";
+import { setupD1 } from "./d1-fixture";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "../../app/api/ai/chats/[chatId]/messages/route";
 import { PUT as saveName } from "../../app/api/settings/name/route";
@@ -33,8 +33,9 @@ const db = env.DB;
 const user = { subject: "chat-learner", name: "Learner", email: "learner@example.org" };
 let chatId = "";
 
+setupD1();
+
 beforeAll(async () => {
-  await applyD1Migrations(db, (env as Env & { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS);
   await ensureUser(user);
   const at = "2026-12-01T00:00:00.000Z";
   await db.batch(["run into", "figure out", "show up"].flatMap((text, index) => [

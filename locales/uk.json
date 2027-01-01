@@ -315,6 +315,7 @@
   "speech.save": "Зберегти голос і темп",
   "speech.reset": "Скинути голос і темп",
   "speech.demo": "Зразок голосу",
+  "speech.stop": "Зупинити аудіо",
   "speech.loop": "Повтор",
   "speech.transcript": "Текст запису",
   "speech.check": "Перевірити розуміння",

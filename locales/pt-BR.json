@@ -315,6 +315,7 @@
   "speech.save": "Salvar voz e ritmo",
   "speech.reset": "Redefinir voz e ritmo",
   "speech.demo": "Amostra de voz",
+  "speech.stop": "Parar áudio",
   "speech.loop": "Repetir",
   "speech.transcript": "Transcrição",
   "speech.check": "Verificar compreensão",

@@ -315,6 +315,7 @@
   "speech.save": "Save voice and pace",
   "speech.reset": "Reset voice and pace",
   "speech.demo": "Voice sample",
+  "speech.stop": "Stop audio",
   "speech.loop": "Loop",
   "speech.transcript": "Transcript",
   "speech.check": "Check comprehension",

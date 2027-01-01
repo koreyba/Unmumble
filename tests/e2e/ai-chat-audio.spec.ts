@@ -11,8 +11,8 @@ const message = chatMessage({
   content: "Listen first.\n```unmumble-v1\n" + JSON.stringify({ audio: { ...preference, text, words } }) + "\n```",
 });
 
-async function setup(page: Page) {
-  await mockAuthenticatedChat(page, () => chatDetail([message]));
+async function setup(page: Page, messages = [message]) {
+  await mockAuthenticatedChat(page, () => chatDetail(messages));
   const writes: unknown[] = [];
   let saved: unknown = null;
   await page.route("**/api/settings/voice", route => {
@@ -27,7 +27,7 @@ async function setup(page: Page) {
   // Replace only the on-device runtime with a deterministic 2 s test signal.
   await page.route("**/lib/kokoro/index.ts*", route => route.fulfill({ contentType: "application/javascript", body: `
     import { wav } from "/lib/kokoro/audio.ts";
-    export const demoUrl = () => "/example.mp3";
+    export const demoUrl = () => URL.createObjectURL(wav([new Float32Array(24000 * 4)]));
     const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
     const total = 368444206;
     export async function getModelState() {
@@ -59,7 +59,12 @@ test("ten-word passage requires consent, saves only on confirmation and reuses l
   await expect(card).toContainText("Emma");
   await expect(card.locator("p")).toBeHidden();
   await expect(card.getByRole("checkbox")).toBeChecked();
-  await expect(card.getByRole("button", { name: "Voice sample" })).toBeEnabled();
+  const sample = card.getByRole("button", { name: "Voice sample" });
+  await sample.click();
+  const stop = card.getByRole("button", { name: "Stop audio", exact: true });
+  await expect(stop).toBeVisible();
+  await stop.click();
+  await expect(sample).toBeEnabled();
   expect(await page.evaluate(() => localStorage.getItem("synthesized"))).toBeNull();
   await card.getByRole("button", { name: "Download 369 MB and create audio" }).click();
   await expect(card.getByRole("progressbar")).toBeVisible();
@@ -101,7 +106,10 @@ test("early listening and cancellation never cache partial clips or run again on
   const card = page.locator(".speech-card");
   await card.getByRole("button", { name: /Download 369 MB/ }).click();
   await card.getByRole("button", { name: "Listen as it’s generated" }).click();
-  await expect(card.getByRole("button", { name: "Stop" })).toBeVisible();
+  const stop = card.getByRole("button", { name: "Stop audio", exact: true });
+  await expect(stop).toBeVisible();
+  await stop.click();
+  await expect(card.getByRole("button", { name: "Listen as it’s generated" })).toBeVisible();
   await card.getByRole("button", { name: "Cancel" }).click();
   await expect(card.getByRole("button", { name: "Create audio" })).toBeVisible();
   await page.evaluate(() => localStorage.removeItem("synthesized"));
@@ -150,4 +158,37 @@ test("switching accounts, deleting a chat and signing out clear local clips but 
   await page.waitForURL(/\/$/);
   await expect.poll(count).toBe(0);
   expect(await page.evaluate(() => localStorage.getItem("audio-model"))).toBe("ready");
+});
+
+test("only the latest confirmed voice choice or reset shows as saved across the conversation", async ({ page }) => {
+  const attachment = (sequence: number, audio: object) => ({
+    ...message, sequence, id: "choice-" + sequence, clientMessageId: "turn-" + sequence,
+    content: "```unmumble-v1\n" + JSON.stringify({ audio }) + "\n```",
+  });
+  await setup(page, [
+    attachment(1, { samples: ["bf_emma", "bm_george"], speed: 1 }),
+    { ...message, sequence: 2 },
+    attachment(3, { reset: true }),
+  ]);
+  const cards = page.locator(".speech-card");
+  const rows = cards.first().locator(".speech-row");
+  const choices = [rows.first(), rows.last(), cards.nth(1), cards.last()];
+  const actions = choices.map(choice => choice.getByRole("button", { name: /^(Save|Reset) voice and pace$/ }));
+  const delayed = Promise.withResolvers<void>();
+  await page.route("**/api/settings/voice", async route => {
+    await delayed.promise;
+    await route.fulfill({ status: 503, json: {} });
+  }, { times: 1 });
+  try {
+    await actions[0].click();
+    for (const action of actions) await expect(action).toBeDisabled();
+  } finally { delayed.resolve(); }
+  await expect(rows.first().getByRole("alert")).toBeVisible();
+  for (const action of actions) await expect(action).toBeEnabled();
+
+  for (const [index, choice] of choices.entries()) {
+    await actions[index].click();
+    await expect(choice.getByText("Change saved.", { exact: true })).toBeVisible();
+    await expect(cards.getByText("Change saved.", { exact: true })).toHaveCount(1);
+  }
 });

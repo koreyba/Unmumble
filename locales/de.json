@@ -315,6 +315,7 @@
   "speech.save": "Stimme und Tempo speichern",
   "speech.reset": "Stimme und Tempo zurücksetzen",
   "speech.demo": "Stimmprobe",
+  "speech.stop": "Audio stoppen",
   "speech.loop": "Schleife",
   "speech.transcript": "Aufnahmetext",
   "speech.check": "Verständnis prüfen",

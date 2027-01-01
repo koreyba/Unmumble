@@ -315,6 +315,7 @@
   "speech.save": "Enregistrer la voix et le débit",
   "speech.reset": "Réinitialiser la voix et le débit",
   "speech.demo": "Extrait vocal",
+  "speech.stop": "Arrêter l’audio",
   "speech.loop": "En boucle",
   "speech.transcript": "Transcription",
   "speech.check": "Vérifier la compréhension",

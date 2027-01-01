@@ -108,7 +108,7 @@ export function Player({ accountId, chatId, messageId, audio }: Readonly<Clip>) 
         setError(true);
       }} />
     {listening && (
-      <Button size="sm" onClick={() => preview.current?.stop()}>{t("chat.stop")}</Button>
+      <Button size="sm" onClick={() => preview.current?.stop()}>{t("speech.stop")}</Button>
     )}
     {ready && !listening && <div className="speech-row">
       <label>{t("speech.speed")} <select value={rate} onChange={event => {

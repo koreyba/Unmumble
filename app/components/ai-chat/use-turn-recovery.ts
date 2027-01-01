@@ -8,7 +8,11 @@ import {
 import { requestAiChatJson } from "@/lib/ai-chat/client-http";
 import type { TurnState } from "./use-turn-state";
 
-export type AiChatRefreshOptions = { quiet?: boolean; detailOnly?: boolean };
+export type AiChatRefreshOptions = {
+  quiet?: boolean;
+  detailOnly?: boolean;
+  acceptDetail?: (detail: AiChatClientDetail) => boolean;
+};
 
 export type ChatRefresh = (
   signal?: AbortSignal,

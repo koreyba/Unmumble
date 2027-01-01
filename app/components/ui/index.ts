@@ -27,6 +27,8 @@ export {
   FilterIcon,
   GlobeIcon,
   MoreIcon,
+  MutedIcon,
+  PauseIcon,
   PlayIcon,
   PlusIcon,
   ProfileIcon,
@@ -36,8 +38,10 @@ export {
   SoftCheckIcon,
   SpeakerIcon,
   StopIcon,
+  TextIcon,
 } from "./icons";
 export { InfoPopover } from "./info-popover";
 export { Notice, type NoticeTone } from "./notice";
+export { PlayButton } from "./play-button";
 export { Skeleton, Spinner } from "./spinner";
 export { Switch } from "./switch";

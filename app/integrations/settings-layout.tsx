@@ -7,6 +7,7 @@ import { SiteNavigation } from "@/app/components/site-navigation";
 import { Card, ChevronRightIcon, GlobeIcon, Skeleton } from "@/app/components/ui";
 import type { AccountSessionUser } from "@/lib/client-session";
 import { AccountSection } from "./account-section";
+import { SpeechSettings } from "@/app/components/chat-audio/settings";
 import { SettingsTools } from "./settings-tools";
 
 export function LoadingSettings({ focus }: Readonly<{ focus: boolean }>) {
@@ -41,6 +42,7 @@ export function SettingsLayout({ session, children }: Readonly<{ session: Accoun
               {children}
             </Card>
             <AppearanceSettings />
+            {session && <SpeechSettings accountId={session.id} key={session.id} />}
             {typeof window !== "undefined" && window.unmumbleReminders && !session?.id.startsWith("demo:") && (
               <Card interactive>
                 <a className="reminder-link" href="/settings?section=notifications">

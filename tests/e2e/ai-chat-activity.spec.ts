@@ -15,6 +15,7 @@ async function open(page: Page, holdStart = false, nativeLanguage?: string, wait
     const original = window.fetch;
     window.fetch = async (input, init) => {
       if (input !== "/api/ai/chats/chat-1/messages") return original(input, init);
+      sessionStorage.streamClientId = JSON.parse(String(init?.body)).clientMessageId;
       return new Response(new ReadableStream({
         start(controller) {
           const emit = (chunk: object) => controller.enqueue(new TextEncoder().encode(
@@ -45,12 +46,13 @@ async function open(page: Page, holdStart = false, nativeLanguage?: string, wait
   const cue = page.locator(".chat-activity");
   if (waitForCaption) await expect(cue).toHaveAttribute("data-activity", "waiting");
   else await expect(cue).toBeAttached();
+  const clientMessageId = await page.evaluate(() => sessionStorage.streamClientId);
   return {
     cue, send,
     phase: (data: string) => send({ type: "data-activity", data, transient: true }),
     save(status: "failed" | "complete") {
       detail = chatDetail([chatMessage({
-        id: "reply", role: "assistant", sequence: 2, status, clientMessageId: "sent",
+        id: "reply", role: "assistant", sequence: 2, status, clientMessageId,
         content: status === "complete" ? "Try this." : "",
         errorCode: status === "failed" ? "generation_cancelled" : null,
       })]);

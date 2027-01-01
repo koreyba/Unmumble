@@ -5,7 +5,7 @@ import {
   PRACTICE_FORMATS,
 } from "@/lib/catalog/connected-speech-catalog";
 import { TrashIcon } from "@/app/components/ai-chat-icons";
-import { Button, ChevronRightIcon, IconButton, MoreIcon, PlayIcon, PlusIcon, SoftCheckIcon, cx } from "@/app/components/ui";
+import { Button, ChevronRightIcon, IconButton, MoreIcon, PlayButton, PlusIcon, SoftCheckIcon, cx } from "@/app/components/ui";
 import { phraseTranslationOrIpa, TOUR_WORD_ID, type Phrase, type PhraseStatus, type Surface } from "./model";
 import { PhraseContext } from "./phrase-context";
 import { PhraseSpeakButton } from "./phrase-speak-button";
@@ -44,17 +44,13 @@ function renderPattern(pattern: string) {
 function PracticeAction({ onClick, highlighted }: Readonly<{ onClick: () => void; highlighted: boolean }>) {
   const t = useTranslate();
   return (
-    <IconButton
+    <PlayButton
       className="phrase-row__play"
       data-tour="phrase-play"
       label={t("phrase.open")}
       onClick={onClick}
-      pill
-      size="sm"
-      variant={highlighted ? "primary" : "soft"}
-    >
-      <PlayIcon size={14} />
-    </IconButton>
+      highlighted={highlighted}
+    />
   );
 }
 

@@ -86,8 +86,12 @@ test("Practice queue counts keep their shape for two and three digit values", as
 
 test("Library keeps playback and the practice toggle compact", async () => {
   const row = await readFile(new URL("../app/components/workspace/phrase-row.tsx", import.meta.url), "utf8");
+  const play = await readFile(new URL("../app/components/ui/play-button.tsx", import.meta.url), "utf8");
 
-  assert.match(row, /<IconButton[\s\S]*?label=\{t\("phrase\.open"\)\}[\s\S]*?pill[\s\S]*?size="sm"/);
+  assert.match(row, /<PlayButton[^>]*label=\{t\("phrase\.open"\)\}/);
+  assert.match(play, /Pick<IconButtonProps,[^>]*"label"/);
+  assert.match(play, /<IconButton\s+\{\.\.\.props\}[^>]*pill\s+size="sm"/);
+  assert.match(play, /<PlayIcon size=\{14\} \/>/);
   const toggle = row.match(/<Button\s+collapse[\s\S]*?<\/Button>/)?.[0] ?? "";
   assert.match(toggle, /phrase-row__toggle/);
   assert.match(toggle, /size="sm"/);

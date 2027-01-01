@@ -1,3 +1,5 @@
+import { audioSession } from "./chat-audio/cache.ts";
+
 export type AccountSessionUser = {
   id: string;
   email: string;
@@ -35,6 +37,7 @@ export async function completeSignOut(
     return false;
   }
 
+  await audioSession(null);
   navigate("/");
   return true;
 }
@@ -75,6 +78,7 @@ export async function readAccountSession(fetcher: SessionFetcher = fetch) {
       });
       if (!response.ok) throw new Error("Session unavailable");
       const data = await response.json() as { user?: Partial<AccountSessionUser> | null };
+      if (fetcher === fetch) void audioSession(typeof data.user?.id === "string" && data.user.id || null);
       if (!data.user || typeof data.user.id !== "string" || !data.user.id) return null;
       return {
         id: data.user.id,

@@ -14,7 +14,8 @@ inference key is needed. The microphone stays hidden on older clients that
 only understand hosted dictation. Keep the existing usage table for history.
 
 The [Worker](../../../worker/speech-model.ts) streams the allowlisted model
-files from a pinned revision. Keep the public model route accessible to the
+files from [private R2](2027-01-01-feature-speech-models.md).
+Keep the public model route accessible to the
 mobile WebView. For model updates, verify sizes, SHA-256 values, supported
 decoder codes and license files together. No model weights go into the
 application bundle.

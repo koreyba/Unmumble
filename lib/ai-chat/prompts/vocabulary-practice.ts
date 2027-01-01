@@ -1,10 +1,12 @@
+import type { VoicePreference } from "../../chat-audio/contract.ts";
+import { audioInstructions } from "./chat-audio.ts";
 import { AI_CHAT_LIMITS, type AiChatMeaningMode } from "../contracts.ts";
 import type { AiChatEarlierWrite, AiChatListContinuation } from "../tool-trace.ts";
 import { AI_CHAT_MAX_TOOL_CALLS_PER_TURN, AI_CHAT_MAX_TOOL_STEPS } from "../tools.ts";
 import { EXERCISE_INSTRUCTIONS, EXERCISE_REMINDER, FEEDBACK_INSTRUCTIONS } from "../exercise/instructions.ts";
 
 export const AI_CHAT_PROMPT_ID = "unmumble.vocabulary-practice";
-export const AI_CHAT_PROMPT_VERSION = "24";
+export const AI_CHAT_PROMPT_VERSION = "28";
 
 export type AiChatModelMessage = {
   role: "user" | "assistant";
@@ -34,6 +36,7 @@ export type AiChatPromptTarget = AiChatPromptTargetBase & (
 
 export type AiChatPromptInput = {
   preferredName?: string;
+  audio?: VoicePreference;
   exerciseFeedback?: boolean;
   omittedExercises?: boolean;
   explanationLanguage: string;
@@ -314,6 +317,7 @@ export function buildAiChatPrompt(input: AiChatPromptInput): AiChatPrompt {
         : [
             TEACHING_CONTRACT,
             EXERCISE_INSTRUCTIONS,
+            ...(input.audio ? [audioInstructions(input.audio)] : []),
             TOOL_CONTRACT,
             CHANGE_CONTRACT,
             REVIEW_CONTRACT,

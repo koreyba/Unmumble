@@ -15,6 +15,7 @@ export default defineConfig(async ({ command }) => {
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
   return {
+    worker: { format: "es" as const },
     // Loading the exercise worker for the first time must not reload another
     // chat tab mid-recording while Vite discovers its dependencies.
     optimizeDeps: {

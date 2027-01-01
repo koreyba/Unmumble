@@ -120,7 +120,7 @@ export function TemplateSession({ task, busy, onSubmit }: Readonly<FeedbackProps
   return (
     <div className="exercise-template" style={exerciseStyle(task.theme)}>
       {graded && <div className="exercise-progress">
-        <progress value={score} max={task.items.length} aria-label={t("exercise.title")} />
+        <progress className="ui-progress" value={score} max={task.items.length} aria-label={t("exercise.title")} />
         <output>{t("exercise.score", {score, total: task.items.length})}</output>
       </div>}
       <Renderer key={page} rows={rows} />

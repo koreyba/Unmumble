@@ -143,7 +143,7 @@ export function useChatNavigation() {
           ? Promise.resolve(null)
           : loadChatList(signal),
       ]);
-      if (!isCurrent()) return null;
+      if (!isCurrent() || (options?.acceptDetail && !options.acceptDetail(detail.chat))) return null;
       setChat((current) => current?.id === chatId ? detail.chat : current);
       if (list) {
         applyList(list);

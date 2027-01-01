@@ -175,7 +175,7 @@ test("preview accepts its Access application without widening production", () =>
   assert.ok(!productionAudiences.includes(PREVIEW_WORKER_ACCESS_AUD));
 });
 
-test("AI generation and public feedback have isolated rate limits", () => {
+test("AI generation, feedback and speech models have isolated rate limits", () => {
   const expectedLimits = [
     {
       name: "AI_CHAT_USER_RATE_LIMITER",
@@ -197,6 +197,11 @@ test("AI generation and public feedback have isolated rate limits", () => {
       namespace_id: "310004",
       simple: { limit: 50, period: 60 },
     },
+    {
+      name: "SPEECH_MODEL_RATE_LIMITER",
+      namespace_id: "310005",
+      simple: { limit: 360, period: 60 },
+    },
   ];
   const expectedPreviewLimits = expectedLimits.map((binding, index) => ({
     ...binding,
@@ -210,7 +215,7 @@ test("AI generation and public feedback have isolated rate limits", () => {
   assert.equal(new Set([
     ...expectedLimits,
     ...expectedPreviewLimits,
-  ].map((binding) => binding.namespace_id)).size, 8);
+  ].map((binding) => binding.namespace_id)).size, 10);
 });
 
 test("AI generation uses the code-owned concrete OpenRouter model in every environment", () => {
@@ -268,4 +273,17 @@ test("production deploy is opt-in", () => {
     /ALLOW_PRODUCTION_DEPLOY=1/,
   );
   assert.equal(productionConfig.name, "unmumble-prod");
+});
+
+
+test("model storage is bound in both environments with distinct quotas", () => {
+  for (const [config, stage] of [
+    [productionConfig, "production"], [sourceConfig, "production"],
+    [previewConfig, "preview"], [sourceConfig.env.preview, "preview"],
+  ]) {
+    assert.equal(config.vars.SPEECH_MODEL_STAGE, stage);
+    assert.deepEqual(config.r2_buckets, [
+      { binding: "SPEECH_MODELS", bucket_name: "unmumble-speech-models" },
+    ]);
+  }
 });

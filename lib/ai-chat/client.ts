@@ -73,6 +73,7 @@ export function aiChatUiMessageText(message: Pick<AiChatUiMessage, "parts">) {
 export function prepareAiChatMessageRequest(
   options: { messages: readonly AiChatUiMessage[] },
   timeZone?: string,
+  supportsChatAudio = false,
 ) {
   let lastUserMessage: AiChatUiMessage | undefined;
   for (let index = options.messages.length - 1; index >= 0; index -= 1) {
@@ -86,6 +87,7 @@ export function prepareAiChatMessageRequest(
     body: {
       clientMessageId: lastUserMessage.id,
       content: aiChatUiMessageText(lastUserMessage),
+      ...(supportsChatAudio ? { supportsChatAudio: true } : {}),
       ...(timeZone ? { timeZone } : {}),
     },
   };

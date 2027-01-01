@@ -26,6 +26,7 @@ import { mobileLogin } from "./mobile-login";
 import { demoAccess } from "./demo-access";
 import { deleteAccount } from "./delete-account";
 import { assetPath, browserNative } from "../lib/dictation/catalog";
+import { kokoroPath } from "../lib/kokoro/assets";
 import { speechModel } from "./speech-model";
 import { previewVideoResponse } from "./preview-video";
 import { privatePageResponse, withPublicCache } from "./response-policy";
@@ -131,7 +132,7 @@ const worker = {
     env = billingForRequest(env, requestUrl);
     const pathname = requestUrl.pathname;
     const google = googleConfig(env as Env & GoogleBindings, requestUrl);
-    if (pathname.startsWith(assetPath)) return speechModel(request);
+    if (pathname.startsWith(assetPath) || pathname.startsWith(kokoroPath)) return speechModel(request, env, ctx);
     if (pathname === "/api/demo-access") {
       try {
         return await demoAccess(request, env.DB, (env as Env & { DEMO_CODE_SHA256?: string }).DEMO_CODE_SHA256);

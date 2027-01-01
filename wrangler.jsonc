@@ -20,6 +20,7 @@
   "vars": {
     "DICTATION_PROVIDER": "tinyasr",
     "DICTATION_MODEL": "tinyasr-v10",
+    "SPEECH_MODEL_STAGE": "production",
     "ACCESS_TEAM_DOMAIN": "listen-to-learn-koreyba.cloudflareaccess.com",
     "ACCESS_AUD": "9b29b79b8bca8308e4933c030f464d5a1da798497182652fe75a1fd304975a29",
     "BILLING_UI": "off",
@@ -51,8 +52,14 @@
       "name": "FEEDBACK_EDGE_AGGREGATE_RATE_LIMITER",
       "namespace_id": "310004",
       "simple": { "limit": 50, "period": 60 }
+    },
+    {
+      "name": "SPEECH_MODEL_RATE_LIMITER",
+      "namespace_id": "310005",
+      "simple": { "limit": 360, "period": 60 }
     }
   ],
+  "r2_buckets": [{ "binding": "SPEECH_MODELS", "bucket_name": "unmumble-speech-models" }],
   "kv_namespaces": [{ "binding": "OAUTH_KV" }],
   "d1_databases": [
     {
@@ -75,6 +82,7 @@
       "vars": {
         "DICTATION_PROVIDER": "tinyasr",
         "DICTATION_MODEL": "tinyasr-v10",
+        "SPEECH_MODEL_STAGE": "preview",
         "ACCESS_TEAM_DOMAIN": "listen-to-learn-koreyba.cloudflareaccess.com",
         "ACCESS_AUD": "85d7b3fcc999788239cf6f922a2bcf6b63be99dd2e05df2af5e66e7645bea1a4",
         "BILLING_UI": "on",
@@ -107,8 +115,14 @@
           "name": "FEEDBACK_EDGE_AGGREGATE_RATE_LIMITER",
           "namespace_id": "311004",
           "simple": { "limit": 50, "period": 60 }
+        },
+        {
+          "name": "SPEECH_MODEL_RATE_LIMITER",
+          "namespace_id": "311005",
+          "simple": { "limit": 360, "period": 60 }
         }
       ],
+      "r2_buckets": [{ "binding": "SPEECH_MODELS", "bucket_name": "unmumble-speech-models" }],
       "kv_namespaces": [{ "binding": "OAUTH_KV" }],
       "d1_databases": [
         {

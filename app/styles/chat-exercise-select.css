@@ -1,10 +1,9 @@
-.exercise-select {
+.exercise-select.ui-input {
   display: inline-flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   cursor: pointer;
-  font: inherit;
   text-align: start;
   padding: 5px 9px 5px 12px;
 }
@@ -27,12 +26,12 @@
   padding: 5px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--exercise-edge);
-  border-radius: 15px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
   color: var(--color-text-primary);
-  background: var(--exercise-surface);
-  font: 500 var(--exercise-size, 16px)/1.4 var(--app-ui-font);
-  box-shadow: 0 4px 10px #1216210a, 0 12px 32px #12162124;
+  background: var(--color-surface-raised);
+  font: 500 var(--exercise-size, 15px)/1.4 var(--app-ui-font);
+  box-shadow: var(--shadow-raised);
 }
 .exercise-select-list [role=option] {
   display: flex;
@@ -47,11 +46,11 @@
   justify-content: space-between;
   min-height: 40px;
   padding: 8px 11px;
-  border-radius: 10px;
+  border-radius: var(--radius-sm);
   cursor: pointer;
 }
-.exercise-select-list [data-active] { background: var(--exercise-tint); }
-.exercise-select-list [aria-selected=true] { color: var(--exercise-accent); font-weight: 650; }
+.exercise-select-list [data-active] { background: var(--color-interactive-soft-hover); }
+.exercise-select-list [aria-selected=true] { color: var(--color-interactive); font-weight: 650; }
 .exercise-select-list svg { flex: none; }
 @media (pointer: coarse) {
   .exercise-select-list [role=option] { min-height: var(--control-md); }

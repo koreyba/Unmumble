@@ -4,6 +4,7 @@ import { pinnedKey } from "./signing.mjs";
 import { mode, site, scheme, label } from "./target.mjs";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import sharp from "sharp";
+import { kokoroFiles, kokoroPath } from "../../lib/kokoro/assets.ts";
 
 const platform = process.argv[2];
 if (!["android", "ios"].includes(platform)) throw new Error("Choose android or ios.");
@@ -38,6 +39,7 @@ if (platform === "android") {
   }
   const local = mode === "device-test";
   const main = "android/app/src/main/";
+  writeFileSync(main + "assets/kokoro.json", JSON.stringify({ files: kokoroFiles, path: kokoroPath }));
   const configPath = main + "assets/capacitor.config.json";
   const config = JSON.parse(readFileSync(configPath));
   config.plugins.LiveUpdate.publicKey = pinnedKey();
@@ -73,7 +75,8 @@ if (platform === "android") {
   writeFileSync(strings, readFileSync(strings, "utf8")
     .replace(/(<string name="(?:app_name|title_activity_main)">)[^<]*/g, "$1" + label));
   const gradle = "android/app/build.gradle";
-  const build = readFileSync(gradle, "utf8");
+  const build = readFileSync(gradle, "utf8")
+    .replace(/dependencies \{(?![\s\S]*com\.microsoft\.onnxruntime:)/, 'dependencies {\n    implementation "com.microsoft.onnxruntime:onnxruntime-android:1.31.1"');
   writeFileSync(gradle, (build.includes("com.squareup.okhttp3:okhttp:") ? build :
     build.replace("dependencies {", 'dependencies {\n    implementation "com.squareup.okhttp3:okhttp:5.3.2"'))
     .replace(/applicationId "[^"]*"/, 'applicationId "' + scheme + '"')

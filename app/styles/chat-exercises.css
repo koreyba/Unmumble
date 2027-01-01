@@ -1,24 +1,6 @@
-/* Selection is distinct from a graded error, including on the red site theme. */
-.chat-exercise.ui-card, .ai-chat-sheet-menu.exercise-menu {
-  --exercise-accent: #a4bfff;
-  --exercise-surface: #25262b;
-  --exercise-tint: #293650;
-  --exercise-edge: color-mix(in srgb, var(--color-text-primary) 15%, transparent);
-  --exercise-subtle: color-mix(in srgb, var(--color-text-primary) 4%, transparent);
-  --exercise-shadow: 0 1px 2px #0000000a, 0 2px 0 #00000008;
-  --color-focus: var(--exercise-accent);
-  --color-interactive: var(--exercise-accent);
-  --color-interactive-soft-hover: var(--exercise-tint);
-}
-[data-theme=light] :is(.chat-exercise.ui-card, .ai-chat-sheet-menu.exercise-menu) {
-  --exercise-accent: #345bbb;
-  --exercise-surface: #fff;
-  --exercise-tint: #eaf0ff;
-}
 .ai-chat-sheet-menu.exercise-menu { gap: 4px; }
 .exercise-menu .ui-button {
   --ui-pad-x: 13px;
-  --ui-fg: var(--color-text-primary);
   justify-content: flex-start;
   text-align: start;
   gap: 12px;
@@ -26,21 +8,18 @@
   padding-block: 8px;
   line-height: 1.35;
 }
-.exercise-menu .ui-button svg { color: var(--exercise-accent); }
-.exercise-menu .ui-button--soft { --ui-bg: var(--exercise-tint); --ui-fg: var(--exercise-accent); }
+.exercise-menu .ui-button svg { color: var(--color-interactive); }
 .ai-chat-message.assistant:has(.chat-exercise) { width: 100%; box-sizing: border-box; }
 .chat-exercise.ui-card {
   margin-top: 16px;
   width: 100%;
   min-width: 0;
   padding: 14px clamp(14px, 2vw, 22px) 18px;
-  border-radius: 20px;
-  box-shadow: 0 3px 12px #11182706;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.chat-exercise[data-active=false] { padding-block: 6px; border-radius: var(--radius-lg); }
-.chat-exercise .ui-button { white-space: normal; line-height: 1.3; font-weight: 600; --ui-border: transparent; }
+.chat-exercise[data-active=false] { padding-block: 6px; }
+.chat-exercise .ui-button { white-space: normal; line-height: 1.3; }
 .exercise-heading, .exercise-progress,
 .exercise-pages, .exercise-footer {
   display: flex;
@@ -61,9 +40,9 @@
 }
 .exercise-heading strong svg {
   flex: none;
-  color: var(--exercise-accent);
-  background: var(--exercise-tint);
-  border-radius: 10px;
+  color: var(--color-interactive);
+  background: var(--color-interactive-soft);
+  border-radius: var(--radius-sm);
   box-sizing: content-box;
   padding: 7px;
 }
@@ -78,20 +57,10 @@
 .exercise-template { container-type: inline-size; }
 .exercise-progress { color: var(--color-text-secondary); font-size: 13px; margin: 10px 0 2px; }
 .exercise-progress, .exercise-pages, .exercise-index { font-variant-numeric: tabular-nums; }
-.exercise-progress progress {
-  appearance: none;
-  border: 0;
-  border-radius: var(--radius-pill);
-  overflow: hidden;
+.exercise-progress .ui-progress {
   flex: 1;
-  background: var(--color-border);
-  min-width: 20px;
-  height: 4px;
-  --fill: var(--exercise-fill, var(--color-success));
+  --ui-progress-fill: var(--exercise-fill, var(--color-interactive));
 }
-.exercise-progress progress::-webkit-progress-bar { background: transparent; }
-.exercise-progress progress::-webkit-progress-value { background: var(--fill); }
-.exercise-progress progress::-moz-progress-bar { background: var(--fill); }
 .exercise-rows {
   --indent: 36px;
   margin: 0;
@@ -117,44 +86,41 @@
 }
 .exercise-line { line-height: 2; }
 .exercise-sentence { font-size: var(--exercise-size, 17px); line-height: 1.65; }
-.exercise-template :is(.ui-chip, .ui-input, .ui-select, .exercise-select) {
+.exercise-template :is(.ui-chip, .ui-input, .ui-select) {
   box-sizing: border-box;
   min-width: 0;
   max-width: 100%;
-  color: var(--exercise-label, var(--color-text-primary));
-  background-color: var(--exercise-fill, var(--exercise-surface));
-  font-size: var(--exercise-size, 16px);
-  font-weight: 500;
-  line-height: 1.4;
-  border: 1px solid var(--exercise-edge);
-  border-radius: var(--exercise-radius, 10px);
-  box-shadow: var(--exercise-shadow);
+}
+/* A custom theme may be set on the whole activity or on one section. */
+.chat-exercise :is(.exercise-activity[style] .exercise-template, .exercise-template[style]) {
+  .ui-chip {
+    font-size: var(--exercise-size, 13px);
+    border-radius: var(--exercise-radius, var(--radius-pill));
+  }
+  :is(.ui-input, .ui-select) {
+    font-size: var(--exercise-size, 16px);
+    border-radius: var(--exercise-radius, var(--radius-md));
+  }
+  :is(.ui-chip, .ui-input, .ui-select):not([data-mark]) {
+    color: var(--exercise-label, var(--color-text-primary));
+    background-color: var(--exercise-fill, var(--color-control-background));
+  }
 }
 .exercise-template .ui-chip {
   justify-content: center;
   padding-block: 6px;
+  line-height: 1.35;
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.exercise-template :is(.ui-input, .ui-select, .exercise-select) {
-  min-height: var(--control-sm);
+.exercise-template :is(.ui-input, .ui-select) {
   width: auto;
   min-width: min(105px, 100%);
   margin-block: 2px;
   vertical-align: middle;
 }
-.exercise-template :is(.ui-select, .exercise-select):not([data-mark]) {
-  color: var(--exercise-label, var(--exercise-accent));
-  font-size: var(--exercise-size, 15px);
-}
-.exercise-template .ui-input { box-shadow: inset 0 1px 2px #1118270a; }
-.exercise-template :is(.ui-input:focus, .exercise-select[aria-expanded=true], .ui-select:focus-visible) {
-  border-color: var(--exercise-accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--exercise-accent) 15%, transparent);
-  outline: none;
-}
-.exercise-sentence .ui-select { padding-inline: 12px 36px; }
-.exercise-sentence .ui-input { width: 7em; text-align: center; padding-inline: 8px; }
+.exercise-sentence :is(.ui-select, .ui-input) { min-height: var(--control-sm); }
+.exercise-sentence input.ui-input { width: 7em; text-align: center; padding-inline: 8px; }
 .exercise-line output {
   display: inline-flex;
   gap: 4px;
@@ -201,35 +167,29 @@
 .exercise-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 10px; align-items: center; }
 .exercise-pair span { font-size: var(--exercise-size, 17px); line-height: 1.35; }
 .exercise-matching .exercise-target.ui-button {
-  --ui-font-size: var(--exercise-size, 15px);
-  --ui-radius: var(--exercise-radius, 10px);
+  --ui-font-size: var(--exercise-size, 13px);
+  --ui-radius: var(--exercise-radius, var(--radius-sm));
   --ui-pad-x: 9px;
-  --ui-bg: var(--exercise-subtle);
-  --ui-bg-hover: transparent;
-  --ui-height: 40px;
-  --ui-fg: var(--color-text-secondary);
-  --ui-shadow: none;
+  --ui-button-border: 1px solid var(--color-border);
   min-width: 0;
   padding-block: 5px;
   gap: 5px;
-  font-weight: 500;
-  --ui-button-border: 1px dashed color-mix(in srgb, var(--color-text-secondary) 50%, transparent);
+}
+.exercise-template .exercise-target:not([data-filled], [aria-pressed=true], [data-over]) {
+  --ui-bg: var(--color-interactive-soft);
+  --ui-shadow: none;
+  --ui-button-border: 1px dashed color-mix(in srgb, var(--color-text-secondary) 55%, transparent);
   border: var(--ui-button-border);
 }
-.exercise-matching .exercise-target:disabled { opacity: 1; }
-.exercise-matching .exercise-target[data-filled]:not([data-mark]) {
-  --ui-button-border: 1px solid var(--exercise-edge);
-  --ui-fg: var(--color-text-primary);
-}
-.exercise-template :is(.ui-chip, .exercise-target)[aria-pressed=true]:not([data-mark]),
+/* Selection uses the kit's pressed state. Keep a second, non-colour cue
+   for custom fills, distinct from check/cross feedback after grading. */
+.exercise-template .ui-chip[aria-pressed=true]:not([data-mark], :focus-visible),
 .exercise-template .exercise-target[data-over] {
-  background: var(--exercise-tint);
-  color: var(--exercise-accent);
-  border: 1px solid currentColor;
-  box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 12%, transparent);
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
 }
 .exercise-bank { margin-top: 12px; justify-content: center; }
-.exercise-bank .ui-chip { min-height: 40px; padding-inline: 11px; gap: 8px; font-size: var(--exercise-size, 15px); }
+.exercise-bank .ui-chip { padding-inline: 11px; }
 .exercise-bank .ui-chip::before {
   content: "";
   flex: none;
@@ -265,39 +225,21 @@
   transform: translateX(-50%);
   pointer-events: none;
   padding: 7px 14px;
-  border-radius: var(--exercise-radius, 10px);
-  background: var(--exercise-tint);
-  color: var(--exercise-accent);
-  border: 1px solid currentColor;
+  border-radius: var(--exercise-radius, var(--radius-pill));
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border-strong);
   box-shadow: var(--shadow-raised);
 }
 .exercise-pages { justify-content: center; margin-top: 18px; }
-.exercise-pages .ui-button { --ui-radius: 10px; --ui-bg: var(--exercise-subtle); }
-.exercise-pages .ui-button:disabled { --ui-fg: var(--color-text-secondary); opacity: .65; }
-.exercise-template .ui-button--soft:enabled {
-  --ui-bg: var(--exercise-tint);
-  --ui-fg: var(--exercise-accent);
-  --ui-bg-hover: var(--exercise-subtle);
-}
-.exercise-template .ui-button--soft:disabled { --ui-bg: var(--exercise-subtle); --ui-fg: var(--color-text-secondary); }
-.exercise-answer .ui-button--primary:enabled {
-  --ui-bg: var(--color-text-primary);
-  --ui-fg: var(--color-surface);
-  --ui-bg-hover: color-mix(in srgb, var(--color-text-primary) 85%, var(--color-surface));
-}
 .exercise-footer:not(:empty), .exercise-answer { border-top: 1px solid var(--color-border); margin-top: 16px; padding-top: 12px; }
 .exercise-footer small { flex: 1 1 150px; }
-.exercise-footer .ui-button {
-  margin-inline-start: auto;
-  --ui-fg: var(--exercise-accent);
-  --ui-radius: var(--exercise-radius, var(--radius-md));
-  gap: 6px;
-}
+.exercise-footer .ui-button { margin-inline-start: auto; }
 .exercise-answer { display: grid; gap: 10px; justify-items: start; }
 .exercise-answer div {
   padding: 12px 14px;
   width: 100%;
-  background: var(--exercise-subtle);
+  background: var(--color-interactive-soft);
   border-radius: var(--radius-md);
   white-space: pre-wrap;
   min-width: 0;
@@ -309,22 +251,21 @@
   min-height: 76px;
   padding: 12px;
   border-radius: var(--exercise-radius, var(--radius-lg));
-  background: var(--exercise-subtle);
+  background: var(--color-interactive-soft);
   border: 1px dashed color-mix(in srgb, var(--color-text-secondary) 55%, transparent);
 }
-.sentence-tray .ui-chip { background-color: var(--exercise-fill, var(--exercise-tint)); color: var(--exercise-label, var(--exercise-accent)); }
 .sentence-tray:empty::before {
   content: "";
   width: 2px;
   height: 22px;
   border-radius: var(--radius-pill);
-  background: var(--exercise-fill, var(--exercise-accent));
+  background: var(--exercise-fill, var(--color-interactive));
 }
-.sentence-builder [data-over] { outline: 2px solid var(--exercise-accent); outline-offset: 2px; }
+.sentence-builder [data-over] { outline: 2px solid var(--color-interactive); outline-offset: 2px; }
 .sentence-end { font-size: 20px; margin-inline-start: -4px; }
 .sentence-feedback { display: block; margin: 10px 0 13px; line-height: 1.4; }
-.sentence-tray [data-edge="before"] { box-shadow: -4px 0 var(--exercise-accent); }
-.sentence-tray [data-edge="after"] { box-shadow: 4px 0 var(--exercise-accent); }
+.sentence-tray [data-edge="before"] { box-shadow: -4px 0 var(--color-interactive); }
+.sentence-tray [data-edge="after"] { box-shadow: 4px 0 var(--color-interactive); }
 .exercise-template [data-mark="yes"] { color: var(--color-success); }
 .exercise-template [data-mark="no"] { color: var(--color-danger); }
 .exercise-template .exercise-index[data-mark] { background: color-mix(in srgb, currentColor 12%, transparent); }
@@ -336,20 +277,12 @@
 }
 .sentence-tray[data-mark] { border-style: solid; border-color: currentColor; }
 @media (prefers-reduced-motion: no-preference) {
-  .exercise-progress progress::-webkit-progress-value { transition: width 180ms ease-out; }
   .exercise-line output:not(:empty), .exercise-target[data-mark=yes] {
     animation: exercise-result 180ms ease-out;
   }
 }
 @keyframes exercise-result {
   from { opacity: .4; transform: translateY(3px); }
-}
-@media (hover: hover) {
-  .exercise-template :is(.ui-chip, .exercise-select, .exercise-target):enabled:not([data-mark], [aria-pressed=true]):hover {
-    border-color: color-mix(in srgb, var(--exercise-accent) 55%, transparent);
-    color: var(--exercise-label, var(--exercise-accent));
-    background-color: var(--exercise-fill, var(--exercise-tint));
-  }
 }
 @media (pointer: coarse) {
   /* The square flip card needs its intrinsic minimum height for long content. */
@@ -364,14 +297,14 @@
   .sentence-tray { min-height: 108px; padding: 9px; }
   .sentence-builder .ui-chip { padding-inline: 11px; }
   .sentence-feedback { min-height: 39px; }
-  .exercise-bank .ui-chip { flex: 1 1 auto; gap: 6px; justify-content: flex-start; text-align: start; padding-inline: 10px; font-size: var(--exercise-size, 15px); }
+  .exercise-bank .ui-chip { flex: 1 1 auto; gap: 6px; justify-content: flex-start; text-align: start; padding-inline: 10px; }
   .exercise-sentence { font-size: var(--exercise-size, 16px); }
   .exercise-template .exercise-sentence :is(input, select, .exercise-select) { min-width: min(76px, 100%); }
-  .exercise-sentence .ui-input { width: 5.5em; }
+  .exercise-sentence input.ui-input { width: 5.5em; }
   .exercise-gap { min-width: min(4em, 100%); }
   .exercise-options { gap: 7px; margin-top: 9px; margin-inline-start: calc(-1 * var(--indent)); }
-  .exercise-options .ui-chip { flex: 1 1 auto; min-width: 0; padding-inline: 9px; font-size: var(--exercise-size, 15px); }
-  .exercise-matching .exercise-target.ui-button { --ui-pad-x: 5px; --ui-font-size: var(--exercise-size, 14px); }
+  .exercise-options .ui-chip { flex: 1 1 auto; min-width: 0; padding-inline: 9px; }
+  .exercise-matching .exercise-target.ui-button { --ui-pad-x: 5px; }
   .exercise-pair span { font-size: var(--exercise-size, 15px); }
   .exercise-matching .exercise-rows li { padding-block: 4px; }
   .exercise-matching .exercise-index { margin-top: 11px; }
@@ -420,7 +353,7 @@
   margin: 10px 0 0;
 }
 .exercise-note {
-  background: var(--exercise-subtle);
+  background: var(--color-interactive-soft);
   border-radius: var(--radius-md);
   padding: 9px 12px;
 }
@@ -429,7 +362,7 @@
   align-items: center;
   gap: 4px;
   cursor: pointer;
-  color: var(--exercise-accent);
+  color: var(--color-interactive);
   padding-block: 6px;
   font-weight: 500;
 }

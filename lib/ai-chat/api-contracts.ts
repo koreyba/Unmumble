@@ -68,10 +68,11 @@ export function readRenameChatPayload(
 
 export function readGenerateMessagePayload(
   payload: ObjectValue,
-): AiChatValidationResult<{ clientMessageId: string; content: string; timeZone?: string }> {
-  if (!hasExactKeys(payload, ["clientMessageId", "content", "timeZone"])) return invalidRequest();
+): AiChatValidationResult<{ clientMessageId: string; content: string; timeZone?: string; supportsChatAudio?: true }> {
+  if (!hasExactKeys(payload, ["clientMessageId", "content", "timeZone", "supportsChatAudio"])) return invalidRequest();
   const clientMessageId = readBoundedText(payload.clientMessageId, 120, { singleLine: true });
   const content = readBoundedText(payload.content, AI_CHAT_LIMITS.messageCharacters);
+  if (payload.supportsChatAudio !== undefined && payload.supportsChatAudio !== true) return invalidRequest();
   const timeZone = parseTimeZone(payload.timeZone);
   if (!clientMessageId.ok || !content.ok || !timeZone.ok) return invalidRequest();
   return {
@@ -79,6 +80,7 @@ export function readGenerateMessagePayload(
     value: {
       clientMessageId: clientMessageId.value,
       content: content.value,
+      ...(payload.supportsChatAudio ? { supportsChatAudio: true as const } : {}),
       ...(payload.timeZone === undefined ? {} : { timeZone: timeZone.value }),
     },
   };

@@ -66,6 +66,7 @@ export async function POST(request: Request, context: ChatRouteContext) {
       toolTraceRepository: createAiChatToolTraceRepository(db),
       sharedTools: agentTools({ db, user, origin: new URL(request.url).origin, canUseExamples: true }),
       timeZone: payload.value.timeZone,
+      supportsChatAudio: payload.value.supportsChatAudio,
       previewText: request.headers.get("Accept") === "text/event-stream",
       abortSignal: request.signal,
       releaseAllowance,

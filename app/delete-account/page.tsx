@@ -5,6 +5,7 @@ import { SiteNavigation } from "@/app/components/site-navigation";
 import { Button, ButtonLink, Card, Field, TextInput } from "@/app/components/ui";
 import { SupportEmail } from "@/app/privacy/legal-document";
 import { APP_LOGOUT_HREF, signInHref, type AccountSessionUser } from "@/lib/client-session";
+import { audioSession } from "@/lib/chat-audio/cache";
 import { clearAccountStorage } from "@/lib/clear-account-storage";
 import { copy } from "./copy";
 import "./delete-account.css";
@@ -72,6 +73,7 @@ export default function DeleteAccount() {
     } catch {
       setLocalWarning(true);
     }
+    if (!await audioSession(null)) setLocalWarning(true);
     // Older native bridges clear the stored session token only on logout.
     const bridge = (window as Window & { Capacitor?: { isNativePlatform(): boolean } }).Capacitor;
     if (bridge?.isNativePlatform()) {

@@ -1,5 +1,7 @@
 import { streamText, toUIMessageStream } from "ai";
+import { resolvePassage, type VoicePreference } from "../chat-audio/contract.ts";
 import { AI_CHAT_ERROR_CODES } from "./contracts.ts";
+import { MAX_SOURCE, readExercise } from "./exercise/protocol.ts";
 import { normalizeAiChatAssistantText } from "./runtime.ts";
 import type { AiChatGenerationDependencies, AiChatGenerationInput } from "./generation/contracts.ts";
 import { startInitialActivityDeadline } from "./generation/initial-activity.ts";
@@ -21,6 +23,28 @@ const defaultDependencies: AiChatGenerationDependencies = {
   scheduleTimeout: setTimeout,
   clearScheduledTimeout: clearTimeout,
 };
+
+// Bind missing settings once so the committed stream and later history agree.
+function completePassage(text: string, preference?: VoicePreference) {
+  if (!preference || !text.includes('"audio"')) return text;
+  const source = readExercise(text)?.source;
+  if (!source?.startsWith("{")) return text;
+  try {
+    const block = JSON.parse(source);
+    const { audio } = block;
+    if (!audio || (Object.hasOwn(audio, "voice") && Object.hasOwn(audio, "speed"))) return text;
+    const passage = resolvePassage(audio, preference);
+    if (!passage) return text;
+    audio.voice ??= passage.voice;
+    audio.speed ??= passage.speed;
+    const updated = JSON.stringify(block);
+    if (updated.length > MAX_SOURCE || updated.includes("```")) return text;
+    const start = text.indexOf(source, text.indexOf("```"));
+    return text.slice(0, start) + updated + text.slice(start + source.length);
+  } catch {
+    return text;
+  }
+}
 
 export function startAiChatGeneration(
   input: AiChatGenerationInput,
@@ -66,10 +90,11 @@ export function startAiChatGeneration(
       }
       const configuredModel = normalizeModelId(input.runtime.provenance.model, "unknown");
       const telemetry = input.runtime.normalizeTelemetry(steps || []);
+      const answer = completePassage(normalizedText.value, input.audio);
       await finalizeOnce(async () => {
         const committed = await input.repository.completePendingAssistant({
           assistantId: input.pendingAssistant.id,
-          text: normalizedText.value,
+          text: answer,
           provider: input.runtime.provenance.provider,
           model: normalizeModelId(finalStep?.response?.modelId, configuredModel),
           usage: {
@@ -83,7 +108,7 @@ export function startAiChatGeneration(
           },
           terminal,
         });
-        if (committed) savedAnswer = normalizedText.value;
+        if (committed) savedAnswer = answer;
       });
     },
     onError: async ({ error }) => {

@@ -8,6 +8,7 @@ export const users = sqliteTable("users", {
   displayName: text("display_name").notNull().default(""),
   givenName: text("given_name"),
   preferredName: text("preferred_name"),
+  chatVoice: text("chat_voice"),
   nativeLanguage: text("native_language").notNull().default("ru"),
   autoMoveToLearned: integer("auto_move_to_learned", { mode: "boolean" }).notNull().default(true),
   practiceTour: text("practice_tour", { enum: ["pending", "skipped", "completed"] }).notNull().default("pending"),
@@ -21,6 +22,11 @@ export const users = sqliteTable("users", {
   check("users_practice_tour_check", sql`${table.practiceTour} IN ('pending', 'skipped', 'completed')`),
   check("users_trainer_tour_check", sql`${table.trainerTour} IN ('pending', 'skipped', 'completed')`),
 ]);
+
+export const speechModelQuota = sqliteTable("speech_model_quota", {
+  day: text("day").primaryKey().notNull(),
+  reads: integer("reads").notNull(),
+});
 
 export const appSessions = sqliteTable("app_sessions", {
   tokenHash: text("token_hash").primaryKey(),

@@ -191,6 +191,27 @@
 .ui-button--block { display: flex; width: 100%; }
 .ui-button--icon { flex: 0 0 auto; width: var(--ui-height); padding: 0; }
 
+/* Focus theme Play buttons and links share the same 44px target. */
+:root:has(.site-navigation[data-focus]) .ui-play {
+  --ui-height: var(--control-md);
+  --ui-fg: var(--play);
+  --ui-bg-hover: var(--play);
+  --ui-shadow: none;
+  --ui-shadow-hover: none;
+  height: var(--ui-height);
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--play) 10%, transparent);
+
+  svg { width: 21px; height: 21px; }
+  @media (hover: hover) {
+    &:hover { color: var(--on-play); }
+  }
+  @media (max-width: 760px) {
+    background: radial-gradient(circle, color-mix(in srgb, var(--play) 10%, transparent) 58%, transparent 60%);
+  }
+}
+
 /* Responsive icon button: the visible label is dropped on small screens but stays in the accessibility tree. */
 @media (max-width: 768px) {
   .ui-button--collapse { width: var(--ui-height); padding: 0; }
@@ -218,6 +239,39 @@
 }
 
 @keyframes ui-spin { to { transform: rotate(360deg); } }
+
+/* ───────────────────────── Progress ───────────────────────── */
+
+.ui-progress {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: 6px;
+  accent-color: var(--ui-progress-fill, var(--color-interactive));
+}
+
+@media (forced-colors: none) {
+  .ui-progress[value] {
+    appearance: none;
+    border: 0;
+    border-radius: var(--radius-pill);
+    overflow: hidden;
+    background: var(--color-border);
+  }
+  .ui-progress::-webkit-progress-bar { background: transparent; }
+  .ui-progress::-webkit-progress-value {
+    border-radius: var(--radius-pill);
+    background: var(--ui-progress-fill, var(--color-interactive));
+  }
+  .ui-progress::-moz-progress-bar {
+    border-radius: var(--radius-pill);
+    background: var(--ui-progress-fill, var(--color-interactive));
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-progress::-webkit-progress-value { transition: width 200ms ease-out; }
+}
 
 /* ───────────────────────── Text link ───────────────────────── */
 

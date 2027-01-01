@@ -2,12 +2,13 @@ import { useCallback, useRef, useState } from "react";
 import type { ChatActionMode } from "@/app/components/ai-chat-list-actions";
 import type { AiChatClientSummary } from "@/lib/ai-chat/client";
 import { requestAiChatJson, requestChatDetail } from "@/lib/ai-chat/client-http";
+import { clearAudio } from "@/lib/chat-audio/cache";
 import type { ChatDraft } from "@/lib/dictation/draft";
 import { asSummary, updateChatUrl, type useChatNavigation } from "./use-chat-navigation";
 
 export function useChatActions({
   chat, chats, setChat, setChats, setSidebarOpen, setError, openChat, interruptOpening, openRequestId,
-}: ReturnType<typeof useChatNavigation>) {
+}: ReturnType<typeof useChatNavigation>, accountId: string) {
   const [drafts, setDrafts] = useState<Record<string, ChatDraft>>({});
   const [creating, setCreating] = useState(false);
   const [manage, setManage] = useState<{ id: string; mode: ChatActionMode } | null>(null);
@@ -83,6 +84,7 @@ export function useChatActions({
       setManageBusy(false);
       return;
     }
+    void clearAudio(accountId, chatId).catch(() => {});
     const index = chats.findIndex((item) => item.id === chatId);
     const remaining = chats.filter((item) => item.id !== chatId);
     setChats(remaining);
@@ -92,16 +94,13 @@ export function useChatActions({
     setManage(null);
     setManageBusy(false);
     if (chat?.id !== chatId) return;
-    // The open chat is gone: land on its neighbour, or on the empty state.
+    // Drop the deleted player (and its synthesis) even if the next GET stalls.
+    setChat(null);
+    setSidebarOpen(false);
+    updateChatUrl("", "replace");
     const next = remaining[Math.min(Math.max(index, 0), remaining.length - 1)];
-    if (next) {
-      await openChat(next.id, "replace");
-    } else {
-      interruptOpening();
-      setChat(null);
-      setSidebarOpen(false);
-      updateChatUrl("", "replace");
-    }
+    if (next) await openChat(next.id, "replace");
+    else interruptOpening();
   }
 
   const openMenu = useCallback((id: string) => {

@@ -1,3 +1,4 @@
+import { splitAudio } from "../../chat-audio/contract.ts";
 import {
   CONTROL_TYPES, CUSTOM_STYLE, HTML_ATTRIBUTES, HTML_TAGS, isExerciseAnswer,
   MAX_ANSWER, MAX_SOURCE, readExercise, REVIEW_SEPARATOR,
@@ -70,7 +71,12 @@ export function pastExerciseMessage(role: string, content: string, id?: string) 
   if (role !== "assistant") return content;
   // Keep the task, never an example of a placeholder-only reply. Older turns may
   // already contain a marker echoed by the model. Leave the saved message intact.
-  const text = readExercise(content)?.intro ?? content;
+  const previous = readExercise(content);
+  const text = previous?.intro ?? content;
+  const audio = previous?.source && splitAudio(previous.source).audio;
+  // Preserve the order of demos for “same text in the second voice”. The
+  // passage itself stays behind read_last_exercise until actually requested.
+  if (audio && "samples" in audio) return text + "\n" + data(audio);
   const marker = /\[Interactive (?:template|exercise)\]\s*$/u.exec(text);
   return marker ? text.slice(0, marker.index).trimEnd() : text;
 }

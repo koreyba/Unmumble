@@ -3,6 +3,7 @@
 import { LockedFeature } from "@/app/components/subscription-panel";
 import { useTranslate } from "@/app/components/interface-language";
 import { useEffect, useRef } from "react";
+import { VoiceConfirmations } from "./chat-audio/preferences";
 import { ChatConversation } from "@/app/components/ai-chat-conversation";
 import { CloseIcon, MessageIcon, PlusIcon } from "@/app/components/ai-chat-icons";
 import { ChatActionsSheet } from "@/app/components/ai-chat-list-actions";
@@ -12,7 +13,7 @@ import { ChatCopy, useChatCopy } from "./ai-chat/native-copy";
 import { useChatActions } from "./ai-chat/use-chat-actions";
 import { useChatNavigation } from "./ai-chat/use-chat-navigation";
 
-export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readonly<{ readOnly?: boolean; subscriptionsVisible?: boolean }>) {
+export function ChatWorkspace({ accountId, readOnly = false, subscriptionsVisible }: Readonly<{ accountId: string; readOnly?: boolean; subscriptionsVisible?: boolean }>) {
   const t = useTranslate();
   const navigation = useChatNavigation();
   const copy = useChatCopy(navigation.nativeLanguage);
@@ -23,7 +24,7 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
   const {
     drafts, setDrafts, creating, createChat, manage, manageBusy, manageError, setManage, setManageError,
     openMenu, closeManage, renameChat, deleteChat,
-  } = useChatActions(navigation);
+  } = useChatActions(navigation, accountId);
   const sidebarRef = useRef<HTMLElement | null>(null);
   const sidebarWasOpen = useRef(false);
 
@@ -142,26 +143,29 @@ export function ChatWorkspace({ readOnly = false, subscriptionsVisible }: Readon
             title={t("chat.start")}
           />
         )}
-        {!initialLoading && chat && (
+        <VoiceConfirmations key={accountId}>
           <ChatCopy.Provider value={copy}>
-            <ChatConversation
-              chat={chat}
-              draft={drafts[chat.id] ?? { text: "" }}
-              readOnly={readOnly}
-              subscriptionsVisible={subscriptionsVisible}
-              dictationProvider={composerCovered ? null : dictation.provider}
-              dictationLanguage={dictation.language}
-              generationConfigured={generationConfigured && !readOnly}
-              key={chat.id}
-              onDraftChange={(text, voice) => setDrafts(current => ({
-                ...current, [chat.id]: { text, voice },
-              }))}
-              onOpenSidebar={() => setSidebarOpen(true)}
-              refresh={(signal, options) => refreshWorkspace(chat.id, signal, options)}
-              sidebarOpen={sidebarOpen}
-            />
+            {!initialLoading && chat && (
+              <ChatConversation
+                key={chat.id}
+                accountId={accountId}
+                chat={chat}
+                draft={drafts[chat.id] ?? { text: "" }}
+                readOnly={readOnly}
+                subscriptionsVisible={subscriptionsVisible}
+                dictationProvider={composerCovered ? null : dictation.provider}
+                dictationLanguage={dictation.language}
+                generationConfigured={generationConfigured && !readOnly}
+                onDraftChange={(text, voice) => setDrafts(current => ({
+                  ...current, [chat.id]: { text, voice },
+                }))}
+                onOpenSidebar={() => setSidebarOpen(true)}
+                refresh={(signal, options) => refreshWorkspace(chat.id, signal, options)}
+                sidebarOpen={sidebarOpen}
+              />
+            )}
           </ChatCopy.Provider>
-        )}
+        </VoiceConfirmations>
         {openingChatId && chat && openingChatId !== chat.id && (
           <Chip className="ai-chat-opening" role="status"><Spinner /> {t("chat.opening")}</Chip>
         )}

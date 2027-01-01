@@ -1,0 +1,184 @@
+.speech-card.ui-card, .speech-model {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 12px;
+}
+.speech-card .ui-button { justify-self: start; white-space: normal; }
+.speech-card small { line-height: 1.45; color: var(--color-text-secondary); }
+.speech-passage > small { text-wrap: pretty; }
+.speech-card audio[hidden] { display: none; }
+.speech-track-pending { height: var(--control-md); }
+.speech-timeline {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto 76px;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.speech-timeline input {
+  --thumb: 12px;
+  --fill: var(--play, var(--color-interactive));
+  --track: linear-gradient(to right, var(--fill) var(--speech-fill), color-mix(in srgb, var(--color-text-primary) 18%, transparent) var(--speech-fill));
+  width: 100%;
+  min-width: 0;
+  height: var(--control-md);
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.speech-timeline input:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+@media (forced-colors: none) {
+  .speech-timeline input { appearance: none; background: none; }
+  .speech-timeline input::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--track);
+  }
+  .speech-timeline input::-moz-range-track {
+    height: 4px;
+    border-radius: var(--radius-pill);
+    background: var(--track);
+  }
+  .speech-timeline input::-webkit-slider-thumb {
+    appearance: none;
+    margin-top: calc(2px - var(--thumb) / 2);
+    width: var(--thumb);
+    height: var(--thumb);
+    border-radius: 50%;
+    background: var(--fill);
+  }
+  .speech-timeline input::-moz-range-thumb {
+    width: var(--thumb);
+    height: var(--thumb);
+    border: none;
+    border-radius: 50%;
+    background: var(--fill);
+  }
+  .speech-timeline input.speech-volume { --thumb: 10px; --fill: var(--color-text-secondary); }
+}
+@container (width < 440px) {
+  .speech-timeline { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 8px; }
+  .speech-timeline .speech-volume { display: none; }
+}
+@container (width < 280px) {
+  .speech-timeline { gap: 5px; font-size: 12px; }
+}
+.speech-row, .speech-card label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.speech-model [role="status"], .speech-progress {
+  font-variant-numeric: tabular-nums;
+  text-wrap: balance;
+}
+.speech-progress {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.speech-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: 8px;
+}
+.speech-actions .ui-button { justify-self: stretch; text-wrap: balance; }
+.speech-actions .ui-button:only-child { grid-column: 1 / -1; }
+.speech-transcript {
+  border-top: 1px solid var(--color-border);
+  padding-top: 4px;
+}
+.speech-transcript:not([open]) { margin-bottom: -10px; }
+.speech-transcript summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: var(--control-md);
+  padding-inline: 6px;
+  border-radius: var(--radius-sm);
+  list-style: none;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+}
+.speech-transcript summary::-webkit-details-marker { display: none; }
+.speech-transcript summary svg { flex: none; color: var(--color-text-secondary); }
+.speech-transcript summary svg:last-child { margin-inline-start: auto; transform: rotate(90deg); }
+.speech-transcript[open] summary svg:last-child { transform: rotate(-90deg); }
+.speech-transcript summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+@media (hover: hover) {
+  .speech-transcript summary:hover { background: var(--color-control-background); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .speech-transcript summary svg:last-child { transition: transform var(--duration-base) var(--ease-out); }
+}
+.speech-transcript p { max-width: 68ch; margin: 4px 0 0; white-space: pre-wrap; font-size: 16px; line-height: 1.65; }
+.speech-transcript mark { background: var(--color-interactive-soft); color: var(--color-interactive); font-weight: 650; }
+.speech-voice { margin-inline-end: auto; }
+
+.speech-row .ui-button { max-width: 100%; }
+@media (max-width: 440px) {
+  .speech-card .speech-row { gap: 5px 8px; }
+  .speech-card.ui-card { gap: 10px; }
+}
+
+.speech-settings .speech-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.speech-settings .ui-button:not(.ui-play) {
+  width: 100%;
+  padding-block: 4px;
+  text-wrap: balance;
+}
+
+.chat-exercise.speech-card { container-type: inline-size; }
+.speech-download-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.speech-download .speech-model { gap: 8px; }
+.speech-download-controls .ui-button, .speech-actions { width: min(100%, 19rem); }
+
+.speech-row.speech-sample {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.speech-sample .ui-button--ghost { grid-column: 1 / -1; justify-self: stretch; }
+.speech-sample small { grid-column: 1 / -1; order: 1; }
+
+.speech-choice .ui-button--ghost {
+  --ui-pad-x: 8px;
+  justify-self: start;
+  justify-content: start;
+  margin-inline-start: -8px;
+  text-align: start;
+  grid-column: 3;
+}
+.speech-row.speech-choice { grid-template-columns: auto minmax(0, 18rem) minmax(0, 1fr); }
+@container (max-width: 579px) {
+  .speech-card .speech-choice { grid-template-columns: auto minmax(0, 1fr); row-gap: 0; }
+  .speech-choice .ui-play { grid-row: 1 / span 2; align-self: start; }
+  .speech-choice .speech-voice { padding-top: calc((var(--control-md) - 1.5em) / 2); }
+  .speech-choice .ui-button--ghost, .speech-choice small { grid-column: 2; }
+}
+
+@container (max-width: 279px) {
+  .speech-actions .ui-button { --ui-pad-x: 9px; --ui-font-size: 13px; gap: 5px; }
+}
+
+@container (max-width: 579px) {
+  .speech-download-controls .ui-button, .speech-actions { width: 100%; }
+  .speech-passage > .ui-button--primary { justify-self: stretch; }
+}

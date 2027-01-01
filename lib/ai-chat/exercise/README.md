@@ -137,3 +137,20 @@ npm run test:e2e -- tests/e2e/ai-chat-exercise.spec.ts tests/e2e/ai-chat-recover
 ```
 
 The exercise unit tests run the real interpreter. Worker tests use the real message route and local D1 with a simulated provider. Browser tests use a mocked signed-in session and real rendering, worker execution and feedback transport. For a live model check, ask for a short interactive English question, submit an answer, refresh, then ask for another topic. Verify that only the approved submission reaches the tutor.
+
+## Optional English speech
+
+Clients advertising `supportsChatAudio: true` after a local capability check get the voice
+catalogue and the signed-in learner's current voice and pace in the ordinary
+prompt. A single top-level `audio` slot in the final JSON block may accompany
+`sections` or stand alone. It holds a bounded English passage, an ordered demo
+selection or a reset prompt. The schema accepts no URL, file or write request.
+The shortened history lists distinct demo IDs in display order and their pace.
+Demos and reset prompts leave the previous passage available via `read_last_exercise`.
+A standalone passage keeps the current exercise open. Style changes still target
+the latest exercise.
+
+The learner starts the model download, playback and preference changes. Once
+the model is ready, a fresh passage generates automatically on the device.
+Downloading from a passage also starts that recording when the download finishes.
+Reopening chat or restyling an exercise never starts synthesis. Clips stay on the device.

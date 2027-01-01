@@ -6,6 +6,9 @@ import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
 import { ArrowDownIcon, MenuIcon, RetryIcon, SparkleIcon } from "@/app/components/ai-chat-icons";
 import { ChatSelectionActions } from "@/app/components/ai-chat-selection-actions";
 import { AiChatComposer } from "@/app/components/ai-chat-composer";
+import { useSpeechModel } from "./chat-audio/model";
+import { ChatAudioCard } from "./chat-audio/card";
+import { splitAudio } from "@/lib/chat-audio/contract";
 import { ChatExercise } from "./chat-exercise";
 import { isExerciseAnswer, readExercise } from "@/lib/ai-chat/exercise/protocol";
 import { AI_CHAT_LIMITS } from "@/lib/ai-chat/contracts";
@@ -54,6 +57,7 @@ function generationFailureMessage(metadata: AiChatUiMetadata | undefined) {
 }
 
 export function ChatConversation({
+  accountId,
   readOnly,
   subscriptionsVisible,
   chat,
@@ -66,6 +70,7 @@ export function ChatConversation({
   refresh,
   sidebarOpen,
 }: Readonly<{
+  accountId: string;
   readOnly?: boolean;
   subscriptionsVisible?: boolean;
   chat: AiChatClientDetail;
@@ -79,6 +84,7 @@ export function ChatConversation({
   sidebarOpen: boolean;
 }>) {
   const t = useTranslate();
+  const speech = useSpeechModel();
   const [following, setFollowing] = useState<"reply" | "bottom" | null>("reply");
   const messageList = useRef<HTMLDivElement>(null);
   const followLatest = useCallback(() => setFollowing("reply"), []);
@@ -87,10 +93,12 @@ export function ChatConversation({
     activity,
     activeTurnId,
     cancelling,
+    freshReplyId,
     messages,
     recoverableOutbound,
     retry,
     retryRecoverableOutbound,
+    savedReplyCheck,
     sendDraft,
     status,
     stopPendingTurn,
@@ -122,9 +130,12 @@ export function ChatConversation({
   // Messages that were already in the chat when it opened do not animate in.
   const [openingMessageIds] = useState(() => new Set(messages.map((message) => message.id)));
   // Only saved assistant messages can start a worker. Keep one session per conversation.
-  const { exercises, latest: latestExercise } = useMemo(() => savedExercises(chat.messages), [chat.messages]);
+  const { exercises, latest, latestActivity } = useMemo(() => savedExercises(chat.messages), [chat.messages]);
+  const attachments = useMemo(() => new Map(Array.from(exercises, ([id, entry]) =>
+    [id, entry.source ? splitAudio(entry.source) : null])), [exercises]);
+  const recent = chat.messages.slice(-AI_CHAT_LIMITS.historyMessages).some(row => row.id === latest);
   const [chosen, setChosen] = useState<{ latest: string; id: string } | null>(null);
-  const active = chosen?.latest === latestExercise ? chosen.id : latestExercise;
+  const active = chosen?.latest === latestActivity ? chosen.id : latestActivity;
 
   const { handleMessageScroll, jumpToBottom } = useChatScroll({
     messages, status, selection, setSelection, messageList, following, setFollowing,
@@ -171,7 +182,7 @@ export function ChatConversation({
           {messages.length === 0 ? (
             <EmptyState
               className="ai-chat-empty"
-              description={t("chat.suggestions")}
+              description={t("chat.suggestions") + (speech?.supported ? " " + t("speech.askTutor") : "")}
               icon={<SparkleIcon />}
               title={t("chat.lead")}
             />
@@ -179,6 +190,7 @@ export function ChatConversation({
             const previous = rows[index - 1];
             const content = aiChatUiMessageText(message);
             const exercise = message.role === "assistant" ? exercises.get(message.id) : null;
+            const attachment = attachments.get(message.id);
             const incoming = message.role === "assistant" && !message.metadata && readExercise(content);
             const text = exercise?.intro ?? (incoming ? incoming.intro : content);
             const failed = message.metadata?.status === "failed";
@@ -213,7 +225,7 @@ export function ChatConversation({
                   />
                 </div>
               );
-            } else if (!failed && !exercise && !liveIndicator) {
+            } else if (!failed && !exercise && !savedReplyCheck && !liveIndicator && message === rows.at(-1)) {
               body = <ThinkingIndicator />;
             }
             return (
@@ -225,11 +237,20 @@ export function ChatConversation({
                 {message.role === "user" && isExerciseAnswer(message.id) && <strong>{t("exercise.response")}</strong>}
                 {body}
                 {liveIndicator}
-                {exercise?.source && (
+                {attachment?.audio && (
+                  <ChatAudioCard
+                    audio={attachment.audio}
+                    autoGenerate={message.id === freshReplyId && !exercise?.inheritedAudio}
+                    accountId={accountId}
+                    chatId={chat.id}
+                    messageId={message.id}
+                  />
+                )}
+                {attachment?.exercise && (
                   <ChatExercise
                     active={active === message.id}
-                    open={() => setChosen({ latest: latestExercise, id: message.id })}
-                    source={exercise.source}
+                    open={() => setChosen({ latest: latestActivity, id: message.id })}
+                    source={attachment.exercise}
                     busy={turnBusy || !generationConfigured || Boolean(readOnly)}
                     onSubmit={answer => void sendDraft({ messageId: message.id, answer })}
                   />
@@ -272,6 +293,9 @@ export function ChatConversation({
         />
       )}
 
+      {savedReplyCheck && <Notice tone="warning" action={
+        <Button size="sm" loading={savedReplyCheck.checking} onClick={savedReplyCheck.retry}>{t("chat.retry")}</Button>
+      }>{t("chat.savedCheck")}</Notice>}
       {readOnly ? <Notice action={turnBusy && (
         <Button size="sm" disabled={cancelling} onClick={stopPendingTurn}>
           {t(cancelling ? "chat.stoppingResponse" : "chat.stop")}
@@ -282,7 +306,7 @@ export function ChatConversation({
       </Notice> : <AiChatComposer
         cancelling={cancelling}
         chatId={chat.id}
-        hasExercise={chat.messages.slice(-AI_CHAT_LIMITS.historyMessages).some(row => row.id === latestExercise)}
+        hasExercise={recent}
         dictationProvider={dictationProvider}
         dictationLanguage={dictationLanguage}
         draft={draft}

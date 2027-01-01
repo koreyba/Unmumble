@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import {
   aiChatUiMessageText,
   isAiChatTurnBlocked,
@@ -35,11 +36,19 @@ export function useAiChatTurnController({
   const {
     activeClientMessageId, activeClientMessageIdState, beginAttempt,
     effectiveCanonicalPendingClientMessageId, updateDraft,
-    turnControlError, turnRecoveryNotice,
+    turnControlError, turnRecoveryNotice, unverifiedReply,
     recoverableOutbound, setRecoverableOutbound,
   } = state;
   const { cancelling, cancelPendingTurn, recover } = useTurnRecovery(chat, refresh, state);
-  const { activity, busy, error, messages, sendMessage, clearError, status, stop } = useTurnTransport(chat, refresh, state, recover);
+  const { activity, busy, error, messages, retrySavedReply, sendMessage, clearError, status, stop } = useTurnTransport(chat, refresh, state, recover);
+
+  // Only a turn started in this conversation may request local synthesis.
+  // Recovery can deliver the saved reply before the SDK has finished streaming.
+  const [speechTurn, setSpeechTurn] = useState<{ id: string; baseline: string | null } | null>(null);
+  const freshReplyId = useMemo(() => speechTurn && chat.messages.find(message =>
+    message.role === "assistant" && message.status === "complete"
+    && message.clientMessageId === speechTurn.id && message.updatedAt !== speechTurn.baseline
+  )?.id, [chat.messages, speechTurn]);
 
   const turnBusy = isAiChatTurnBlocked({
     streamBusy: busy,
@@ -55,6 +64,7 @@ export function useAiChatTurnController({
     // Refuse a second synchronous activation before React has rendered the busy state.
     if (turnBusy || activeClientMessageId.current || !generationConfigured) return false;
     beginAttempt(clientMessageId, retrying, outbound);
+    setSpeechTurn({ id: clientMessageId, baseline: state.baselineTime(clientMessageId) });
     clearError();
     onFollowLatest();
     return true;
@@ -93,6 +103,7 @@ export function useAiChatTurnController({
   }
 
   function stopPendingTurn() {
+    setSpeechTurn(null);
     stop();
     void cancelPendingTurn();
   }
@@ -103,10 +114,12 @@ export function useAiChatTurnController({
     cancelling,
     error,
     hasRetryableAssistantFailure,
+    freshReplyId,
     messages,
     recoverableOutbound,
     retry,
     retryRecoverableOutbound,
+    savedReplyCheck: unverifiedReply && { checking: unverifiedReply.checking, retry: retrySavedReply },
     sendDraft,
     status,
     stopPendingTurn,

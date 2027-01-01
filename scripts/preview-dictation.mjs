@@ -1,7 +1,8 @@
 // Dev-only loopback preview. Use the existing chat fixtures with the real
 // composer, microphone and on-device model. Never forward preview API calls.
 import { createReadStream, existsSync } from "node:fs";
-import { assetPath, browserNative, files, nativeOptions, upstream } from "../lib/dictation/catalog.ts";
+import { assetPath, browserNative, files, nativeOptions } from "../lib/dictation/catalog.ts";
+import { fetchTinyAsr } from "./speech-models.mjs";
 import { createServer } from "vite";
 import { seed, handleApi, runStreamJob } from "./preview-chat.mjs";
 
@@ -17,10 +18,11 @@ async function preview(req, res, next) {
     if (!file) return res.writeHead(404).end();
     const local = new URL("../outputs" + path, import.meta.url);
     if (existsSync(local)) return createReadStream(local).pipe(res);
-    const response = await fetch(upstream(file));
-    if (!response.ok) return res.writeHead(502).end();
-    for await (const chunk of response.body) res.write(chunk);
-    return res.end();
+    try {
+      return res.end(await fetchTinyAsr(file));
+    } catch {
+      return res.writeHead(502).end();
+    }
   }
   if (!req.url.startsWith("/api/")) return next();
   const url = "http://127.0.0.1:" + port + req.url;

@@ -238,26 +238,16 @@ test("native suggestions respect language priority, preserve regional translatio
   assert.ok(languages.some(item => item.code === "de"));
 });
 
-test("the public model route streams only known release files and forwards no client data", async t => {
-  let calls = 0;
-  t.mock.method(globalThis, "fetch", async (url, init) => {
-    calls++;
-    assert.match(url, /^https:\/\/raw\.githubusercontent\.com\/dkaraush\/tinyasr\/[a-f0-9]{40}\/models\/fr-de\.tzf\.gz$/);
-    assert.equal(init.redirect, "manual");
-    assert.equal(init.headers, undefined);
-    assert.equal(init.cf.cacheTtl, undefined);
-    assert.deepEqual(init.cf.cacheTtlByStatus, { "100-199": -1, "200": 86400, "201-599": -1 });
-    if (calls === 1) return new Response(null, { status: 503 });
-    return new Response("bytes");
+test("the public model route resolves only known files and never sends client data upstream", async t => {
+  const network = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected request"); });
+  const request = (name, method) => new Request("https://local.test/tinyasr/v10/assets/" + name, {
+    method, headers: { Authorization: "Bearer client", Cookie: "client=private" },
   });
-  const request = (name, method) => new Request("https://local.test/tinyasr/v10/assets/" + name, { method });
   assert.equal((await speechModel(request("other"))).status, 404);
   assert.equal((await speechModel(request("fr-de", "POST"))).status, 404);
-  const unavailable = await speechModel(request("fr-de"));
-  assert.equal(unavailable.status, 502);
-  assert.equal(unavailable.headers.get("cache-control"), "no-store");
-  const bytes = await speechModel(request("fr-de?ignored=1"));
-  assert.equal(await bytes.text(), "bytes");
-  assert.equal(bytes.headers.get("access-control-allow-origin"), "*");
-  assert.equal(calls, 2);
+  const metadata = await speechModel(request("fr-de?ignored=1", "HEAD"));
+  assert.equal(metadata.status, 200);
+  assert.equal(metadata.headers.get("content-length"), String(files.find(file => file.name === "fr-de").size));
+  assert.equal(metadata.headers.get("access-control-allow-origin"), "*");
+  assert.equal(network.mock.calls.length, 0);
 });

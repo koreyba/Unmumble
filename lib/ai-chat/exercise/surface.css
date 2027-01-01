@@ -22,24 +22,20 @@ mark { background: var(--mark, var(--color-interactive-soft)); color: inherit; b
 section + section, button + p, button + div { margin-top: 12px; }
 summary { cursor: pointer; font-weight: 600; }
 input, textarea, select { margin-block: 6px 12px; }
-.ui-input, .ui-select, .ui-textarea { display: block; font-size: 16px; }
+/* The site-focus.css selectors cannot cross this shadow boundary. */
+.ui-input, .ui-select, .ui-textarea { display: block; font-size: 16px; font-weight: 450; }
 input[type=checkbox] { width: 18px; height: 18px; vertical-align: middle; accent-color: var(--color-interactive); }
 .ui-button {
+  border: 0;
+  font-weight: 600;
   position: static;
   white-space: normal;
   line-height: 1.35;
   padding-block: 6px;
   margin: 4px 6px 4px 0;
   max-width: calc(100% - 6px);
-  border-color: transparent;
-  font-weight: 600;
 }
 .ui-button::before { content: none; }
 .ui-button:hover:enabled { background: var(--ui-bg-hover); }
-.ui-button:only-of-type:enabled {
-  --ui-bg: var(--color-interactive-surface);
-  --ui-bg-hover: var(--color-interactive-surface-hover);
-  --ui-fg: var(--color-on-interactive);
-}
 table { border-collapse: collapse; width: 100%; }
 td, th { text-align: start; padding: 8px; border-bottom: 1px solid var(--color-border); }

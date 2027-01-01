@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { MockLanguageModelV4, convertArrayToReadableStream } from "ai/test";
+import { MAX_SOURCE, readExercise } from "../lib/ai-chat/exercise/protocol.ts";
+import { startAiChatGeneration } from "../lib/ai-chat/generation.ts";
 
 const serviceModule = await import("../lib/ai-chat/service.ts").catch(() => ({}));
 
@@ -245,6 +248,67 @@ test("turn preparation uses stored targets and canonical history only", async ()
     toolCallCount: 2,
     outputCharacters: 20,
   });
+});
+
+async function saveReply(text, chatVoice, supportsChatAudio = true) {
+  const harness = createHarness({ settings: { explanationLanguage: "ru", chatVoice } });
+  harness.runtime.timeout = { firstChunkMs: 20000 };
+  harness.runtime.normalizeTelemetry = () => ({});
+  harness.runtime.model = new MockLanguageModelV4({
+    doStream: async () => ({
+      stream: convertArrayToReadableStream([
+        { type: "text-start", id: "reply" },
+        { type: "text-delta", id: "reply", delta: text },
+        { type: "text-end", id: "reply" },
+        { type: "finish", finishReason: { unified: "stop" },
+          usage: { inputTokens: { total: 1 }, outputTokens: { total: 4 } } },
+      ]),
+    }),
+  });
+  const result = await serviceModule.prepareAiChatGeneration({
+    ...request, supportsChatAudio, previewText: true,
+    chatRepository: harness.repository, sharedTools: [], toolTraceRepository: harness.toolTraceRepository,
+  }, { ...harness.dependencies, startGeneration: startAiChatGeneration });
+  assert.equal(result.ok, true);
+  let streamed = "";
+  for await (const chunk of result.stream) {
+    if (chunk.type === "text-delta") streamed += chunk.delta;
+  }
+  assert.equal(streamed, harness.calls.finish.completion.content);
+  return streamed;
+}
+
+test("the saved and streamed passage retain the learner's voice and pace only where omitted", async () => {
+  const preference = { voice: "bf_emma", speed: 0.9 };
+  const passage = { text: "She picked it up.", words: ["picked it up"] };
+  const sections = [{ fields: [{ type: "text", text: "What did she do?" }] }];
+  for (const supplied of [{}, { voice: "am_michael" }, { speed: 1.1 }]) {
+    const body = JSON.stringify({ audio: { ...passage, ...supplied }, sections });
+    const before = "Listen to this.\n\n```unmumble-v1\n  ";
+    const after = "  \n```\n\nTry it again.";
+    const saved = await saveReply(before + body + after, preference);
+    const source = readExercise(saved).source;
+    assert.equal(saved, before + source + after);
+    assert.deepEqual(JSON.parse(source), { audio: { ...passage, ...preference, ...supplied }, sections });
+    assert.equal(await saveReply(saved, { voice: "bm_george", speed: 1.2 }), saved);
+  }
+  const saved = await saveReply('```unmumble-v1\n{"audio":{"text":"Hello."}}\n```');
+  assert.deepEqual(JSON.parse(readExercise(saved).source).audio, { text: "Hello.", voice: "af_heart", speed: 1 });
+});
+
+test("completion leaves explicit settings, invalid data and unrelated replies unchanged", async () => {
+  const preference = { voice: "bf_emma", speed: 0.9 };
+  const block = source => "```unmumble-v1\n" + source + "\n```";
+  const passage = '{"audio":{"text":"Hello."}}';
+  const padded = '{"audio":{"text":"Hello."},"title":""}';
+  for (const source of [
+    '{ "audio": { "speed": 1.00, "text": "Hi.", "voice": "af_heart" } }',
+    '{"audio":{"text":"Hi.","voice":null}}', '{"audio":{"text":"Hi.","speed":"1"}}',
+    '{"audio":{"text":"Hi.","url":"example"}}', '{"audio":{"samples":["af_heart"]}}',
+    '{"audio":', '{"fields":{"Meaning":"Hello."}}', padded.replace('""', '"' + "a".repeat(MAX_SOURCE - padded.length) + '"'),
+  ]) assert.equal(await saveReply(block(source), preference), block(source));
+  assert.equal(await saveReply(block(passage), preference, false), block(passage));
+  assert.equal(await saveReply(passage, preference), passage);
 });
 
 test("terminal failure telemetry reaches observability and durable persistence", async () => {

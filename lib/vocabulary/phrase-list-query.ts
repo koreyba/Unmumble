@@ -1,4 +1,5 @@
-import { catalogEnabled, visiblePhraseSql, vocabularyKey } from "./visibility.ts";
+import { catalogAnalysisSql } from "../catalog/analysis-sql.ts";
+import { catalogEnabled, connectedSpeechEnabled, visiblePhraseSql, vocabularyKey } from "./visibility.ts";
 import type { CatalogJoinedRow } from "@/lib/catalog/catalog-api";
 import { personalMeaningJoin, practiceContext, practiceTranslation } from "./card-projection.ts";
 
@@ -17,7 +18,7 @@ export type EmbeddedExampleRow = {
 export type PhraseListRow = CatalogJoinedRow & { practice_meaning_id: string | null };
 
 function phraseProjection(filter = "") {
-  const catalog = catalogEnabled();
+  const analysis = catalogEnabled() ? catalogAnalysisSql(connectedSpeechEnabled()) : null;
   return `
   SELECT
     p.id, p.text, p.pattern, p.ipa,
@@ -26,26 +27,15 @@ function phraseProjection(filter = "") {
     p.source_type, p.catalog_order,
     COALESCE(progress.status, 'pick') AS status, progress.practice_meaning_id,
     p.created_at, COALESCE(progress.updated_at, p.updated_at) AS updated_at,
-    ${catalog ? `analysis.kind AS analysis_kind,
-    analysis.rank AS analysis_rank,
-    analysis.pattern AS analysis_pattern,
-    analysis.ipa AS analysis_ipa,
-    analysis.search_query AS analysis_search_query,
-    analysis.alternate_query AS analysis_alternate_query,
-    CASE WHEN count(mechanisms.mechanism) > 0
-      THEN json_group_array(json_array(mechanisms.mechanism, mechanisms.display_order))
-      ELSE '[]'
-    END AS mechanisms_json` : "NULL AS mechanisms_json"}
+    ${analysis?.columns ?? "NULL AS mechanisms_json"}
   FROM phrases AS p
   LEFT JOIN phrase_progress AS progress
     ON progress.phrase_id = p.id AND progress.user_id = ?
   ${personalMeaningJoin}
-  ${catalog ? `LEFT JOIN catalog_phrase_analysis AS analysis
-    ON analysis.phrase_id = p.id AND analysis.active = 1
-  LEFT JOIN phrase_mechanisms AS mechanisms
-    ON mechanisms.phrase_id = p.id` : ""}
+  ${analysis ? "LEFT JOIN catalog_phrase_analysis AS analysis ON analysis.phrase_id = p.id AND analysis.active = 1" : ""}
+  ${analysis?.join ?? ""}
   WHERE ${visiblePhraseSql()} ${filter}
-  ${catalog ? "GROUP BY p.id" : ""}
+  ${analysis?.group ?? ""}
   `;
 }
 

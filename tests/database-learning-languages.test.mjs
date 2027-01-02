@@ -38,3 +38,18 @@ test("0049 keeps existing learning data in English, with independent keys and ca
   assert.deepEqual(db.prepare("SELECT learning_language FROM progress_chat_words").all().map(row => row.learning_language), ["en"]);
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 });
+
+test("the German collection is shared once and home links reference real catalog phrases", async t => {
+  const { GERMAN_CARDS, GERMAN_HOME_SAMPLES } = await import("../lib/catalog/german.ts");
+  const db = migratedSqlite(t);
+  const rows = db.prepare(`
+    SELECT p.id, p.text, a.rank FROM phrases p
+    JOIN catalog_phrase_analysis a ON p.id = a.phrase_id
+    WHERE p.learning_language = 'de' AND p.source_type = 'preset' AND p.owner_id IS NULL
+      AND a.active = 1 AND a.kind = 'lexicon' AND a.search_query = p.text
+    ORDER BY a.rank
+  `).all();
+  assert.deepEqual(rows.map(row => ({ ...row })), GERMAN_CARDS);
+  assert.equal(new Set(rows.map(row => row.text)).size, rows.length);
+  for (const sample of GERMAN_HOME_SAMPLES) assert.ok(rows.some(row => row.text === sample.phrase));
+});

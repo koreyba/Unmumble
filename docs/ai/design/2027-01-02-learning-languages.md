@@ -19,6 +19,9 @@ goals, regular awards and league participation belong to a course.
   Dependents inherit it through their parent. Videos use the existing provider
   language. Small progress aggregates have composite primary keys. Phrase
   matching indexes a virtual folded key. Avoid duplicating users or histories.
+- Migration 0050 adds twelve shared German presets. The partial index on
+  language and folded text supports listing and lookup without indexing
+  private cards twice. Only saved cards require per-learner state.
 - Migration and Worker rollout must be coordinated because the old write
   conflict targets change. The language branch uses a separate disposable D1.
   Remove that binding and database after the preview is retired.
@@ -36,6 +39,21 @@ goals, regular awards and league participation belong to a course.
 - Android forwards the same locale to its installed speech engine when Web
   Speech is absent. Older Android bridges only support English. Availability
   depends on device voices. The separate `chatAudio` option controls Kokoro.
+
+## Library and home
+
+The German home examples come from the same list as the Library seed in
+`lib/catalog/german.ts`. Only the marked examples appear on the home page.
+The links pin the current study language. Loading home reads no catalog rows.
+Guests see English, independently of their interface language.
+
+For another simple collection, assign stable IDs, mark its home examples and
+register that selection in `HomeFocus`. Generate the seed with
+`phraseCatalogSql` in `scripts/generate-phrase-catalog.mjs` and add it as a new
+migration. Never reassign existing IDs. The `catalog` flag controls Library
+access. The `connectedSpeech` flag enables phonetic filters and multiple
+formats for annotated collections. Plain collections use the shared lexicon
+format and skip mechanism joins. Guided tours have their own `tours` flag.
 
 ## Another language
 

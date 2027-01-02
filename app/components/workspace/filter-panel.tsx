@@ -54,6 +54,7 @@ export type FilterPanelProps = {
   /** Distinguishes popover ids between the desktop sidebar and the mobile sheet. */
   variant: "sidebar" | "sheet";
   formatInToolbar?: boolean;
+  connectedSpeech: boolean;
   activeFormat: PracticeFormat;
   formatCounts: Record<PracticeFormat, number>;
   onFormatChange: (format: PracticeFormat) => void;
@@ -91,7 +92,7 @@ export function FilterPanel(props: Readonly<FilterPanelProps>) {
         <button className="filter-panel__reset" onClick={onReset} type="button">{t("filters.reset")}</button>
       </div>
 
-      {props.formatInToolbar ? null : surface === "library" ? (
+      {surface === "library" && !props.formatInToolbar && props.connectedSpeech && (
         <div className="filter-group">
           <span className="filter-group__title">{t("filters.format")}</span>
           <div className="filter-options" role="radiogroup" aria-label={t("filters.format")}>
@@ -114,7 +115,8 @@ export function FilterPanel(props: Readonly<FilterPanelProps>) {
             })}
           </div>
         </div>
-      ) : (
+      )}
+      {surface === "practice" && (
         <div className="filter-group">
           <span className="filter-group__title">{t("filters.source")}</span>
           <div className="filter-options">
@@ -139,7 +141,7 @@ export function FilterPanel(props: Readonly<FilterPanelProps>) {
         </div>
       )}
 
-      <div className="filter-group">
+      {props.connectedSpeech && <div className="filter-group">
         <div className="filter-group__heading">
           <span className="filter-group__title">{t("filters.mechanism")}</span>
           <span className="filter-group__hint">{t("filters.explain")}</span>
@@ -192,7 +194,7 @@ export function FilterPanel(props: Readonly<FilterPanelProps>) {
             );
           })}
         </div>
-      </div>
+      </div>}
     </>
   );
 }

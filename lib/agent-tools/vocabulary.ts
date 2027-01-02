@@ -79,13 +79,17 @@ const editSchema = z.strictObject({
 
 // Only advertise filters and edits available for this course. Reuse schemas
 // across requests so a tool call never rebuilds the validators.
-const personalListInput = listInput.omit({ sourceType: true, mechanism: true });
+const plainListInput = listInput.omit({ mechanism: true }).extend({
+  query: searchQuery.optional().describe("Literal text to search in phrase text, translation or context (1–240 chars). Omit to list cards newest first."),
+});
+const personalListInput = plainListInput.omit({ sourceType: true });
 const personalEditInput = editSchema.extend({
   activeVersion: version.optional().describe("Current activeVersion from get_phrase. Required when renaming and changing translation or context together."),
 });
 
 export function vocabularyTools({ db, user, origin }: Pick<ToolContext, "db" | "user"> & { origin?: string }) {
-  const { catalog } = languages[learningLanguage()];
+  const { catalog, connectedSpeech } = languages[learningLanguage()];
+  const searchFields = connectedSpeech ? "text, translation, context, pattern or IPA" : "text, translation or context";
   const subject = user.subject;
   const repo = createVocabularyRepository(db);
   const planner = createVocabularyMutationPlanner(db);
@@ -194,12 +198,12 @@ export function vocabularyTools({ db, user, origin }: Pick<ToolContext, "db" | "
 
   return [defineTool({
     name: "list_phrases",
-    description: "List or search saved cards (one translation and context per card). Omit query to list newest first; pass query to search text, translation, context, pattern or IPA with exact matches ranked first. Hidden/cleared translations do not match. The same text can have multiple phraseIds.",
-    annotations: read, inputSchema: catalog ? listInput : personalListInput,
+    description: `List or search saved cards (one translation and context per card). Omit query to list newest first; pass query to search ${searchFields} with exact matches ranked first. Hidden/cleared translations do not match. The same text can have multiple phraseIds.`,
+    annotations: read, inputSchema: connectedSpeech ? listInput : catalog ? plainListInput : personalListInput,
     run: pageResult,
   }), defineTool({
     name: "get_phrase",
-    description: `Read one saved card's translation, context,${catalog ? " catalog analysis," : ""} example count and compact FSRS practice summary (or null if never practiced; retrievability is placeholder 0.9 until the second session starts FSRS-6). Returns activeVersion for update_phrase and meaningTarget for delete_meaning.`,
+    description: `Read one saved card's translation, context,${connectedSpeech ? " catalog analysis," : ""} example count and compact FSRS practice summary (or null if never practiced; retrievability is placeholder 0.9 until the second session starts FSRS-6). Returns activeVersion for update_phrase and meaningTarget for delete_meaning.`,
     annotations: read,
     inputSchema: getPhraseInput,
     run: ({ phraseId }) => phraseResult(phraseId),

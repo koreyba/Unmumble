@@ -53,7 +53,7 @@ test("German trainer keeps accents, captions, translation, history, and examples
   assert.deepEqual(widgetCalls.fetch, [['"Grüße"', "german"]]);
   assert.equal(controls.captionText.lang, "de");
   assert.equal(new URL(trainer.location()).searchParams.get("study"), "de");
-  assert.equal(document.querySelector('.site-primary-link[href="/library"]'), null);
+  assert.ok(document.querySelector('.site-primary-link[href="/library"]'));
   assert.equal(document.getElementById("accentControl").hidden, true);
   assert.equal(document.getElementById("speakTranslationBtn").hidden, true);
   const local = document.defaultView.localStorage;

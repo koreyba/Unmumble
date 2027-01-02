@@ -92,9 +92,8 @@ export const phrases = sqliteTable("phrases", {
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (table) => [
-  index("idx_phrases_source_catalog").on(table.sourceType, table.catalogOrder),
   index("idx_phrases_owner_updated").on(table.ownerId, table.learningLanguage, table.updatedAt),
-  index("idx_phrases_text_nocase").on(table.textKey).where(sql`${table.sourceType} = 'preset'`),
+  index("idx_phrases_text_nocase").on(table.learningLanguage, table.textKey).where(sql`${table.sourceType} = 'preset'`),
   uniqueIndex("idx_phrases_custom_card")
     .on(table.ownerId, table.learningLanguage, table.textKey, table.cardKey)
     .where(sql`${table.sourceType} = 'custom' AND ${table.ownerId} IS NOT NULL`),

@@ -1,5 +1,7 @@
 "use client";
 
+import { clientLanguage } from "@/lib/learning-language";
+
 import "../styles/workspace.css";
 import "../styles/library-focus.css";
 import "../styles/repeat.css";
@@ -46,10 +48,13 @@ export function PhraseWorkspace({ surface, focus, tour: replay = false }: Worksp
   const [unavailable, setUnavailable] = useState<string>();
   const userId = entry?.user?.id;
   const onAccountChange = useCallback(() => setUnavailable(userId), [userId]);
-  if (userId && unavailable === userId) {
+  // Only English has a guest library. Never mix it into another course
+  // if session discovery fails or an expired login is being reset.
+  const guestUnavailable = entry?.user === null && clientLanguage() !== "en";
+  if (guestUnavailable || (userId && unavailable === userId)) {
     return (
       <Notice tone="danger" action={<Button onClick={() => window.location.reload()}>{t("repeat.retry")}</Button>}>
-        {t("repeat.accountChanged")}
+        {t(guestUnavailable ? "practice.loadError" : "repeat.accountChanged")}
       </Notice>
     );
   }

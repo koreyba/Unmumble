@@ -11,14 +11,15 @@ export function useWorkspaceEntry(practice: boolean, replay: boolean) {
     let active = true;
     void accountSession().then(async user => {
       if (!active) return;
-      if (user && !practice && !languages[clientLanguage()].catalog) {
+      const course = languages[clientLanguage()];
+      if (user && !practice && !course.catalog) {
         window.location.replace("/practice");
         return;
       }
       // Finish the requested action first. The tour stays pending for the next ordinary visit.
       const params = new URLSearchParams(location.search);
       const reminder = params.get("tab") === "review" && params.get("from") === "reminder";
-      const eligible = practice && languages[clientLanguage()].catalog && user && !params.has("save") && !reminder;
+      const eligible = practice && course.tours && user && !params.has("save") && !reminder;
       const tour = Boolean(eligible && (replay || await needsTour("practice", user.id)));
       if (active) setEntry({ user, tour });
     });

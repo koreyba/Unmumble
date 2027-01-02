@@ -210,12 +210,38 @@ test("the tour allows leaving the real translation editor without saving", async
   await step(page, "type");
 });
 
-test("guests cannot start either guide even with a replay link", async ({ page }) => {
+function trackTourRequests(page: Page) {
   const requests: string[] = [];
   const tourPaths = ["/api/settings/practice-tour", "/api/settings/trainer-tour", "/trainer-tour.js", "/tour-status.js"];
   page.on("request", r => {
     if (tourPaths.includes(new URL(r.url()).pathname)) requests.push(r.url());
   });
+  return requests;
+}
+
+test("German learners can use their catalog without loading English guides or replay controls", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("unmumble.study", "de"));
+  await stubAccount(page, { phrases: [{ id: "word", text: "Guten Tag", status: "learning_now" }] });
+  await page.route("https://youglish.com/**", route => route.fulfill({ contentType: "application/javascript", body: "" }));
+  const requests = trackTourRequests(page);
+  await page.goto("/settings");
+  await expect(page.locator("#tools-heading")).toBeVisible();
+  await expect(page.locator(".settings-tours")).toHaveCount(0);
+
+  for (const replay of [false, true]) {
+    await page.goto(replay ? "/practice?tour=1" : "/practice");
+    await expect(page.locator(".phrase-row__text")).toHaveText("Guten Tag");
+    await expect(page.locator(".practice-tour")).toHaveCount(0);
+    await page.goto("/trainer?phrase=Guten+Tag" + (replay ? "&tour=1" : ""));
+    await expect(page.locator("#viewerQuery")).not.toHaveAttribute("readonly", "");
+    await expect(page.locator('.site-primary-link[href="/library"]')).toHaveCount(1);
+    await expect(page.locator(".trainer-tour")).toHaveCount(0);
+  }
+  expect(requests).toEqual([]);
+});
+
+test("guests cannot start either guide even with a replay link", async ({ page }) => {
+  const requests = trackTourRequests(page);
   await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
   await page.route("https://youglish.com/**", route => route.fulfill({ contentType: "application/javascript", body: "" }));
   await page.goto("/practice?tour=1");

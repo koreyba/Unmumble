@@ -6,6 +6,10 @@ export function catalogEnabled() {
   return languages[learningLanguage()].catalog;
 }
 
+export function connectedSpeechEnabled() {
+  return languages[learningLanguage()].connectedSpeech;
+}
+
 export function vocabularyKey(value: string) {
   return normalizeVocabularyTarget(value, learningLanguage());
 }

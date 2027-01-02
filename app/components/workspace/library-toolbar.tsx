@@ -14,6 +14,7 @@ const shortFormat: Record<PracticeFormat, string> = {
 /** Library search and filters. The preview keeps formats visible at every width. */
 export function LibraryToolbar({
   focus,
+  connectedSpeech,
   search,
   onSearchChange,
   sort,
@@ -25,6 +26,7 @@ export function LibraryToolbar({
   onToggleMechanism,
   onClearAll,
 }: Readonly<{
+  connectedSpeech: boolean;
   focus?: {
     counts: Record<PracticeFormat, number>;
     onFormatChange: (format: PracticeFormat) => void;
@@ -46,7 +48,7 @@ export function LibraryToolbar({
       aria-label={t("filters.search")}
       icon={<SearchIcon size={17} />}
       onChange={(event) => onSearchChange(event.target.value)}
-      placeholder={t("filters.placeholder")}
+      placeholder={t(connectedSpeech ? "filters.placeholder" : "filters.search")}
       value={search}
       wrapperClassName="library-toolbar__search"
     />
@@ -60,7 +62,7 @@ export function LibraryToolbar({
           {searchField}
           {filterButton}
         </header>
-        <fieldset aria-label={t("filters.format")} className="library-formats">
+        {connectedSpeech && <fieldset aria-label={t("filters.format")} className="library-formats">
           {practiceFormatTabs.map(([kind, definition]) => (
             <button
               aria-pressed={kind === format}
@@ -74,7 +76,7 @@ export function LibraryToolbar({
               <span className="library-format-count">{focus.counts[kind]}</span>
             </button>
           ))}
-        </fieldset>
+        </fieldset>}
         {chips.length > 0 && <div className="filter-chips">{chips}</div>}
       </>
     );

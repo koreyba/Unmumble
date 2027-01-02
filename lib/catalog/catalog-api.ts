@@ -62,7 +62,7 @@ function analysisFromRow(row: CatalogProjectionRow, mechanisms: MechanismEntry[]
     !row.analysis_kind
     || row.analysis_rank === null
     || !row.analysis_pattern
-    || !row.analysis_ipa
+    || row.analysis_ipa == null
     || !row.analysis_search_query
   ) return null;
 

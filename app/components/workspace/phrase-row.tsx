@@ -68,7 +68,7 @@ function practiceSubtitle(t: Translate, phrase: Phrase, isLearningNow: boolean) 
       .filter(Boolean)
       .join(", ");
     const format = t(PRACTICE_FORMATS[phrase.analysis.kind]?.title || "practice.phrase");
-    return `${format} · ${mechanisms}${isLearningNow ? " · " + t("practice.opened") : ""}`;
+    return [format, mechanisms, isLearningNow && t("practice.opened")].filter(Boolean).join(" · ");
   }
   return t("practice.yours");
 }

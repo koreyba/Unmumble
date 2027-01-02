@@ -872,7 +872,10 @@ it("the German connector uses the same account with a separate vocabulary", asyn
     await german.connect(transport);
     expect(german.getInstructions()).toContain("Deutsch");
     const { tools } = await german.listTools();
-    expect(JSON.stringify(tools)).not.toMatch(/catalog|YouGlish accent|connected speech mechanism/iu);
+    expect(tools.map(tool => tool.name)).toEqual(expect.arrayContaining(["list_catalog", "add_catalog_phrase"]));
+    expect(JSON.stringify(tools)).not.toMatch(/YouGlish accent|connected speech|\bIPA\b|\bmechanism\b/iu);
+    const catalog = tools.find(tool => tool.name === "list_catalog")!;
+    expect(catalog.inputSchema.properties).not.toHaveProperty("format");
     const added = await german.callTool({ name: "add_phrases", arguments: {
       phrases: [{ text: "Gift", translation: "яд" }],
     } });
@@ -882,6 +885,26 @@ it("the German connector uses the same account with a separate vocabulary", asyn
       .toMatchObject({ added: 1 });
     expect((await german.callTool({ name: "list_phrases" })).structuredContent)
       .toMatchObject({ entries: [{ text: "Gift", translation: "яд" }] });
+    const list = (args: Record<string, unknown>) => german.callTool({ name: "list_catalog", arguments: args });
+    const first = (await list({ limit: 1 })).structuredContent as { nextCursor: unknown };
+    expect(first).toMatchObject({
+      entries: [{ phraseId: "de-001", text: "Guten Morgen", category: "unsaved" }], hasMore: true,
+    });
+    expect((await list({ cursor: first.nextCursor, limit: 1 })).structuredContent)
+      .toMatchObject({ entries: [{ phraseId: "de-002", text: "Vielen Dank" }] });
+    expect((await list({ query: "ICH WEIẞ NICHT" })).structuredContent)
+      .toMatchObject({ entries: [{ text: "Ich weiß nicht" }] });
+    expect((await list({ query: "tell him" })).structuredContent).toMatchObject({ entries: [] });
+    const save = (phraseId: string) => german.callTool({ name: "add_catalog_phrase", arguments: { phraseId } });
+    expect((await save("a01")).isError).toBe(true);
+    expect((await call("add_catalog_phrase", { phraseId: "de-001" })).isError).toBe(true);
+    expect((await save("de-001")).structuredContent).toMatchObject({ added: true });
+    expect((await save("de-001")).structuredContent).toMatchObject({ added: false });
+    expect((await list({ category: "saved" })).structuredContent)
+      .toMatchObject({ entries: [{ phraseId: "de-001", category: "to_learn" }] });
+    expect((await german.callTool({ name: "list_phrases", arguments: { sourceType: "catalog" } })).structuredContent)
+      .toMatchObject({ entries: [{ phraseId: "de-001", text: "Guten Morgen" }] });
+    expect((await call("list_phrases", { sourceType: "catalog" })).structuredContent).toMatchObject({ entries: [] });
     const practice = await german.callTool({ name: "start_listening_practice", arguments: { text: "die Tür" } });
     expect(practice.structuredContent).toMatchObject({ url: expect.stringContaining("study=de") });
   } finally {

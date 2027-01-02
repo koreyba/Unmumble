@@ -1,4 +1,4 @@
-import { catalogEnabled, visiblePhraseSql, vocabularyKey } from "./visibility.ts";
+import { connectedSpeechEnabled, visiblePhraseSql, vocabularyKey } from "./visibility.ts";
 import {
   isVocabularyCategoryFilter, isVocabularyStoredTimestamp, normalizeVocabularyMeaning,
   VOCABULARY_LIMITS, type VocabularyCategoryFilter, type VocabularyPage, type VocabularyPageCursor,
@@ -127,7 +127,7 @@ export async function searchPage(db: D1Database, userId: string, input: PageFilt
   const statuses = statusesForCategory(category);
   const normalizedQuery = normalizeVocabularyMeaning(query);
   const textKey = vocabularyKey(query);
-  const matchCatalog = input.practice && catalogEnabled();
+  const matchCatalog = input.practice && connectedSpeechEnabled();
   const limit = boundedLimit(input.limit ?? 10, 10);
   const filter = pageFilterSql(input);
   const orderDate = input.sort ? "updated_at" : "added_at";

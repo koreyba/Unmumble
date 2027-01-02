@@ -480,7 +480,7 @@ it("scopes German chat tools, saved examples and streaming writes to their own c
     chatId = (await repository.createChat(user.subject)).id;
     expect(await repository.getChat(user.subject, english)).toBeNull();
     const tools = agentTools({ db, user, origin, canUseExamples: true });
-    expect(tools.some(tool => tool.name.includes("catalog"))).toBe(false);
+    expect(tools.map(tool => tool.name)).toEqual(expect.arrayContaining(["list_catalog", "add_catalog_phrase"]));
     const model = script([
       [{ toolName: "add_phrases", input: { phrases: [{ text: "die Tür", translation: "дверь" }] } }],
       [{ toolName: "list_phrases", input: {} }],
@@ -515,6 +515,27 @@ it("scopes German chat tools, saved examples and streaming writes to their own c
     ok: true, data: { examples: [] },
   });
   expect(await repository.getChat(user.subject, chatId)).toBeNull();
+});
+
+it("the German tutor browses and saves catalog phrases without English sound analysis", async () => {
+  chatId = await withLearningLanguage("de", async () => (await createAiChatRepository(db).createChat(user.subject)).id);
+  const model = script([
+    [{ toolName: "list_catalog", input: { query: "Guten Morgen" } }],
+    [{ toolName: "add_catalog_phrase", input: { phraseId: "de-001" } }],
+    [{ toolName: "get_phrase", input: { phraseId: "de-001" } }],
+    "Gespeichert.",
+  ]);
+  const { answer, calls } = await send("de-catalog", { study: "de", content: "Füge Guten Morgen aus dem Katalog hinzu." }, true);
+  expect(answer?.status).toBe("complete");
+  expect(JSON.stringify(model.doStreamCalls[0].tools)).not.toMatch(/connected speech|\bIPA\b|\bmechanism\b/iu);
+  expect(calls).toHaveLength(3);
+  const [catalog, saved, detail] = calls.map(call => JSON.parse(call.result_json));
+  const card = { phraseId: "de-001", text: "Guten Morgen", analysis: { kind: "lexicon", rank: 1 } };
+  expect(catalog).toMatchObject({ ok: true, entries: [card] });
+  expect(saved).toMatchObject({ ok: true, added: true, phraseId: card.phraseId });
+  expect(detail).toMatchObject({ ok: true, ...card });
+  expect(catalog.entries[0].analysis).toEqual(card.analysis);
+  expect(detail.analysis).toEqual(card.analysis);
 });
 
 it("rejects a conflicting course before starting a chat turn", async () => {

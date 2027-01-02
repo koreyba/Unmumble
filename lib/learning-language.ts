@@ -3,7 +3,7 @@
 export const languages = {
   en: {
     name: "English", youglish: "english", tatoeba: "eng",
-    catalog: true, accents: true, chatAudio: true,
+    catalog: true, connectedSpeech: true, tours: true, accents: true, chatAudio: true,
     pronunciation: { locale: "en-US", preferredVoices: ["Google US English", "Samantha", "Ava", "Alex", "Allison"] },
     uppercase: /[A-Z]/gu,
     word: /^[a-z]+(?:['-][a-z]+)*$/,
@@ -11,7 +11,7 @@ export const languages = {
   },
   de: {
     name: "Deutsch", youglish: "german", tatoeba: "deu",
-    catalog: false, accents: false, chatAudio: false,
+    catalog: true, connectedSpeech: false, tours: false, accents: false, chatAudio: false,
     pronunciation: { locale: "de-DE", preferredVoices: ["Google Deutsch", "Anna", "Petra"] },
     uppercase: /[A-ZÄÖÜẞ]/gu,
     word: /^[a-zäöüß]+(?:['-][a-zäöüß]+)*$/u,

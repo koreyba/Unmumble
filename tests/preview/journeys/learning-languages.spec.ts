@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { GERMAN_CARDS, GERMAN_HOME_SAMPLES } from "../../../lib/catalog/german";
 import { test, write, timeZone } from "./fixture";
 
 const course = (page: Page) => page.locator(".course-switch [role=combobox]");
@@ -19,7 +20,7 @@ test("English → German → English keeps identical spellings, reviews and tran
   await expect(page.getByRole("option", { name: "English EN" })).toHaveAttribute("aria-selected", "true");
   await page.getByRole("option", { name: "Deutsch DE" }).click();
   await expect(course(page)).toHaveAttribute("value", "de");
-  await expect(page.getByRole("link", { name: "Library" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Library", exact: true })).toBeVisible();
   await expect(page.locator(".phrase-row")).toHaveCount(0);
   const german = await add(page, "Gift");
   expect(german.id).not.toEqual(english.id);
@@ -33,7 +34,6 @@ test("English → German → English keeps identical spellings, reviews and tran
   await add(enTab, "present");
   await enTab.locator(".phrase-row__play").first().click();
   await expect(enTab).toHaveURL(/\/trainer\?.*study=en/);
-  await enTab.close();
   expect(app.provider.sources).toEqual(["EN", "DE", "EN"]);
   const progress = async (study: string) => {
     const result = await page.request.get("/api/progress", { params: { timeZone, milestones: "2", study } });
@@ -50,7 +50,7 @@ test("English → German → English keeps identical spellings, reviews and tran
   await page.getByRole("option", { name: "English EN" }).click();
   await expect(course(page)).toHaveAttribute("value", "en");
   await expect(page.locator(".phrase-row__text")).toHaveCount(2);
-  await expect(page.getByRole("link", { name: "Library" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Library", exact: true })).toBeVisible();
   expect((await page.request.get("/api/phrases?study=fr")).status()).toBe(400);
   expect((await page.request.get("/api/phrases?study=de&study=en")).status()).toBe(400);
 });
@@ -93,5 +93,40 @@ test("deep links keep the right course when navigating back to practice without 
   const other = await page.context().newPage();
   await other.goto("/practice");
   await expect(course(other)).toHaveAttribute("value", "en");
-  await other.close();
+});
+
+test("the German home samples belong to Library and a saved phrase stays in German Practice", async ({ page }) => {
+  await page.goto("/practice");
+  await course(page).click();
+  await page.getByRole("option", { name: "Deutsch DE" }).click();
+  await expect(course(page)).toHaveAttribute("value", "de");
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/");
+  const samples = page.locator(".home-example");
+  await expect(samples.first()).toBeVisible();
+  await expect(samples.locator("strong")).toHaveText(GERMAN_HOME_SAMPLES.map(item => item.phrase));
+  await page.locator('.home-actions a[href="/library"]').click();
+  await expect(page.locator(".phrase-row__text")).toHaveText(GERMAN_CARDS.map(item => item.text));
+  await expect(page.locator(".library-formats")).toHaveCount(0);
+  expect(errors).toEqual([]);
+  await page.getByRole("searchbox").fill("SPÄTER");
+  await expect(page.locator(".phrase-row__text")).toHaveText("Bis später");
+  await expect(page.getByRole("button", { name: "Listen to “Bis später”" })).toBeVisible();
+  const result = await write(page, "PATCH", "/api/phrases", () =>
+    page.getByRole("button", { name: "Add to Learn" }).click());
+  expect(result.status).toBe("to_learn");
+  await page.goto("/practice?tab=to_learn");
+  await expect(page.locator(".phrase-row__text")).toHaveText("Bis später");
+  await page.locator(".phrase-row__play").first().click();
+  await expect(page).toHaveURL(/\/trainer\?.*study=de/);
+  await expect(page.locator("#viewerPhrase")).toHaveText("Bis später");
+  await page.goto("/library");
+  await course(page).click();
+  await page.getByRole("option", { name: "English EN" }).click();
+  await expect(course(page)).toHaveAttribute("value", "en");
+  await page.goto("/library");
+  await expect(page.locator(".library-formats")).toBeVisible();
+  await expect(page.locator(".phrase-row__text").first()).toBeVisible();
+  await expect(page.getByText("Bis später", { exact: true })).toHaveCount(0);
 });

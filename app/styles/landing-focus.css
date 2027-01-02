@@ -34,6 +34,11 @@
   }
   h2 { font-size: 26px; line-height: 1.15; font-weight: 650; letter-spacing: -.04em; margin: 12px 0 6px; }
   .home-phrases p { color: var(--quiet); font-size: 16px; }
+  /* Keep the guest SSR layout but prevent a tap on an English sample
+     before the signed-in course has been resolved. */
+  @media (scripting: enabled) {
+    .home-phrases [aria-busy="true"] { visibility: hidden; }
+  }
   .home-example {
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr) 24px;

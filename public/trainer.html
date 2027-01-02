@@ -780,7 +780,7 @@
     let tourMode = false;
     // Leaving the isolated demo reopens the original phrase with real account
     // settings. Consume the bypass now so a later visit can offer the tour again.
-    const tourRequest = initialViewerParams.get("tour");
+    const tourRequest = course.tours ? initialViewerParams.get("tour") : null;
     if (tourRequest === "off" || tourRequest === "failed") {
       const url = new URL(location.href);
       url.searchParams.delete("tour");
@@ -4173,7 +4173,7 @@
     async function loadTrainerTour(accountId) {
       // Direct links to saved clips, full videos and specific providers must
       // resolve exactly as requested, without a demo taking over.
-      if (study !== "en" || !accountId || fullVideoMode || !VIEWER_PHRASE || viewerParams.has("exampleId")
+      if (!course.tours || !accountId || fullVideoMode || !VIEWER_PHRASE || viewerParams.has("exampleId")
           || viewerParams.get("saved") === "1" || viewerParams.has("provider") || viewerParams.has("save")
           || (tourRequest !== null && tourRequest !== "1")) return;
       try {

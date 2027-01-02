@@ -1,4 +1,4 @@
-import { catalogEnabled, visiblePhraseSql } from "./visibility.ts";
+import { catalogEnabled, connectedSpeechEnabled, visiblePhraseSql } from "./visibility.ts";
 import { mapCatalogRows, type CatalogProjectionRow } from "../catalog/catalog-api.ts";
 import {
   scopedLegacyMeaningId,
@@ -66,8 +66,8 @@ export async function readPhraseDetail(
            ${selectionSnapshot} AS selection_snapshot,
            ${catalog ? `analysis.kind AS analysis_kind, analysis.rank AS analysis_rank,
            analysis.pattern AS analysis_pattern, analysis.ipa AS analysis_ipa,
-           analysis.search_query AS analysis_search_query, analysis.alternate_query AS analysis_alternate_query,
-           (SELECT json_group_array(json_array(mechanism, display_order))
+           analysis.search_query AS analysis_search_query, analysis.alternate_query AS analysis_alternate_query,` : ""}
+           ${connectedSpeechEnabled() ? `(SELECT json_group_array(json_array(mechanism, display_order))
             FROM phrase_mechanisms WHERE phrase_id = p.id)` : "NULL"} AS mechanisms_json,
            (SELECT COUNT(*) FROM phrase_examples
             WHERE user_id = progress.user_id AND phrase_id = p.id

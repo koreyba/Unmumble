@@ -1,5 +1,13 @@
 "use client";
 
+import { useEffect, useState, type ReactNode } from "react";
+import { GERMAN_HOME_SAMPLES } from "@/lib/catalog/german";
+import { readAccountSession } from "@/lib/client-session";
+import type { LearningLanguage } from "@/lib/learning-language";
+import type english from "@/locales/en.json";
+import { GuestSignInLink } from "./default-account-widget";
+import { SignedInSiteAccount } from "./signed-in-site-account";
+import { useLearningCode } from "./learning-language";
 import { useTranslate } from "./interface-language";
 import { ButtonLink, ChevronRightIcon, ChromeIcon, PlayIcon } from "./ui";
 import { listenHref } from "./focus-view";
@@ -7,22 +15,44 @@ import { InstallApp } from "./install-app";
 import { Listener } from "./listener";
 import { SiteNavigation } from "./site-navigation";
 
-const samples = [
-  { phrase: "did you", prompt: "home.blend" },
-  { phrase: "tell him", prompt: "home.elision" },
-  { phrase: "I was gonna say", prompt: "home.reduction" },
-];
+type Sample = { phrase: string; prompt: keyof typeof english };
+const samples = {
+  en: [
+    { phrase: "did you", prompt: "home.blend" },
+    { phrase: "tell him", prompt: "home.elision" },
+    { phrase: "I was gonna say", prompt: "home.reduction" },
+  ],
+  de: GERMAN_HOME_SAMPLES,
+} satisfies Record<LearningLanguage, readonly Sample[]>;
 
-export function HomeFocus({ children }: { children?: React.ReactNode }) {
+export function EnglishHomeContent({ children }: Readonly<{ children: ReactNode }>) {
+  return useLearningCode() === "en" ? children : null;
+}
+
+export function HomeFocus({ children }: Readonly<{ children?: ReactNode }>) {
   const t = useTranslate();
+  const study = useLearningCode();
+  // Share one session lookup with the header. A signed-out device can still
+  // have a previous learner's language in storage until session discovery.
+  const [session, setSession] = useState<"loading" | "member" | "guest" | "offline">("loading");
+  useEffect(() => {
+    let current = true;
+    void readAccountSession().then(
+      user => { if (current) setSession(user ? "member" : "guest"); },
+      () => { if (current) setSession("offline"); },
+    );
+    return () => { current = false; };
+  }, []);
+  const pending = session === "loading" || (session === "guest" && study !== "en");
+  const account = session === "member" ? <SignedInSiteAccount /> : <GuestSignInLink returnTo="/" />;
   return (
     <>
-      <SiteNavigation active="home" focus />
+      <SiteNavigation active="home" focus account={account} />
       <main className="home-focus">
         <section className="home-opening" aria-labelledby="home-headline">
           <div className="home-copy">
             <h1 id="home-headline">{t("home.headline")}<br />{t("home.learn")} <span>{t("home.hear")}</span></h1>
-            <p>{t("home.intro")}</p>
+            <p>{t(study === "en" ? "home.intro" : "home.courseIntro")}</p>
             <div className="home-actions">
               <ButtonLink native href="/library" variant="primary">
                 <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
@@ -34,10 +64,12 @@ export function HomeFocus({ children }: { children?: React.ReactNode }) {
                 <span aria-hidden="true" className="home-mcp-logo" />
                 <span>{t("home.mcp")}</span>
               </ButtonLink>
-              <ButtonLink native href="/extension" className="home-extension-cta">
-                <ChromeIcon size={19} />
-                <span>{t("home.chrome")}</span>
-              </ButtonLink>
+              <EnglishHomeContent>
+                <ButtonLink native href="/extension" className="home-extension-cta">
+                  <ChromeIcon size={19} />
+                  <span>{t("home.chrome")}</span>
+                </ButtonLink>
+              </EnglishHomeContent>
               <InstallApp />
             </div>
           </div>
@@ -49,11 +81,11 @@ export function HomeFocus({ children }: { children?: React.ReactNode }) {
             <h2 id="home-try">{t("home.try")}</h2>
             <p>{t("home.pick")}</p>
           </div>
-          <div>
-            {samples.map(({ phrase, prompt }) => (
-              <ButtonLink native key={phrase} className="home-example" href={listenHref(phrase)} variant="ghost">
+          <div aria-busy={pending}>
+            {samples[study].map(({ phrase, prompt }) => (
+              <ButtonLink native key={phrase} className="home-example" href={listenHref(phrase, study)} variant="ghost">
                 <span><PlayIcon size={21} /></span>
-                <span><strong lang="en">{phrase}</strong><small>{t(prompt)}</small></span>
+                <span><strong lang={study}>{phrase}</strong><small>{t(prompt)}</small></span>
                 <ChevronRightIcon size={18} />
               </ButtonLink>
             ))}

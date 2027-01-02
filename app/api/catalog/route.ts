@@ -1,3 +1,4 @@
+import { catalogAnalysisSql } from "@/lib/catalog/analysis-sql";
 import { languageFilter, learningLanguage } from "@/lib/learning-context";
 import { languages } from "@/lib/learning-language";
 import { getD1 } from "@/db";
@@ -13,31 +14,21 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  if (!languages[learningLanguage()].catalog) {
+  const { catalog, connectedSpeech } = languages[learningLanguage()];
+  if (!catalog) {
     return Response.json({ cards: [], formats: [], mechanisms: [] }, {
       headers: { "Cache-Control": "public, max-age=300" },
     });
   }
   try {
+    const analysis = catalogAnalysisSql(connectedSpeech);
     const result = await getD1().prepare(`
-      SELECT
-        phrases.id,
-        phrases.text,
-        analysis.kind AS analysis_kind,
-        analysis.rank AS analysis_rank,
-        analysis.pattern AS analysis_pattern,
-        analysis.ipa AS analysis_ipa,
-        analysis.search_query AS analysis_search_query,
-        analysis.alternate_query AS analysis_alternate_query,
-        CASE WHEN count(mechanisms.mechanism) > 0
-          THEN json_group_array(json_array(mechanisms.mechanism, mechanisms.display_order))
-          ELSE '[]'
-        END AS mechanisms_json
-      FROM catalog_phrase_analysis AS analysis
-      INNER JOIN phrases ON phrases.id = analysis.phrase_id
-      LEFT JOIN phrase_mechanisms AS mechanisms ON mechanisms.phrase_id = phrases.id
-      WHERE analysis.active = 1 AND ${languageFilter("phrases")}
-      GROUP BY phrases.id
+      SELECT p.id, p.text, ${analysis.columns}
+      FROM phrases AS p
+      INNER JOIN catalog_phrase_analysis AS analysis ON analysis.phrase_id = p.id
+      ${analysis.join}
+      WHERE p.source_type = 'preset' AND analysis.active = 1 AND ${languageFilter("p")}
+      ${analysis.group}
       ORDER BY
         CASE analysis.kind WHEN 'atom' THEN 1 WHEN 'lexicon' THEN 2 ELSE 3 END,
         analysis.rank
@@ -46,8 +37,8 @@ export async function GET(request: Request) {
     const cards = mapCatalogRows(result.results);
     const body = JSON.stringify({
       cards,
-      formats: PRACTICE_FORMATS,
-      mechanisms: CONNECTED_SPEECH_MECHANISMS,
+      formats: connectedSpeech ? PRACTICE_FORMATS : { lexicon: PRACTICE_FORMATS.lexicon },
+      mechanisms: connectedSpeech ? CONNECTED_SPEECH_MECHANISMS : {},
     });
     const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
     const hash = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 16);

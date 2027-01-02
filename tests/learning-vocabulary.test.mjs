@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { GERMAN_CARDS } from "../lib/catalog/german.ts";
 import { withLearningLanguage } from "../lib/learning-context.ts";
 import { executeStateChange } from "../lib/vocabulary/change-state.ts";
 import { createVocabularyMutationPlanner } from "../lib/vocabulary/mutations.ts";
@@ -46,14 +47,16 @@ test("parallel English and German saves of an identical card stay independent, i
 test("German queries skip English presets and use indexed list and trainer lookups without a profile read", async t => {
   const { database: db, vocabulary, sqlite } = createFixture(t);
   await german(async () => {
-    assert.deepEqual(await readPhraseList(db, user), []);
+    const library = await readPhraseList(db, user);
+    assert.deepEqual(library.map(row => row.text), GERMAN_CARDS.map(row => row.text));
+    assert.ok(library.every(row => row.status === "pick"));
     const { entry } = await vocabulary.addEntry(user, { text: "run", translation: "Lauf" });
     assert.equal(entry.sourceType, "custom");
     const [{ phraseId }] = await savePracticeCards(db, user, [{ text: "Gru\u0308ße", translation: "привет" }]);
     db.metrics.reset();
     assert.equal((await readToolCard(db, user, { phraseId })).analysis, null);
     assert.equal((await vocabulary.searchPage(user, { query: "grü", practice: true })).entries[0].phraseId, phraseId);
-    assert.doesNotMatch(db.metrics.statements.join(" "), /catalog_phrase_analysis|phrase_mechanisms/);
+    assert.doesNotMatch(db.metrics.statements.join(" "), /phrase_mechanisms/);
     assert.equal((await vocabulary.getStats(user)).total, 2);
     assert.equal((await vocabulary.listPage(user, {})).entries.length, 2);
     assert.equal((await vocabulary.searchPage(user, { query: "run" })).entries[0].phraseId, entry.phraseId);
@@ -66,7 +69,8 @@ test("German queries skip English presets and use indexed list and trainer looku
     db.metrics.reset();
     const list = await readPhraseList(db, user);
     const card = await readPhraseDetail(db, user, { text: "GRÜẞE" });
-    assert.equal(list.length, 2);
+    assert.equal(list.length, GERMAN_CARDS.length + 2);
+    assert.ok(list.every(row => row.source_type === "custom" || row.id.startsWith("de-")));
     assert.equal(card.rows[0].id, phraseId);
     assert.equal(db.metrics.statementCount, 2);
     const plans = db.metrics.statements.map(sql =>

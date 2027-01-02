@@ -60,7 +60,10 @@ export function cardPageRows(db: D1Database, userId: string, input: CardPage & {
   }
 
   // Search must inspect the visible meaning before ranking or paging.
-  const catalogMatches = languages[learningLanguage()].catalog ? `OR EXISTS (
+  const { connectedSpeech } = languages[learningLanguage()];
+  const catalogMatches = connectedSpeech ? `
+        OR instr(lower(pattern), needle) OR instr(lower(ipa), needle)
+        OR EXISTS (
           SELECT 1 FROM catalog_phrase_analysis a WHERE a.phrase_id = ranked.phraseId AND a.active = 1
             AND (instr(lower(a.pattern), needle) OR instr(lower(a.ipa), needle))
         )` : "";
@@ -68,7 +71,7 @@ export function cardPageRows(db: D1Database, userId: string, input: CardPage & {
   const order = sort ? "updatedAt" : "addedAt";
   return db.prepare(`
     WITH cards AS (
-      SELECT ${fields}, fallback_meaning.normalized_translation AS normalized, p.pattern, p.ipa, p.text_key
+      SELECT ${fields}, fallback_meaning.normalized_translation AS normalized, p.text_key${connectedSpeech ? ", p.pattern, p.ipa" : ""}
       FROM phrase_progress progress JOIN phrases p ON p.id = progress.phrase_id
       ${personalMeaningJoin}
       ${where}
@@ -81,7 +84,7 @@ export function cardPageRows(db: D1Database, userId: string, input: CardPage & {
       SELECT ranked.* FROM ranked
       CROSS JOIN (SELECT lower(?) AS needle)
       WHERE rank < 2 OR instr(text_key, ?) OR instr(lower(translation), needle)
-        OR instr(lower(context), needle) OR instr(lower(pattern), needle) OR instr(lower(ipa), needle)
+        OR instr(lower(context), needle)
         ${catalogMatches}
     )
     SELECT phraseId, text, sourceType, status, addedAt, updatedAt, translation, context, personalId, rank

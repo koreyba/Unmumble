@@ -72,7 +72,8 @@ test("German tutor uses valid German activities, separate feedback and no synthe
     assert.match(system, /Use Russian for explanations/);
     assert.match(system, /"English"/);
     assert.equal(messages.at(-1).content, input.currentUserMessage);
-    assert.doesNotMatch(system, /English-learning|voice IDs|af_heart|shared catalog|I always ___/i);
+    assert.match(system, /shared catalog/);
+    assert.doesNotMatch(system, /English-learning|voice IDs|af_heart|connected speech mechanism|I always ___/i);
     const blocks = [...system.matchAll(/```unmumble-v1\n([^\n]+)\n```/g)];
     assert.equal(blocks.length, 7);
     for (const [, json] of blocks) assert.ok(parseActivity(json), json);

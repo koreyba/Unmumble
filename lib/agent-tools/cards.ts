@@ -3,6 +3,7 @@ import {
 } from "@/lib/vocabulary/contracts";
 import { readPhraseDetail } from "@/lib/vocabulary/phrase-detail";
 import { getPracticeSummary } from "@/lib/vocabulary/spaced-repetition";
+import { toolAnalysis } from "./catalog";
 import { cardPageRows, type CardPage } from "./card-page-query";
 
 export async function readCardPage(db: D1Database, userId: string, input: CardPage) {
@@ -37,7 +38,7 @@ export async function readCard(db: D1Database, userId: string, phraseId: string)
   return {
     phraseId: row.phraseId, text: row.text, sourceType: row.sourceType, category: row.category,
     translation: row.translation, context: row.context,
-    addedAt: row.addedAt, updatedAt: row.updatedAt, analysis: row.analysis, exampleCount: row.exampleCount,
+    addedAt: row.addedAt, updatedAt: row.updatedAt, analysis: toolAnalysis(row.analysis), exampleCount: row.exampleCount,
     activeMeaningId: row.activeMeaningId, activeVersion: row.activeVersion,
     meaningTarget: target ? { meaningId: target.id, version: target.version } : null,
     practice,

@@ -2,6 +2,7 @@
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
+import { GERMAN_CARDS } from "@/lib/catalog/german";
 import { GET as catalog } from "@/app/api/catalog/route";
 import { DELETE as removeExample, GET as examples, POST as addExample } from "@/app/api/examples/route";
 import { DELETE, GET, PATCH, POST, PUT } from "@/app/api/phrases/route";
@@ -33,7 +34,13 @@ it("isolates phrase IDs, saved examples, edits, exports and the catalog by cours
   expect((await detail("text=gift")).examples[0].id).toBe(example.id);
   expect(await detail("id=")).toMatchObject({ phrases: [], examples: [] });
   await withLearningLanguage("de", async () => {
-    expect(await (await catalog(request("catalog"))).json()).toMatchObject({ cards: [] });
+    const body = await (await catalog(request("catalog"))).json<{ cards: { id: string }[] }>();
+    expect(body.cards.map(card => card.id)).toEqual(GERMAN_CARDS.map(card => card.id));
+    expect(body.cards[0]).toMatchObject({
+      text: "Guten Morgen", analysis: { kind: "lexicon", ipa: "", mechanisms: [] },
+    });
+    expect(body).toMatchObject({ mechanisms: {}, formats: { lexicon: expect.any(Object) } });
+    expect(await detail("id=a01")).toMatchObject({ phrases: [] });
     expect(await detail("id=" + id)).toMatchObject({ phrases: [], examples: [] });
     expect((await detail("text=gift")).phrases).toEqual([]);
     expect((await examples(request("examples?phraseId=" + id))).status).toBe(404);
@@ -62,5 +69,6 @@ it("isolates phrase IDs, saved examples, edits, exports and the catalog by cours
       expect(page.results).toMatchObject([{ text: "Öl", phraseId: oilId, rank }]);
     }
   });
+  expect(await detail("id=de-001")).toMatchObject({ phrases: [] });
   expect(await detail("id=" + id)).toMatchObject({ phrases: [{ id, ...values }], examples: [{ id: example.id }] });
 });

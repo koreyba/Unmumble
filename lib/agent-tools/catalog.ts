@@ -1,9 +1,11 @@
-import { languageFilter } from "@/lib/learning-context";
+import { languageFilter, learningLanguage } from "@/lib/learning-context";
+import { languages } from "@/lib/learning-language";
+import { vocabularyKey } from "@/lib/vocabulary/visibility";
 import { z } from "zod";
 import { defineTool, type ToolContext } from "./define";
 import { fail, result } from "./result";
 import { activationGuard } from "@/lib/vocabulary/activation-guard";
-import { mapCatalogRows, type CatalogProjectionRow } from "@/lib/catalog/catalog-api";
+import { mapCatalogRows, type CatalogAnalysis, type CatalogProjectionRow } from "@/lib/catalog/catalog-api";
 import {
   CONNECTED_SPEECH_MECHANISMS, PRACTICE_FORMATS, type ConnectedSpeechMechanism, type PracticeFormat,
 } from "@/lib/catalog/connected-speech-catalog";
@@ -23,7 +25,8 @@ const filters = {
   mechanism: mechanism.optional().describe("Filter by connected speech mechanism."),
   category: category.optional().describe("Filter by your status: saved, unsaved, to_learn, learning or learned."),
 };
-const listing = z.strictObject({
+// Use exactly the same fields for the request and its continuation.
+const listingSchema = <T extends z.ZodRawShape>(filters: T) => z.strictObject({
   ...filters,
   limit: z.number().int().min(1).max(VOCABULARY_LIMITS.readEntries).optional()
     .describe(`Maximum catalog cards to return (1–${VOCABULARY_LIMITS.readEntries}, default ${VOCABULARY_LIMITS.readEntries}).`),
@@ -35,7 +38,18 @@ const listing = z.strictObject({
   }).optional().describe("Pass nextCursor from the previous page unchanged with the same filters."),
 });
 
+const listing = listingSchema(filters);
+const plainListing = listingSchema({
+  query: query.optional().describe("Literal text to find in the phrase."),
+  category: filters.category,
+});
 type ListInput = z.infer<typeof listing>;
+
+// Plain catalogs repeat the phrase in pattern and searchQuery and have no IPA.
+export function toolAnalysis(analysis: CatalogAnalysis | null) {
+  if (!analysis || languages[learningLanguage()].connectedSpeech) return analysis;
+  return { kind: analysis.kind, rank: analysis.rank };
+}
 
 type CatalogRow = CatalogProjectionRow & {
   section: number;
@@ -49,7 +63,7 @@ const activeCatalog = () => `
   WHERE a.active = 1 AND ${languageFilter("p")} AND p.source_type = 'preset' AND p.owner_id IS NULL
 `;
 
-function catalogFilters({ query, format, mechanism, category, cursor }: ListInput) {
+function catalogFilters({ query, format, mechanism, category, cursor }: ListInput, connectedSpeech: boolean) {
   const conditions: string[] = [];
   const values: (string | number)[] = [];
   if (format) {
@@ -67,7 +81,10 @@ function catalogFilters({ query, format, mechanism, category, cursor }: ListInpu
     conditions.push("status = ?");
     values.push(vocabularyStatusForCategory(category));
   }
-  if (query) {
+  if (query && !connectedSpeech) {
+    conditions.push("instr(text_key, ?)");
+    values.push(vocabularyKey(query));
+  } else if (query) {
     const fields = ["text", "analysis_pattern", "analysis_ipa", "analysis_search_query", "analysis_alternate_query"];
     conditions.push("(" + fields.map(field => `instr(lower(${field}), lower(?))`).join(" OR ") + ")");
     const needle = query.normalize("NFC").replace(/\s+/gu, " ");
@@ -87,23 +104,28 @@ async function listCatalog(db: D1Database, subject: string, input: ListInput) {
     return fail("Use nextCursor with the same catalog filters, or restart the search.");
   }
 
-  const { where, values } = catalogFilters(input);
+  const { connectedSpeech } = languages[learningLanguage()];
+  const { where, values } = catalogFilters(input, connectedSpeech);
+  const mechanisms = connectedSpeech
+    ? "(SELECT json_group_array(json_array(mechanism, display_order)) FROM phrase_mechanisms WHERE phrase_id = cards.id)"
+    : "NULL";
   const { results } = await db.prepare(`
     WITH cards AS (
-      SELECT p.id, p.text, a.kind AS analysis_kind, a.rank AS analysis_rank, a.pattern AS analysis_pattern,
+      SELECT p.id, p.text, ${!connectedSpeech && input.query ? "p.text_key," : ""}
+             a.kind AS analysis_kind, a.rank AS analysis_rank, a.pattern AS analysis_pattern,
              a.ipa AS analysis_ipa, a.search_query AS analysis_search_query, a.alternate_query AS analysis_alternate_query,
              CASE a.kind WHEN 'atom' THEN 1 WHEN 'lexicon' THEN 2 ELSE 3 END AS section,
              COALESCE((SELECT status FROM phrase_progress WHERE user_id = ? AND phrase_id = p.id), 'pick') AS status
       ${activeCatalog()}
     )
-    SELECT cards.*, (SELECT json_group_array(json_array(mechanism, display_order))
-                     FROM phrase_mechanisms WHERE phrase_id = cards.id) AS mechanisms_json
+    SELECT cards.*, ${mechanisms} AS mechanisms_json
     FROM cards
     ${where}
     ORDER BY section, analysis_rank, id LIMIT ?
   `).bind(subject, ...values, limit + 1).all<CatalogRow>();
-  const entries = results.slice(0, limit).flatMap(row => mapCatalogRows([row]).map(({ id, ...card }) => ({
-    phraseId: id, ...card, category: row.status === "pick" ? "unsaved" : vocabularyCategoryFromStatus(row.status),
+  const entries = results.slice(0, limit).flatMap(row => mapCatalogRows([row]).map(({ id, analysis, ...card }) => ({
+    phraseId: id, ...card, analysis: toolAnalysis(analysis),
+    category: row.status === "pick" ? "unsaved" : vocabularyCategoryFromStatus(row.status),
   })));
   const last = results[limit - 1];
   const nextCursor = results.length > limit
@@ -113,11 +135,15 @@ async function listCatalog(db: D1Database, subject: string, input: ListInput) {
 }
 
 export function catalogTools({ db, user: { subject } }: Pick<ToolContext, "db" | "user">) {
+  const { connectedSpeech } = languages[learningLanguage()];
   return [defineTool({
     name: "list_catalog",
-    description: "Browse the active Connected Speech catalog with pronunciation details and your saved status. Pass query to search by words, pattern or IPA. Use phraseId with add_catalog_phrase to save a card.",
+    description: (connectedSpeech
+      ? "Browse the active Connected Speech catalog with pronunciation details and your saved status. Pass query to search by words, pattern or IPA."
+      : "Browse the phrase catalog with your saved status. Pass query to search by phrase text.")
+      + " Use phraseId with add_catalog_phrase to save a card.",
     annotations: { readOnlyHint: true, openWorldHint: false },
-    inputSchema: listing,
+    inputSchema: connectedSpeech ? listing : plainListing,
     run: input => listCatalog(db, subject, input),
   }), defineTool({
     name: "add_catalog_phrase",

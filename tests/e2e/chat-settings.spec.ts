@@ -110,7 +110,7 @@ test("guest and demo sessions never load private chat settings", async ({ page }
   expect(requests).toEqual([]);
 });
 
-test("typing B2 and toggling while B1 is saving preserves focus and both choices", async ({ page }) => {
+test("returning to Settings while B1 is saving preserves keyboard focus, B2 and the toggle", async ({ page }) => {
   await signedIn(page);
   const settings = { mixEnglish: true, englishLevel: null };
   let release!: () => void;
@@ -135,10 +135,12 @@ test("typing B2 and toggling while B1 is saving preserves focus and both choices
     await expect(level).toHaveValue("B2");
     await page.getByRole("switch", { name: "Mix in English words" }).press("Space");
     await expect.poll(() => patches.length).toBe(1);
+    await page.locator("main").getByRole("link", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/settings\?section=chat$/);
   } finally {
     release();
   }
-  await expect(page.locator("output.settings-saved")).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
   expect(patches).toEqual([{ englishLevel: "B1" }, { englishLevel: "B2", mixEnglish: false }]);
   expect(settings).toEqual({ englishLevel: "B2", mixEnglish: false });
 });

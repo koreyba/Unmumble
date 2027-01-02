@@ -10,6 +10,7 @@ class AccountChanged extends Error {}
 async function requestSettings(accountId: string, patch?: Partial<ChatCustomization>) {
   const response = await fetch("/api/settings/chat", patch ? {
     method: "PATCH",
+    keepalive: true,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ accountId, patch }),
   } : { cache: "no-store" });
@@ -22,6 +23,7 @@ async function requestSettings(accountId: string, patch?: Partial<ChatCustomizat
 
 export function ChatSettings({ accountId }: Readonly<{ accountId: string }>) {
   const t = useTranslate();
+  const destination = useRef<string | null>(null);
   const pending = useRef<Partial<ChatCustomization> | null>(null);
   const [settings, setSettings] = useState<ChatCustomization>();
   const [status, setStatus] = useState<"loading" | "ready" | "saving" | "saved" | "loadError" | "saveError">("loading");
@@ -35,6 +37,27 @@ export function ChatSettings({ accountId }: Readonly<{ accountId: string }>) {
     }).catch(() => { if (active) setStatus("loadError"); });
     return () => { active = false; };
   }, [accountId]);
+
+  // Same-tab links unload this page. Wait for the last queued PATCH before leaving.
+  useEffect(() => {
+    if (status !== "saving") return;
+    function deferLink(event: MouseEvent) {
+      if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const link = event.target instanceof Element && event.target.closest("a[href]");
+      if (!(link instanceof HTMLAnchorElement) || link.origin !== location.origin || link.target || link.hasAttribute("download")) return;
+      event.preventDefault();
+      destination.current = link.href;
+    }
+    function warnIfQueued(event: BeforeUnloadEvent) {
+      if (pending.current && Object.keys(pending.current).length) event.preventDefault();
+    }
+    document.addEventListener("click", deferLink);
+    window.addEventListener("beforeunload", warnIfQueued);
+    return () => {
+      document.removeEventListener("click", deferLink);
+      window.removeEventListener("beforeunload", warnIfQueued);
+    };
+  }, [status]);
 
   async function save(patch: Partial<ChatCustomization>) {
     if (!settings) return;
@@ -61,8 +84,10 @@ export function ChatSettings({ accountId }: Readonly<{ accountId: string }>) {
       } while (Object.keys(next).length);
       setSettings(confirmed);
       setStatus("saved");
+      if (destination.current) window.location.assign(destination.current);
     } catch (reason) {
       if (reason instanceof AccountChanged) {
+        pending.current = null;
         setSettings(undefined);
         setStatus("loadError");
         window.location.reload();
@@ -71,6 +96,7 @@ export function ChatSettings({ accountId }: Readonly<{ accountId: string }>) {
       setSettings(confirmed);
       setStatus("saveError");
     } finally {
+      destination.current = null;
       pending.current = null;
     }
   }

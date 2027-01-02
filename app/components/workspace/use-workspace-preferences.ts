@@ -1,6 +1,6 @@
 import { languageKey } from "@/lib/learning-language";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { catalogSortOptions, practiceSortOptions, practiceTabs, type PhraseSort, type PhraseStatus, type Surface } from "./model";
+import { catalogSortOptions, isPracticeTab, practiceSortOptions, practiceTabs, type PhraseSort, type PhraseStatus, type Surface } from "./model";
 import { readMigratedStorage, writeMigratedStorage } from "@/lib/browser-storage";
 import { isPracticeTimeBucket, type PracticeTimeBucket } from "@/lib/practice-time-groups";
 
@@ -73,25 +73,28 @@ export function useWorkspacePreferences(surface: Surface, tour: boolean) {
     setReviewOpen(nextTab === "review");
     if (nextTab !== "review") setActiveTab(nextTab);
     setTabResolved(true);
-    if (tour) return;
+    if (tour || surface !== "practice" || nextTab === "pick") return;
+    // Keep an existing deep link in sync without adding a URL parameter on normal visits.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("tab") && url.searchParams.get("tab") !== nextTab) {
+      url.searchParams.set("tab", nextTab);
+      window.history.replaceState(window.history.state, "", url);
+    }
     try {
       window.sessionStorage.setItem(PRACTICE_TAB_STORAGE_KEY, nextTab);
     } catch {
       // The selection still works in memory when browser storage is disabled.
     }
-  }, [tour]);
+  }, [surface, tour]);
 
   const restorePractice = useCallback(() => {
     try {
-      // Progress links open a specific tab without overwriting the learner's preference.
+      // Deep links and course switches take precedence without replacing the saved tab.
       const tab = new URLSearchParams(location.search).get("tab");
-      const stored = tab === "review" || practiceTabs.some(({ id }) => id === tab)
-        ? tab : window.sessionStorage.getItem(PRACTICE_TAB_STORAGE_KEY);
-      if (stored === "review") {
-        setReviewOpen(true);
-      } else {
-        const previous = practiceTabs.find(({ id }) => id === stored);
-        if (previous) setActiveTab(previous.id);
+      const stored = isPracticeTab(tab) ? tab : window.sessionStorage.getItem(PRACTICE_TAB_STORAGE_KEY);
+      if (isPracticeTab(stored)) {
+        setReviewOpen(stored === "review");
+        if (stored !== "review") setActiveTab(stored);
       }
     } catch {
       // A new visit starts on Learning Now, even when that queue is empty.
@@ -141,8 +144,11 @@ export function useWorkspacePreferences(surface: Surface, tour: boolean) {
     }
   }, [phraseSort]);
 
+  const tab = reviewOpen ? "review" : activeTab;
+  const practiceTab = surface === "practice" && tabResolved && !tour && tab !== "pick" ? tab : undefined;
+
   return {
-    activeTab, reviewOpen, selectTab, tabResolved, restorePractice, defaultSort, phraseSort, setPhraseSort,
+    activeTab, reviewOpen, practiceTab, selectTab, tabResolved, restorePractice, defaultSort, phraseSort, setPhraseSort,
     collapsedByTab, collapsedBuckets, toggleTimeBucket, expandTimeBuckets,
   } as const;
 }

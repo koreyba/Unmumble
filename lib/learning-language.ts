@@ -73,7 +73,7 @@ declare global {
   }
 }
 
-export async function selectLanguage(code: LearningLanguage) {
+export async function selectLanguage(code: LearningLanguage, target: string) {
   const prior = storedLanguage();
   window.localStorage.setItem(preference, code);
   try {
@@ -83,9 +83,10 @@ export async function selectLanguage(code: LearningLanguage) {
     throw error;
   }
   pinTab(code);
-  // Reload the public surface in place. Drop course-specific IDs and filters.
-  const path = window.location.pathname.replace(/\/$/, "") || "/";
-  window.location.replace(path === "/" || path === "/library" ? path : "/practice");
+  // A fragment-only navigation can leave the old course mounted. Always
+  // start a fresh document, without adding a switch to the back stack.
+  window.history.replaceState(null, "", target);
+  window.location.reload();
 }
 
 export function languageKey(key: string, language = clientLanguage()) {

@@ -1,7 +1,7 @@
 "use client";
 
 import { LearningLanguage, useCourse } from "./learning-language";
-
+import type { PracticeTabId } from "./workspace/model";
 import { observeNavigationLabels } from "@/lib/navigation-labels";
 import { useTranslate } from "./interface-language";
 import Link from "next/link";
@@ -63,9 +63,11 @@ export function SiteNavigation({
   active,
   account,
   focus,
+  practiceTab,
 }: Readonly<{
   focus?: boolean;
   active: SiteSection;
+  practiceTab?: PracticeTabId;
   account?: ReactNode;
 }>) {
   const t = useTranslate();
@@ -110,7 +112,7 @@ export function SiteNavigation({
               <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
             </svg>
           </button>
-          <LearningLanguage compact />
+          <LearningLanguage compact practiceTab={practiceTab} />
           {account !== undefined ? account : <DefaultAccountWidget active={active} />}
         </div>
       </div>

@@ -1,5 +1,6 @@
+import { practicePath } from "../course-navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { practiceTabs, type Phrase, type PhraseStatus, type Surface } from "./model";
+import { isPracticeTab, practiceTabs, type Phrase, type PhraseStatus, type Surface } from "./model";
 import { finishPendingSave, pendingSave, type PendingSave } from "@/lib/pending-save";
 import { mergeGuestCatalog } from "@/lib/catalog/guest-catalog";
 import type { AccountSessionUser } from "@/lib/client-session";
@@ -93,8 +94,11 @@ export function useWorkspaceData({
         return;
       }
       if (unavailable) setError("preview.saveUnavailable");
-      if (new URLSearchParams(window.location.search).has("signedIn")) {
-        window.history.replaceState(null, "", returnTo);
+      const query = new URLSearchParams(window.location.search);
+      if (query.has("signedIn")) {
+        const tab = query.get("tab");
+        const destination = surface === "practice" && isPracticeTab(tab) ? practicePath(tab) : returnTo;
+        window.history.replaceState(null, "", destination);
       }
       if (save) {
         try {

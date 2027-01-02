@@ -4,6 +4,8 @@ import { useState, useSyncExternalStore } from "react";
 import { clientLanguage, isLearningLanguage, languageCodes, languages, selectLanguage } from "@/lib/learning-language";
 import { useTranslate } from "./interface-language";
 import { LanguagePicker } from "./language-picker";
+import { courseSwitchTarget } from "./course-navigation";
+import type { PracticeTabId } from "./workspace/model";
 
 const options = languageCodes.map(code => ({ code, label: languages[code].name, lang: code }));
 
@@ -21,25 +23,33 @@ export function useCourse() {
   return languages[useLearningCode()];
 }
 
-export function LearningLanguage({ compact = false }: Readonly<{ compact?: boolean }>) {
+export function LearningLanguage({ compact = false, practiceTab }: Readonly<{
+  compact?: boolean;
+  practiceTab?: PracticeTabId;
+}>) {
   const t = useTranslate();
   const [switching, setSwitching] = useState(false);
   const [failed, setFailed] = useState(false);
   const label = t("settings.learningLanguage");
   const code = useBrowserLearningCode();
+  if (!code) return null;
+  const target = courseSwitchTarget(window.location, practiceTab);
+  if (!target) return null;
+  const choices = target === "/library" ? options.filter(item => languages[item.code].catalog) : options;
+  if (choices.length < 2) return null;
   const field = (
     <LanguagePicker
-      options={options}
+      options={choices}
       compact={compact}
       label={label}
       describedBy={compact ? undefined : "study-hint"}
-      value={code ?? "en"}
-      disabled={!code || switching}
+      value={code}
+      disabled={switching}
       onSelect={async next => {
         if (!isLearningLanguage(next) || code === next) return;
         setFailed(false);
         setSwitching(true);
-        try { await selectLanguage(next); }
+        try { await selectLanguage(next, target); }
         catch {
           setSwitching(false);
           setFailed(true);

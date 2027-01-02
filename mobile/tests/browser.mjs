@@ -149,6 +149,19 @@ test("the native study preference follows explicit switches and rolls back on a 
   assert.deepEqual(await page.evaluate(() => window.studyChanges), ["de", "en", "de"]);
 });
 
+test("switching courses in Android notification settings keeps the current section", async t => {
+  const page = await reminderPhone(t);
+  const url = "https://localhost/settings?section=notifications";
+  await page.goto(url);
+  const field = page.getByRole("combobox", { name: "Learning language" });
+  await field.tap();
+  await page.getByRole("option", { name: "Deutsch DE" }).tap();
+  await page.locator('.course-switch [value="de"][role=combobox]').waitFor();
+  await page.getByRole("switch", { name: "Word review reminder" }).waitFor();
+  assert.equal(page.url(), url);
+  assert.deepEqual(await page.evaluate(() => window.saves), []);
+});
+
 test("Android notification settings save a local time without opting in and disable in one tap", async t => {
   const page = await reminderPhone(t);
   await page.goto("https://localhost/settings");

@@ -49,7 +49,11 @@ independent of how many phrases appear on the home page.
 The links pin the current study language. Loading home reads no catalog rows.
 Guests and members share the same header switch. English is the default
 regardless of interface language. The browser remembers an explicit choice
-across sign-in and sign-out. Switching on Home or Library keeps the page open.
+across sign-in and sign-out. The header and Settings use
+`courseSwitchTarget` to decide whether the page supports a switch and what
+to reopen. Practice carries the visible tab even when the new list is empty.
+Chat opens the other course’s own history. Single videos, listening links,
+pending saves, tours and unrelated pages have no switch.
 The public catalog and previews follow the selection. Saving still requires
 sign-in, and existing tabs retain their course and pending saves.
 

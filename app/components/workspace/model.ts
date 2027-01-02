@@ -28,6 +28,10 @@ export const reviewTab: { id: "review"; label: string; hint: string } = {
   hint: "practice.reviewHint",
 };
 
+export function isPracticeTab(tab: string | null): tab is PracticeTabId {
+  return tab === reviewTab.id || practiceTabs.some(({ id }) => id === tab);
+}
+
 export const practiceSortOptions: Array<{ value: PhraseSort; label: string }> = [
   { value: "added_desc", label: "sort.newest" },
   { value: "added_asc", label: "sort.oldest" },

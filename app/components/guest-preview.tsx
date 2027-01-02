@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { clientLanguage, type LearningLanguage } from "@/lib/learning-language";
 import { guestExamples } from "@/lib/review-examples";
-import { saveReturnTo, type PendingSave } from "@/lib/pending-save";
+import type { PendingSave } from "@/lib/pending-save";
 import { useTranslate } from "./interface-language";
 import { GuestSignInCard } from "./guest-sign-in-card";
 import { MoreIcon, PlayIcon } from "./ui";
@@ -79,14 +79,12 @@ function VideoSample() {
   );
 }
 
-type PreviewProps = { pending: PendingSave | null } & (
+type PreviewProps = { pending: PendingSave | null; returnTo: string } & (
   | { tab: PracticeTabId; speech: Speech }
   | { tab: "videos"; speech?: never }
 );
 
-export function GuestPreview({ tab, pending, speech }: Readonly<PreviewProps>) {
-  const destination = tab === "videos" ? "/videos" : "/practice";
-  const target = pending ? saveReturnTo(pending) : destination;
+export function GuestPreview({ tab, pending, speech, returnTo }: Readonly<PreviewProps>) {
   const selection = pending && ("text" in pending.payload ? pending.payload.text : pending.payload.originQuery);
 
   let sample;
@@ -97,7 +95,7 @@ export function GuestPreview({ tab, pending, speech }: Readonly<PreviewProps>) {
   return (
     <div className="guest-preview" data-preview={tab}>
       <div className="guest-preview__sample" aria-hidden={tab === "videos" || undefined} inert={tab === "videos"}>{sample}</div>
-      <GuestSignInCard section={tab} returnTo={target} selection={selection ?? undefined} />
+      <GuestSignInCard section={tab} returnTo={returnTo} selection={selection ?? undefined} />
     </div>
   );
 }

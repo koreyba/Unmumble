@@ -183,6 +183,7 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
     <>
       <SiteNavigation
         active={surface}
+        practiceTab={preferences.practiceTab}
         focus={focus}
         account={!viewer ? (
           <GuestSignInLink returnTo={returnTo} />

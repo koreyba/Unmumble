@@ -8,7 +8,7 @@ import { useBrowserLearningCode, useLearningCode } from "./learning-language";
 import { useTranslate } from "./interface-language";
 import { ButtonLink, ChevronRightIcon, ChromeIcon, PlayIcon } from "./ui";
 import { listenHref } from "./focus-view";
-import { InstallApp } from "./install-app";
+import { HomeApps } from "./home-apps";
 import { Listener } from "./listener";
 import { SiteNavigation } from "./site-navigation";
 
@@ -55,7 +55,7 @@ export function HomeFocus({ children }: Readonly<{ children?: ReactNode }>) {
                   <span>{t("home.chrome")}</span>
                 </ButtonLink>
               </EnglishHomeContent>
-              <InstallApp />
+              {!import.meta.env.MOBILE_CHANNEL && <HomeApps />}
             </div>
           </div>
           <Listener />

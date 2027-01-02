@@ -252,6 +252,23 @@ beforehand, run `node scripts/prepare-tinyasr.mjs`. The [catalog](lib/dictation/
 pins the assets and [credits](public/tinyasr/v10/credits.txt) list their licenses.
 See the [deployment guide](docs/ai/deployment/2026-12-29-feature-chat-dictation.md).
 
+## Mobile app signups
+
+The website links Android testers to [the beta guide](https://unmumble.online/beta).
+Guests can also request one email when the iOS app launches. Apply
+[`0050_ios_waitlist.sql`](drizzle/0050_ios_waitlist.sql) before deploying the Worker.
+`POST /api/ios-waitlist` stores the address, interface language and first signup
+time in D1. Repeated submissions keep the original row. No email is sent at signup.
+
+Run `SELECT COUNT(*) FROM ios_waitlist;` in the target database to count distinct
+submitted addresses. Addresses are unverified and independent of user accounts.
+The [Worker tests](tests/worker/ios-waitlist.test.ts) cover deduplication and
+validation. The [browser tests](tests/e2e/ios-waitlist.spec.ts) cover the form.
+
+The [Google Play](https://commons.wikimedia.org/wiki/File:Google_Play_2022_icon.svg)
+and [Apple](https://commons.wikimedia.org/wiki/File:Apple_logo_black.svg) icons
+come from Wikimedia Commons.
+
 ## Beta feedback
 
 Every application page and the standalone trainer load the small Feedback

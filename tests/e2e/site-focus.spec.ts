@@ -138,14 +138,51 @@ test("only the Settings account panel shows the email and sign-out action", asyn
   }
 });
 
-test("the web app identifies itself on this origin and offers installation only on mobile", async ({ page, isMobile }) => {
-  for (const path of ["/", "/settings"]) {
+test("the homepage aligns the app links under Library and MCP with or without the extension", async ({ page, isMobile }) => {
+  await page.goto("/");
+  const actions = page.locator(".home-actions");
+  for (const width of [375, 640, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(actions.getByText("Connect MCP", { exact: true })).toBeVisible();
+    await expect(actions.locator(".home-extension-cta")).toBeVisible({ visible: !isMobile && width > 760 });
+    const [library, mcp, extension, android, ios] = await actions.locator(".ui-button, .home-apps > a, .home-apps > button")
+      .evaluateAll(elements => elements.map(el => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return { center: x + width / 2, y, width, height };
+      }));
+    for (const button of [mcp, extension].filter(box => box.width)) {
+      expect(button.y).toBe(library.y);
+      expect(button.height).toBe(library.height);
+      expect(Math.abs(button.width - library.width)).toBeLessThan(1);
+    }
+    expect(Math.abs(library.center - android.center)).toBeLessThan(1);
+    expect(Math.abs(mcp.center - ios.center)).toBeLessThan(1);
+  }
+});
+
+test("the homepage links to the Android beta without offering web app installation", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
+  await expect(page.locator("[data-install]")).toHaveCount(0);
+  const beta = page.locator(".home-actions").getByRole("link", { name: "Android coming soon Join beta" });
+  await expect(beta).toBeVisible();
+  await expect(beta).toHaveAttribute("href", "/beta");
+  await beta.click();
+  await expect(page).toHaveURL("/beta");
+  await expect(page.getByRole("heading", { name: "Test Unmumble on Android" })).toBeVisible();
+});
+
+test("Settings and the trainer keep web app support without inviting users to install it", async ({ page }) => {
+  await page.route("https://youglish.com/**", route => route.abort());
+  for (const path of ["/settings", "/integrations", "/trainer?phrase=did+you"]) {
     await page.goto(path);
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
-    const install = page.locator("button.install-app");
-    await expect(install).toHaveCount(1);
-    if (isMobile) await expect(install).toHaveAccessibleName("Install on Android");
-    await expect(install).toBeVisible({ visible: isMobile });
+    await expect(page.locator("[data-install], #install-help")).toHaveCount(0);
+    expect(await page.evaluate(() => {
+      const event = new Event("beforeinstallprompt", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    })).toBe(true);
   }
   const response = await page.request.get("/manifest.webmanifest");
   expect(response.ok()).toBe(true);

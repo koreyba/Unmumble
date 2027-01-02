@@ -98,6 +98,13 @@ test("guest allowlist accepts feedback submissions without requiring an account"
   assert.equal(isPublicGuestRequest(request("/api/feedback", "GET")), false);
 });
 
+test("guests can submit the iOS waitlist form but cannot read the list", () => {
+  assert.equal(isPublicGuestRequest(request("/api/ios-waitlist", "POST")), true);
+  for (const method of ["GET", "HEAD", "DELETE", "PUT"]) {
+    assert.equal(isPublicGuestRequest(request("/api/ios-waitlist", method)), false);
+  }
+});
+
 test("login redirect is fixed to the public home marker and cannot become an open redirect", () => {
   assert.equal(
     guestLoginRedirect(request("/login?returnTo=https%3A%2F%2Fevil.example")).toString(),

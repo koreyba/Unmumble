@@ -23,7 +23,7 @@ function clientIdentity(request: Request) {
   return hostname === "localhost" || hostname === "127.0.0.1" ? "local-development" : "";
 }
 
-async function hashedClientKey(identity: string) {
+async function hashedClientKey(identity: string, prefix: string) {
   const digest = await crypto.subtle.digest(
     "SHA-256",
     new TextEncoder().encode(identity),
@@ -32,12 +32,21 @@ async function hashedClientKey(identity: string) {
     new Uint8Array(digest),
     (byte) => byte.toString(16).padStart(2, "0"),
   ).join("");
-  return `feedback:client:${hex}`;
+  return `${prefix}:client:${hex}`;
 }
 
-export async function enforceFeedbackRateLimit(
+export function enforceFeedbackRateLimit(request: Request, bindings: FeedbackRateLimitBindings) {
+  return enforceFormRateLimit(request, bindings, "feedback");
+}
+
+export function enforceWaitlistRateLimit(request: Request, bindings: FeedbackRateLimitBindings) {
+  return enforceFormRateLimit(request, bindings, "ios-waitlist");
+}
+
+async function enforceFormRateLimit(
   request: Request,
   bindings: FeedbackRateLimitBindings,
+  prefix: string,
 ): Promise<FeedbackRateLimitResult> {
   const identity = clientIdentity(request);
   if (!identity || !bindings.clientLimiter || !bindings.edgeAggregateLimiter) {
@@ -46,12 +55,12 @@ export async function enforceFeedbackRateLimit(
 
   try {
     const clientOutcome = await bindings.clientLimiter.limit({
-      key: await hashedClientKey(identity),
+      key: await hashedClientKey(identity, prefix),
     });
     if (!clientOutcome.success) return { ok: false, status: 429 };
 
     const aggregateOutcome = await bindings.edgeAggregateLimiter.limit({
-      key: "feedback:edge-aggregate",
+      key: `${prefix}:edge-aggregate`,
     });
     return aggregateOutcome.success
       ? { ok: true }

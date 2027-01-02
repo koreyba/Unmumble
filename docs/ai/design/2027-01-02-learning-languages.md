@@ -24,18 +24,19 @@ belong to a course.
   English keys stay at the root. Other courses use their own key in that
   document. A single JSON patch preserves concurrent updates to other fields
   and courses. Generation reads the preference in the existing user join.
-- Migration 0050 defaults old data to English. Phrases and chats carry the code.
-  Dependents inherit it through their parent. Videos use the existing provider
-  language. Small progress aggregates have composite primary keys. Phrase
-  matching indexes a virtual folded key. Avoid duplicating users or histories.
-- Migration 0051 adds twelve shared German presets. The partial index on
-  language and folded text supports listing and lookup without indexing
-  private cards twice. Only saved cards require per-learner state.
-- Migration and Worker rollout must be coordinated because the old write
-  conflict targets change. The language branch uses a separate disposable D1.
-  Remove that binding and database after the preview is retired. Follow the
-  [cutover and recovery plan](../deployment/2027-01-02-learning-languages.md)
-  before upgrading production or shared preview.
+- Migration 0051 adds English defaults and temporary lookup indexes.
+  Phrases and chats carry the language. Dependents inherit it from their
+  parent. Videos use their existing provider language. English writes use
+  guarded upserts compatible with both key layouts.
+- Migration 0052 replaces the temporary indexes, scopes the unique keys
+  and adds twelve shared German presets. Only the small progress aggregates
+  are rebuilt. Each learner keeps one account and one activity history.
+- The server evaluates `STUDY_<CODE>` for each additional course. The
+  existing session response lists available languages for this account or
+  guest. Older responses imply English only. The Worker also enforces access
+  on every course request including chat bodies and MCP. A disabled course
+  stays separate even when a client resumes an old draft.
+  Follow the [rollout plan](../deployment/2027-01-02-learning-languages.md).
 
 ## Shared controls and pronunciation
 

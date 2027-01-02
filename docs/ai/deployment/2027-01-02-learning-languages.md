@@ -1,75 +1,85 @@
 ---
 phase: deployment
 title: Learning languages rollout
-description: Coordinate Worker and D1 changes for migrations 0050 and 0051
+description: Keep the English Worker usable throughout the D1 transition
 ---
 
-# Learning languages rollout
+# Release 1 · English compatibility
 
-**Keep the previous Worker off the migrated database.** The baseline is
-`main` at `3ce24db` with [0049](../../../drizzle/0049_chat_customization.sql)
-applied and `users.chat_customization` present. In local SQLite tests, SQL from
-both `d370ba6` and `3ce24db` prepared successfully on that schema.
-[0050](../../../drizzle/0050_learning_languages.sql) broke the old video, goal,
-league join and award upserts. After [0051](../../../drizzle/0051_german_phrases.sql)
-the old catalog query returned 152 cards, mixing English and German.
-With both leagues populated, the old name-sharing update changed both courses.
+Use the release 1 checkout for the first migration. A push to main can publish
+the Worker and signed mobile assets. Production migrations are manual. The
+deploy script needs D1 read access for its schema check. Keep other deployments
+on hold during each change and record the serving version after each release.
 
-## Preview
-
-The [deploy script](../../../scripts/deploy-worker.mjs) isolates only
-`deploy:branch-preview` on `feat/learning-languages` in
-`unmumble-pr-learning-languages`. For named preview and other branches the deploy script
-first checks for the new column on `progress_settings` in `unmumble-preview-db`.
-A missing column or failed check stops the deployment before any migration.
-To upgrade shared preview, pause uploads, block old versions including
-immutable URLs and drain pending writes. Apply the migrations manually with
-`wrangler.preview.jsonc` under maintenance. Automatic migrations resume on
-the upgraded schema. Alternatively keep the old database at 0049 and
-configure a separate D1 for all newer builds.
-Verify migration and deployment use the same binding. Resume only compatible
-builds. If the isolated PR database already ran the two course migrations
-under earlier filenames, reconcile its migration history with the schema
-before uploading. Reapplying the SQL would duplicate columns and presets.
-Retire the PR binding and disposable database when testing ends.
-
-## Production cutover
-
-1. Rehearse on isolated data through 0049. Record the current Worker version,
-   candidate commit and D1 ID from [production config](../../../wrangler.production.jsonc).
-   Verify the build and hold automatic deployments and mobile updates before
-   merging. The production deploy script leaves migrations to the operator.
-2. Before migrating, put an independent maintenance gate on both
-   `unmumble.online` and the production `workers.dev` hostname. Verify external
-   requests including `/api/phrases` and `/mcp` receive 503. Drain streams and
-   background writes. If either host can still serve the old Worker, stop.
-3. Record a restorable D1 recovery point after draining. Capture row counts
-   for `progress_settings`, `progress_awards`, `progress_playback_days`,
-   `progress_chat_start`, `progress_chat_words` and the English catalog.
-   Verify the target is `unmumble-prod-db` with 0049 applied. Proceed with
-   `apply` only if the list shows exactly 0050 and 0051 pending.
+1. Rehearse on an isolated database through 0050. Confirm the production DB
+   binding is `unmumble-prod-db`, take a D1 recovery point and check the migration
+   list. Only [0051](../../../drizzle/0051_learning_languages.sql) should be pending.
+   Stop if the list includes 0052 or any unrelated migration.
 
    ```sh
    npx wrangler d1 migrations list DB --remote --config wrangler.production.jsonc
    npx wrangler d1 migrations apply DB --remote --config wrangler.production.jsonc
    ```
 
-4. Verify both migrations are recorded, `PRAGMA foreign_key_check` returns no
-   rows and the five counts match under `learning_language = 'en'`. Deploy the
-   verified commit through the guarded production release with the gate closed.
-5. Through operator-only access verify the active version and binding.
-   Check the unchanged English catalog by omitting `study` and 12 German
-   cards with `?study=de`. With a disposable account, save `Gift` and the same
-   video in both courses. Change one goal, rate one card and verify the other
-   course stays unchanged after reload. Reopen traffic only after these checks.
+2. Check the existing Worker before merging. Existing rows default to English.
+   Previous keys and indexes still exist. Save a video twice and change a
+   daily goal. Compare the English catalog and progress with the baseline.
+3. Merge only the compatibility PR. After deployment verify the same operations,
+   a chat turn, playback, awards and name sharing on an English test account.
+   Requests without a course and with `?study=en` should agree. A delayed
+   `?study=de` write must receive 503 and leave English untouched.
+4. Save the verified Worker version and its asset bundle as the rollback
+   target for release 2. Wait for old requests and background work to drain.
+   Check every hostname and scheduled writer before changing any unique keys.
 
-## Recovery
+**Recovery.** While D1 is at 0051 the previous Worker can still run. Leave
+the new columns in place. Once 0052 is applied the earliest safe rollback
+is the verified release 1 Worker. Keep the database and all subsequent writes.
+An older Worker can fail to save goals or videos and update both leagues.
 
-Keep the gate closed on failure. Before admitting real writes, if all changes
-since the recovery point are disposable, restore that point and the previous
-Worker together. Verify schema 0049 and English reads and writes before reopening.
+Both previews use the shared `unmumble-preview-db`. Once it has the final
+keys, use this release or newer for any writes. Older immutable URLs must
+be retired. The migration tests cover the intermediate schema.
 
-After real writes in either course, close the gate again and preserve the
-current database. Deploy a compatible fix forward. Restoring 0049 would discard
-new English activity as well as German records. If recovery requires a restore,
-rehearse reconciliation on a separate copy and verify both courses before cutover.
+# Release 2 · German availability
+
+1. Confirm the verified release 1 Worker is the oldest version still serving
+   requests. Rehearse the transition and rollback on isolated data.
+   Take another D1 recovery point. Record English counts for phrases, videos,
+   chats, goals, awards, playback days, chat totals and daily chat words.
+2. Use this checkout and the commands above. Only
+   [0052](../../../drizzle/0052_german_phrases.sql) should be pending.
+   It replaces the keys, removes temporary lookup indexes and seeds twelve
+   German phrases. The deploy script probes the final index before deploying.
+   It never applies a production migration automatically.
+3. With release 1 still serving, verify the English counts, a clean
+   `PRAGMA foreign_key_check`, goal changes and repeat video saves.
+   The English catalog should be unchanged. Check that the environment
+   has no existing `STUDY_DE` override before deploying release 2.
+4. After release 1 lands on main, retarget the second PR to main. Check that
+   0052 is its only added SQL migration. Merge and verify the serving Worker
+   and signed assets before enabling German.
+
+## Server switch
+
+Set the Worker variable `STUDY_DE` on the intended environment. A variable
+change publishes a new configuration. The production workflow keeps
+environment variables. Preview sets it to `all` for testing.
+
+| Value | Eligible learners |
+| --- | --- |
+| Missing, `off` or unrecognized | English only |
+| `owner` | Only the signed-in owner matching `BILLING_ADMIN_ID_SHA256` can use German |
+| `all` | Everyone can select German, with normal guest restrictions |
+
+Start with `owner`. Check the session and catalog with and without a login.
+On the owner account, save **Gift** and one video in both courses. Change an
+English goal and verify German progress is unchanged. Check an existing mobile
+client without a language selector. Set `all` after the checks pass.
+
+**Recovery.** Set `off` first. Explicit German requests must fail closed,
+including delayed mobile writes. Existing data remains stored. If a code
+rollback is needed, deploy the recorded release 1 Worker with its matching
+assets and keep D1 at 0052. Re-enable German only on release 2 or later.
+Verify the saved word, video and goal in each course after reopening.
+Restoring an earlier database after real traffic would discard new activity.

@@ -59,7 +59,7 @@ const publicLoginReturnPaths = new Set([
 
 export function isPublicGuestRequest(request: Request) {
   const pathname = new URL(request.url).pathname;
-  if (request.method === "POST" && pathname === "/api/feedback") return true;
+  if (request.method === "POST") return pathname === "/api/feedback" || pathname === "/api/ios-waitlist";
   if (request.method !== "GET" && request.method !== "HEAD") return false;
   if (
     pathname === "/"

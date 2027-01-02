@@ -191,7 +191,7 @@ body:has(.site-navigation[data-focus]) .page-shell.preferences {
   .settings-section input { min-height: 48px; font-size: 18px; }
 
   /* Languages */
-  .settings-line:not(.install-settings) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .settings-line { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .settings-line + .settings-line, h2 + .settings-line { margin-top: 20px; }
   .native-language-field { grid-template-columns: minmax(0, 1fr); max-width: none; margin: 0; gap: 7px; }
   .language-picker label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -323,11 +323,10 @@ body:has(.site-navigation[data-focus]) .page-shell.preferences {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       column-gap: var(--inset);
-      h2, .install-settings { grid-column: 1 / -1; }
+      h2 { grid-column: 1 / -1; }
       .settings-guide { border: none; }
     }
   }
-  .install-settings { margin-top: 12px; }
   .settings-guide { padding-block: 14px; gap: 16px; }
   .settings-guide strong { display: block; margin-bottom: 4px; }
   .settings-guide span span { display: block; }

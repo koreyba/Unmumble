@@ -1,5 +1,4 @@
 import { clientLanguage, languages } from "@/lib/learning-language";
-import { InstallSettings } from "@/app/components/install-app";
 import { listenHref } from "@/app/components/focus-view";
 import { AppsIcon, ButtonLink, Card, ChevronRightIcon, PlayIcon } from "@/app/components/ui";
 import { useTranslate } from "@/app/components/interface-language";
@@ -9,7 +8,6 @@ export function SettingsTools({ signedIn }: Readonly<{ signedIn: boolean }>) {
   return (
     <Card as="section" aria-labelledby="tools-heading" className="settings-tools">
       <h2 id="tools-heading"><AppsIcon />{t("settings.tools")}</h2>
-      <InstallSettings />
       <a className="settings-guide" href="/extension" aria-labelledby="extension-label" aria-describedby="extension-description">
         <span>
           <strong id="extension-label">{t("home.chrome")}</strong>

@@ -19,6 +19,7 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
     pendingSaveItem, viewer, videos, progress, loading, busy, error, notice,
     canUndo, selectVideo, removeVideo, undoRemove,
   } = useSavedVideos(focus);
+  const returnTo = pendingSaveItem ? saveReturnTo(pendingSaveItem) : "/videos";
 
   return (
     <>
@@ -26,7 +27,7 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
         active="videos"
         focus={focus}
         account={!viewer ? (
-          <GuestSignInLink returnTo={pendingSaveItem ? saveReturnTo(pendingSaveItem) : "/videos"} />
+          <GuestSignInLink returnTo={returnTo} />
         ) : (
           <SignedInSiteAccount />
         )}
@@ -63,7 +64,7 @@ export default function VideosPage({ searchParams }: ViewPageProps) {
           </div>
 
           {!viewer && !loading ? (
-            <GuestPreview tab="videos" pending={pendingSaveItem} />
+            <GuestPreview tab="videos" pending={pendingSaveItem} returnTo={returnTo} />
           ) : (
             <SavedVideoGrid
               viewerId={viewer?.id}

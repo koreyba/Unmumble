@@ -172,7 +172,7 @@ test("chat selection actions reuse DeepL and vocabulary APIs without a new provi
   const source = await readFile(selectionActionsUrl, "utf8");
   assert.match(source, /role="toolbar"/);
   assert.match(source, /renderSelectionToolbar\(toolbar\.current/);
-  assert.match(source, /listenHref\(text\)/);
+  assert.match(source, /listenHref\(text, clientLanguage\(\)\)/);
   assert.match(source, /Selected phrase/);
   assert.match(source, /"Word"/);
   assert.match(source, /"\/api\/translate"/);

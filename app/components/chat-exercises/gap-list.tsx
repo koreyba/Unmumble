@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import type { ReactNode } from "react";
 import { useTranslate } from "../interface-language";
 import { CheckIcon } from "../ui";
@@ -16,7 +17,7 @@ export function GapList({ rows, renderField, renderBelow }: TemplateProps & {
           <li key={row.index}>
             <span className="exercise-index" aria-hidden="true" data-mark={row.mark}>{row.index + 1}</span>
             <div className="exercise-line">
-              <span className="exercise-sentence" lang="en">{before}{renderField(row)}{after}</span>
+              <span className="exercise-sentence" lang={clientLanguage()}>{before}{renderField(row)}{after}</span>
               <output data-mark={row.mark}>
                 {row.mark === "yes" && <><CheckIcon size={15} />{t("exercise.correct")}</>}
                 {row.mark === "no" && !row.locked && t("exercise.retry")}

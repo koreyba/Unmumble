@@ -1,3 +1,4 @@
+import { clientLanguage, languages } from "../learning-language.ts";
 import type { UIMessage } from "ai";
 import type { AiChatMeaningMode } from "./contracts.ts";
 import type { AiChatTerminalTelemetry } from "./terminal-telemetry.ts";
@@ -74,6 +75,7 @@ export function prepareAiChatMessageRequest(
   options: { messages: readonly AiChatUiMessage[] },
   timeZone?: string,
   supportsChatAudio = false,
+  study = clientLanguage(),
 ) {
   let lastUserMessage: AiChatUiMessage | undefined;
   for (let index = options.messages.length - 1; index >= 0; index -= 1) {
@@ -87,7 +89,10 @@ export function prepareAiChatMessageRequest(
     body: {
       clientMessageId: lastUserMessage.id,
       content: aiChatUiMessageText(lastUserMessage),
-      ...(supportsChatAudio ? { supportsChatAudio: true } : {}),
+      // Existing native bridges recognize streamed replies only at the exact
+      // /messages path. Carry the course in this POST body instead of a query.
+      ...(study === "en" ? {} : { study }),
+      ...(languages[study].chatAudio && supportsChatAudio ? { supportsChatAudio: true } : {}),
       ...(timeZone ? { timeZone } : {}),
     },
   };

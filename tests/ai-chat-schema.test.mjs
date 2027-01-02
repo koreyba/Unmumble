@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { getTableName } from "drizzle-orm";
+import { SQLiteSyncDialect } from "drizzle-orm/sqlite-core";
 import { tableConfig, columnMap, indexMap, assertRequiredColumns } from "./helpers/table-config.mjs";
 
 function foreignKeys(config) {
@@ -59,11 +60,13 @@ test("phrase meanings are user-owned and deduplicated per phrase", () => {
 test("AI chats are directly owned by a user and ordered by recent activity", () => {
   const config = tableConfig("aiChats", "ai_chats");
   const columns = columnMap(config);
-  const indexes = indexMap(config);
+  const index = config.indexes.find(entry => entry.config.name === "idx_ai_chats_user_updated").config;
+  const dialect = new SQLiteSyncDialect();
 
   assertRequiredColumns(config, [
     "id",
     "user_id",
+    "learning_language",
     "title",
     "explanation_language",
     "created_at",
@@ -71,10 +74,11 @@ test("AI chats are directly owned by a user and ordered by recent activity", () 
   ]);
   assert.equal(columns.get("id").primary, true);
   assert.equal(columns.get("explanation_language").default, "ru");
-  assert.deepEqual(indexes.get("idx_ai_chats_user_updated"), {
-    columns: ["user_id", "updated_at"],
-    unique: false,
-  });
+  assert.equal(columns.get("learning_language").default, "en");
+  assert.equal(index.unique, false);
+  assert.deepEqual(index.columns.map(column => column.name ?? dialect.sqlToQuery(column).sql), [
+    "user_id", "learning_language", '"ai_chats"."updated_at" DESC', '"ai_chats"."id" DESC',
+  ]);
   assert.deepEqual(foreignKeys(config), [{
     columns: ["user_id"],
     foreignColumns: ["id"],

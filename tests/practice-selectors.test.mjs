@@ -48,3 +48,11 @@ test("Practice keeps word variants, sorts equal timestamps by id and treats lega
   assert.deepEqual(ids(sortedList(phrases, filtered)), ["c", "d"]);
   assert.deepEqual(ids(sortedList(phrases, { ...filtered, selectedMechanisms: new Set(["reduction"]) })), ["c"]);
 });
+
+test("the Library matches German umlauts typed as combining characters", () => {
+  const cards = [{ id: "de-005", text: "Bis später", analysis: { kind: "lexicon", mechanisms: [], pattern: "", ipa: "" } }];
+  for (const form of ["NFC", "NFD"]) {
+    const search = { ...options, activeFormat: "lexicon", catalogSearch: "SPÄTER".normalize(form) };
+    assert.deepEqual(ids(sortedList(cards, search)), ["de-005"]);
+  }
+});

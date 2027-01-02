@@ -1,3 +1,4 @@
+import { clientLanguage } from "../learning-language.ts";
 import { SAMPLE_RATE } from "./audio.ts";
 
 import captureSource from "./capture.js?raw";
@@ -128,7 +129,7 @@ export async function dictateLocally(settings: LocalSpeech, signal: AbortSignal,
         .then(() => {
           if (closed || signal.aborted) return;
           const root = new URL(assetPath, import.meta.env.MOBILE_CHANNEL || location.href).href;
-          engine.postMessage({ ...speechPlan(settings.native, settings.mode), root, maxSamples: SAMPLE_RATE * LOCAL_MAX_SECONDS });
+          engine.postMessage({ ...speechPlan(settings.native, settings.mode, clientLanguage()), root, maxSamples: SAMPLE_RATE * LOCAL_MAX_SECONDS });
         })
         .catch(reject);
     });

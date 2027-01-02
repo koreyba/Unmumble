@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AiChatRefreshOptions } from "@/app/components/use-ai-chat-turn-controller";
 import type { AiChatClientDetail, AiChatClientSummary } from "@/lib/ai-chat/client";
@@ -24,8 +25,13 @@ function selectedChatIdFromUrl() {
 
 export function updateChatUrl(chatId: string, mode: Exclude<HistoryMode, "none">) {
   const url = new URL(window.location.href);
-  if (chatId) url.searchParams.set("chat", chatId);
-  else url.searchParams.delete("chat");
+  if (chatId) {
+    url.searchParams.set("chat", chatId);
+    url.searchParams.set("study", clientLanguage());
+  } else {
+    url.searchParams.delete("chat");
+    url.searchParams.delete("study");
+  }
   const next = `${url.pathname}${url.search}${url.hash}`;
   if (mode === "push") window.history.pushState({}, "", next);
   else window.history.replaceState({}, "", next);

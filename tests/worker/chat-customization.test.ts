@@ -5,6 +5,7 @@ import { nativeCodes } from "@/lib/dictation/catalog";
 import { catalogForLanguage } from "@/lib/interface-locale";
 import { ensureUser } from "@/lib/auth";
 import { createAiChatRepository } from "@/lib/ai-chat/repository";
+import { withLearningLanguage } from "@/lib/learning-context";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context";
 import { GET, PATCH } from "../../app/api/settings/chat/route";
 import { POST as createChat } from "../../app/api/ai/chats/route";
@@ -17,6 +18,7 @@ const profile = (subject: string) => ({ subject, name: "Alex", email: subject + 
 
 setupD1();
 beforeEach(async () => {
+  await env.DB.prepare("DELETE FROM users WHERE id IN (?, ?)").bind(alice, bob).run();
   await ensureUser(profile(alice), "uk");
   await ensureUser(profile(bob), "fr");
 });
@@ -63,6 +65,31 @@ it("persists a level independently, accepts older switches and clears only the l
   expect(await save({ englishLevel: null })).toEqual({ mixEnglish: false, englishLevel: null });
   expect(await env.DB.prepare("SELECT chat_customization FROM users WHERE id = ?").bind(alice)
     .first<string>("chat_customization")).not.toContain("englishLevel");
+});
+
+it("keeps English and German chat settings isolated for edits, resets and generation", async () => {
+  const repository = createAiChatRepository(env.DB);
+  const en = await repository.createChat(alice);
+  const de = await withLearningLanguage("de", () => repository.createChat(alice));
+  const save = (patch: unknown) => request(alice, { accountId: alice, patch });
+  const settings = async () => (await (await request(alice)).json<{settings: unknown}>()).settings;
+  const english = { mixEnglish: false, englishLevel: "C1" };
+  const german = { mixEnglish: true, englishLevel: "A2" };
+  expect((await save(english)).status).toBe(200);
+  await withLearningLanguage("de", async () => {
+    expect(await settings()).toEqual({ mixEnglish: true, englishLevel: null });
+    expect(await (await save(german)).json()).toEqual({ accountId: alice, settings: german });
+    expect((await repository.getGenerationSettings(alice, de.id))?.customization).toEqual(german);
+    expect((await save({ de: english })).status).toBe(400);
+  });
+  expect(await settings()).toEqual(english);
+  expect((await repository.getGenerationSettings(alice, en.id))?.customization).toEqual(english);
+  await Promise.all([save({ mixEnglish: true }), withLearningLanguage("de", () => save({ englishLevel: null }))]);
+  expect(await settings()).toEqual({ ...english, mixEnglish: true });
+  expect(await withLearningLanguage("de", settings)).toEqual({ mixEnglish: true, englishLevel: null });
+  const stored = await env.DB.prepare("SELECT chat_customization FROM users WHERE id = ?")
+    .bind(alice).first<string>("chat_customization");
+  expect(JSON.parse(stored!)).toEqual({ mixEnglish: true, englishLevel: "C1", de: { mixEnglish: true } });
 });
 
 it("rejects foreign, demo, unauthenticated, stale, oversized and invalid changes", async () => {
@@ -112,6 +139,6 @@ it("uses the account language only for the opening of each new chat", async () =
   expect(next.chat.messages[0].content).toContain("Votre vocabulaire");
   await env.DB.prepare("UPDATE users SET native_language = 'nl' WHERE id = ?").bind(alice).run();
   const dutch = await (await open()).json<{ chat: typeof chat }>();
-  expect(dutch.chat.messages[0].content).toBe("Welke Engelse woorden wil je oefenen?");
+  expect(dutch.chat.messages[0].content).toBe("Welke woorden wil je oefenen?");
   expect(await repository.getGenerationSettings(bob, chat.id)).toBeNull();
 });

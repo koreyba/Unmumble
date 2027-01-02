@@ -1,6 +1,9 @@
+import { learningLanguage, withLearningLanguage } from "../learning-context.ts";
+import { languages } from "../learning-language.ts";
 import { defaultVoice } from "../chat-audio/contract.ts";
 import {
   buildAiChatPrompt,
+  tutorLanguages,
   protectVocabularyOpeningForModel,
 } from "./prompts/vocabulary-practice.ts";
 import {
@@ -125,6 +128,8 @@ export async function prepareAiChatGeneration(
   | { ok: true; stream: ReturnType<typeof startAiChatGeneration> }
   | { ok: false; error: { code: AiChatErrorCode; status: number } }
 > {
+  // Stream completion and cancellation can run in a consumer’s context.
+  const course = learningLanguage();
   const recordOperationalEvent = (event: AiChatOperationalEvent) => {
     try {
       (dependencies.recordOperationalEvent || recordAiChatOperationalEvent)(event);
@@ -246,7 +251,8 @@ export async function prepareAiChatGeneration(
       sharedTools, executor, input.timeZone, omittedExercises ? latestExerciseSource(history) : undefined,
       activity?.onTool,
     );
-    const audio = input.supportsChatAudio && !feedback ? chat.chatVoice ?? defaultVoice : undefined;
+    const audio = input.supportsChatAudio && languages[course].chatAudio && !feedback
+      ? chat.chatVoice ?? defaultVoice : undefined;
     const prompt = dependencies.buildPrompt({
       exerciseFeedback: feedback,
       omittedExercises,
@@ -255,7 +261,7 @@ export async function prepareAiChatGeneration(
       ...(audio ? { audio } : {}),
       targets: practiceContext,
       history: messages.filter(message => message.content.length > 0),
-      currentUserMessage: feedback ? feedbackRequest(turn.user.content, task) : turn.user.content,
+      currentUserMessage: feedback ? feedbackRequest(turn.user.content, task, tutorLanguages[course].name) : turn.user.content,
       listContinuation: listContinuation && listContinuation.tool in tools ? listContinuation : null,
       earlierWrites,
     });
@@ -279,7 +285,7 @@ export async function prepareAiChatGeneration(
         activity,
         abortSignal: input.abortSignal,
         repository: {
-          completePendingAssistant: async (completion) => {
+          completePendingAssistant: completion => withLearningLanguage(course, async () => {
             if (completion.assistantId !== turn.assistant.id) {
               throw new Error("Unexpected assistant completion id.");
             }
@@ -310,8 +316,8 @@ export async function prepareAiChatGeneration(
               ...completion.terminal,
             });
             return true;
-          },
-          failPendingAssistant: async (failure) => {
+          }),
+          failPendingAssistant: failure => withLearningLanguage(course, async () => {
             if (failure.assistantId !== turn.assistant.id) {
               throw new Error("Unexpected assistant failure id.");
             }
@@ -332,7 +338,7 @@ export async function prepareAiChatGeneration(
               promptVersion: prompt.version,
               ...failure.terminal,
             });
-          },
+          }),
         },
       });
       pendingTurn = false;

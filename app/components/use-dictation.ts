@@ -1,5 +1,7 @@
 "use client";
 
+import { studyFetch } from "@/lib/learning-language";
+
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AI_CHAT_MESSAGE_MAX_CHARACTERS } from "@/lib/ai-chat/contracts";
 import { encodeRecording, recordClip, supportsDictation } from "@/lib/dictation/recorder";
@@ -12,7 +14,7 @@ type SendDraft = (draft: ChatDraft) => void;
 async function transcribe(clip: Blob, signal: AbortSignal) {
   const audio = await encodeRecording(clip);
   if (signal.aborted) return;
-  const response = await fetch("/api/ai/dictation", {
+  const response = await studyFetch("/api/ai/dictation", {
     method: "POST", cache: "no-store", credentials: "same-origin", signal,
     headers: { "Content-Type": "application/json" }, body: JSON.stringify({ audio }),
   });

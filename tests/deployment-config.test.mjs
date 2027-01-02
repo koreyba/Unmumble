@@ -49,6 +49,11 @@ test("Unmumble environments have explicit Worker and D1 names", () => {
   );
 });
 
+test("German is opt-in in production and enabled for preview", () => {
+  for (const config of [sourceConfig, productionConfig]) assert.equal(config.vars.STUDY_DE, undefined);
+  for (const config of [sourceConfig.env.preview, previewConfig]) assert.equal(config.vars.STUDY_DE, "all");
+});
+
 test("both Worker targets pin one subscription owner and keep billing disabled by default", () => {
   for (const [source, target] of [[sourceConfig, productionConfig], [sourceConfig.env.preview, previewConfig]]) {
     assert.match(target.vars.BILLING_ADMIN_ID_SHA256, /^[0-9a-f]{64}$/);
@@ -82,6 +87,9 @@ test("branch previews apply preview D1 migrations before uploading a version", (
 
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   const invocations = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  const probe = invocations.shift();
+  assert.deepEqual(probe.slice(0, 5), ["d1", "execute", "unmumble-preview-db", "--remote", "--config"]);
+  assert.equal(probe[5], invocations[0][6]);
   assert.deepEqual(invocations[0].slice(0, 4), [
     "d1",
     "migrations",
@@ -114,6 +122,9 @@ test("named preview deploys apply preview D1 migrations before promotion", () =>
 
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   const invocations = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
+  const probe = invocations.shift();
+  assert.deepEqual(probe.slice(0, 5), ["d1", "execute", "unmumble-preview-db", "--remote", "--config"]);
+  assert.equal(probe[5], invocations[0][6]);
   assert.deepEqual(invocations[0].slice(0, 4), [
     "d1",
     "migrations",
@@ -124,23 +135,26 @@ test("named preview deploys apply preview D1 migrations before promotion", () =>
 });
 
 test("a missing course migration blocks deployment before any write", t => {
-  const target = "production";
-  const result = spawnSync(process.execPath, ["scripts/deploy-worker.mjs", target], {
-    cwd: new URL("..", import.meta.url), encoding: "utf8",
-    env: {
-      ...process.env, ALLOW_PRODUCTION_DEPLOY: "1", MISSING_STUDY_SCHEMA: "1",
-      WRANGLER_BIN: new URL("fixtures/fail-preview-migration.mjs", import.meta.url).pathname,
-    },
-  });
-  assert.equal(result.status, 1);
-  assert.match(result.stderr, /cannot verify migration 0051/);
-  const args = JSON.parse(result.stdout.trim()); // Only the read-only check ran.
-  assert.deepEqual(args.slice(0, 4), ["d1", "execute", "unmumble-prod-db", "--remote"]);
-  const probe = args[args.indexOf("--command") + 1];
-  const db = migratedSqlite(t, { through: 50 });
-  assert.throws(() => db.prepare(probe), /no such column: learning_language/);
-  applyMigrations(db, { after: 50, through: 51 });
-  assert.deepEqual(db.prepare(probe).all(), []);
+  for (const target of ["production", "preview", "branch-preview"]) {
+    const result = spawnSync(process.execPath, ["scripts/deploy-worker.mjs", target], {
+      cwd: new URL("..", import.meta.url), encoding: "utf8",
+      env: {
+        ...process.env, ALLOW_PRODUCTION_DEPLOY: "1", MISSING_STUDY_SCHEMA: "1",
+        WRANGLER_BIN: new URL("fixtures/fail-preview-migration.mjs", import.meta.url).pathname,
+      },
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /cannot verify migration 0052/);
+    const args = JSON.parse(result.stdout.trim()); // Only the read-only check ran.
+    assert.deepEqual(args.slice(0, 4), ["d1", "execute", target === "production" ? "unmumble-prod-db" : "unmumble-preview-db", "--remote"]);
+    const probe = args[args.indexOf("--command") + 1];
+    const db = migratedSqlite(t, { through: 50 });
+    assert.throws(() => db.prepare(probe), /no such (column|index)/);
+    applyMigrations(db, { after: 50, through: 51 });
+    assert.throws(() => db.prepare(probe), /no such index/);
+    applyMigrations(db, { after: 51, through: 52 });
+    assert.deepEqual(db.prepare(probe).all(), []);
+  }
 });
 
 test("a failed preview migration blocks the version upload", () => {
@@ -162,8 +176,8 @@ test("a failed preview migration blocks the version upload", () => {
 
   assert.equal(result.status, 23, `${result.stdout}\n${result.stderr}`);
   const invocations = result.stdout.trim().split("\n").map((line) => JSON.parse(line));
-  assert.equal(invocations.length, 1, "version upload must not run after a failed migration");
-  assert.deepEqual(invocations[0].slice(0, 3), ["d1", "migrations", "apply"]);
+  assert.equal(invocations.length, 2, "version upload must not run after a failed migration");
+  assert.deepEqual(invocations[1].slice(0, 3), ["d1", "migrations", "apply"]);
 });
 
 test("Workers Builds has an explicit branch-preview command", () => {

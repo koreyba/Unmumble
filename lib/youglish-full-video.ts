@@ -1,3 +1,4 @@
+import { languageCodes, languages } from "./learning-language.ts";
 import { parseVideoTime } from "./video-time.ts";
 
 export type FullVideoOrigin = {
@@ -67,7 +68,9 @@ export function buildFullVideoTrainerUrl(
   if (phraseId) url.searchParams.set("phraseId", phraseId);
   if (originCaption) url.searchParams.set("caption", originCaption);
   url.searchParams.set("language", language);
-  if (accent === "us" || accent === "uk") url.searchParams.set("accent", accent);
+  const study = languageCodes.find(code => languages[code].youglish === language);
+  if (study) url.searchParams.set("study", study);
+  if (study && languages[study].accents && (accent === "us" || accent === "uk")) url.searchParams.set("accent", accent);
 
   if (resume) {
     const seconds = Number(resume.seconds);

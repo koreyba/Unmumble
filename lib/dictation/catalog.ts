@@ -1,3 +1,5 @@
+import type { LearningLanguage } from "../learning-language.ts";
+
 // Languages reported by tinyasr_lang, including script and dialect variants.
 // The pinned revision also fixes the model format understood by the WASM runtime.
 export const revision = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84";
@@ -93,22 +95,28 @@ export function nativeName(code: string) {
   return code.toUpperCase();
 }
 
-export function speechPlan(tag: string, mode: SpeechMode) {
-  const native = speechLanguage(tag) ?? "en";
-  const pack = packs.find(p => p.languages.includes(native) && p.languages.includes("en"))
+export function speechPlan(tag: string, mode: SpeechMode, target: LearningLanguage = "en") {
+  const native = speechLanguage(tag) ?? target;
+  // Prefer one shared pack; otherwise fetch only the two selected decoders.
+  const pack = packs.find(p => p.languages.includes(native) && p.languages.includes(target))
     ?? packs.find(p => p.languages.includes(native))!;
-  const english = pack.languages.includes("en") ? pack : packs.find(p => p.name === "en-ru-uk")!;
-  const auto = mode === "auto" && native !== "en";
-  const models = auto && pack !== english ? [pack, english] : [pack];
-  return { native, mode: auto ? "auto" : "native", models,
+  const auto = mode === "auto" && native !== target;
+  const models = [pack];
+  if (auto && !pack.languages.includes(target)) {
+    models.push(target === "en" ? packs.find(p => p.name === "en-ru-uk")!
+      : packs.find(p => p.languages.includes(target))!);
+  }
+  return { native, target, mode: auto ? "auto" : "native", models,
     files: [wasm, vad, ...(auto ? [lid] : []), ...models] };
 }
 
 // A static speech catalog keeps Native language usable without a DeepL key.
 // Keep regional DeepL choices (pt-BR, pt-PT etc.) and their original API codes.
-export function nativeOptions(targets: {code: string; name: string}[] = []) {
+const englishNative = { code: "en-US", name: "English (American)" };
+export function nativeOptions(targets: {code: string; name: string}[] = [], study: LearningLanguage = "en") {
   const names = new Intl.DisplayNames(["en"], { type: "language" });
   const result: { code: string; name: string; speechOnly?: boolean }[] = [...targets];
+  if (study !== "en" && !targets.some(item => /^en(?:-|$)/i.test(item.code))) result.push(englishNative);
   for (const code of nativeCodes) {
     if (targets.some(item => item.code.toLowerCase() === code.toLowerCase()
       || (code === "pt" && /^pt-/i.test(item.code)))) continue;
@@ -116,16 +124,19 @@ export function nativeOptions(targets: {code: string; name: string}[] = []) {
     // speech-only choices when a working translation catalog was returned.
     result.push({ code, name: names.of(code) || nativeName(code), ...(targets.length ? { speechOnly: true } : {}) });
   }
-  return result.sort((a, b) => a.name.localeCompare(b.name, "en"));
+  return result.filter(item => item.code.split("-")[0].toLowerCase() !== study)
+    .sort((a, b) => a.name.localeCompare(b.name, "en"));
 }
 
-export function browserNative(acceptLanguage: string) {
+export function browserNative(acceptLanguage: string, study: LearningLanguage = "en") {
   const tags = acceptLanguage.split(",").map(token => {
     const [tag, q = "1"] = token.trim().split(/;\s*q=/i);
     return { tag: tag.toLowerCase(), quality: Number(q) };
   }).filter(item => item.quality > 0).sort((a, b) => b.quality - a.quality);
   for (const { tag } of tags) {
     const decoder = speechLanguage(tag);
+    if (decoder === study) continue;
+    if (decoder === "en") return englishNative.code;
     const found = nativeCodes.find(code => code.toLowerCase() === tag)
       ?? nativeCodes.find(code => speechLanguage(code) === decoder)
       ?? nativeCodes.find(code => code === tag.split("-")[0]);

@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import { useTranslate } from "@/app/components/interface-language";
 import { cx, InfoPopover } from "@/app/components/ui";
 import type { PracticeRating, ReviewBoardItem, ReviewNewItem } from "@/lib/vocabulary/spaced-repetition";
@@ -68,7 +69,7 @@ export function RepeatRow({
       <div className="repeat-row__body">
         <div className="repeat-row__heading">
           <div className="repeat-row__term">
-            <span className="phrase-row__text" lang="en">{item.text}</span>
+            <span className="phrase-row__text" lang={clientLanguage()}>{item.text}</span>
             {onSpeak && (
               <PhraseSpeakButton
                 onClick={() => onSpeak({ id: item.phraseId, text: item.text })}
@@ -92,7 +93,7 @@ export function RepeatRow({
           <p
             className={cx("repeat-row__context", !item.context && "is-empty")}
             id={contextId}
-            lang={item.context ? "en" : undefined}
+            lang={item.context ? clientLanguage() : undefined}
           >
             {item.context || t("repeat.noContext")}
           </p>
@@ -103,7 +104,7 @@ export function RepeatRow({
             <p className="repeat-row__translation">
               {item.translation || t("repeat.noTranslation")}
             </p>
-            {item.context && !contextOpen && <p className="repeat-row__context" lang="en">{item.context}</p>}
+            {item.context && !contextOpen && <p className="repeat-row__context" lang={clientLanguage()}>{item.context}</p>}
             {practice && <div className="repeat-row__ratings-wrap">
               <div className="repeat-row__ratings" role="group" aria-label={`${t("practice.review")}: ${item.text}`}>
                 {ratingOptions.map((option) => {

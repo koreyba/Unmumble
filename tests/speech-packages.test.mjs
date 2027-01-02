@@ -238,6 +238,20 @@ test("native suggestions respect language priority, preserve regional translatio
   assert.ok(languages.some(item => item.code === "de"));
 });
 
+test("the first suggested native language is available in settings and differs from the course", () => {
+  const options = nativeOptions([], "de");
+  assert.equal(options.some(item => item.code === "de"), false);
+  assert.equal(options.filter(item => item.code === "en-US").length, 1);
+  for (const locale of ["en-US", "en-US,en;q=0.9,de;q=0.8", "de-DE,en;q=0.9"]) {
+    const suggested = browserNative(locale, "de");
+    assert.equal(suggested, "en-US");
+    assert.ok(options.some(item => item.code === suggested));
+  }
+  assert.equal(browserNative("de-DE,uk;q=0.9,en-US;q=0.8", "de"), "uk");
+  assert.equal(browserNative("de-DE,de;q=0.9", "de"), "ru");
+  assert.equal(browserNative("en-US,de;q=0.8"), "de");
+});
+
 test("the public model route resolves only known files and never sends client data upstream", async t => {
   const network = t.mock.method(globalThis, "fetch", async () => { throw new Error("Unexpected request"); });
   const request = (name, method) => new Request("https://local.test/tinyasr/v10/assets/" + name, {

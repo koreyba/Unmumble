@@ -83,9 +83,10 @@ export function accessTokenFromRequest(request: Request) {
 export function optionalSessionResponse(identity: VerifiedAccessIdentity | null,
   billingMode: "off" | "enforce" | "observe" = "off", features?: {
     chatLocked?: boolean; videosLocked?: boolean; subscriptionsVisible?: boolean;
-  }) {
+  }, studyLanguages?: readonly string[]) {
   return Response.json(
     {
+      ...(studyLanguages && studyLanguages.length > 1 ? { studyLanguages } : {}),
       ...(billingMode !== "off" ? { billingMode } : {}),
       user: identity
         ? { id: identity.subject, email: identity.email, name: identity.name, ...features }

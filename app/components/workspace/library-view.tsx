@@ -29,6 +29,7 @@ export function LibraryView({ filters, preferences, loading, renderRow }: Props)
   return (
     <>
       <LibraryToolbar
+        connectedSpeech={filters.connectedSpeech}
         focus={focus ? {
           counts: formatCounts,
           onFormatChange: (format) => {

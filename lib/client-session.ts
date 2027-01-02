@@ -1,3 +1,4 @@
+import { applyStudyLanguages, clientLanguage, languageKey } from "./learning-language.ts";
 import { audioSession } from "./chat-audio/cache.ts";
 
 export type AccountSessionUser = {
@@ -42,15 +43,17 @@ export async function completeSignOut(
   return true;
 }
 
-export function signInHref(returnTo: string) {
-  return `/sign-in?returnTo=${encodeURIComponent(returnTo)}`;
+export function signInHref(returnTo: string, study = clientLanguage()) {
+  const path = `/sign-in?returnTo=${encodeURIComponent(returnTo)}`;
+  return study === "en" ? path : path + "&study=" + study;
 }
 
-export function youtubeProgressStorageKey(userId: string | null | undefined) {
-  return YOUTUBE_PROGRESS_STORAGE_PREFIX + (userId ? encodeURIComponent(userId) : "anonymous");
+export function youtubeProgressStorageKey(userId: string | null | undefined, language = clientLanguage()) {
+  return languageKey(YOUTUBE_PROGRESS_STORAGE_PREFIX + (userId ? encodeURIComponent(userId) : "anonymous"), language);
 }
 
-export function legacyYoutubeProgressStorageKeys(userId: string | null | undefined) {
+export function legacyYoutubeProgressStorageKeys(userId: string | null | undefined, language = clientLanguage()) {
+  if (language !== "en") return [];
   const identity = userId ? encodeURIComponent(userId) : "anonymous";
   return [
     LEGACY_YOUTUBE_PROGRESS_STORAGE_PREFIX + identity,
@@ -77,9 +80,14 @@ export async function readAccountSession(fetcher: SessionFetcher = fetch) {
         credentials: "same-origin",
       });
       if (!response.ok) throw new Error("Session unavailable");
-      const data = await response.json() as { user?: Partial<AccountSessionUser> | null };
+      const data = await response.json() as { user?: Partial<AccountSessionUser> | null; studyLanguages?: unknown };
+      // Stop signed-in actions (including consuming a pending save) until a
+      // deliberate switch or retry opens a new document.
+      if (fetcher === fetch && !applyStudyLanguages(data.studyLanguages)) throw new Error("Course unavailable");
       if (fetcher === fetch) void audioSession(typeof data.user?.id === "string" && data.user.id || null);
-      if (!data.user || typeof data.user.id !== "string" || !data.user.id) return null;
+      if (!data.user || typeof data.user.id !== "string" || !data.user.id) {
+        return null;
+      }
       return {
         id: data.user.id,
         ...(data.user.subscriptionsVisible === true ? { subscriptionsVisible: true } : {}),

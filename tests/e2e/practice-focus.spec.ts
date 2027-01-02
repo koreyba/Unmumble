@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { chooseInterfaceLanguage } from "../helpers/language-picker";
 import { stubAccount } from "./helpers/account";
 import { stubCatalog } from "./helpers/catalog";
 
@@ -113,7 +114,7 @@ test("saving the first untimed caption waits for playback and keeps Practice ope
   await expect(page.getByText("Press Play to finish saving.", { exact: true })).toBeHidden();
   await expect(button("Pause playback")).toBeVisible();
   await expect(button("Next video")).toBeVisible();
-  await expect(page).toHaveURL(/trainer\?phrase=relentless$/);
+  await expect(page).toHaveURL(/trainer\?phrase=relentless&study=en$/);
   await page.reload();
   await expect(button("Saved to Videos")).toBeDisabled();
   await page.goto("/videos");
@@ -663,12 +664,12 @@ test("changing the interface in another tab preserves playback and English capti
 
   const settings = await context.newPage();
   await settings.goto("/settings");
-  await settings.getByRole("combobox", { name: "Interface language" }).selectOption("ru");
+  await chooseInterfaceLanguage(settings, "ru");
   await expect(play).toHaveAccessibleName("Пауза");
   await expect(page.locator("#watchFullVideoBtn")).toHaveAccessibleName("Сохранить в «Видео»");
   await expect(page.locator("#practiceSettingsButton")).toHaveAccessibleName("Настройки тренажёра");
   await expect(caption).toHaveText(original);
-  await settings.getByRole("combobox", { name: "Язык интерфейса" }).selectOption("en");
+  await chooseInterfaceLanguage(settings, "en");
   await expect(play).toHaveAccessibleName("Pause playback");
   await expect(caption).toHaveText(original);
 });

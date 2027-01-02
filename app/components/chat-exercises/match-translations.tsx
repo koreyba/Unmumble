@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import { answerKey } from "@/lib/ai-chat/exercise/templates/model";
 import { useTranslate } from "../interface-language";
@@ -51,7 +52,7 @@ export function MatchTranslations({ rows }: TemplateProps) {
           <li key={index} data-drop-row={i}>
             <span className="exercise-index" aria-hidden="true" data-mark={mark}>{index + 1}</span>
             <div className="exercise-pair">
-              <span lang="en">{item.prompt}</span>
+              <span lang={clientLanguage()}>{item.prompt}</span>
               <Button className="exercise-target" size="sm" disabled={mark === "yes"}
                 onKeyDown={handleKey}
                 aria-label={[item.prompt, value || t("exercise.match-translations"),

@@ -1,5 +1,6 @@
-import { studyUnavailable } from "@/lib/study-rollout";
+import { learningLanguage, withLearningLanguage } from "@/lib/learning-context";
 import { env } from "cloudflare:workers";
+import { canStudy, studyUnavailable } from "@/lib/study-rollout";
 import { billingForRequest } from "@/lib/subscriptions/plans";
 import { reserve } from "@/lib/subscriptions/meter";
 import { createUIMessageStreamResponse } from "ai";
@@ -34,8 +35,13 @@ export async function POST(request: Request, context: ChatRouteContext) {
   if (!chatId.ok) return aiChatErrorResponse({ code: "not_found", status: 404 });
   const payload = await readAiMutationPayload(request, readGenerateMessagePayload);
   if (!payload.ok) return aiChatErrorResponse(payload.error);
-  // The native streaming bridge sends the course only in the JSON body.
-  if (payload.value.study && payload.value.study !== "en") return studyUnavailable();
+  const url = new URL(request.url);
+  const study = payload.value.study ?? learningLanguage();
+  if (url.searchParams.has("study") && url.searchParams.get("study") !== study) {
+    return aiChatErrorResponse({ code: "invalid_request", status: 400 });
+  }
+  // Native streaming requests may carry the course only in the JSON body.
+  if (!canStudy(env, study, user.subject)) return studyUnavailable();
   const rateLimit = await enforceAiChatGenerationRateLimit({
     userId: user.subject,
     ...getAiChatRateLimitBindings(),
@@ -51,7 +57,7 @@ export async function POST(request: Request, context: ChatRouteContext) {
   let releaseAllowance: (() => Promise<void>) | undefined;
   try {
     const db = getD1();
-    const reservation = await reserve(billingForRequest(env, new URL(request.url)), user.subject, "turns", 1, "pro");
+    const reservation = await reserve(billingForRequest(env, url), user.subject, "turns", 1, "pro");
     if (!reservation.ok) {
       return Response.json({ error: reservation.message, resetAt: reservation.resetAt,
         code: reservation.status === 403 ? "plan_required" : "quota_exhausted" },
@@ -60,21 +66,21 @@ export async function POST(request: Request, context: ChatRouteContext) {
     releaseAllowance = () => reservation.release().catch(() => reservation.release())
       .catch(() => console.warn("Could not clean up chat allowance."));
     const repository = createAiChatRepository(db, { replySlotId: reservation.slot?.id });
-    const generation = await prepareAiChatGeneration({
+    const generation = await withLearningLanguage(study, () => prepareAiChatGeneration({
       userId: user.subject,
       chatId: chatId.value,
       message: payload.value,
       serverConfig: getAiChatServerConfig(),
       chatRepository: repository,
       toolTraceRepository: createAiChatToolTraceRepository(db),
-      sharedTools: agentTools({ db, user, origin: new URL(request.url).origin, canUseExamples: true }),
+      sharedTools: agentTools({ db, user, origin: url.origin, canUseExamples: true }),
       timeZone: payload.value.timeZone,
       supportsChatAudio: payload.value.supportsChatAudio,
       previewText: request.headers.get("Accept") === "text/event-stream",
       abortSignal: request.signal,
       releaseAllowance,
       bindAllowance: reservation.slot?.bind,
-    });
+    }));
     if (!generation.ok) {
       await releaseAllowance();
       return aiChatErrorResponse(generation.error);

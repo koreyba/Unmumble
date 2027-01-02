@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { chooseInterfaceLanguage, interfaceLanguagePicker } from "../helpers/language-picker";
 
 const settings = ".site-primary-link[href='/settings'] .site-primary-link-label";
-const picker = 'select[aria-labelledby="interface-language-heading"]';
 
 // Record the labels seen before paint, not just the final hydrated DOM.
 async function recordLabels(page: Page) {
@@ -45,7 +45,7 @@ test("the first document uses this request's language and is never shared betwee
 test("Settings to Library renders the selected language on every frame without catalog requests", async ({ page }) => {
   await recordLabels(page);
   await page.goto("/settings");
-  await page.locator(picker).selectOption("ru");
+  await chooseInterfaceLanguage(page, "ru");
   await expect(page.locator(settings)).toHaveText("Настройки");
   await expect(page).toHaveTitle("Настройки | Unmumble");
   await page.route("**/locales/*.json", route => route.abort());
@@ -53,11 +53,11 @@ test("Settings to Library renders the selected language on every frame without c
   await expect(page.locator(".library-toolbar")).toBeVisible();
   await expectOnly(page, "Настройки");
   await page.locator(settings).click();
-  await expect(page.locator(picker)).toHaveValue("ru");
+  await expect(interfaceLanguagePicker(page)).toHaveAttribute("value", "ru");
   await expectOnly(page, "Настройки");
-  await page.locator(picker).selectOption("auto");
+  await chooseInterfaceLanguage(page, "auto");
   await page.reload();
-  await expect(page.locator(picker)).toHaveValue("auto");
+  await expect(interfaceLanguagePicker(page)).toHaveAttribute("value", "auto");
   await expectOnly(page, "Settings");
 });
 
@@ -70,7 +70,7 @@ for (const entry of ["/settings", "/trainer?phrase=tell+me"]) {
     let documents = 0;
     page.on("request", request => { if (request.isNavigationRequest() && request.frame() === page.mainFrame()) documents++; });
     await page.goto(entry, { waitUntil: "commit" });
-    if (entry === "/settings") await expect(page.locator(picker)).toHaveValue("de");
+    if (entry === "/settings") await expect(interfaceLanguagePicker(page)).toHaveAttribute("value", "de");
     await expectOnly(page, "Einstellungen");
     expect((await context.cookies()).find(c => c.name === "unmumble_ui")?.value).toBe("de");
     const previous = documents;
@@ -122,7 +122,7 @@ test.describe("automatic language", () => {
     await expect(page.locator("#viewerPhrase")).toHaveText("tell me");
     await expectOnly(page, "Настройки");
     await page.locator(settings).click();
-    await expect(page.locator(picker)).toHaveValue("auto");
+    await expect(interfaceLanguagePicker(page)).toHaveAttribute("value", "auto");
     await expectOnly(page, "Настройки");
   });
 });

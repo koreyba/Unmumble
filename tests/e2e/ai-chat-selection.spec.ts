@@ -80,7 +80,7 @@ test("the trainer toolbar translates, saves and opens the same visible phrase in
   const payload = { text: "check & verify", context: "Please check & verify it." };
   expect(requests).toEqual([payload, { ...payload, translation: "проверить" }]);
   await actions.getByRole("button", { name: "Listen" }).click();
-  await expect(page).toHaveURL("/trainer?phrase=check%20%26%20verify&play=1");
+  await expect(page).toHaveURL("/trainer?phrase=check%20%26%20verify&play=1&study=en");
   await expect(page.locator("#viewerPhrase")).toHaveText("check & verify");
   await expect(page.locator("#selectionActions button")).toHaveText(labels);
 });

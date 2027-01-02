@@ -24,7 +24,11 @@ async function request(operation, data = {}) {
     pending.set(id, resolve);
     send({ id, operation, data });
   });
+  if (status === 503 && JSON.parse(body)?.code === "STUDY_UNAVAILABLE") throw new Error("study");
   if (status === 401 || status === 403) throw new Error("account");
+  if (operation === "translate" && status === 422 && JSON.parse(body)?.code === "unsupported_language") {
+    throw new Error("language");
+  }
   if (status !== 200 && status !== 201) throw new Error("network");
   return JSON.parse(body);
 }
@@ -39,6 +43,10 @@ function display(status, label, next) {
 function failure(error, retry) {
   if (error.message === "account") {
     display("Sign in from the Unmumble app, then select the text again.", "Close", closePopup);
+  } else if (error.message === "study") {
+    display("This learning language is temporarily unavailable. Open Unmumble to switch languages.", "Close", closePopup);
+  } else if (error.message === "language") {
+    display("Choose a different native language in Unmumble settings, then select the text again.", "Close", closePopup);
   } else display("Could not reach Unmumble. Check your connection.", "Try again", retry);
 }
 function closePopup() {
@@ -118,6 +126,8 @@ async function translate() {
   meaning.disabled = true;
   try {
     const session = await request("session");
+    const study = byId("term").lang;
+    if (study !== "en" && !session.studyLanguages?.includes(study)) throw new Error("study");
     owner = session.user?.id;
     const translations = [];
     for (const chunk of pageTextChunks(text)) {
@@ -133,7 +143,9 @@ async function translate() {
   }
 }
 meaning.oninput = () => lookup(300);
-window.showSelection = (selection, preference, approved) => {
+window.showSelection = (selection, preference, approved, study = "en") => {
+  byId("study").textContent = study.toUpperCase();
+  byId("term").lang = study;
   const systemTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   applyTheme(preference === "light" || preference === "dark" ? preference : systemTheme);
   text = selection.normalize("NFC").trim().replace(/\s+/gu, " ");

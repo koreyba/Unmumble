@@ -1,5 +1,7 @@
 import { lazy, Suspense } from "react";
-import { saveReturnTo, type PendingSave } from "@/lib/pending-save";
+import { clientLanguage, type LearningLanguage } from "@/lib/learning-language";
+import { guestExamples } from "@/lib/review-examples";
+import type { PendingSave } from "@/lib/pending-save";
 import { useTranslate } from "./interface-language";
 import { GuestSignInCard } from "./guest-sign-in-card";
 import { MoreIcon, PlayIcon } from "./ui";
@@ -10,38 +12,35 @@ import type { PracticeTabId } from "./workspace/model";
 
 const GuestReviewPreview = lazy(() => import("./workspace/guest-review-preview"));
 
-const words = [
-  ["figure out", "repeat.exampleFigureOut"],
-  ["run into", "repeat.exampleRunInto"],
-  ["put off", "repeat.examplePutOff"],
-  ["look forward to", "repeat.exampleLookForwardTo"],
-  ["get rid of", "repeat.exampleGetRidOf"],
-] as const;
-
 const samples = {
-  to_learn: [3, 0, 2],
-  learning_now: [0, 1, 4],
-  learnt: [1, 2, 3],
+  to_learn: [4, 1, 2],
+  learning_now: [1, 0, 3],
+  learnt: [0, 2, 4],
 };
 
-const videos = [
-  ["figure out", "We’ll figure it out together.", "2:16"],
-  ["run into", "I ran into an old friend on my way home.", "0:48"],
-  ["put off", "Let’s put it off until tomorrow.", "4:02"],
-];
+const videos = {
+  en: [
+    ["figure out", "We’ll figure it out together."],
+    ["run into", "I ran into an old friend on my way home."],
+    ["put off", "Let’s put it off until tomorrow."],
+  ],
+  de: guestExamples.de.slice(0, 3).map(({ text, context }) => [text, context]),
+} satisfies Record<LearningLanguage, [string, string][]>;
+const times = ["2:16", "0:48", "4:02"];
 
 type Speech = ReturnType<typeof usePhraseSpeech>;
 
 function WordSample({ tab, speech }: Readonly<{ tab: keyof typeof samples; speech: Speech }>) {
   const t = useTranslate();
+  const study = clientLanguage();
   return samples[tab].map((index) => {
-    const [word, meaning] = words[index];
+    const { text: word, translation: meaning } = guestExamples[study][index];
     return (
       <div className="preview-word" key={word}>
         <PhrasePlayLink text={word} onOpen={speech.stop} />
         <span>
           <span className="phrase-row__term">
-            <strong lang="en">{word}</strong>
+            <strong lang={study}>{word}</strong>
             {speech.toggle && (
               <PhraseSpeakButton
                 text={word}
@@ -60,16 +59,17 @@ function WordSample({ tab, speech }: Readonly<{ tab: keyof typeof samples; speec
 
 function VideoSample() {
   const t = useTranslate();
+  const study = clientLanguage();
   return (
     <div className="watch-history">
-      {videos.map(([title, caption, time]) => (
+      {videos[study].map(([title, caption], index) => (
         <article key={title}>
           <div className="watch-item">
             <span className="watch-frame"><span><PlayIcon size={18} /></span></span>
             <span className="watch-copy">
-              <strong lang="en">{title}</strong>
-              <span lang="en">{caption}</span>
-              <small><b>{t("videos.resumeAt")} {time}</b></small>
+              <strong lang={study}>{title}</strong>
+              <span lang={study}>{caption}</span>
+              <small><b>{t("videos.resumeAt")} {times[index]}</b></small>
             </span>
           </div>
           <MoreIcon size={22} />
@@ -79,14 +79,12 @@ function VideoSample() {
   );
 }
 
-type PreviewProps = { pending: PendingSave | null } & (
+type PreviewProps = { pending: PendingSave | null; returnTo: string } & (
   | { tab: PracticeTabId; speech: Speech }
   | { tab: "videos"; speech?: never }
 );
 
-export function GuestPreview({ tab, pending, speech }: Readonly<PreviewProps>) {
-  const destination = tab === "videos" ? "/videos" : "/practice";
-  const target = pending ? saveReturnTo(pending) : destination;
+export function GuestPreview({ tab, pending, speech, returnTo }: Readonly<PreviewProps>) {
   const selection = pending && ("text" in pending.payload ? pending.payload.text : pending.payload.originQuery);
 
   let sample;
@@ -97,7 +95,7 @@ export function GuestPreview({ tab, pending, speech }: Readonly<PreviewProps>) {
   return (
     <div className="guest-preview" data-preview={tab}>
       <div className="guest-preview__sample" aria-hidden={tab === "videos" || undefined} inert={tab === "videos"}>{sample}</div>
-      <GuestSignInCard section={tab} returnTo={target} selection={selection ?? undefined} />
+      <GuestSignInCard section={tab} returnTo={returnTo} selection={selection ?? undefined} />
     </div>
   );
 }

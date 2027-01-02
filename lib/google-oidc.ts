@@ -1,6 +1,7 @@
 import { createRemoteJWKSet, EncryptJWT, jwtDecrypt, jwtVerify } from "jose";
 import { toBase64Url } from "./base64-url";
 import type { GoogleProfile } from "./google-account";
+import type { LearningLanguage } from "./learning-language";
 
 export type GoogleBindings = {
   GOOGLE_AUTH_ORIGIN?: string;
@@ -33,7 +34,7 @@ const digest = async (value: string) =>
   new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 
 type Flow =
-  | { phase: "authorize"; state: string; nonce: string; verifier: string; next: string }
+  | { phase: "authorize"; state: string; nonce: string; verifier: string; next: string; study?: LearningLanguage }
   | { phase: "confirm"; sub: string; email: string; next: string };
 
 // A host-only encrypted cookie keeps PKCE and return URLs (including mobile
@@ -63,7 +64,7 @@ export async function readFlow(config: GoogleConfig, request: Request) {
   }
 }
 
-export async function googleAuthorization(config: GoogleConfig, next: string) {
+export async function googleAuthorization(config: GoogleConfig, next: string, study?: LearningLanguage) {
   const state = random(), verifier = random(), nonce = random();
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.search = new URLSearchParams({
@@ -71,7 +72,7 @@ export async function googleAuthorization(config: GoogleConfig, next: string) {
     scope: "openid email profile", prompt: "select_account", nonce, state,
     code_challenge_method: "S256", code_challenge: toBase64Url(await digest(verifier)),
   }).toString();
-  const cookie = await flowCookie(config, { phase: "authorize", state, verifier, nonce, next });
+  const cookie = await flowCookie(config, { phase: "authorize", state, verifier, nonce, next, study });
   return { url, cookie };
 }
 

@@ -1,3 +1,4 @@
+import { phraseSearchKey } from "../../../lib/learning-language.ts";
 import type { Translate } from "@/app/components/interface-language";
 import {
   comparePhrases,
@@ -67,6 +68,7 @@ export function countSources(phrases: Phrase[], activeTab: PhraseStatus) {
 export function sortedList(phrases: Phrase[], {
   surface, activeTab, activeFormat, catalogSearch, phraseSort, practiceSources, selectedMechanisms,
 }: ListFilters) {
+  const query = surface === "library" ? phraseSearchKey(catalogSearch) : "";
   return phrases
     .filter((phrase) => {
       if (surface === "library") {
@@ -74,10 +76,9 @@ export function sortedList(phrases: Phrase[], {
           if (selectedMechanisms.size > 0 && !phrase.analysis.mechanisms.some((m) => selectedMechanisms.has(m))) {
             return false;
           }
-          if (catalogSearch.trim()) {
-            const query = catalogSearch.trim().toLocaleLowerCase("en");
-            const haystack = `${phrase.text} ${phrase.analysis.pattern} ${phrase.analysis.ipa}`.toLocaleLowerCase("en");
-            return haystack.includes(query);
+          if (query) {
+            const haystack = `${phrase.text} ${phrase.analysis.pattern} ${phrase.analysis.ipa}`;
+            return phraseSearchKey(haystack).includes(query);
           }
           return true;
         }
@@ -107,7 +108,8 @@ export function groupCatalog(
   if (surface !== "library" || (focus && !visible.length)) return [];
   // Spoken forms and real phrases often combine several mechanisms. Present
   // them once, in the chosen order, instead of repeating them in each group.
-  if (focus && activeFormat !== "atom" && !catalogSearch.trim() && !selectedMechanisms.size) {
+  const flat = focus || (visible.length > 0 && visible.every(row => !row.analysis?.mechanisms.length));
+  if (flat && activeFormat !== "atom" && !catalogSearch.trim() && !selectedMechanisms.size) {
     const format = PRACTICE_FORMATS[activeFormat];
     return [{
       key: activeFormat, title: format.title, hint: format.hint, mechanismKey: null, rows: visible,

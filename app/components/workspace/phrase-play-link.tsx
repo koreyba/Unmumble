@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import { listenHref } from "../focus-view";
 import { useTranslate } from "../interface-language";
 import { buttonClassName, cx, PlayIcon } from "../ui";
@@ -18,7 +19,7 @@ export function PhrasePlayLink({ text, phraseId, onOpen, className }: Readonly<{
         variant: "soft", size: "sm", pill: true, icon: true,
         className: cx("ui-play", "phrase-row__play", className),
       })}
-      href={phraseId ? buildTrainerHref(phraseId, text, true) : listenHref(text)}
+      href={phraseId ? buildTrainerHref(phraseId, text, true) : listenHref(text, clientLanguage())}
       onClick={onOpen}
     >
       <PlayIcon size={14} />

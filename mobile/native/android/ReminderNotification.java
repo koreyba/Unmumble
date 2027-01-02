@@ -89,7 +89,7 @@ public final class ReminderNotification {
         return PendingIntent.getActivity(context, ID, intent, PendingIntent.FLAG_IMMUTABLE);
     }
 
-    void show(int count) throws Exception {
+    void show(int count, String study) throws Exception {
         if (count < 1) return;
         String title = labels.getString("reminder.reviewTitle");
         String body = labels.getString("reminder.count").replace("{count}", String.valueOf(count));
@@ -101,7 +101,7 @@ public final class ReminderNotification {
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentTitle(title).setContentText(body)
-            .setContentIntent(open("/practice?tab=review&from=reminder"))
+            .setContentIntent(open(AccountApi.studyPath("/practice?tab=review&from=reminder", study)))
             .addAction(R.drawable.ic_reminder, labels.getString("nav.settings"), open("/settings?section=notifications"))
             .setAutoCancel(true).setOnlyAlertOnce(true).setTimeoutAfter(lifetime);
         if (!allowed(context)) return;

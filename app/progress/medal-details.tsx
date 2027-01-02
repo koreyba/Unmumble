@@ -1,3 +1,4 @@
+import { clientLanguage, languages } from "@/lib/learning-language";
 import { useEffect } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { BottomSheet, ButtonLink, ChevronRightIcon, CloseIcon, IconButton } from "@/app/components/ui";
@@ -6,11 +7,12 @@ import { Medal } from "./art";
 import { MilestonePath } from "./milestone-path";
 import "./medal-details.css";
 
+const words = languages[clientLanguage()].catalog ? ["/library", "nav.library"] : ["/practice", "library.practice"];
 const destinations = {
-  saved: ["/library", "nav.library"],
+  saved: words,
   reviews: ["/practice?tab=review", "practice.review"],
   learned: ["/practice?tab=learnt", "practice.learned"],
-  listened: ["/library", "nav.library"],
+  listened: words,
   videos: ["/videos", "nav.videos"],
   words: ["/chat", "chat.title"],
 } as const;

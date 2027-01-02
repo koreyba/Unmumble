@@ -4,6 +4,7 @@ import { LiveUpdate } from "@capawesome/capacitor-live-update";
 import { activateBundle, channel, scheme, stageUpdate } from "./updates.js";
 import { beginLogin, demoLogin, finishLogin } from "./auth.js";
 import { nativeFetch } from "./transport.js";
+import { clientLanguage, isLearningLanguage, pinTab, storedLanguage } from "../../lib/learning-language.ts";
 import { installPullToRefresh } from "./pull-to-refresh.js";
 
 window.addEventListener("DOMContentLoaded", installPullToRefresh, { once: true });
@@ -20,10 +21,31 @@ async function checkUpdates(api) {
 
 if (Capacitor.isNativePlatform()) {
   const api = registerPlugin("Unmumble");
+  // An older shell may lack setStudy. Serialize changes so a late startup
+  // sync never overwrites an explicit selection on the first screen.
+  let pendingStudy = Promise.resolve();
+  window.unmumbleStudy = {
+    select(code) {
+      const change = pendingStudy.then(() => api.setStudy({ code })).catch(error => {
+        if (error?.code !== "UNIMPLEMENTED") throw error;
+      });
+      pendingStudy = change.catch(() => {});
+      return change;
+    },
+  };
+  // Sync the device default for reminders and the popup. A course pinned
+  // by a deep link applies only to the current WebView.
+  const syncStudy = () => window.unmumbleStudy.select(storedLanguage()).catch(() => {
+    console.warn("Could not sync learning language");
+  });
+  if (!sessionStorage.getItem("updateChecked")) void syncStudy();
   // An OTA can update the composer before the app declares microphone access.
   window.unmumbleSupportsDictation = () => api.supportsDictation().then(() => true, () => false);
   if (location.pathname.replace(/\/$/, "") === "/settings" || location.pathname === "/integrations") {
-    window.unmumbleDemoLogin = access => demoLogin(api, access, localStorage);
+    window.unmumbleDemoLogin = async access => {
+      await demoLogin(api, access, localStorage);
+      await syncStudy();
+    };
   }
   window.fetch = nativeFetch(api, location, window.fetch.bind(window));
   const failed = () => window.alert("Sign-in failed. Please try again from Unmumble.");
@@ -31,14 +53,21 @@ if (Capacitor.isNativePlatform()) {
     const link = event.target.closest("a[href]");
     if (link?.host === location.host && link.protocol === location.protocol && ["/sign-in", "/login"].includes(link.pathname)) {
       event.preventDefault();
-      void beginLogin(api, localStorage, new URL(link.href).searchParams.get("returnTo")).catch(failed);
+      const returnTo = new URL(link.href).searchParams.get("returnTo");
+      void beginLogin(api, localStorage, returnTo, clientLanguage()).catch(failed);
     }
   }, true);
   const callback = async info => {
     try {
       const connected = await finishLogin(api, localStorage, info?.url, scheme);
-      if (connected?.savePath) location.replace(connected.savePath);
-      else if (connected) location.reload();
+      if (!connected) return;
+      await syncStudy();
+      if (connected.savePath) {
+        // A deep link may have changed the WebView's course during sign-in.
+        // Resume the course that owns the draft without changing the device default.
+        if (isLearningLanguage(connected.study)) pinTab(connected.study);
+        location.replace(connected.savePath);
+      } else location.reload();
     } catch { failed(); }
   };
   void App.addListener("appUrlOpen", callback);

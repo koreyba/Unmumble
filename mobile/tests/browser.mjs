@@ -8,6 +8,7 @@ import { catalogFixture } from "../../tests/e2e/helpers/catalog.ts";
 import { buildProgress, DEFAULT_GOAL } from "../../lib/progress/model.ts";
 import { chatDetail, chatMessage, mockAuthenticatedChat } from "../../tests/e2e/helpers/chat.ts";
 import { monitor, testMedia } from "./media.mjs";
+import { scheme } from "../scripts/target.mjs";
 
 const www = fileURLToPath(new URL("../www/", import.meta.url));
 // Library starts on single sounds and offers whole phrases on the next tab.
@@ -31,7 +32,7 @@ async function packagedPhone(t, locale) {
     const { pathname, host } = new URL(route.request().url());
     if (host !== "localhost") return route.abort();
     if (pathname === "/api/catalog") return route.fulfill({ json: { cards, formats: {}, mechanisms: {} } });
-    if (pathname.startsWith("/api/")) return route.fulfill({ json: { user: null, phrases: [] } });
+    if (pathname.startsWith("/api/")) return route.fulfill({ json: { studyLanguages: ["en", "de"], user: null, phrases: [] } });
     const path = www + (pathname.includes(".") ? pathname.slice(1) : "index.html");
     if (!existsSync(path)) return route.fulfill({ status: 404 });
     return route.fulfill({ path });
@@ -45,16 +46,20 @@ test("tapping Google sign-in in the packaged app opens native login and preserve
   const page = await packagedPhone(t);
   // Run the real mobile runtime. Only the native end of the Capacitor bridge is simulated.
   await page.addInitScript(() => {
+    if (location.pathname === "/") sessionStorage.setItem("unmumble.study", "de");
     window.androidBridge = {};
     window.loginCalls = [];
     window.Capacitor = {
       PluginHeaders: [
         { name: "App", methods: [{ name: "addListener", rtype: "callback" }, { name: "getLaunchUrl", rtype: "promise" }] },
-        { name: "Unmumble", methods: ["request", "openLogin"].map(name => ({ name, rtype: "promise" })) },
+        { name: "Unmumble", methods: ["request", "openLogin", "exchange"].map(name => ({ name, rtype: "promise" })) },
       ],
-      nativeCallback: () => "1",
+      nativeCallback: (plugin, method, args, callback) => {
+        if (args.eventName === "appUrlOpen") window.loginCallback = callback;
+        return "1";
+      },
       nativePromise: async (plugin, method, args) => {
-        if (method === "request") return { status: 200, body: JSON.stringify({ user: null }) };
+        if (method === "request") return { status: 200, body: JSON.stringify({ studyLanguages: ["en", "de"], user: null }) };
         if (plugin === "Unmumble" && method === "openLogin") window.loginCalls.push(args);
       },
     };
@@ -71,16 +76,27 @@ test("tapping Google sign-in in the packaged app opens native login and preserve
     const pending = await page.evaluate(() => JSON.parse(localStorage.getItem("unmumble.pendingLogin")));
     const call = await page.evaluate(() => window.loginCalls.at(-1));
     assert.match(call.challenge, /^[a-zA-Z0-9_-]{43}$/);
+    assert.equal(call.study, "de");
     assert.equal(call.state, pending.state);
     assert.equal(pending.savePath, savePath);
     assert.equal(page.url(), "https://localhost/");
   }
+  // An English link opened in the same WebView while the browser handled Google login.
+  await page.evaluate(scheme => {
+    sessionStorage.setItem("unmumble.study", "en");
+    const { state } = window.loginCalls.at(-1);
+    window.loginCallback({ url: scheme + "://login?code=" + "a".repeat(43) + "&state=" + state });
+  }, scheme);
+  await page.waitForURL("https://localhost" + draft);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("unmumble.study")), "de");
+  assert.equal(await page.evaluate(() => localStorage.getItem("unmumble.study")), null);
 });
 
 async function reminderPhone(t, { supported = true, blocked = false } = {}) {
   const page = await packagedPhone(t);
   await page.addInitScript(({ supported, blocked }) => {
     window.androidBridge = {};
+    window.studyChanges = [];
     window.saves = [];
     window.reminders = { enabled: false, minute: 1140, signedIn: true, blocked, generation: 1 };
     window.account = { id: "learner" };
@@ -88,12 +104,17 @@ async function reminderPhone(t, { supported = true, blocked = false } = {}) {
     window.Capacitor = {
       PluginHeaders: [
         { name: "App", methods: [{ name: "addListener", rtype: "callback" }, { name: "getLaunchUrl", rtype: "promise" }] },
-        plugin("Unmumble", ["request"]),
+        plugin("Unmumble", supported ? ["request", "setStudy"] : ["request"]),
         ...(supported ? [plugin("ReviewReminders", ["read", "save", "openSettings", "setLanguage"])] : []),
       ],
       nativeCallback: () => "1",
       nativePromise: async (name, method, args) => {
-        if (method === "request") return { status: 200, body: JSON.stringify({ user: window.account }) };
+        if (method === "request") return { status: 200, body: JSON.stringify({ studyLanguages: ["en", "de"], user: window.account }) };
+        if (method === "setStudy") {
+          window.studyChanges.push(args.code);
+          if (window.failStudy) throw new Error("Cannot save study language");
+          return;
+        }
         if (name !== "ReviewReminders") return;
         if (method === "read" && window.failRead) throw new Error("Settings unavailable");
         if (method === "openSettings") window.reminders.blocked = false;
@@ -108,6 +129,53 @@ async function reminderPhone(t, { supported = true, blocked = false } = {}) {
   }, { supported, blocked });
   return page;
 }
+
+test("German guest examples wait for media consent and use German YouGlish", async t => {
+  const page = await packagedPhone(t);
+  const external = await monitor(page);
+  await page.goto("https://localhost/trainer.html?phrase=Hallo&study=de&play=1");
+  await page.locator("#allowMedia").waitFor();
+  assert.deepEqual(external, []);
+  assert.equal(await page.locator("#trainerSignIn").isVisible(), false);
+  await page.locator("#allowMedia").click();
+  await page.locator("mark").waitFor();
+  const frame = page.frameLocator("#youglishWidgetHost iframe").locator("body");
+  assert.equal(await frame.getAttribute("data-query"), JSON.stringify(['"Hallo"', "german"]));
+});
+
+test("the native study preference follows explicit switches and rolls back on a failed write", async t => {
+  const page = await reminderPhone(t);
+  await page.addInitScript(() => localStorage.setItem("unmumble.study", "de"));
+  await page.goto("https://localhost/settings");
+  const field = page.getByRole("combobox", { name: "Learning language" }).last();
+  await field.waitFor();
+  assert.equal(await field.getAttribute("value"), "de");
+  assert.deepEqual(await page.evaluate(() => window.studyChanges), ["de"]);
+  await page.evaluate(() => { window.failStudy = true; });
+  await field.tap();
+  await page.getByRole("option", { name: "English EN", exact: true }).tap();
+  await page.waitForFunction(() => window.studyChanges.length === 2 && localStorage.getItem("unmumble.study") === "de");
+  assert.deepEqual(await page.evaluate(() => window.studyChanges), ["de", "en"]);
+  assert.equal(await field.getAttribute("value"), "de");
+  await page.evaluate(async () => {
+    window.failStudy = false;
+    await window.unmumbleStudy.select("de");
+  });
+  assert.deepEqual(await page.evaluate(() => window.studyChanges), ["de", "en", "de"]);
+});
+
+test("switching courses in Android notification settings keeps the current section", async t => {
+  const page = await reminderPhone(t);
+  const url = "https://localhost/settings?section=notifications";
+  await page.goto(url);
+  const field = page.getByRole("combobox", { name: "Learning language" });
+  await field.tap();
+  await page.getByRole("option", { name: "Deutsch DE" }).tap();
+  await page.locator('.course-switch [value="de"][role=combobox]').waitFor();
+  await page.getByRole("switch", { name: "Word review reminder" }).waitFor();
+  assert.equal(page.url(), url);
+  assert.deepEqual(await page.evaluate(() => window.saves), []);
+});
 
 test("Android notification settings save a local time without opting in and disable in one tap", async t => {
   const page = await reminderPhone(t);
@@ -206,6 +274,8 @@ test("an older Android shell falls back to normal settings", async t => {
   await page.goto("https://localhost/settings?section=notifications");
   await page.getByRole("heading", { name: "Languages" }).waitFor();
   assert.equal(await page.getByRole("link", { name: "Notifications" }).count(), 0);
+  await page.evaluate(() => window.unmumbleStudy.select("de"));
+  assert.deepEqual(await page.evaluate(() => window.studyChanges), []);
 });
 
 async function touchGesture(page) {
@@ -530,9 +600,13 @@ for (const platform of ["android", "ios"]) {
     let closed = false;
     const calls = [];
     const selected = '  Hold   off <b> ';
+    let study; // Older shells omit the fourth argument.
+    let guest = false;
+    let sameLanguage = false;
+    let studyLanguages = ["en", "de"];
     await page.exposeFunction("nativeMessage", async message => {
       const { operation, id, data } = message;
-      if (operation === "ready") return page.evaluate(args => window.showSelection(...args), [selected, preference, approved]);
+      if (operation === "ready") return page.evaluate(args => window.showSelection(...args), [selected, preference, approved, study]);
       if (operation === "consent") { approved = true; return; }
       if (operation === "close") { closed = true; return; }
       if (operation === "theme") {
@@ -540,8 +614,13 @@ for (const platform of ["android", "ios"]) {
         return;
       }
       calls.push({ operation, data });
+      if (operation === "translate" && sameLanguage) {
+        return page.evaluate(response => window.receiveSelectionResponse(response), {
+          id, status: 422, body: JSON.stringify({ code: "unsupported_language" }),
+        });
+      }
       const result = {
-        session: { user: { id: "owner" } },
+        session: { studyLanguages, user: guest ? null : { id: "owner" } },
         translate: { translation: "подожди" },
         lookup: { match: data.translation === "подожди" ? "saved" : "none" },
         save: { id: "card", created: true, updated_at: "revision", translation: data.translation },
@@ -567,12 +646,16 @@ for (const platform of ["android", "ios"]) {
     await page.setContent(html);
     await page.getByText(/sends the selected text to DeepL/).waitFor();
     assert.deepEqual(calls, []);
+    assert.equal(await page.locator("#study").textContent(), "EN");
     await page.getByRole("button", { name: "Cancel" }).click();
     assert.equal(closed, true);
     assert.equal(approved, false);
     assert.deepEqual(calls, []);
+    study = "de";
     await page.setContent(html);
     await page.getByRole("button", { name: "Allow and translate" }).click();
+    assert.equal(await page.locator("#study").textContent(), "DE");
+    assert.equal(await page.locator("#term").getAttribute("lang"), "de");
     await page.getByText("Already in your vocabulary", { exact: false }).waitFor();
     assert.equal(approved, true);
     await checkBrand(system);
@@ -596,6 +679,21 @@ for (const platform of ["android", "ios"]) {
     await page.getByRole("button", { name: "Switch to " + system + " theme" }).click();
     await checkBrand(system);
     assert.equal(preference, system);
+    sameLanguage = true;
+    await page.setContent(html);
+    await page.getByText(/Choose a different native language/).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Try again" }).count(), 0);
+    sameLanguage = false;
+    guest = true;
+    await page.setContent(html);
+    await page.getByText(/Sign in from the Unmumble app to save/).waitFor();
+    assert.equal(await page.locator("#study").textContent(), "DE");
+    assert.equal(await page.locator("#meaning").inputValue(), "подожди");
+    studyLanguages = undefined;
+    calls.length = 0;
+    await page.setContent(html);
+    await page.getByText(/learning language is temporarily unavailable/).waitFor();
+    assert.deepEqual(calls.map(c => c.operation), ["session"]);
   });
 }
 

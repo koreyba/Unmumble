@@ -31,6 +31,12 @@ final class AccountApi {
     }
 
     String account() { return session.read(); }
+    String study() { return session.study(); }
+    void setStudy(String code) { session.setStudy(code); }
+
+    static String studyPath(String path, String study) {
+        return "en".equals(study) ? path : path + (path.contains("?") ? "&" : "?") + "study=" + study;
+    }
 
     void exchange(String code, String verifier) throws Exception {
         JSONObject data = new JSONObject().put("code", code).put("verifier", verifier);
@@ -55,9 +61,9 @@ final class AccountApi {
         return builder;
     }
 
-    Call reviewCount(String zone, String token) {
+    Call reviewCount(String zone, String token, String study) {
         String path = "/api/practice-memory?practiceBoard=count-v1&timeZone=" + android.net.Uri.encode(zone);
-        return reads.newCall(authenticatedRequest(path, token).build());
+        return reads.newCall(authenticatedRequest(studyPath(path, study), token).build());
     }
 
     JSObject request(String method, String path, String data, String token, Consumer<String> onLine) throws Exception {

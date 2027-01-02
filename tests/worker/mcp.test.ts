@@ -1,4 +1,5 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
+import { createHash } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { env } from "cloudflare:workers";
@@ -26,7 +27,7 @@ function send(path: string, init?: RequestInit) {
   return worker.fetch(new Request(new URL(path, origin), init), env, createExecutionContext());
 }
 
-async function consent(subject: string, examples = false) {
+async function consent(subject: string, examples = false, target = resource) {
   const identity = { subject, name: "Test", email: "student@example.org" };
   await ensureUser(identity);
   const session = await issueAppSession(new Request(origin), identity, d1AppSessionStore(env.DB));
@@ -41,7 +42,7 @@ async function consent(subject: string, examples = false) {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   const path = "/oauth/authorize?" + new URLSearchParams({
     ...(examples ? { scope: "vocabulary examples offline_access" } : {}),
-    client_id, redirect_uri: redirect, resource, response_type: "code", state: "roundtrip",
+    client_id, redirect_uri: redirect, resource: target, response_type: "code", state: "roundtrip",
     code_challenge_method: "S256", code_challenge: Buffer.from(hash).toString("base64url"),
   });
   const page = await send(path, { headers: { cookie } });
@@ -62,20 +63,20 @@ async function consent(subject: string, examples = false) {
   return { decide, client_id, path, cookie };
 }
 
-async function connect(subject: string, examples = false) {
-  const { decide, client_id } = await consent(subject, examples);
+async function connect(subject: string, examples = false, target = resource) {
+  const { decide, client_id } = await consent(subject, examples, target);
   const approved = await decide("allow");
   expect(approved.status).toBe(303);
   const callback = new URL(approved.headers.get("location")!);
   expect(callback.searchParams.get("state")).toBe("roundtrip");
   const result = await send("/oauth/token", { method: "POST", body: new URLSearchParams({
     client_id, code: callback.searchParams.get("code")!, redirect_uri: redirect,
-    code_verifier: verifier, grant_type: "authorization_code", resource,
+    code_verifier: verifier, grant_type: "authorization_code", resource: target,
   }) });
   expect(result.status).toBe(200);
   const { access_token } = await result.json<{ access_token: string }>();
   async function rpc(method: string, params: object = {}) {
-    const response = await send("/mcp", {
+    const response = await send(target, {
       method: "POST", headers: { authorization: "Bearer " + access_token,
         "content-type": "application/json", accept: "application/json, text/event-stream" },
       body: JSON.stringify({ jsonrpc: "2.0", method, params, id: 1 }),
@@ -234,7 +235,7 @@ it("plays unsaved text without adding it until an explicit add_phrases call", as
   const { call } = await connect("listen-only");
   const phrase = "C++ & C#";
   const result = await call("start_listening_practice", { text: `  ${phrase}  ` });
-  const url = origin + "/trainer?phrase=C%2B%2B+%26+C%23&play=1";
+  const url = origin + "/trainer?phrase=C%2B%2B+%26+C%23&play=1&study=en";
   expect(result.structuredContent).toEqual({ phrase, url });
   expect(result.content).toEqual([{ type: "text", text: `[Practice in Unmumble](${url})` }]);
   expect((await call("list_phrases", {})).structuredContent).toMatchObject({ entries: [] });
@@ -316,7 +317,7 @@ it("separates actions for client approvals, documents every parameter and expose
   }
   expect(missingDescriptions).toEqual([]);
   const result = await call("start_listening_practice", { text: "rock & roll?" });
-  expect(result.structuredContent).toMatchObject({ url: origin + "/trainer?phrase=rock+%26+roll%3F&play=1" });
+  expect(result.structuredContent).toMatchObject({ url: origin + "/trainer?phrase=rock+%26+roll%3F&play=1&study=en" });
   expect(JSON.stringify(result.content)).toContain("/trainer?phrase=");
   const uri = tools.find(tool => tool.name === "start_listening_practice")!._meta!.ui.resourceUri;
   const widget = await rpc("resources/read", { uri });
@@ -340,7 +341,7 @@ it("supports the official client over Streamable HTTP and advertises a single ac
       "log_practice", "get_review_candidates", "get_upcoming_reviews", "get_practice_history", "delete_practice_event",
     ]));
     const result = await client.callTool({ name: "start_listening_practice", arguments: { text: "how are you" } });
-    expect(result.structuredContent).toMatchObject({ url: resource.replace("/mcp", "/trainer?phrase=how+are+you&play=1") });
+    expect(result.structuredContent).toMatchObject({ url: resource.replace("/mcp", "/trainer?phrase=how+are+you&play=1&study=en") });
     const added = await client.callTool({ name: "add_phrases", arguments: { phrases: [{ text: "catch up", translation: "наверстать" }], category: "learning" } });
     const phraseId = (added.structuredContent as { rows: { phraseId: string }[] }).rows[0].phraseId;
     const beforeLog = await client.callTool({ name: "get_review_candidates", arguments: { category: "learning" } });
@@ -392,7 +393,7 @@ it("translates only missing terms in the learner’s language and links to a sav
     const rows = (report.structuredContent as { rows: { phraseId: string }[] }).rows;
     const phraseId = rows[1].phraseId;
     expect((await call("start_listening_practice", { phraseId })).structuredContent)
-      .toMatchObject({ url: origin + "/trainer?phrase=something&phraseId=" + phraseId + "&play=1" });
+      .toMatchObject({ url: origin + "/trainer?phrase=something&phraseId=" + phraseId + "&play=1&study=en" });
     expect((await call("list_phrases", { query: "etwas" })).structuredContent)
       .toMatchObject({ entries: [{ phraseId, translation: "etwas" }] });
   } finally {
@@ -829,7 +830,7 @@ it("builds direct and widget links for providers, accents and exact saved exampl
   const { exampleId } = (saved.structuredContent as {example: {exampleId:string}}).example;
   const target = { phraseId, exampleId };
   const params = await launch(target);
-  expect(Object.fromEntries(params)).toEqual({ phrase: "tell him", phraseId, play: "1", provider: "tatoeba", saved: "1", exampleId });
+  expect(Object.fromEntries(params)).toEqual({ phrase: "tell him", phraseId, play: "1", provider: "tatoeba", saved: "1", exampleId, study: "en" });
   expect((await launch({ phraseId, saved: true })).get("provider")).toBe("tatoeba");
   expect((await launch({ phraseId, saved: false })).get("saved")).toBe("0");
   for (const input of [{ text: "bank", saved: true }, { text: "bank", exampleId }, { text: "bank", phraseId },
@@ -859,4 +860,76 @@ it("shows the plan requirement before granting MCP access", async () => {
     { ...env, BILLING_MODE: "enforce" } as Env, createExecutionContext());
   expect(response.status).toBe(403);
   expect(await response.text()).toContain("Core");
+});
+
+it("the German connector uses the same account with a separate vocabulary", async () => {
+  const { access_token, call } = await connect("bilingual");
+  const transport = new StreamableHTTPClientTransport(new URL(resource + "?study=de"), {
+    requestInit: { headers: { authorization: "Bearer " + access_token } },
+    fetch: async (url, init) => send(String(url), init),
+  });
+  const german = new Client({ name: "test", version: "1" });
+  try {
+    await german.connect(transport);
+    expect(german.getInstructions()).toContain("Deutsch");
+    const { tools } = await german.listTools();
+    expect(tools.map(tool => tool.name)).toEqual(expect.arrayContaining(["list_catalog", "add_catalog_phrase"]));
+    expect(JSON.stringify(tools)).not.toMatch(/YouGlish accent|connected speech|\bIPA\b|\bmechanism\b/iu);
+    const catalog = tools.find(tool => tool.name === "list_catalog")!;
+    expect(catalog.inputSchema.properties).not.toHaveProperty("format");
+    const added = await german.callTool({ name: "add_phrases", arguments: {
+      phrases: [{ text: "Gift", translation: "яд" }],
+    } });
+    expect(added.structuredContent).toMatchObject({ added: 1 });
+    expect((await call("list_phrases", {})).structuredContent).toMatchObject({ entries: [] });
+    expect((await call("add_phrases", { phrases: [{ text: "gift", translation: "подарок" }] })).structuredContent)
+      .toMatchObject({ added: 1 });
+    expect((await german.callTool({ name: "list_phrases" })).structuredContent)
+      .toMatchObject({ entries: [{ text: "Gift", translation: "яд" }] });
+    const list = (args: Record<string, unknown>) => german.callTool({ name: "list_catalog", arguments: args });
+    const first = (await list({ limit: 1 })).structuredContent as { nextCursor: unknown };
+    expect(first).toMatchObject({
+      entries: [{ phraseId: "de-001", text: "Guten Morgen", category: "unsaved" }], hasMore: true,
+    });
+    expect((await list({ cursor: first.nextCursor, limit: 1 })).structuredContent)
+      .toMatchObject({ entries: [{ phraseId: "de-002", text: "Vielen Dank" }] });
+    expect((await list({ query: "ICH WEIẞ NICHT" })).structuredContent)
+      .toMatchObject({ entries: [{ text: "Ich weiß nicht" }] });
+    expect((await list({ query: "tell him" })).structuredContent).toMatchObject({ entries: [] });
+    const save = (phraseId: string) => german.callTool({ name: "add_catalog_phrase", arguments: { phraseId } });
+    expect((await save("a01")).isError).toBe(true);
+    expect((await call("add_catalog_phrase", { phraseId: "de-001" })).isError).toBe(true);
+    expect((await save("de-001")).structuredContent).toMatchObject({ added: true });
+    expect((await save("de-001")).structuredContent).toMatchObject({ added: false });
+    expect((await list({ category: "saved" })).structuredContent)
+      .toMatchObject({ entries: [{ phraseId: "de-001", category: "to_learn" }] });
+    expect((await german.callTool({ name: "list_phrases", arguments: { sourceType: "catalog" } })).structuredContent)
+      .toMatchObject({ entries: [{ phraseId: "de-001", text: "Guten Morgen" }] });
+    expect((await call("list_phrases", { sourceType: "catalog" })).structuredContent).toMatchObject({ entries: [] });
+    const practice = await german.callTool({ name: "start_listening_practice", arguments: { text: "die Tür" } });
+    expect(practice.structuredContent).toMatchObject({ url: expect.stringContaining("study=de") });
+  } finally {
+    await german.close();
+  }
+});
+
+it("accepts a connector that authorizes with its full German endpoint", async () => {
+  const { rpc } = await connect("german-endpoint", false, resource + "?study=de");
+  const reply = await rpc("initialize", { protocolVersion: "2025-11-25", capabilities: {},
+    clientInfo: { name: "test", version: "1" } });
+  expect(reply.instructions).toContain("Deutsch");
+});
+
+it("checks each German MCP request against its OAuth subject after a rollout change", async () => {
+  const { access_token } = await connect("mcp-trial");
+  const invoke = (flag: string, owner: string) => worker.fetch(new Request(resource + "?study=de", {
+    method: "POST",
+    headers: { authorization: "Bearer " + access_token,
+      "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", method: "tools/list", params: {}, id: 1 }),
+  }), { ...env, STUDY_DE: flag, BILLING_ADMIN_ID_SHA256: createHash("sha256").update(owner).digest("hex") } as Env,
+  createExecutionContext());
+  expect((await invoke("owner", "mcp-trial")).status).toBe(200);
+  expect((await invoke("owner", "other")).status).toBe(503);
+  expect((await invoke("off", "mcp-trial")).status).toBe(503);
 });

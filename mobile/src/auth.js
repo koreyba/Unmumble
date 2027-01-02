@@ -25,11 +25,11 @@ function saveReturnPath(value) {
   return typeof value === "string" && /^\/(practice|videos)\?save=[a-f0-9-]{36}$/i.test(value) ? value : null;
 }
 
-export async function beginLogin(api, storage, returnTo) {
+export async function beginLogin(api, storage, returnTo, study = "en") {
   const { verifier, challenge } = await loginProof();
   const state = random();
-  storage.setItem(key, JSON.stringify({ verifier, state, savePath: saveReturnPath(returnTo), expires: Date.now() + 10 * 60_000 }));
-  await api.openLogin({ challenge, state });
+  storage.setItem(key, JSON.stringify({ verifier, state, study, savePath: saveReturnPath(returnTo), expires: Date.now() + 10 * 60_000 }));
+  await api.openLogin({ challenge, state, ...(study === "en" ? {} : { study }) });
 }
 
 export async function finishLogin(api, storage, url, scheme) {
@@ -41,5 +41,6 @@ export async function finishLogin(api, storage, url, scheme) {
       || !code || !/^[a-zA-Z0-9_-]{43}$/.test(code)) return;
   storage.removeItem(key);
   await api.exchange({ verifier: pending.verifier, code });
-  return { savePath: saveReturnPath(pending.savePath) };
+  const savePath = saveReturnPath(pending.savePath);
+  return savePath ? { savePath, study: pending.study ?? "en" } : { savePath: null };
 }

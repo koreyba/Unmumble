@@ -1,3 +1,4 @@
+import { studyFromQuery } from "@/lib/learning-language";
 import { mobileApproval } from "./mobile-approval";
 import { appSessionTokenFromRequest, hashAppSessionToken, issueAppSession, resolveAppSession } from "@/lib/app-session";
 import { d1AppSessionStore } from "@/lib/d1-app-sessions";
@@ -31,6 +32,12 @@ export async function mobileLogin(request: Request, db: D1Database, directGoogle
   const signIn = (switched: boolean) => {
     const login = new URL("/sign-in", url);
     const back = new URLSearchParams({ challenge, state });
+    const study = studyFromQuery(url.searchParams);
+    if (study && study !== "en") {
+      login.searchParams.set("study", study);
+      // Keep the hint when the learner chooses another account on the approval screen.
+      back.set("study", study);
+    }
     if (switched) back.set("switched", "1");
     login.searchParams.set("returnTo", "/mobile/connect?" + back);
     return login;

@@ -40,3 +40,46 @@ An older Worker can fail to save goals or videos and update both leagues.
 Both previews use the shared `unmumble-preview-db`. Once it has the final
 keys, use this release or newer for any writes. Older immutable URLs must
 be retired. The migration tests cover the intermediate schema.
+
+# Release 2 · German availability
+
+1. Confirm the verified release 1 Worker is the oldest version still serving
+   requests. Rehearse the transition and rollback on isolated data.
+   Take another D1 recovery point. Record English counts for phrases, videos,
+   chats, goals, awards, playback days, chat totals and daily chat words.
+2. Use this checkout and the commands above. Only
+   [0052](../../../drizzle/0052_german_phrases.sql) should be pending.
+   It replaces the keys, removes temporary lookup indexes and seeds twelve
+   German phrases. The deploy script probes the final index before deploying.
+   It never applies a production migration automatically.
+3. With release 1 still serving, verify the English counts, a clean
+   `PRAGMA foreign_key_check`, goal changes and repeat video saves.
+   The English catalog should be unchanged. Check that the environment
+   has no existing `STUDY_DE` override before deploying release 2.
+4. After release 1 lands on main, retarget the second PR to main. Check that
+   0052 is its only added SQL migration. Merge and verify the serving Worker
+   and signed assets before enabling German.
+
+## Server switch
+
+Set the Worker variable `STUDY_DE` on the intended environment. A variable
+change publishes a new configuration. The production workflow keeps
+environment variables. Preview sets it to `all` for testing.
+
+| Value | Eligible learners |
+| --- | --- |
+| Missing, `off` or unrecognized | English only |
+| `owner` | Only the signed-in owner matching `BILLING_ADMIN_ID_SHA256` can use German |
+| `all` | Everyone can select German, with normal guest restrictions |
+
+Start with `owner`. Check the session and catalog with and without a login.
+On the owner account, save **Gift** and one video in both courses. Change an
+English goal and verify German progress is unchanged. Check an existing mobile
+client without a language selector. Set `all` after the checks pass.
+
+**Recovery.** Set `off` first. Explicit German requests must fail closed,
+including delayed mobile writes. Existing data remains stored. If a code
+rollback is needed, deploy the recorded release 1 Worker with its matching
+assets and keep D1 at 0052. Re-enable German only on release 2 or later.
+Verify the saved word, video and goal in each course after reopening.
+Restoring an earlier database after real traffic would discard new activity.

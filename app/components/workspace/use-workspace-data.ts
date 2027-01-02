@@ -1,8 +1,8 @@
+import { practicePath } from "@/lib/course-navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { practiceTabs, type Phrase, type PhraseStatus, type Surface } from "./model";
+import { isPracticeTab, practiceTabs, type Phrase, type PhraseStatus, type Surface } from "./model";
 import { finishPendingSave, pendingSave, type PendingSave } from "@/lib/pending-save";
 import { mergeGuestCatalog } from "@/lib/catalog/guest-catalog";
-import { LEGACY_PRESET_PHRASES } from "@/lib/catalog/connected-speech-catalog";
 import type { AccountSessionUser } from "@/lib/client-session";
 import { createGuestLibrary } from "@/lib/guest-library";
 import { createAccountFetch, fetchCatalog, fetchPhrases, type CatalogCard } from "./workspace-client";
@@ -39,10 +39,10 @@ export function useWorkspaceData({
       const cards = await fetchCatalog(signal);
       if (signal.aborted) return;
       setCatalogCards(cards);
-      setPhrases(mergeGuestCatalog(next, cards, LEGACY_PRESET_PHRASES));
+      setPhrases(mergeGuestCatalog(next, cards, []));
     } catch (reason) {
       if (signal.aborted) return;
-      setPhrases(mergeGuestCatalog(next, [], LEGACY_PRESET_PHRASES));
+      setPhrases([]);
       setError(reason instanceof Error ? reason.message : "Could not load the connected-speech catalog.");
     } finally {
       if (!signal.aborted) setLoading(false);
@@ -94,8 +94,11 @@ export function useWorkspaceData({
         return;
       }
       if (unavailable) setError("preview.saveUnavailable");
-      if (new URLSearchParams(window.location.search).has("signedIn")) {
-        window.history.replaceState(null, "", returnTo);
+      const query = new URLSearchParams(window.location.search);
+      if (query.has("signedIn")) {
+        const tab = query.get("tab");
+        const destination = surface === "practice" && isPracticeTab(tab) ? practicePath(tab) : returnTo;
+        window.history.replaceState(null, "", destination);
       }
       if (save) {
         try {

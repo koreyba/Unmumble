@@ -86,3 +86,32 @@ test("a conflicting league alias never returns another learner's goal", async t 
   assert.deepEqual(db.prepare("SELECT user_id, league_share_name FROM progress_settings").all().map(r => ({ ...r })),
     [{ user_id: "first", league_share_name: 0 }]);
 });
+
+test("0052 preserves English data while giving each course its own keys and cascades", t => {
+  const db = englishLearner(t);
+  applyMigrations(db, { after: 51, through: 52 });
+  checkEnglish(db);
+  db.exec(`
+    INSERT INTO progress_chat_start (user_id,learning_language,prior_uses) VALUES ('learner','de',0);
+    INSERT INTO progress_chat_words (user_id,learning_language,day,fingerprint)
+      VALUES ('learner','de','2026-03-03','example');
+    DELETE FROM progress_chat_start WHERE learning_language='de';
+  `);
+  assert.deepEqual(db.prepare("SELECT learning_language FROM progress_chat_words").all().map(row => row.learning_language), ["en"]);
+  assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+test("the German collection is shared once and home links reference real catalog phrases", async t => {
+  const { GERMAN_CARDS, GERMAN_HOME_SAMPLES } = await import("../lib/catalog/german.ts");
+  const db = migratedSqlite(t);
+  const rows = db.prepare(`
+    SELECT p.id, p.text, a.rank FROM phrases p
+    JOIN catalog_phrase_analysis a ON p.id = a.phrase_id
+    WHERE p.learning_language = 'de' AND p.source_type = 'preset' AND p.owner_id IS NULL
+      AND a.active = 1 AND a.kind = 'lexicon' AND a.search_query = p.text
+    ORDER BY a.rank
+  `).all();
+  assert.deepEqual(rows.map(row => ({ ...row })), GERMAN_CARDS);
+  assert.equal(new Set(rows.map(row => row.text)).size, rows.length);
+  for (const sample of GERMAN_HOME_SAMPLES) assert.ok(rows.some(row => row.text === sample.phrase));
+});

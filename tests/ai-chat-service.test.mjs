@@ -3,6 +3,7 @@ import test from "node:test";
 import { MockLanguageModelV4, convertArrayToReadableStream } from "ai/test";
 import { MAX_SOURCE, readExercise } from "../lib/ai-chat/exercise/protocol.ts";
 import { startAiChatGeneration } from "../lib/ai-chat/generation.ts";
+import { learningLanguage, withLearningLanguage } from "../lib/learning-context.ts";
 
 const serviceModule = await import("../lib/ai-chat/service.ts").catch(() => ({}));
 
@@ -141,6 +142,38 @@ const request = {
   },
   abortSignal: new AbortController().signal,
 };
+
+test("delayed completion and cancellation stay in the original course without requesting speech", async () => {
+  for (const complete of [true, false]) {
+    const harness = createHarness();
+    const observed = [];
+    const result = await withLearningLanguage("de", () => serviceModule.prepareAiChatGeneration({
+      ...request,
+      supportsChatAudio: true,
+      chatRepository: {
+        ...harness.repository,
+        finishTurn(...args) {
+          observed.push(learningLanguage());
+          return harness.repository.finishTurn(...args);
+        },
+        failTurn(...args) {
+          observed.push(learningLanguage());
+          return harness.repository.failTurn(...args);
+        },
+      },
+      sharedTools: SHARED_TOOLS,
+      toolTraceRepository: harness.toolTraceRepository,
+    }, harness.dependencies));
+    assert.equal(result.ok, true);
+    assert.equal(harness.calls.generation.audio, undefined);
+    const { repository } = harness.calls.generation;
+    assert.equal(learningLanguage(), "en");
+    if (complete) await repository.completePendingAssistant({ assistantId: "assistant-row", text: "Guten Tag." });
+    else await repository.failPendingAssistant({ assistantId: "assistant-row", errorCode: "generation_cancelled" });
+    assert.deepEqual(observed, ["de"]);
+    assert.equal(learningLanguage(), "en");
+  }
+});
 
 test("turn preparation uses stored targets and canonical history only", async () => {
   const harness = createHarness();

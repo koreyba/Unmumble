@@ -36,6 +36,7 @@ test("personal pages can retry a session outage without signing the learner out"
 
 test("account links preserve approved public return paths and keep logout inside the app", () => {
   assert.equal(signInHref("/videos"), "/sign-in?returnTo=%2Fvideos");
+  assert.equal(signInHref("/videos", "de"), "/sign-in?returnTo=%2Fvideos&study=de");
   assert.equal(signInHref("/trainer?phrase=get+it"), "/sign-in?returnTo=%2Ftrainer%3Fphrase%3Dget%2Bit");
   assert.equal(SIGN_OUT_HREF, "/logout");
   assert.equal(APP_LOGOUT_HREF, "/api/logout");

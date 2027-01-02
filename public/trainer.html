@@ -673,28 +673,38 @@
 
     function renderTrainerLabel(element, label) {
       const example = label.example ? " · " + uiText("example {count}", { count: label.example }) : "";
-      label.text = uiText(label.message, label.values) + example;
+      const total = label.message === "Examples" && label.values?.total ? " · " + label.values.total : "";
+      label.text = uiText(label.message, label.values) + total + example;
       element.textContent = label.text;
     }
 
     const initialViewerParams = new URLSearchParams(window.location.search);
     let fromPractice = initialViewerParams.get("from") === "practice";
-    const GUEST_TRAINER_STORAGE_KEY = "unmumble-trainer-v1:anonymous";
-    const LEGACY_GUEST_TRAINER_STORAGE_KEYS = ["connected-speech-trainer-v1:anonymous"];
     const MAX_OBSERVED_CAPTIONS = 200;
 
     const {
+      applyStudyLanguages, clientLanguage, languageKey, languages, phraseSearchKey, signInHref, studyFetch,
       createGuestLibrary, GUEST_LIBRARY_STORAGE_KEY, LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
       guestPhraseKey, guestCards, loadGuestLibrary, parseVideoTime,
       createTranslationLookup, savePhrase, saveReturnTo, storePendingSave,
       createVideoProgress, cleanFullVideoText,
     } = window.UnmumbleTrainer;
 
+    const study = clientLanguage();
+    const course = languages[study];
+    const hasAccents = course.accents;
+    if (!course.catalog) document.querySelector('.site-primary-link[href="/library"]')?.remove();
+    for (const id of ["viewerPhrase", "viewerQuery", "captionText", "translationSource", "signInSelection"]) {
+      document.getElementById(id).lang = study;
+    }
+
+    const GUEST_TRAINER_STORAGE_KEY = languageKey("unmumble-trainer-v1:anonymous");
+    const LEGACY_GUEST_TRAINER_STORAGE_KEYS = study === "en" ? ["connected-speech-trainer-v1:anonymous"] : [];
     let STORAGE_KEY = GUEST_TRAINER_STORAGE_KEY;
     let LEGACY_STORAGE_KEYS = [...LEGACY_GUEST_TRAINER_STORAGE_KEYS];
     const DEFAULT_STATE = {
       version: 2,
-      accent: "us",
+      accent: hasAccents ? "us" : "",
       source: "youglish",
       speed: 1,
       exampleMode: "all"
@@ -748,7 +758,7 @@
     let captionEntrySequence = 0;
     const REPEAT_LEAD_IN_SECONDS = 0.4;
     let activeTranslation = null;
-    let pronunciation = null;
+    const speaker = window.UnmumbleTrainer.createPhraseSpeaker(study);
     const translations = createTranslationLookup();
     let examplesRequest = 0;
     let youglishHasFetched = false;
@@ -773,7 +783,7 @@
     let tourMode = false;
     // Leaving the isolated demo reopens the original phrase with real account
     // settings. Consume the bypass now so a later visit can offer the tour again.
-    const tourRequest = initialViewerParams.get("tour");
+    const tourRequest = course.tours ? initialViewerParams.get("tour") : null;
     if (tourRequest === "off" || tourRequest === "failed") {
       const url = new URL(location.href);
       url.searchParams.delete("tour");
@@ -796,7 +806,7 @@
       resumeTime: Number(initialViewerParams.get("resumeTime") || 0),
       restoreAnchorTime: parseVideoTime(initialViewerParams.get("restoreAnchorTime")),
       language: (initialViewerParams.get("language") || "english").trim().toLowerCase().slice(0, 20),
-      accent: (initialViewerParams.get("accent") || "").trim().toLowerCase().slice(0, 20)
+      accent: hasAccents ? (initialViewerParams.get("accent") || "").trim().toLowerCase().slice(0, 20) : ""
     };
     if (!/^[A-Za-z0-9_-]{11}$/.test(fullVideoOrigin.videoId)
         || !fullVideoOrigin.originalQuery
@@ -985,7 +995,7 @@
     function normalizeState(input) {
       const s = { ...cloneDefaultState(), ...(input || {}) };
       s.version = 2;
-      s.accent = ["us", "uk", "aus", ""].includes(s.accent) ? s.accent : "us";
+      s.accent = hasAccents && ["us", "uk", "aus", ""].includes(s.accent) ? s.accent : DEFAULT_STATE.accent;
       s.source = ["tatoeba", "youglish"].includes(s.source) ? s.source : "youglish";
       s.speed = [0.75, 1].includes(Number(s.speed)) ? Number(s.speed) : 1;
       s.exampleMode = ["all", "saved"].includes(s.exampleMode) ? s.exampleMode : "all";
@@ -1014,7 +1024,7 @@
         }));
     }
 
-    let state = safeLoad();
+    let state = cloneDefaultState();
     exampleMode = state.exampleMode;
     // A listening link affects this visit only, even when the player
     // subsequently persists a speed change.
@@ -1023,7 +1033,8 @@
     let linkedVideo = "";
 
     function saveState() {
-      if (tourMode) return;
+      // Ignore early input until we know whose preferences to load.
+      if (!trainerReady || tourMode) return;
       try {
         window.UnmumbleTrainer.writeMigratedStorage(localStorage, STORAGE_KEY, LEGACY_STORAGE_KEYS, JSON.stringify({ ...state, ...storedPreferences }));
       } catch (err) {
@@ -1175,7 +1186,7 @@
       }
 
       try {
-        const response = await fetch(`/api/examples?phraseId=${encodeURIComponent(VIEWER_PHRASE_ID)}`, { cache: "no-store" });
+        const response = await studyFetch(`/api/examples?phraseId=${encodeURIComponent(VIEWER_PHRASE_ID)}`, { cache: "no-store" });
         const data = await response.json().catch(() => null);
         if (requestId !== examplesRequest) return;
         if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
@@ -1200,7 +1211,7 @@
       const saved = currentGuestCards();
       if (!Object.keys(statuses).some(id => statuses[id] !== "pick" && !saved.record(id))) return null;
       try {
-        guestCatalogRequest ??= fetch("/api/catalog").then(async response => {
+        guestCatalogRequest ??= studyFetch("/api/catalog").then(async response => {
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           return (await response.json()).cards;
         });
@@ -1222,7 +1233,7 @@
       const idAtRequest = VIEWER_PHRASE_ID;
       const { card, checkCatalog } = currentGuestCards().resolve();
       let phrase = card;
-      if (!fullVideoMode && checkCatalog) {
+      if (!fullVideoMode && course.catalog && checkCatalog) {
         phrase = await savedGuestCatalogPhrase(phraseAtRequest) || phrase;
       }
       if (phraseAtRequest !== VIEWER_PHRASE || idAtRequest !== VIEWER_PHRASE_ID) return;
@@ -1237,28 +1248,32 @@
       await loadSavedExamples();
     }
 
+    function phraseLookup(text, id) {
+      const query = id ? "id=" + encodeURIComponent(id) : "text=" + encodeURIComponent(text);
+      return studyFetch(`/api/phrases?${query}`, { cache: "no-store" });
+    }
+
     async function resolveViewerPhrase(initialData = null) {
       const phraseAtRequest = VIEWER_PHRASE;
       try {
         let data = initialData;
         if (!data) {
-          const query = VIEWER_PHRASE_ID ? `?id=${encodeURIComponent(VIEWER_PHRASE_ID)}` : "";
-          const response = await fetch(`/api/phrases${query}`, { cache: "no-store" });
+          const response = await phraseLookup(phraseAtRequest, VIEWER_PHRASE_ID);
           data = await response.json().catch(() => null);
           if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
         }
         if (phraseAtRequest !== VIEWER_PHRASE) return;
-        const normalized = phraseAtRequest.toLocaleLowerCase("en");
+        const normalized = phraseSearchKey(phraseAtRequest);
         function resolveCard(payload) {
           const phrases = Array.isArray(payload?.phrases) ? payload.phrases : [];
           const requested = phrases.find(item => item.id === VIEWER_PHRASE_ID);
           if (requested) return requested;
-          const matches = phrases.filter(item => String(item.text || "").toLocaleLowerCase("en") === normalized);
+          const matches = phrases.filter(item => phraseSearchKey(String(item.text || "")) === normalized);
           return matches.find(item => item.status !== "pick") || matches[0];
         }
         let phrase = resolveCard(data);
         if (!phrase && initialData && VIEWER_PHRASE_ID) {
-          const response = await fetch("/api/phrases", { cache: "no-store" });
+          const response = await phraseLookup(phraseAtRequest);
           data = await response.json().catch(() => null);
           if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
           if (phraseAtRequest !== VIEWER_PHRASE) return;
@@ -1293,7 +1308,7 @@
       if (tatoeba) finishYouglishLoad();
       el.youglishPlayer.hidden = tatoeba;
       el.tatoebaPlayer.hidden = !tatoeba;
-      el.accentControl.hidden = tatoeba || fullVideoMode;
+      el.accentControl.hidden = tatoeba || fullVideoMode || !hasAccents;
       el.sourceSwitch.querySelectorAll("button[data-source]").forEach(btn => {
         const active = btn.dataset.source === state.source;
         btn.classList.toggle("active", active);
@@ -1344,9 +1359,10 @@
     }
 
     function markQueryInSentence(sentence, query) {
-      const cleanQuery = String(query || "").trim();
+      const cleanQuery = String(query || "").normalize("NFC").trim();
       if (!cleanQuery) return sentence;
-      const index = sentence.toLocaleLowerCase("en").indexOf(cleanQuery.toLocaleLowerCase("en"));
+      sentence = sentence.normalize("NFC");
+      const index = sentence.toLocaleLowerCase(study).indexOf(cleanQuery.toLocaleLowerCase(study));
       if (index < 0) return sentence;
       return `${sentence.slice(0, index)}[[[${sentence.slice(index, index + cleanQuery.length)}]]]${sentence.slice(index + cleanQuery.length)}`;
     }
@@ -2112,7 +2128,7 @@
       const timeout = setTimeout(() => controller.abort(new DOMException("Tatoeba took too long to respond. Try again later or switch to YouGlish.", "TimeoutError")), 45_000);
       try {
         const params = new URLSearchParams({
-          lang: "eng", q: query.trim(), has_audio: "yes", is_unapproved: "no",
+          lang: course.tatoeba, q: query.trim(), has_audio: "yes", is_unapproved: "no",
           sort: "relevance", include: "audios", "showtrans:lang": "rus", limit: "20",
         });
         const response = await fetch(`https://api.tatoeba.org/v1/sentences?${params}`, {
@@ -2189,8 +2205,7 @@
       }, failed);
     }
 
-    function fetchYouglish(query, displayQuery, savedLabel = "") {
-      playbackClip = null;
+    function canRequestYouglish() {
       if (window.unmumbleMediaBlocked) return false;
       if (billingMode === "unavailable") {
         showWidgetError("Could not check your YouGlish allowance. Try again.");
@@ -2200,6 +2215,12 @@
         showWidgetError("Sign in to listen to YouGlish examples.");
         return false;
       }
+      return true;
+    }
+
+    function fetchYouglish(query, displayQuery, savedLabel = "") {
+      playbackClip = null;
+      if (!canRequestYouglish()) return false;
       exampleRequest += 1;
       retryExampleRequest = null;
       checkingExample = billingMode === "enforce";
@@ -2213,10 +2234,10 @@
 
       el.status.classList.remove("error");
       if (!showFullVideoRestoreStatus()) {
-        setTrainerLabel(el.status, savedLabel
+        setTrainerLabel(el.status, savedLabel || !hasAccents
           ? "Finding “{query}” in {source}…"
           : "Finding exact examples: “{query}” · accent: {accent}…",
-          { query: displayQuery, source: savedLabel, accent: accentLabel() });
+          { query: displayQuery, source: savedLabel || "YouGlish", accent: accentLabel() });
       }
 
       try {
@@ -2225,8 +2246,8 @@
         if (youglishHasFetched || !youglishLoad) startYouglishLoad();
         // A ready callback may run inside fetch. Do not start the same clip twice.
         youglishHasFetched = true;
-        if (["us", "uk", "aus"].includes(requestedAccent)) widget.fetch(query, "english", requestedAccent);
-        else widget.fetch(query, "english");
+        if (hasAccents && ["us", "uk", "aus"].includes(requestedAccent)) widget.fetch(query, course.youglish, requestedAccent);
+        else widget.fetch(query, course.youglish);
         return true;
       } catch (err) {
         youglishHasFetched = false;
@@ -2356,9 +2377,7 @@
     }
 
     function captionContainsExactPhrase(caption, query) {
-      const normalize = (text) => cleanCaptionText(text)
-        .toLocaleLowerCase("en")
-        .replaceAll("’", "'");
+      const normalize = text => phraseSearchKey(cleanCaptionText(text)).replaceAll("’", "'");
       const expected = normalize(query);
       const actual = normalize(caption);
       if (!expected) return false;
@@ -2373,9 +2392,13 @@
     }
 
     function normalizeWordForTranslation(word) {
-      return String(word || "")
-        .replace(/^[^A-Za-zÀ-ÖØ-öø-ÿ'’\-]+|[^A-Za-zÀ-ÖØ-öø-ÿ'’\-]+$/g, "")
-        .trim();
+      const letters = Array.from(String(word || ""));
+      const keep = character => /[\p{L}\p{M}'’-]/u.test(character);
+      const start = letters.findIndex(keep);
+      if (start < 0) return "";
+      let end = letters.length;
+      while (!keep(letters[end - 1])) end--;
+      return letters.slice(start, end).join("");
     }
 
     function appendCaptionSegment(text, highlighted) {
@@ -2429,56 +2452,31 @@
       appendCaptionSegment(raw.slice(last), false);
     }
 
-    import("/english-speech.js").then(({ getSynth, englishVoice, createEnglishUtterance }) => {
-      const synth = getSynth();
-      if (!synth) return;
-      // Start loading voices before the first tap. Keep speak() in the tap handler.
-      englishVoice(synth);
-      el.speakTranslationBtn.addEventListener("click", () => togglePronunciation(synth, createEnglishUtterance));
+    if (speaker) {
+      el.speakTranslationBtn.addEventListener("click", togglePronunciation);
       el.speakTranslationBtn.hidden = false;
-    }).catch(() => {
-      // Leave pronunciation hidden if the optional module is unavailable.
-    });
-
-    function stopPronunciation() {
-      if (!pronunciation) return;
-      const { synth } = pronunciation;
-      pronunciation = null;
-      el.speakTranslationBtn.setAttribute("aria-pressed", "false");
-      try { synth.cancel(); } catch { /* The voice service may have stopped. */ }
     }
 
-    function togglePronunciation(synth, createEnglishUtterance) {
-      if (pronunciation) return stopPronunciation();
-      const failed = () => {
-        activeTranslation.speechFailed = true;
-        renderTranslationSave();
-      };
-      activeTranslation.speechFailed = false;
+    function stopPronunciation() {
+      speaker?.stop();
+      el.speakTranslationBtn.setAttribute("aria-pressed", "false");
+    }
+
+    function togglePronunciation() {
+      if (!speaker || !activeTranslation) return;
+      if (speaker.playing) return stopPronunciation();
+      const selection = activeTranslation;
+      selection.speechFailed = false;
       renderTranslationSave();
-      try {
-        const utterance = createEnglishUtterance(synth, activeTranslation.source);
-        let reported = false;
-        const heard = () => {
-          if (reported || pronunciation?.utterance !== utterance) return;
-          reported = true;
-          void recordListening({ listened: true });
-        };
-        utterance.onstart = heard;
-        utterance.onend = utterance.onerror = event => {
-          if (pronunciation?.utterance !== utterance) return;
-          if (event.type === "end") heard();
-          pronunciation = null;
+      el.speakTranslationBtn.setAttribute("aria-pressed", "true");
+      speaker.play(selection.source, {
+        onHeard: () => void recordListening({ listened: true }),
+        onFinish: failed => {
           el.speakTranslationBtn.setAttribute("aria-pressed", "false");
-          if (event.type === "error") failed();
-        };
-        pronunciation = { synth, utterance };
-        el.speakTranslationBtn.setAttribute("aria-pressed", "true");
-        synth.speak(utterance);
-      } catch {
-        stopPronunciation();
-        failed();
-      }
+          selection.speechFailed = failed;
+          if (failed) renderTranslationSave();
+        },
+      });
     }
 
     function hideTranslation() {
@@ -2669,6 +2667,7 @@
       const url = new URL(window.location.href);
       url.search = "";
       url.searchParams.set("phrase", query);
+      url.searchParams.set("study", study);
       url.searchParams.delete("phraseId");
       if (fromFullVideo) history.pushState({ listenFromFullVideo: true }, "", url);
       else history.replaceState(null, "", url);
@@ -2695,7 +2694,7 @@
       const returnTo = selection?.id
         ? saveReturnTo(selection)
         : location.pathname + location.search;
-      continueSignIn.href = "/sign-in?returnTo=" + encodeURIComponent(returnTo);
+      continueSignIn.href = signInHref(returnTo);
       if (!signInDialog.open) signInDialog.showModal();
     }
 
@@ -2751,7 +2750,7 @@
       try {
         const data = await savePhrase(phrase, sourceContext, availableTranslation);
         notify(phraseSaveMessage(data), "ok");
-        if (phrase.toLocaleLowerCase("en") === VIEWER_PHRASE.toLocaleLowerCase("en")) {
+        if (phraseSearchKey(phrase) === phraseSearchKey(VIEWER_PHRASE)) {
           VIEWER_PHRASE_ID = data.id || VIEWER_PHRASE_ID;
           VIEWER_PHRASE_STATUS = data.status || "to_learn";
           const url = new URL(window.location.href);
@@ -2876,8 +2875,8 @@
         showExampleMessage(savingMessage);
 
         const response = existing
-          ? await fetch(`/api/examples?id=${encodeURIComponent(existing.id)}`, { method: "DELETE" })
-          : await fetch("/api/examples", {
+          ? await studyFetch(`/api/examples?id=${encodeURIComponent(existing.id)}`, { method: "DELETE" })
+          : await studyFetch("/api/examples", {
               method: "POST",
               headers: { "Content-Type": "application/json; charset=utf-8" },
               body: JSON.stringify({
@@ -2928,7 +2927,7 @@
     }
 
     function applyFullVideoMode() {
-      if (isAuthenticated && !fullVideoMode && !accountVideosRequest) {
+      if (isAuthenticated && !videosLocked && !fullVideoMode && !accountVideosRequest) {
         accountVideosRequest = loadAccountVideoIds();
       }
       if (document.body.classList.contains("full-video-mode") !== fullVideoMode) {
@@ -2954,14 +2953,14 @@
         restoreQuery: currentYouglishRestoreQuery,
         restoreAnchorTime: currentYouglishRestoreAnchorTime,
         originCaption: currentCaptionText,
-        language: "english",
+        language: course.youglish,
         accent: ["us", "uk"].includes(state.accent) ? state.accent : ""
       };
     }
 
     async function loadAccountVideoIds() {
       try {
-        const response = await fetch("/api/videos", { cache: "no-store" });
+        const response = await studyFetch("/api/videos?fields=id", { cache: "no-store" });
         if (!response.ok) return;
         const data = await response.json();
         for (const video of data.videos || []) accountSavedVideoIds.add(video.videoId);
@@ -2979,7 +2978,7 @@
       try {
         await accountVideosRequest;
         if (accountSavedVideoIds.has(videoId)) return;
-        const response = await fetch("/api/videos", {
+        const response = await studyFetch("/api/videos", {
           method: "POST",
           headers: { "Content-Type": "application/json; charset=utf-8" },
           body: JSON.stringify({ ...origin, progress }),
@@ -3050,7 +3049,17 @@
     function decodeCaption(raw) {
       const encoded = String(raw || "").replace(/\+/g, " ");
       try { return decodeURIComponent(encoded); }
-      catch (_) { return encoded; }
+      catch {
+        // YouGlish can mix UTF-8 with legacy escape() codes like %FC and %u2019.
+        // Keep UTF-8 continuation bytes together and leave bare % signs untouched.
+        const escapes = /%u[\da-f]{4}|%[\da-f]{2}(?:%[89ab][\da-f]){0,3}/gi;
+        return encoded.replace(escapes, part => {
+          try { return decodeURIComponent(part); }
+          catch {
+            return part.replace(/%u?([\da-f]+)/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+          }
+        });
+      }
     }
 
     function resolveCaptionId(event, text, currentTime) {
@@ -3169,7 +3178,7 @@
       if (reportedPlayback.has(key)) return;
       reportedPlayback.add(key);
       try {
-        const response = await fetch("/api/progress/playback", {
+        const response = await studyFetch("/api/progress/playback", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ accountId: playbackAccountId, timeZone, ...item }),
@@ -3450,9 +3459,9 @@
         return;
       }
       const providerExamples = examplesForCurrentSource();
+      const results = hasAccents ? "Phrase search results: {total} · accent: {accent}" : "Examples";
       setTrainerLabel(el.status, usingSavedExamples()
-        ? "Saved clip {current}/{count} · clips found: {total}"
-        : "Phrase search results: {total} · accent: {accent}",
+        ? "Saved clip {current}/{count} · clips found: {total}" : results,
         { current: savedExampleIndex + 1, count: providerExamples.length, total: event.totalResult, accent: accentLabel() });
     }
 
@@ -3996,6 +4005,7 @@
     });
 
     el.accentSelect.addEventListener("change", () => {
+      if (!hasAccents) return;
       delete storedPreferences.accent;
       linkedAccent = "";
       linkedVideo = "";
@@ -4022,13 +4032,14 @@
       if (fullVideoMode && (history.length <= 1 || !document.referrer.startsWith(location.origin + "/"))) {
         window.location.href = "/videos";
       } else if (history.length > 1) history.back();
-      else window.location.href = "/library";
+      else window.location.href = course.catalog ? "/library" : "/practice";
     });
 
     window.addEventListener("popstate", event => {
       const params = new URLSearchParams(window.location.search);
       const wantsFullVideo = params.get("fullVideo") === "1";
       if (wantsFullVideo) {
+        if ((params.get("language") || "english") !== course.youglish) return window.location.replace("/videos");
         fullVideoOrigin = {
           videoId: cleanFullVideoText(params.get("video"), 20),
           originPhraseId: cleanFullVideoText(params.get("phraseId"), 120),
@@ -4040,7 +4051,7 @@
           resumeTime: Number(params.get("resumeTime") || 0),
           restoreAnchorTime: parseVideoTime(params.get("restoreAnchorTime")),
           language: cleanFullVideoText(params.get("language"), 20) || "english",
-          accent: cleanFullVideoText(params.get("accent"), 20)
+          accent: hasAccents ? cleanFullVideoText(params.get("accent"), 20) : ""
         };
         if (!/^[A-Za-z0-9_-]{11}$/.test(fullVideoOrigin.videoId)
             || !fullVideoOrigin.originalQuery
@@ -4064,7 +4075,7 @@
       VIEWER_PHRASE = cleanFullVideoText(params.get("phrase"), 240) || VIEWER_PHRASE;
       VIEWER_PHRASE_ID = cleanFullVideoText(params.get("phraseId"), 120);
       applyFullVideoMode();
-      if (event.state && event.state.listenFromFullVideo) {
+      if (event.state?.listenFromFullVideo) {
         fetchPhrase(VIEWER_PHRASE, true);
       }
     });
@@ -4082,7 +4093,7 @@
       document.getElementById("trainerProgress").hidden = !isAuthenticated || tourMode;
       link.hidden = isAuthenticated;
       if (!isAuthenticated) {
-        link.href = "/sign-in?returnTo=" + encodeURIComponent(location.pathname + location.search);
+        link.href = signInHref(location.pathname + location.search);
       }
     }
 
@@ -4117,7 +4128,7 @@
 
     function applyListeningLink(data) {
       const provider = viewerParams.get("provider");
-      const accent = viewerParams.get("accent");
+      const accent = hasAccents ? viewerParams.get("accent") : "";
       const exampleId = viewerParams.get("exampleId");
       const saved = viewerParams.get("saved") === "1" || viewerParams.has("exampleId");
       if (provider === "tatoeba" || provider === "youglish") {
@@ -4156,7 +4167,7 @@
         linkedVideo = selected.external_id;
         if (!accent) {
           storedPreferences.accent = state.accent;
-          state.accent = ["us", "uk", "aus"].includes(selected.accent) ? selected.accent : "";
+          state.accent = hasAccents && ["us", "uk", "aus"].includes(selected.accent) ? selected.accent : "";
         }
       }
       return "saved";
@@ -4165,7 +4176,7 @@
     async function loadTrainerTour(accountId) {
       // Direct links to saved clips, full videos and specific providers must
       // resolve exactly as requested, without a demo taking over.
-      if (!accountId || fullVideoMode || !VIEWER_PHRASE || viewerParams.has("exampleId")
+      if (!course.tours || !accountId || fullVideoMode || !VIEWER_PHRASE || viewerParams.has("exampleId")
           || viewerParams.get("saved") === "1" || viewerParams.has("provider") || viewerParams.has("save")
           || (tourRequest !== null && tourRequest !== "1")) return;
       try {
@@ -4185,6 +4196,7 @@
         const sessionResponse = await fetch("/api/session", { cache: "no-store", credentials: "same-origin" });
         const sessionData = await sessionResponse.json().catch(() => null);
         if (sessionResponse.ok && sessionData && typeof sessionData === "object") {
+          if (!applyStudyLanguages(sessionData.studyLanguages)) return;
           billingMode = sessionData.billingMode ?? "off";
           checkingExample = billingMode === "enforce";
         }
@@ -4193,6 +4205,14 @@
           sessionUser = sessionData.user;
         }
       } catch (_) {}
+
+      // Reopening history, following the sign-in link or reloading a search
+      // must keep its original course even if another tab changed the default.
+      if (viewerParams.get("study") !== study) {
+        const url = new URL(location.href);
+        url.searchParams.set("study", study);
+        history.replaceState(history.state, "", url);
+      }
 
       const startTrainerTour = await loadTrainerTour(sessionUser?.id);
       // The guide uses the signed-in translation service but keeps examples,
@@ -4230,7 +4250,7 @@
         return;
       }
 
-      if (fullVideoMode && (!sessionUser || videosLocked)) {
+      if (fullVideoMode && (!sessionUser || videosLocked || fullVideoOrigin.language !== course.youglish)) {
         window.location.replace("/videos");
         return;
       }
@@ -4238,8 +4258,8 @@
       if (sessionUser) {
         isAuthenticated = true;
         if (!sessionUser.id.startsWith("demo:")) playbackAccountId = sessionUser.id;
-        STORAGE_KEY = "unmumble-trainer-v1:" + encodeURIComponent(sessionUser.id);
-        LEGACY_STORAGE_KEYS = ["connected-speech-trainer-v1:" + encodeURIComponent(sessionUser.id)];
+        STORAGE_KEY = languageKey("unmumble-trainer-v1:" + encodeURIComponent(sessionUser.id));
+        LEGACY_STORAGE_KEYS = study === "en" ? ["connected-speech-trainer-v1:" + encodeURIComponent(sessionUser.id)] : [];
         videoProgress = createVideoProgress(
           sessionUser.id,
           videosLocked ? null : window.ListenToLearnVideoProgressSync,
@@ -4249,36 +4269,28 @@
           }
         );
         try {
-          const query = VIEWER_PHRASE_ID ? `?id=${encodeURIComponent(VIEWER_PHRASE_ID)}` : "";
-          const response = await fetch(`/api/phrases${query}`, { cache: "no-store" });
+          const response = await phraseLookup(VIEWER_PHRASE, VIEWER_PHRASE_ID);
           const data = await response.json().catch(() => null);
           if (!response.ok || !data) throw new Error("account data unavailable");
 
           accountPhraseData = data;
-          if (data.user && data.user.legacyStateAvailable) {
+          if (study === "en" && data.user && data.user.legacyStateAvailable) {
             LEGACY_STORAGE_KEYS.push("connected-speech-trainer-v1");
           }
-          state = safeLoad();
-          exampleMode = state.exampleMode;
-          savedExampleSequenceKey = "";
-          saveState();
         } catch (error) {
           accountPhraseData = { user: sessionUser, phrases: [] };
           console.error(error);
         }
       }
 
-      if (!isAuthenticated) {
-        STORAGE_KEY = GUEST_TRAINER_STORAGE_KEY;
-        LEGACY_STORAGE_KEYS = [...LEGACY_GUEST_TRAINER_STORAGE_KEYS];
-        guestLibrary = loadGuestLibrary();
-        state = safeLoad();
-        exampleMode = state.exampleMode;
-        savedExampleSequenceKey = "";
-      }
+      if (!isAuthenticated) guestLibrary = loadGuestLibrary();
+      state = safeLoad();
+      exampleMode = state.exampleMode;
+      savedExampleSequenceKey = "";
+      trainerReady = true;
+      if (isAuthenticated) saveState();
 
       const launch = fullVideoMode ? "ordinary" : applyListeningLink(accountPhraseData);
-      trainerReady = true;
       el.viewerQuery.readOnly = !isAuthenticated;
       if (!isAuthenticated) {
         for (const control of [el.viewerQuery, el.openSearchBtn, el.addViewerPhraseBtn, el.watchFullVideoBtn, el.saveExampleBtn]) {

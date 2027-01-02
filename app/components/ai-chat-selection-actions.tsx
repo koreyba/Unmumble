@@ -1,5 +1,6 @@
 "use client";
 
+import { clientLanguage, studyFetch } from "@/lib/learning-language";
 import { useTranslate } from "@/app/components/interface-language";
 import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { listenHref } from "@/app/components/focus-view";
@@ -25,7 +26,7 @@ type PhraseResponse = {
 };
 
 async function postJson<T>(url: string, payload: object, signal?: AbortSignal) {
-  const response = await fetch(url, {
+  const response = await studyFetch(url, {
     method: "POST",
     cache: "no-store",
     credentials: "same-origin",
@@ -184,7 +185,7 @@ function ChatSelectionActionPanel({
       t, canTranslate, canAdd, translating, saving,
       getText: () => selection.text,
       translate,
-      listen: text => window.location.assign(listenHref(text)),
+      listen: text => window.location.assign(listenHref(text, clientLanguage())),
       add: addToLearning,
       addDescriptionId: addLimitMessage ? "ai-chat-add-limit" : "",
       close: onDismiss,

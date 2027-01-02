@@ -1,10 +1,13 @@
+import { GERMAN_EXAMPLES } from "./catalog/german.ts";
+import type { LearningLanguage } from "./learning-language.ts";
+import type english from "../locales/en.json";
 import type { PracticeRating } from "./vocabulary/fsrs-engine.ts";
 
 type ReviewExample = {
   id: string;
   text: string;
   /** Message id: the meaning is shown in the interface language. */
-  translation: string;
+  translation: keyof typeof english;
   context: string;
   history: ReadonlyArray<readonly [daysAgo: number, rating: PracticeRating]>;
 };
@@ -47,3 +50,13 @@ export const REVIEW_EXAMPLES: readonly ReviewExample[] = [
     history: [[6, "good"], [4, "good"], [1, "good"]],
   },
 ];
+
+// Keep the five practice slots independent of the number and order of home
+// samples. Example IDs remain distinct from the catalog cards they illustrate.
+const { greeting, thanks, unsure, noProblem, seeYou } = GERMAN_EXAMPLES;
+export const guestExamples: Record<LearningLanguage, readonly ReviewExample[]> = {
+  en: REVIEW_EXAMPLES,
+  de: [greeting, thanks, unsure, noProblem, seeYou].map(({ id, text, prompt, after }, index) => ({
+    id: "example-" + id, text, translation: prompt, context: text + after, history: REVIEW_EXAMPLES[index].history,
+  })),
+};

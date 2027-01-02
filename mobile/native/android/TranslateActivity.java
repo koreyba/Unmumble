@@ -28,6 +28,7 @@ public final class TranslateActivity extends Activity {
     private AccountApi api;
     private SharedPreferences preferences;
     private String account;
+    private String study;
     private volatile boolean popupReady;
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -111,10 +112,12 @@ public final class TranslateActivity extends Activity {
                 int id = 0;
                 try {
                     if (op.equals("ready")) {
+                        // Pin the course for this popup, including its eventual Save and Undo.
                         account = api.account();
+                        study = api.study();
                         String theme = preferences.getString("theme", "");
                         boolean approved = preferences.getBoolean("selectionConsentV1", false);
-                        evaluate("window.showSelection(" + JSONObject.quote(text) + "," + JSONObject.quote(theme) + "," + approved + ")");
+                        evaluate("window.showSelection(" + JSONObject.quote(text) + "," + JSONObject.quote(theme) + "," + approved + "," + JSONObject.quote(study) + ")");
                         return;
                     }
                     id = message.getInt("id");
@@ -136,7 +139,8 @@ public final class TranslateActivity extends Activity {
                             break;
                         default: return;
                     }
-                    JSONObject result = api.request(method, path, method.equals("POST") ? data.toString() : null, account);
+                    JSONObject result = api.request(method, AccountApi.studyPath(path, study),
+                        method.equals("POST") ? data.toString() : null, account);
                     result.put("id", id);
                     evaluate("window.receiveSelectionResponse(" + result + ")");
                 } catch (Exception error) {

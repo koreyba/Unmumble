@@ -21,7 +21,7 @@ function builtWorker() {
 
 export async function startWorker() {
   const unexpected: string[] = [];
-  const provider = { calls: 0 };
+  const provider = { calls: 0, sources: [] as string[] };
   // The built entry and split modules are real. No remote bindings, account data or .dev.vars.
   const worker = new Miniflare(convertV4MiniflareOptions({
     ...builtWorker(),
@@ -29,6 +29,7 @@ export async function startWorker() {
     d1Databases: ["DB"],
     kvNamespaces: ["OAUTH_KV"],
     bindings: {
+      STUDY_DE: "all",
       OPENROUTER_API_KEY: "local-only",
       OPENROUTER_MODEL: preview.vars.OPENROUTER_MODEL,
       DEEPL_DEFAULT_API_KEY: "local-only",
@@ -36,8 +37,12 @@ export async function startWorker() {
       BILLING_UI: preview.vars.BILLING_UI,
     },
     async outboundService(request) {
+      if (request.url === "https://api.deepl.com/v3/languages?resource=translate_text") {
+        return new Response("Language list temporarily unavailable", { status: 503 });
+      }
       if (request.url === "https://api.deepl.com/v2/translate") {
-        const { text } = await request.json() as { text: string[] };
+        const { text, source_lang } = await request.json() as { text: string[]; source_lang: string };
+        provider.sources.push(source_lang);
         return Response.json({ translations: text.map(() => ({ text: "перевод" })) });
       }
       if (request.url === "https://openrouter.ai/api/v1/chat/completions") {

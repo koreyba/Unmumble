@@ -1,3 +1,4 @@
+import { studyFetch } from "@/lib/learning-language";
 import { useCallback, useEffect, useState } from "react";
 import type { NativeLanguageOption } from "@/app/components/native-language-combobox";
 
@@ -18,7 +19,7 @@ export function useNativeLanguage() {
 
   const loadLanguages = useCallback(async (clearOnFailure = false) => {
     try {
-      const response = await fetch("/api/settings/native-language", { cache: "no-store" });
+      const response = await studyFetch("/api/settings/native-language", { cache: "no-store" });
       const data = await response.json() as LanguageResponse;
       if (!response.ok) throw new Error(data.error || "Could not load available languages.");
       setNativeLanguage(data.nativeLanguage || "ru");
@@ -36,7 +37,7 @@ export function useNativeLanguage() {
     setLanguageError("");
     setLanguageSaved(false);
     try {
-      const response = await fetch("/api/settings/native-language", {
+      const response = await studyFetch("/api/settings/native-language", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ nativeLanguage: code }),

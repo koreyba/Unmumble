@@ -781,3 +781,11 @@ button.ui-chip:active { transform: scale(.96); }
   .ui-spinner { animation-duration: 1.6s !important; animation-iteration-count: infinite !important; }
   .ui-skeleton { animation: none; }
 }
+
+#study-unavailable {
+  margin: auto;
+  width: min(94vw, 410px);
+  text-align: center;
+}
+#study-unavailable p { margin: 0 0 1rem; }
+#study-unavailable::backdrop { background: var(--color-scrim); }

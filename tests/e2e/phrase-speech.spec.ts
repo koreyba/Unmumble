@@ -38,9 +38,9 @@ async function mockSpeech(page: Page, withVoices = true) {
   return () => page.evaluate(() => (window.speechSynthesis as RecordedSpeech).calls);
 }
 
-async function capturePlayback(page: Page) {
+async function capturePlayback(page: Page, query = "") {
   const writes: unknown[] = [];
-  await page.route("**/api/progress/playback", route => {
+  await page.route("**/api/progress/playback" + query, route => {
     expect(route.request().method()).toBe("POST");
     writes.push(route.request().postDataJSON());
     // A failed progress write must not interrupt pronunciation.
@@ -55,6 +55,26 @@ async function signalSpeech(page: Page, index: number, ...events: ("onstart" | "
     for (const event of events) utterance[event]?.({} as SpeechSynthesisEvent);
   }, { index, events });
 }
+
+test("German Practice reads the source term and credits only the active language", async ({ page }) => {
+  const calls = await mockSpeech(page);
+  const writes = await capturePlayback(page, "?study=de");
+  await page.addInitScript(() => localStorage.setItem("unmumble.study", "de"));
+  const user = { id: "learner" };
+  await stubPracticeSession(page, user);
+  const phrases = [{
+    id: "de-one", text: "überraschen", translation: "удивить", context: "",
+    sourceType: "custom", status: "to_learn", analysis: null,
+  }];
+  await page.route("**/api/phrases?study=de", route => route.fulfill({ json: { user, phrases } }));
+  await page.goto("/practice?tab=to_learn");
+  const button = page.getByRole("button", { name: "Listen to “überraschen”" });
+  await button.click();
+  expect(await calls()).toEqual(["überraschen|de-DE|German"]);
+  await signalSpeech(page, 0, "onstart", "onend");
+  await expect(button).toBeVisible();
+  await expect.poll(() => writes).toEqual([{ accountId: user.id, timeZone: "Europe/Zagreb", phraseId: "de-one" }]);
+});
 
 test("Practice pronounces just the term, switches instantly and stops on a second tap", async ({ page, isMobile }) => {
   const calls = await mockSpeech(page);

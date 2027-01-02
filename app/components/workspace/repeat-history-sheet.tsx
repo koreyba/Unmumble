@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import { useTranslate } from "@/app/components/interface-language";
 import { BottomSheet, Button, ListSkeleton, Notice } from "@/app/components/ui";
 import type { PracticeHistoryEntry, ReviewBoardItem } from "@/lib/vocabulary/spaced-repetition";
@@ -35,7 +36,7 @@ export function RepeatHistorySheet({
         <div className="repeat-history">
           {item && (
             <div className="repeat-history__head">
-              <p className="repeat-history__phrase" lang="en">{item.text}</p>
+              <p className="repeat-history__phrase" lang={clientLanguage()}>{item.text}</p>
               <p className="repeat-history__summary">
                 <span>{t(item.category === "learning" ? "practice.learning" : "practice.learned")}</span>
                 <span>{t("repeat.stats", {

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const users = sqliteTable("users", {
   id: text("id").primaryKey(),
@@ -99,14 +99,10 @@ export const phrases = sqliteTable("phrases", {
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (table) => [
-  index("idx_phrases_source_catalog").on(table.sourceType, table.catalogOrder),
-  index("idx_phrases_owner_updated").on(table.ownerId, table.updatedAt),
-  index("idx_phrases_bridge_preset").on(table.learningLanguage, table.textKey).where(sql`${table.sourceType} = 'preset'`),
-  index("idx_phrases_bridge_custom").on(table.ownerId, table.learningLanguage, table.textKey)
-    .where(sql`${table.sourceType} = 'custom' AND ${table.ownerId} IS NOT NULL`),
-  index("idx_phrases_text_nocase").on(sql`${table.text} COLLATE NOCASE`),
+  index("idx_phrases_owner_updated").on(table.ownerId, table.learningLanguage, table.updatedAt),
+  index("idx_phrases_text_nocase").on(table.learningLanguage, table.textKey).where(sql`${table.sourceType} = 'preset'`),
   uniqueIndex("idx_phrases_custom_card")
-    .on(table.ownerId, sql`${table.text} COLLATE NOCASE`, table.cardKey)
+    .on(table.ownerId, table.learningLanguage, table.textKey, table.cardKey)
     .where(sql`${table.sourceType} = 'custom' AND ${table.ownerId} IS NOT NULL`),
 ]);
 
@@ -186,11 +182,11 @@ export const savedVideos = sqliteTable("saved_videos", {
 }, (table) => [
   index("idx_saved_videos_origin").on(table.originPhraseId).where(sql`${table.originPhraseId} IS NOT NULL`),
   uniqueIndex("idx_saved_videos_user_youtube")
-    .on(table.userId, table.youtubeVideoId),
+    .on(table.userId, table.language, table.youtubeVideoId),
   index("idx_saved_videos_user_updated")
     .on(table.userId, table.updatedAt),
   index("idx_saved_videos_user_updated_id")
-    .on(table.userId, sql`${table.updatedAt} DESC`, sql`${table.id} ASC`),
+    .on(table.userId, table.language, sql`${table.updatedAt} DESC`, sql`${table.id} ASC`),
 ]);
 
 export const integrationSecrets = sqliteTable("integration_secrets", {
@@ -235,7 +231,7 @@ export const aiChats = sqliteTable("ai_chats", {
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
 }, (table) => [
-  index("idx_ai_chats_user_updated").on(table.userId, table.updatedAt),
+  index("idx_ai_chats_user_updated").on(table.userId, table.learningLanguage, sql`${table.updatedAt} DESC`, sql`${table.id} DESC`),
 ]);
 
 export const aiChatPracticeItems = sqliteTable("ai_chat_practice_items", {
@@ -616,12 +612,14 @@ export const phrasePracticeEvents = sqliteTable("phrase_practice_events", {
 ]);
 
 export const progressSettings = sqliteTable("progress_settings", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   learningLanguage: text("learning_language").notNull().default("en"),
-  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   goal: integer("goal").notNull().default(5),
   leagueAlias: text("league_alias"),
   leagueShareName: integer("league_share_name", { mode: "boolean" }).notNull().default(false),
 }, table => [
+  primaryKey({ columns: [table.userId, table.learningLanguage] }),
+  index("idx_progress_settings_members").on(table.learningLanguage, table.leagueAlias).where(sql`${table.leagueAlias} IS NOT NULL`),
   uniqueIndex("idx_progress_settings_alias").on(table.leagueAlias).where(sql`${table.leagueAlias} IS NOT NULL`),
   check("progress_goal", sql`${table.goal} IN (5, 10, 20)`),
   check("progress_league_share_name", sql`${table.leagueShareName} IN (0, 1)`),
@@ -635,7 +633,7 @@ export const progressAwards = sqliteTable("progress_awards", {
   stars: integer("stars").notNull(),
   level: integer("level").notNull().default(0),
 }, table => [
-  primaryKey({ columns: [table.userId, table.track] }),
+  primaryKey({ columns: [table.userId, table.learningLanguage, table.track] }),
   check("award_track", sql`${table.track} IN ('saved', 'reviews', 'learned', 'listened', 'videos', 'words')`),
   check("award_stars", sql`${table.stars} IN (1, 2, 3)`),
   check("award_level", sql`typeof(${table.level}) = 'integer' AND ${table.level} >= 0`),
@@ -647,7 +645,7 @@ export const progressPlaybackDays = sqliteTable("progress_playback_days", {
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   day: text("day").notNull(),
 }, table => [
-  primaryKey({ columns: [table.userId, table.day] }),
+  primaryKey({ columns: [table.userId, table.learningLanguage, table.day] }),
   check("playback_day_personal", sql`${table.userId} NOT GLOB 'demo:*'`),
 ]);
 
@@ -753,19 +751,26 @@ export const aiReplySlots = sqliteTable("ai_reply_slots", {
 
 export const progressChatStart = sqliteTable("progress_chat_start", {
   learningLanguage: text("learning_language").notNull().default("en"),
-  userId: text("user_id").primaryKey().notNull().references(() => users.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   priorUses: integer("prior_uses").notNull(),
 }, table => [
+  primaryKey({ columns: [table.userId, table.learningLanguage] }),
   check("chat_start_uses", sql`${table.priorUses} >= 0`),
   check("chat_start_personal", sql`${table.userId} NOT GLOB 'demo:*'`),
 ]);
 
 export const progressChatWords = sqliteTable("progress_chat_words", {
   learningLanguage: text("learning_language").notNull().default("en"),
-  userId: text("user_id").notNull().references(() => progressChatStart.userId, { onDelete: "cascade" }),
+  userId: text("user_id").notNull(),
   day: text("day").notNull(),
   fingerprint: text("fingerprint").notNull(),
-}, table => [primaryKey({ columns: [table.userId, table.day, table.fingerprint] })]);
+}, table => [
+  primaryKey({ columns: [table.userId, table.learningLanguage, table.day, table.fingerprint] }),
+  foreignKey({
+    columns: [table.userId, table.learningLanguage],
+    foreignColumns: [progressChatStart.userId, progressChatStart.learningLanguage],
+  }).onDelete("cascade"),
+]);
 
 export const specialBadgeEvents = sqliteTable("special_badge_events", {
   sequence: integer("sequence").primaryKey({ autoIncrement: true }),

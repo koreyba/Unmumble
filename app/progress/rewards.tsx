@@ -1,3 +1,4 @@
+import { clientLanguage, languages } from "@/lib/learning-language";
 import { useEffect, useRef, useState } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { Button, ButtonLink, Card, CheckIcon, ChevronRightIcon, InfoPopover } from "@/app/components/ui";
@@ -48,6 +49,9 @@ function nextAction({ ready, waiting, badges }: PersonalProgress, complete: bool
   if (complete && !empty) return { href: "/chat", label: "chat.title", hint: "progress.challenge" };
   if (ready) return { href: "/practice?tab=review", label: "progress.start", hint: "progress.rule" };
   if (waiting) return { href: "/practice?tab=to_learn", label: "practice.toLearn", hint: "progress.choose" };
+  if (!languages[clientLanguage()].catalog) {
+    return { href: "/practice", label: "library.practice", hint: empty ? "progress.first" : "progress.caughtUp" };
+  }
   return { href: "/library", label: "nav.library", hint: empty ? "progress.first" : "progress.caughtUp" };
 }
 

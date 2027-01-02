@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import { useState } from "react";
 import { useTranslate } from "../interface-language";
 import { Card } from "../ui";
@@ -26,7 +27,7 @@ export function Flashcards({ rows }: TemplateProps) {
     <button className="exercise-flashcard" type="button" aria-pressed={flipped}
       onClick={() => setFlipped(value => !value)}>
       <Card as="span" className="flashcard-face" aria-hidden={flipped}>
-        <span lang="en">
+        <span lang={clientLanguage()}>
           <strong data-long={item.prompt.length > LONG_PHRASE || undefined}>{item.prompt}</strong>
           {"transcription" in item && item.transcription && <span className="flashcard-detail">{item.transcription}</span>}
         </span>
@@ -35,7 +36,7 @@ export function Flashcards({ rows }: TemplateProps) {
       <Card as="span" className="flashcard-face flashcard-back" aria-hidden={!flipped}>
         <span>
           <strong dir="auto" data-long={item.answer.length > LONG_PHRASE || undefined}>{item.answer}</strong>
-          {"example" in item && item.example && <span className="flashcard-detail" lang="en">{item.example}</span>}
+          {"example" in item && item.example && <span className="flashcard-detail" lang={clientLanguage()}>{item.example}</span>}
         </span>
         {hint}
       </Card>

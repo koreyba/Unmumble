@@ -1,7 +1,9 @@
+import { clientLanguage, studyFetch } from "../learning-language.ts";
+
 const headers = { "Content-Type": "application/json; charset=utf-8" };
 
 export async function savePhrase(text: string, context: string, translation = "") {
-  const response = await fetch("/api/phrases", {
+  const response = await studyFetch("/api/phrases", {
     method: "POST", headers, body: JSON.stringify({ text, context, translation }),
   });
   const data = await response.json().catch(() => null) as {
@@ -14,12 +16,13 @@ export async function savePhrase(text: string, context: string, translation = ""
 /** One bounded, in-memory cache per page. The selection owns the abort signal. */
 export function createTranslationLookup() {
   const cache = new Map<string, string>();
-  const keyFor = (text: string, context: string) => text.toLocaleLowerCase("en") + "\u0000" + context;
+  // In German e.g. "Morgen" and "morgen" need not have the same meaning.
+  const keyFor = (text: string, context: string) => (clientLanguage() === "en" ? text.toLowerCase() : text) + "\u0000" + context;
 
   async function translate(text: string, context: string, signal: AbortSignal) {
     const key = keyFor(text, context);
     if (cache.has(key)) return cache.get(key);
-    const response = await fetch("/api/translate", {
+    const response = await studyFetch("/api/translate", {
       method: "POST", headers, body: JSON.stringify({ text, context }), signal,
     });
     const data = await response.json().catch(() => null) as { translation?: string; error?: string } | null;

@@ -86,6 +86,7 @@
         "ACCESS_TEAM_DOMAIN": "listen-to-learn-koreyba.cloudflareaccess.com",
         "ACCESS_AUD": "85d7b3fcc999788239cf6f922a2bcf6b63be99dd2e05df2af5e66e7645bea1a4",
         "BILLING_UI": "on",
+        "STUDY_DE": "all",
         "BILLING_DEFAULT_PLAN": "pro",
         "BILLING_ADMIN_ID_SHA256": "e24b461d4a7889377c41b839dd62386a4d3c9b3d3fb457bfa0e4ab5446a1b32c",
         "OPENROUTER_MODEL": "deepseek/deepseek-v4.1-flash-1214"

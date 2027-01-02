@@ -6,6 +6,8 @@ import { appSessionTokenFromRequest, hashAppSessionToken, resolveAppSession } fr
 import { d1AppSessionStore } from "@/lib/d1-app-sessions";
 import { requirePlan } from "@/lib/subscriptions/access";
 import { handleMcp } from "./server";
+import { learningLanguage } from "@/lib/learning-context";
+import { canStudy, studyUnavailable } from "@/lib/study-rollout";
 
 const authorizePath = "/oauth/authorize";
 const paths = new Set([
@@ -56,7 +58,8 @@ async function authorize(request: Request, env: Env, oauth: OAuthHelpers) {
       Access will go to <strong>${escapeHtml(client.redirectHost)}</strong>.</p>
       ${client.redirectIsLoopback ? "<p>Only continue if you started this connection on this device.</p>" : ""}
       <p>Allow this app to read, add, edit, move and delete vocabulary, record practice history and open practice for
-      <strong>${escapeHtml(user.email || user.name)}</strong>.</p>
+      <strong>${escapeHtml(user.email || user.name)}</strong>. This connection grants access across learning languages.
+      The connector URL selects which language to practice.</p>
       ${user.subject.startsWith("demo:play-") ? "<p>This is a shared demo. Use only a test workspace with sample data.</p>" : ""}
       ${scope.includes("examples") ? "<p>Also allow this app to read, add, play and delete saved examples, including captions and audio or video references.</p>" : ""}
       <form method="post" action="${authorizePath}">
@@ -145,6 +148,8 @@ function providerOptions(origin: string): OAuthProviderOptions<Env> {
           ? await validLegacyGrant(getOAuthApi(providerOptions(origin), bindings), auth.token, subject, created_at)
           : props.accountCreatedAt === created_at;
         if (!valid) return new Response(null, { status: 401 });
+        // Each request checks the OAuth subject, independent of browser cookies.
+        if (!canStudy(bindings, learningLanguage(), subject)) return studyUnavailable();
         const denied = await requirePlan(bindings, subject, "core");
         if (denied) return denied;
         return handleMcp(req, bindings.DB, identity, auth.scope.includes("examples"));

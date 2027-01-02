@@ -1,3 +1,4 @@
+import { learningLanguage } from "@/lib/learning-context";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
 import { DeepLError, listDeeplTargetLanguages } from "@/lib/deepl";
 import { nativeOptions } from "@/lib/dictation/catalog";
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
       }
       throw error;
     });
-    return noStore({ nativeLanguage, languages: nativeOptions(languages) });
+    return noStore({ nativeLanguage, languages: nativeOptions(languages, learningLanguage()) });
   } catch (error) {
     console.error("Native language GET failed:", error);
     return noStore({ error: "Could not load available languages." }, 502);
@@ -63,8 +64,12 @@ export async function PUT(request: Request) {
       return noStore({ error: "Choose a language." }, 400);
     }
     const requestedLanguage = payload.nativeLanguage.toLowerCase();
+    if (requestedLanguage.split("-")[0] === learningLanguage()) {
+      return noStore({ error: "Choose a different native language." }, 400);
+    }
     const matches = (language: { code: string }) => language.code.toLowerCase() === requestedLanguage;
-    const selected = nativeOptions().find(matches) ?? (await listDeeplTargetLanguages(user.subject)).find(matches);
+    const selected = nativeOptions([], learningLanguage()).find(matches)
+      ?? (await listDeeplTargetLanguages(user.subject)).find(matches);
     if (!selected) return noStore({ error: "Choose a supported language." }, 400);
     await setNativeLanguage(user.subject, selected.code);
     return noStore({ nativeLanguage: selected.code });

@@ -4,6 +4,7 @@ import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 import { POST as play } from "@/app/api/progress/playback/route";
 import { createAiChatRepository } from "@/lib/ai-chat/repository";
+import { withLearningLanguage } from "@/lib/learning-context";
 import { getProgress, type ProgressChange } from "@/lib/progress/store";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context";
 import { savePracticeCards } from "@/lib/vocabulary/practice-cards";
@@ -38,13 +39,29 @@ async function practice(translation: string, goal: number, shareName: boolean) {
   return update;
 }
 
-it("keeps English writable with compatibility keys", async () => {
+it("keeps English writable on both sides of the course-key migration", async () => {
   const { TEST_MIGRATIONS: migrations } = env as Env & { TEST_MIGRATIONS: D1Migration[] };
   await applyD1Migrations(db, migrations.filter(({ name }) => name < "0052_"));
   await db.prepare("INSERT INTO users (id, created_at, updated_at) VALUES (?, 'x', 'x')").bind(owner).run();
   const en = await practice("present", 10, true);
   expect(en.language).toBe("english");
   expect((await progress({ goal: 20 })).personal.goal).toBe(20);
+
+  await applyD1Migrations(db, migrations.filter(({ name }) => name < "0053_"));
+  const de = await withLearningLanguage("de", () => practice("poison", 5, true));
+  expect(de.id).not.toBe(en.id);
+  expect(de.originPhraseId).not.toBe(en.originPhraseId);
+
+  // The rollback Worker uses this same default English path with German rows present.
   expect((await list()).videos).toEqual([en]);
+  expect(await progress({ goal: 10 })).toMatchObject({ personal: { goal: 10, messages: 1, chat: { words: 1 } } });
+  expect((await progress({ shareName: false })).league?.shareName).toBe(false);
+  expect((await save({ progress: { seconds: 27 } }, owner, 200)).id).toBe(en.id);
+  await withLearningLanguage("de", async () => {
+    expect((await list()).videos).toEqual([de]);
+    expect(await progress({ claim: true })).toMatchObject({
+      personal: { goal: 5, messages: 1, chat: { words: 1 } }, league: { shareName: true },
+    });
+  });
   expect((await db.prepare("PRAGMA foreign_key_check").all()).results).toEqual([]);
 }, 45_000);

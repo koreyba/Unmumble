@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { guestExamples } from "../lib/review-examples.ts";
 import { createGuestReview, GUEST_REVIEW_STORAGE_KEY, normalizeGuestReview } from "../lib/guest-review.ts";
 
 const DAY = 86_400_000;
@@ -46,6 +47,19 @@ test("a first visit shows sample cards that are due, struggling and upcoming", (
     assert.deepEqual(ids(board.upcoming), ["example-get-rid-of", "example-look-forward-to"], iso);
     assert.equal(board.dueToday.find((item) => item.phraseId === "example-run-into").problematic, true);
     assert.equal(board.exampleIds.length, 5);
+  }
+});
+
+test("German previews reuse the review schedule without English or account cards", () => {
+  const board = createGuestReview(null, start, { sampleCards: guestExamples.de }).board([], "UTC", start);
+  assert.deepEqual(board.dueToday.map(item => item.text), ["Ich weiß nicht", "Guten Morgen", "Vielen Dank"]);
+  assert.deepEqual(board.upcoming.map(item => item.text), ["Kein Problem", "Bis später"]);
+  assert.deepEqual(board.dueToday.filter(item => item.problematic).map(item => item.text), ["Guten Morgen"]);
+  assert.equal(new Set(board.exampleIds).size, 5);
+  for (const card of [...board.dueToday, ...board.upcoming]) {
+    assert.match(card.phraseId, /^example-de-/);
+    assert.ok(card.context.includes(card.text));
+    assert.ok(board.exampleIds.includes(card.phraseId));
   }
 });
 

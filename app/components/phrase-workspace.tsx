@@ -53,8 +53,17 @@ export function PhraseWorkspace({ surface, focus, tour: replay = false }: Worksp
       </Notice>
     );
   }
-  return <WorkspaceContent key={entry?.tour ? "tour" : entry?.user?.id ?? "list"} surface={surface} focus={entry?.tour || focus}
+  const content = <WorkspaceContent key={entry?.tour ? "tour" : entry?.user?.id ?? "list"} surface={surface} focus={entry?.tour || focus}
     onAccountChange={onAccountChange} sessionUser={entry?.user} tour={entry?.tour} onExitTour={exitTour} tourSaveFailed={entry?.saveFailed} />;
+  if (surface === "practice") return content;
+  // Personal workspace data must remount for the learner. The public
+  // Library header can stay interactive throughout session discovery.
+  return <>
+    <SiteNavigation active={surface} focus={focus} account={
+      entry?.user ? <SignedInSiteAccount /> : <GuestSignInLink returnTo="/library" />
+    } />
+    {content}
+  </>;
 }
 
 function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, onExitTour, tourSaveFailed, onAccountChange }: WorkspaceProps & {
@@ -181,15 +190,16 @@ function WorkspaceContent({ surface, focus = false, tour = false, sessionUser, o
 
   return (
     <>
-      <SiteNavigation
+      {surface === "practice" && <SiteNavigation
         active={surface}
+        practiceTab={preferences.practiceTab}
         focus={focus}
         account={!viewer ? (
           <GuestSignInLink returnTo={returnTo} />
         ) : (
           <SignedInSiteAccount />
         )}
-      />
+      />}
 
       <main className={focus ? "library-shell library-focus" : "library-shell"} data-surface={surface}>
         {!focus && (

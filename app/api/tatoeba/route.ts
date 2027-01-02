@@ -1,3 +1,6 @@
+import { learningLanguage } from "@/lib/learning-context";
+import { languages } from "@/lib/learning-language";
+
 export const dynamic = "force-dynamic";
 
 type TatoebaAudio = {
@@ -31,7 +34,7 @@ export async function GET(request: Request) {
     if (query.length > 240) return Response.json({ error: "The phrase is too long." }, { status: 400 });
 
     const params = new URLSearchParams({
-      lang: "eng",
+      lang: languages[learningLanguage()].tatoeba,
       q: query,
       has_audio: "yes",
       is_unapproved: "no",

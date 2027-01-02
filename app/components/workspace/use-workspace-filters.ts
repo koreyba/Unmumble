@@ -1,3 +1,4 @@
+import { useCourse } from "@/app/components/learning-language";
 import { useCallback, useState } from "react";
 import { catalogSortOptions, practiceSortOptions, type Phrase, type PracticeSource, type Surface } from "./model";
 import type { ConnectedSpeechMechanism, PracticeFormat } from "@/lib/catalog/connected-speech-catalog";
@@ -15,7 +16,9 @@ type Options = {
 
 export function useWorkspaceFilters({ surface, focus, preferences, phrases, catalogCards }: Options) {
   const { activeTab, defaultSort, phraseSort, setPhraseSort } = preferences;
-  const [activeFormat, setActiveFormat] = useState<PracticeFormat>("atom");
+  const { connectedSpeech } = useCourse();
+  const [selectedFormat, setActiveFormat] = useState<PracticeFormat>("atom");
+  const activeFormat = connectedSpeech ? selectedFormat : "lexicon";
   const [selectedMechanisms, setSelectedMechanisms] = useState<Set<ConnectedSpeechMechanism>>(new Set());
   const [openHelpKey, setOpenHelpKey] = useState<string | null>(null);
   const [practiceSources, setPracticeSources] = useState<Set<PracticeSource>>(new Set(["catalog", "custom"]));
@@ -82,6 +85,7 @@ export function useWorkspaceFilters({ surface, focus, preferences, phrases, cata
     surface,
     variant,
     formatInToolbar: focus && surface === "library",
+    connectedSpeech,
     activeFormat,
     formatCounts,
     onFormatChange: setActiveFormat,
@@ -107,7 +111,7 @@ export function useWorkspaceFilters({ surface, focus, preferences, phrases, cata
   const practiceFiltered = surface === "practice" && activeFiltersCount > 0;
   const filtered = practiceFiltered || selectedMechanisms.size > 0 || (surface === "library" && phraseSort !== defaultSort);
   return {
-    surface, focus, lists, sortOptions, activeFiltersCount, practiceFiltered, filtered,
+    surface, focus, connectedSpeech, lists, sortOptions, activeFiltersCount, practiceFiltered, filtered,
     activeFormat, setActiveFormat, selectedMechanisms, setSelectedMechanisms, toggleMechanism,
     openHelpKey, setOpenHelpKey, getMechanismExample, filterPanelProps,
     practiceSources, setPracticeSources, catalogSearch, setCatalogSearch,

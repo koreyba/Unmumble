@@ -361,3 +361,7 @@
   .theme-toggle-sun,
   .theme-toggle-moon { transition: none; }
 }
+
+@media (max-width: 760px) {
+  .site-primary-links:not(:has([href="/library"])) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}

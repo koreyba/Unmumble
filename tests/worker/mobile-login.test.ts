@@ -20,6 +20,25 @@ beforeAll(async () => {
     .bind(user.subject, user.email, user.name).run();
 });
 
+it("keeps the active course through the browser and account picker for native sign-in", async () => {
+  const path = origin + "/mobile/connect?challenge=" + "a".repeat(43) + "&state=" + "b".repeat(43);
+  const redirect = await login(new Request(path + "&study=de"));
+  const signIn = new URL(redirect.headers.get("Location")!);
+  expect(signIn.searchParams.get("study")).toBe("de");
+  const approval = guestLoginRedirect(new Request(signIn));
+  expect(approval.searchParams.get("study")).toBe("de");
+  const browser = await issueAppSession(new Request(origin), user, store);
+  const switched = await mobileLogin(new Request(approval, {
+    method: "POST", headers: { Origin: origin, Cookie: withToken(browser.token) },
+    body: new URLSearchParams({ account: user.subject, intent: "switch" }),
+  }), env.DB, true);
+  expect(new URL(switched.headers.get("Location")!).searchParams.get("study")).toBe("de");
+  for (const suffix of ["", "&study=en", "&study=fr", "&study=de&study=en"]) {
+    const fallback = await login(new Request(path + suffix));
+    expect(fallback.headers.get("Location")).not.toContain("study");
+  }
+});
+
 async function authorize() {
   const challenge = await hashAppSessionToken(verifier);
   const state = "s".repeat(43);

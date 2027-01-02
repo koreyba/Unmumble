@@ -79,14 +79,14 @@ const databaseName = config.d1_databases?.find(({ binding }) => binding === "DB"
 if (!databaseName) fail(`${deployment.configFile} must define the DB migration target`);
 const database = [databaseName, "--remote", "--config", configPath];
 
-// Only the additive release can deploy against the intermediate schema.
-// Production migrations are always manual. No learner rows are returned.
-if (target === "production") {
-  const probe = "SELECT learning_language FROM progress_settings LIMIT 0";
+// Require the final index, not just the column added in 0051. Never run
+// the key change automatically on a shared DB serving older Workers.
+{
+  const probe = "SELECT learning_language FROM progress_settings INDEXED BY idx_progress_settings_members WHERE league_alias IS NOT NULL LIMIT 0";
   const check = spawnSync(wranglerBinary, ["d1", "execute", ...database, "--command", probe],
     { cwd: repositoryRoot, stdio: "inherit" });
   if (check.status !== 0) {
-    fail(`cannot verify migration 0051 on ${databaseName}. See docs/ai/deployment/2027-01-02-learning-languages.md`);
+    fail(`cannot verify migration 0052 on ${databaseName}. See docs/ai/deployment/2027-01-02-learning-languages.md`);
   }
 }
 

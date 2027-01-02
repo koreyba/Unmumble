@@ -162,7 +162,7 @@ test("Continue watching opens viewed videos in the shared YouGlish trainer", asy
   assert.match(page, /Continue watching/);
   assert.match(page, /videos\.empty/);
   assert.doesNotMatch(page, /Saved videos|Watch later|No videos saved yet/i);
-  assert.match(page, /fetch\("\/api\/videos"/);
+  assert.match(page, /studyFetch\("\/api\/videos"/);
   assert.match(page, /<GuestPreview tab="videos"/);
   assert.doesNotMatch(page, /GUEST_LIBRARY_STORAGE_KEY|removeGuestSavedVideo/);
   assert.match(page, /buildFullVideoTrainerUrl/);
@@ -201,7 +201,7 @@ test("Full Video Mode keeps learning controls and removes result-only controls",
   for (const id of ["#prevVideoBtn", "#nextVideoBtn", "#replayBtn", "#saveExampleBtn", "#exampleTools"]) {
     assert.ok(hidden?.includes(id), id);
   }
-  assert.match(trainer, /el\.accentControl\.hidden = tatoeba \|\| fullVideoMode;/);
+  assert.match(trainer, /el\.accentControl\.hidden = tatoeba \|\| fullVideoMode \|\| !hasAccents;/);
   assert.doesNotMatch(trainer, /history\.pushState\(\{ fullVideo: true \}/);
 
   const listenTransition = trainer.match(/function listenToText\(text\) \{([\s\S]*?)\n    \}/)?.[1] || "";
@@ -209,7 +209,7 @@ test("Full Video Mode keeps learning controls and removes result-only controls",
   assert.match(listenTransition, /history\.pushState\(\{ listenFromFullVideo: true \}/);
   assert.match(trainer, /window\.addEventListener\("popstate"[\s\S]*?fetchPhrase\(fullVideoOrigin\.originalQuery/);
   assert.doesNotMatch(trainer, /const restoreQuery = fullVideoOrigin\.resumeCaption/);
-  assert.match(trainer, /event\.state && event\.state\.listenFromFullVideo[\s\S]*?fetchPhrase\(VIEWER_PHRASE, true\)/);
+  assert.match(trainer, /event\.state\?\.listenFromFullVideo[\s\S]*?fetchPhrase\(VIEWER_PHRASE, true\)/);
 });
 
 test("YouGlish results keep clip filters aligned and save videos without navigation", async () => {
@@ -231,7 +231,7 @@ test("YouGlish results keep clip filters aligned and save videos without navigat
   assert.doesNotMatch(trainer, /class="media-heading"/);
   assert.doesNotMatch(trainer, /watchLaterBtn|Watch later/i);
   assert.equal(doc.querySelector("#saveExampleBtn").getAttribute("aria-label"), "Save current clip");
-  assert.match(trainer, /fetch\("\/api\/videos"/);
+  assert.match(trainer, /studyFetch\("\/api\/videos"/);
   assert.match(trainer, /el\.watchFullVideoBtn\.addEventListener\("click", saveCurrentVideo\)/);
   assert.match(trainer, /currentYouglishVideoId/);
   assert.match(trainer, /\^\[A-Za-z0-9_-\]\{11\}\$/);

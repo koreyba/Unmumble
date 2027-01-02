@@ -1,6 +1,8 @@
+import { clientLanguage, languages } from "@/lib/learning-language";
 import { useEffect, useRef, useState } from "react";
 import { accountSession, type AccountSessionUser } from "@/lib/client-session";
 import { needsTour, saveResult } from "@/public/tour-status";
+import { isPracticeTab } from "./model";
 
 type Entry = { user: AccountSessionUser | null; tour: boolean; saveFailed?: boolean };
 
@@ -10,10 +12,14 @@ export function useWorkspaceEntry(practice: boolean, replay: boolean) {
     let active = true;
     void accountSession().then(async user => {
       if (!active) return;
+      const course = languages[clientLanguage()];
+      if (user && !practice && !course.catalog) {
+        window.location.replace("/practice");
+        return;
+      }
       // Finish the requested action first. The tour stays pending for the next ordinary visit.
       const params = new URLSearchParams(location.search);
-      const reminder = params.get("tab") === "review" && params.get("from") === "reminder";
-      const eligible = practice && user && !params.has("save") && !reminder;
+      const eligible = practice && course.tours && user && !params.has("save") && !isPracticeTab(params.get("tab"));
       const tour = Boolean(eligible && (replay || await needsTour("practice", user.id)));
       if (active) setEntry({ user, tour });
     });

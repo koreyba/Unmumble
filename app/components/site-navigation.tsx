@@ -1,5 +1,7 @@
 "use client";
 
+import { LearningLanguage, useCourse } from "./learning-language";
+import type { PracticeTabId } from "./workspace/model";
 import { observeNavigationLabels } from "@/lib/navigation-labels";
 import { useTranslate } from "./interface-language";
 import Link from "next/link";
@@ -61,12 +63,17 @@ export function SiteNavigation({
   active,
   account,
   focus,
+  practiceTab,
+  disableCourseSwitch,
 }: Readonly<{
   focus?: boolean;
   active: SiteSection;
+  practiceTab?: PracticeTabId;
+  disableCourseSwitch?: boolean;
   account?: ReactNode;
 }>) {
   const t = useTranslate();
+  const { catalog } = useCourse();
   const NavLink = focus ? "a" : Link;
   return (
     <header className="site-navigation" data-focus={focus || undefined}>
@@ -78,7 +85,7 @@ export function SiteNavigation({
           <span className="site-beta-badge">{t("nav.beta")}</span>
         </div>
         <nav aria-label={t("nav.primary")} className="site-primary-links" ref={observeNavigationLabels}>
-          {primaryLinks.map((link) => (
+          {primaryLinks.filter(link => link.section !== "library" || catalog).map((link) => (
             <NavLink
               aria-current={active === link.section ? "page" : undefined}
               className="site-primary-link"
@@ -107,6 +114,7 @@ export function SiteNavigation({
               <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
             </svg>
           </button>
+          <LearningLanguage compact practiceTab={practiceTab} disabled={disableCourseSwitch} />
           {account !== undefined ? account : <DefaultAccountWidget active={active} />}
         </div>
       </div>

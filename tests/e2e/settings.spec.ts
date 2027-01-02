@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { chooseInterfaceLanguage } from "../helpers/language-picker";
 import { languages, learner, signedIn } from "./helpers/settings";
 
 test("the learner edits or clears the AI name in Account, including after a failed save", async ({ page, isMobile }) => {
@@ -35,7 +36,7 @@ test("the learner edits or clears the AI name in Account, including after a fail
   await save.click();
   await expect(save).toBeDisabled();
   await expect.poll(() => name).toBe("");
-  await page.getByRole("combobox", { name: "Interface language" }).selectOption("ru");
+  await chooseInterfaceLanguage(page, "ru");
   await expect(page.getByLabel("Как к вам обращаться?")).toHaveValue("");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -67,7 +68,8 @@ test("language controls stay together and the account and guides remain reachabl
   const appearance = page.getByRole("region", { name: "Appearance" });
   const account = page.getByRole("region", { name: "Account", exact: true });
   const tools = page.getByRole("region", { name: "Apps & guides" });
-  await expect(language.getByRole("combobox")).toHaveCount(2);
+  await expect(language.getByRole("combobox")).toHaveCount(3);
+  await expect(language.getByRole("combobox", { name: "Learning language" })).toHaveAttribute("value", "en");
   await expect(language.getByText("Saved translations keep their current language.")).toBeVisible();
   await expect(language.getByText("Connect a personal key")).toBeVisible();
   await expect(appearance.getByRole("button", { pressed: true })).toHaveText("System");
@@ -155,7 +157,7 @@ test("localized and English searches pick the same code and leave the interface 
     return route.fulfill({ json: { nativeLanguage: saved } });
   });
   await page.goto("/settings");
-  await page.getByRole("combobox", { name: "Interface language" }).selectOption("ru");
+  await chooseInterfaceLanguage(page, "ru");
   const field = page.getByRole("combobox", { name: "Родной язык" });
   await expect(field).toHaveValue("Украинский");
   await field.click();
@@ -165,7 +167,7 @@ test("localized and English searches pick the same code and leave the interface 
   }
   await field.press("Enter");
   await expect(field).toHaveValue("Немецкий");
-  await expect(page.getByRole("combobox", { name: "Язык интерфейса" })).toHaveValue("ru");
+  await expect(page.getByRole("combobox", { name: "Язык интерфейса" })).toHaveAttribute("value", "ru");
   expect(saved).toBe("de");
 });
 
@@ -205,7 +207,7 @@ test("the open language list stays above the phone navigation as the keyboard op
     json: { nativeLanguage: "uk", languages: [...languages, { code: "en", name: "English" }, { code: "ru", name: "Russian" }] },
   }));
   await page.goto("/settings");
-  await page.getByRole("combobox", { name: "Interface language" }).selectOption("tr");
+  await chooseInterfaceLanguage(page, "tr");
   const field = page.getByRole("combobox", { name: "Ana dil" });
   await field.click();
   await page.setViewportSize({ width: 390, height: 480 });

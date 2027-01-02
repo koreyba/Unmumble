@@ -2,7 +2,7 @@ import { Message } from "@/app/components/interface-language";
 import Link from "next/link";
 import { AssistantArt } from "./assistant-art";
 import { ExtensionArt } from "./extension-art";
-import { HomeFocus } from "./home-focus";
+import { EnglishHomeContent, HomeFocus } from "./home-focus";
 import { isFocusView } from "./focus-view";
 import { SpeechWave, StepIcon } from "./landing-art";
 import { SiteNavigation } from "@/app/components/site-navigation";
@@ -150,12 +150,12 @@ export function HomeLanding({ view, landing }: { view?: string; landing?: string
     <footer className="landing-footer">
       <div className="landing-footer-links">
         <HomeLink href="/">Unmumble</HomeLink>
-        <HomeLink href="/extension"><Message id="extension.link" /></HomeLink>
+        <EnglishHomeContent><HomeLink href="/extension"><Message id="extension.link" /></HomeLink></EnglishHomeContent>
         <HomeLink href="/ai"><Message id="connect.link" /></HomeLink>
         <HomeLink href="/privacy"><Message id="legal.privacy" /></HomeLink>
         <HomeLink href="/terms"><Message id="legal.terms" /></HomeLink>
       </div>
-      <span><Message id="home.trainer" /></span>
+      <EnglishHomeContent><span><Message id="home.trainer" /></span></EnglishHomeContent>
       <span><Message id="home.steps" /></span>
     </footer>
   );
@@ -166,9 +166,9 @@ export function HomeLanding({ view, landing }: { view?: string; landing?: string
         <HomeFocus>
           <div className="home-story">
             <LearningLoop />
-            <ExtensionPromo />
+            <EnglishHomeContent><ExtensionPromo /></EnglishHomeContent>
             <AssistantPromo />
-            <LandingDetails focus />
+            <EnglishHomeContent><LandingDetails focus /></EnglishHomeContent>
           </div>
         </HomeFocus>
         {footer}

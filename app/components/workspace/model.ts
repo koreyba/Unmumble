@@ -1,3 +1,4 @@
+import { clientLanguage } from "../../../lib/learning-language.ts";
 import {
   CONNECTED_SPEECH_MECHANISMS,
   PRACTICE_FORMATS,
@@ -26,6 +27,10 @@ export const reviewTab: { id: "review"; label: string; hint: string } = {
   label: "practice.review",
   hint: "practice.reviewHint",
 };
+
+export function isPracticeTab(tab: string | null): tab is PracticeTabId {
+  return tab === reviewTab.id || practiceTabs.some(({ id }) => id === tab);
+}
 
 export const practiceSortOptions: Array<{ value: PhraseSort; label: string }> = [
   { value: "added_desc", label: "sort.newest" },
@@ -60,7 +65,7 @@ export function comparePhrases(a: Phrase, b: Phrase, sort: PhraseSort) {
       || phraseTieBreaker(a, b);
   }
   if (sort === "alpha_asc" || sort === "alpha_desc") {
-    const alphabetic = a.text.localeCompare(b.text, "en", { sensitivity: "base" });
+    const alphabetic = a.text.localeCompare(b.text, clientLanguage(), { sensitivity: "base" });
     return (sort === "alpha_asc" ? alphabetic : -alphabetic) || phraseTieBreaker(a, b);
   }
 
@@ -86,6 +91,7 @@ export function phraseDetail(phrase: Phrase): string {
 
 export function buildTrainerHref(phraseId: string, text: string, fromPractice = false): string {
   const params = new URLSearchParams({ phrase: text, phraseId, play: "1" });
+  params.set("study", clientLanguage());
   if (fromPractice) params.set("from", "practice");
   return `/trainer?${params.toString()}`;
 }

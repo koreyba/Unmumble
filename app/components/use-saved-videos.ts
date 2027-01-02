@@ -12,6 +12,7 @@ import {
   writeMigratedStorage,
 } from "@/lib/browser-storage";
 import type { GuestSavedVideo } from "@/lib/guest-library";
+import { clientLanguage, languages, studyFetch } from "@/lib/learning-language";
 import { finishPendingSave, pendingSave, type PendingSave } from "@/lib/pending-save";
 import {
   clearYouTubeProgress,
@@ -42,6 +43,8 @@ function readProgressState(storageKey: string, legacyKeys: readonly string[]) {
 function openLegacyDirectLink(progress: Record<string, YouTubeProgressEntry>) {
   const searchParams = new URLSearchParams(window.location.search);
   const requestedVideo = searchParams.get("video") || "";
+  const language = languages[clientLanguage()].youglish;
+  if ((searchParams.get("language") || "english") !== language) return;
   const requestedRestoreAnchor = searchParams.get("restoreAnchorTime");
   const restoreAnchorTime = requestedRestoreAnchor === null || !requestedRestoreAnchor.trim()
     ? null
@@ -53,7 +56,7 @@ function openLegacyDirectLink(progress: Record<string, YouTubeProgressEntry>) {
     restoreQuery: (searchParams.get("restoreQuery") || "").slice(0, 240),
     restoreAnchorTime: restoreAnchorTime ?? Number.NaN,
     originCaption: (searchParams.get("caption") || "").slice(0, 1_000),
-    language: "english",
+    language,
     accent: (searchParams.get("accent") || "").slice(0, 20),
   };
   if (!isYouTubeVideoId(requestedVideo)
@@ -89,7 +92,7 @@ export function useSavedVideos(focus = false) {
     setProgressStorageKey(storageKey);
     setProgressLegacyStorageKeys(legacyKeys);
     try {
-      const response = await fetch("/api/videos", { cache: "no-store" });
+      const response = await studyFetch("/api/videos", { cache: "no-store" });
       const data = await response.json() as VideosResponse;
       if (!response.ok || !Array.isArray(data.videos)) {
         throw new Error(data.error || "account session unavailable");
@@ -122,7 +125,7 @@ export function useSavedVideos(focus = false) {
         if (unavailable) setError("preview.saveUnavailable");
         if (save && !sessionUser.videosLocked) {
           try {
-            await finishPendingSave(save);
+            await finishPendingSave(save, studyFetch);
           } catch {
             setError("trainer.historyError");
           }
@@ -196,7 +199,7 @@ export function useSavedVideos(focus = false) {
       progress: progress[video.videoId],
     };
     try {
-      const response = await fetch(`/api/videos?id=${encodeURIComponent(video.id)}`, { method: "DELETE" });
+      const response = await studyFetch(`/api/videos?id=${encodeURIComponent(video.id)}`, { method: "DELETE" });
       const data = await response.json() as { error?: string };
       if (!response.ok) throw new Error(data.error || "Could not remove the video.");
       setVideos((items) => items.filter((item) => item.id !== video.id));
@@ -218,7 +221,7 @@ export function useSavedVideos(focus = false) {
     setError("");
 
     try {
-      const response = await fetch("/api/videos", {
+      const response = await studyFetch("/api/videos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...video, progress: savedProgress ?? video.progress }),

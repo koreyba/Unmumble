@@ -18,9 +18,9 @@ test("chat customization persists the toggle, handles a failed save and fits nar
   await page.goto("/settings");
   await page.getByRole("link", { name: "Customize chat" }).click();
   await expect(page).toHaveURL(/\/settings\?section=chat$/);
-  const toggle = page.getByRole("switch", { name: "Mix in English words" });
+  const toggle = page.getByRole("switch", { name: "Mix in the language I’m learning" });
   await expect(toggle).toBeChecked();
-  await expect(page.getByText(/When replying in a language other than English/)).toBeVisible();
+  await expect(page.getByText(/When replying in another language/)).toBeVisible();
   await toggle.click();
   await expect(page.getByRole("alert")).toContainText("Could not save");
   await expect(toggle).toBeChecked();
@@ -58,7 +58,7 @@ test("levels apply independently from mixing, survive reload and can be cleared"
     return route.fulfill({ json: { accountId: learner.id, settings: { mixEnglish: false, englishLevel } } });
   });
   await page.goto("/settings?section=chat");
-  const level = page.getByRole("combobox", { name: "English level" });
+  const level = page.getByRole("combobox", { name: "Language level" });
   await expect(level).toHaveValue("");
   await expect(level.getByRole("option")).toHaveCount(7);
   for (const value of ["A1", "A2", "B1", "B2", "C1", "C2"]) {
@@ -77,8 +77,64 @@ test("levels apply independently from mixing, survive reload and can be cleared"
   await level.selectOption("");
   await expect(page.locator("output.settings-saved")).toBeVisible();
   expect(englishLevel).toBeNull();
-  await expect(page.getByRole("switch", { name: "Mix in English words" })).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "Mix in the language I’m learning" })).not.toBeChecked();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("switching courses keeps chat settings open and waits for queued changes", async ({ page }) => {
+  await signedIn(page);
+  const values = {
+    en: { mixEnglish: false, englishLevel: "C1" },
+    de: { mixEnglish: true, englishLevel: "A2" },
+  };
+  const { promise: blocked, resolve: release } = Promise.withResolvers<void>();
+  const patches: unknown[] = [];
+  await page.route(/\/api\/settings\/chat(?:\?.*)?$/, async route => {
+    const req = route.request();
+    const query = new URL(req.url()).searchParams;
+    const key = query.get("study") ?? "en";
+    if (key !== "de" && key !== "en") throw new Error("Unexpected course");
+    if (req.method() === "PATCH") {
+      expect(key).toBe("de");
+      const { accountId, patch } = req.postDataJSON();
+      expect(accountId).toBe(learner.id);
+      patches.push(patch);
+      if (patches.length === 1) await blocked;
+      Object.assign(values[key], patch);
+    }
+    return route.fulfill({ json: { accountId: learner.id, settings: values[key] } });
+  });
+  await page.goto("/settings?section=chat");
+  const picker = page.locator(".course-switch [role=combobox]");
+  const level = page.getByRole("combobox", { name: "Language level" });
+  const toggle = page.getByRole("switch", { name: "Mix in the language I’m learning" });
+  await expect(level).toHaveValue("C1");
+  await expect(toggle).not.toBeChecked();
+  for (const target of ["de", "en", "de"] as const) {
+    await picker.click();
+    await page.locator(`.course-switch [role=option][value="${target}"]`).click();
+    await expect(picker).toHaveAttribute("value", target);
+    await expect(page).toHaveURL("/settings?section=chat");
+    await expect(level).toHaveValue(values[target].englishLevel);
+    await expect(toggle).toBeChecked({ checked: values[target].mixEnglish });
+    await expect(page.locator("main")).not.toContainText("English");
+    if (target === "de" && values.de.englishLevel === "A2") {
+      try {
+        await level.selectOption("B1");
+        await expect(picker).toBeDisabled();
+        await level.selectOption("B2");
+        await toggle.click();
+        await expect.poll(() => patches.length).toBe(1);
+        await expect(picker).toBeDisabled();
+      } finally {
+        release();
+      }
+      await expect(page.locator("output.settings-saved")).toBeVisible();
+      await expect(picker).toBeEnabled();
+      expect(patches).toEqual([{ englishLevel: "B1" }, { englishLevel: "B2", mixEnglish: false }]);
+      expect(values.de).toEqual({ englishLevel: "B2", mixEnglish: false });
+    }
+  }
 });
 
 test("wrong account data stays hidden until a successful retry", async ({ page }) => {
@@ -127,14 +183,15 @@ test("returning to Settings while B1 is saving preserves keyboard focus, B2 and 
     await route.fulfill({ json: { accountId: learner.id, settings } });
   });
   await page.goto("/settings?section=chat");
-  const level = page.getByRole("combobox", { name: "English level" });
+  const level = page.getByRole("combobox", { name: "Language level" });
   await level.focus();
   try {
     await page.keyboard.type("b2");
     await expect(level).toBeFocused();
     await expect(level).toHaveValue("B2");
-    await page.getByRole("switch", { name: "Mix in English words" }).press("Space");
+    await page.getByRole("switch", { name: "Mix in the language I’m learning" }).press("Space");
     await expect.poll(() => patches.length).toBe(1);
+    await expect(page.locator(".course-switch [role=combobox]")).toBeDisabled();
     await page.locator("main").getByRole("link", { name: "Settings" }).click();
     await expect(page).toHaveURL(/settings\?section=chat$/);
   } finally {
@@ -160,10 +217,10 @@ test("a session change during a save discards pending edits and reloads the new 
     return route.fulfill({ json: { accountId: user.id, settings } });
   });
   await page.goto("/settings?section=chat");
-  const level = page.getByRole("combobox", { name: "English level" });
+  const level = page.getByRole("combobox", { name: "Language level" });
   await expect(level).toHaveValue("B1");
-  await page.getByRole("switch", { name: "Mix in English words" }).click();
+  await page.getByRole("switch", { name: "Mix in the language I’m learning" }).click();
   await expect(level).toHaveValue("C2");
-  await expect(page.getByRole("switch", { name: "Mix in English words" })).toBeChecked();
+  await expect(page.getByRole("switch", { name: "Mix in the language I’m learning" })).toBeChecked();
   expect(writes).toBe(1);
 });

@@ -13,7 +13,7 @@ test("chat customization persists the toggle, handles a failed save and fits nar
       if (failed) return route.fulfill({ status: 503, json: {} });
       mixEnglish = !mixEnglish;
     }
-    return route.fulfill({ json: { accountId: learner.id, settings: { mixEnglish } } });
+    return route.fulfill({ json: { accountId: learner.id, settings: { mixEnglish, englishLevel: null } } });
   });
   await page.goto("/settings");
   await page.getByRole("link", { name: "Customize chat" }).click();
@@ -38,11 +38,51 @@ test("chat customization persists the toggle, handles a failed save and fits nar
   await expect(page.getByRole("combobox", { name: "Native Language" })).toHaveValue("Ukrainian");
 });
 
+test("levels apply independently from mixing, survive reload and can be cleared", async ({ page, isMobile }) => {
+  await signedIn(page);
+  if (isMobile) await page.setViewportSize({ width: 320, height: 640 });
+  let englishLevel: string | null = null;
+  let failed = false;
+  await page.route("**/api/settings/chat", route => {
+    const req = route.request();
+    if (req.method() === "PATCH") {
+      const body = req.postDataJSON();
+      expect(body.accountId).toBe(learner.id);
+      expect(Object.keys(body.patch)).toEqual(["englishLevel"]);
+      if (failed) return route.fulfill({ status: 503, json: {} });
+      englishLevel = body.patch.englishLevel;
+    }
+    return route.fulfill({ json: { accountId: learner.id, settings: { mixEnglish: false, englishLevel } } });
+  });
+  await page.goto("/settings?section=chat");
+  const level = page.getByRole("combobox", { name: "English level" });
+  await expect(level).toHaveValue("");
+  await expect(level.getByRole("option")).toHaveCount(7);
+  for (const value of ["A1", "A2", "B1", "B2", "C1", "C2"]) {
+    await level.selectOption(value);
+    await expect(level).toHaveValue(value);
+    await expect(level).toBeEnabled();
+    expect(englishLevel).toBe(value);
+  }
+  await page.reload();
+  await expect(level).toHaveValue("C2");
+  failed = true;
+  await level.selectOption("B1");
+  await expect(page.getByRole("alert")).toContainText("Could not save");
+  await expect(level).toHaveValue("C2");
+  failed = false;
+  await level.selectOption("");
+  await expect(page.locator("output.settings-saved")).toBeVisible();
+  expect(englishLevel).toBeNull();
+  await expect(page.getByRole("switch", { name: "Mix in English words" })).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
 test("wrong account data stays hidden until a successful retry", async ({ page }) => {
   await signedIn(page);
   let accountId = "other";
   await page.route("**/api/settings/chat", route =>
-    route.fulfill({ json: { accountId, settings: { mixEnglish: true } } }));
+    route.fulfill({ json: { accountId, settings: { mixEnglish: true, englishLevel: null } } }));
   await page.goto("/settings?section=chat");
   await expect(page.getByRole("alert")).toContainText("Could not load chat settings");
   await expect(page.getByRole("switch")).toHaveCount(0);

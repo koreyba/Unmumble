@@ -9,7 +9,7 @@ import { PUT as saveName } from "../../app/api/settings/name/route";
 import { PATCH as saveChatSettings } from "../../app/api/settings/chat/route";
 import { agentTools } from "../../lib/agent-tools";
 import { TRANSLATION_BUDGET_MS } from "../../lib/agent-tools/import";
-import { AI_CHAT_GENERATION_TIMEOUT } from "../../lib/ai-chat/contracts";
+import { AI_CHAT_GENERATION_TIMEOUT, AI_CHAT_LIMITS } from "../../lib/ai-chat/contracts";
 import { createAiChatRepository } from "../../lib/ai-chat/repository";
 import { ensureUser } from "../../lib/auth";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "../../lib/user-context";
@@ -52,6 +52,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  await db.prepare("UPDATE users SET native_language = 'ru', chat_customization = '{}' WHERE id = ?")
+    .bind(user.subject).run();
   chatId = (await createAiChatRepository(db).createChat(user.subject)).id;
 });
 
@@ -151,15 +153,15 @@ it("keeps one base signal for quick calls and returns to it after a multi-batch 
   expect(body).not.toMatch(/add_phrases|example 1|пример/);
 });
 
-it("follows native language and mixing changes on the very next turn of an existing chat", async () => {
-  for (const [language, name, mixEnglish] of [
-    ["uk", "Ukrainian", false], ["uk", "Ukrainian", true], ["de", "German", false],
+it("follows language, level and mixing changes on the very next turn of an existing chat", async () => {
+  for (const [language, name, mixEnglish, englishLevel] of [
+    ["uk", "Ukrainian", false, "A2"], ["uk", "Ukrainian", true, "C2"], ["de", "German", false, null],
   ] as const) {
     await db.prepare("UPDATE users SET native_language = ? WHERE id = ?").bind(language, user.subject).run();
     const saved = await saveChatSettings(new Request(origin + "/api/settings/chat", {
       method: "PATCH",
       headers: { [AUTHENTICATED_USER_HEADER]: encodeUserContext(user), origin, "content-type": "application/json" },
-      body: JSON.stringify({ accountId: user.subject, patch: { mixEnglish } }),
+      body: JSON.stringify({ accountId: user.subject, patch: { mixEnglish, englishLevel } }),
     }));
     expect(saved.status).toBe(200);
     const model = script(["OK"]);
@@ -167,7 +169,10 @@ it("follows native language and mixing changes on the very next turn of an exist
     const { prompt } = model.doStreamCalls[0];
     expect(prompt[0].content).toContain("Use " + name + " for explanations");
     expect(String(prompt[0].content).includes("one word in ten")).toBe(mixEnglish);
-    expect(JSON.stringify(prompt.slice(1))).not.toContain("mixEnglish");
+    if (englishLevel) expect(prompt[0].content).toContain("CEFR " + englishLevel);
+    else expect(prompt[0].content).not.toContain("CEFR");
+    expect(JSON.stringify(prompt.slice(1))).not.toMatch(/mixEnglish|englishLevel|CEFR/);
+    expect(result.body).not.toContain("CEFR");
     if (prompt.length > 2) {
       expect(JSON.stringify(prompt.at(-1))).toContain("write your reply in " + name);
       expect(JSON.stringify(prompt.slice(1, -1))).not.toContain("Unmumble account preference");
@@ -175,6 +180,41 @@ it("follows native language and mixing changes on the very next turn of an exist
     expect(result.body).not.toContain("Unmumble account preference");
     expect(result.body).not.toContain("mixEnglish");
   }
+});
+
+it("keeps current preferences outside truncated history across tool calls and retries", async () => {
+  const { historyMessages } = AI_CHAT_LIMITS;
+  const at = "2026-12-01T00:00:00.000Z";
+  await db.batch(Array.from({ length: historyMessages + 2 }, (_, index) => db.prepare(`
+    INSERT INTO ai_chat_messages (id, chat_id, role, sequence, content, status, client_message_id, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, 'complete', ?, ?, ?)
+  `).bind("old-" + index, chatId, index % 2 ? "assistant" : "user", index + 1,
+    "Реплика №" + (index + 1) + ".", "pair-" + Math.floor(index / 2), at, at)));
+  await db.prepare("UPDATE users SET native_language = 'uk', chat_customization = ? WHERE id = ?")
+    .bind('{"englishLevel":"C1"}', user.subject).run();
+  const first = script([[{ toolName: "list_phrases", input: { limit: 1 } }], ""]);
+  expect((await send("long-thread")).answer?.status).toBe("failed");
+  expect(first.doStreamCalls).toHaveLength(2);
+  for (const { prompt } of first.doStreamCalls) {
+    expect(prompt[0].role).toBe("system");
+    expect(prompt[0].content).toContain("Use Ukrainian for explanations");
+    expect(prompt[0].content).toContain("one word in ten");
+    expect(prompt[0].content).toContain("CEFR C1");
+    expect(JSON.stringify(prompt[1])).toContain("Реплика №3.");
+    expect(JSON.stringify(prompt[historyMessages + 1])).toContain("write your reply in Ukrainian");
+  }
+
+  await db.prepare("UPDATE users SET native_language = 'de', chat_customization = ? WHERE id = ?")
+    .bind('{"mixEnglish":false,"englishLevel":"C2"}', user.subject).run();
+  const retry = script(["OK"]);
+  expect((await send("long-thread")).answer?.status).toBe("complete");
+  const { prompt } = retry.doStreamCalls[0];
+  expect(prompt[0].content).toContain("Use German for explanations");
+  expect(prompt[0].content).toContain("CEFR C2");
+  expect(JSON.stringify(prompt)).not.toContain("CEFR C1");
+  expect(prompt[0].content).not.toContain("one word in ten");
+  expect(JSON.stringify(prompt.at(-1))).toContain("write your reply in German");
+  expect(JSON.stringify(prompt)).not.toContain("Ukrainian");
 });
 
 it("uses the current account's name on every turn without adding it to messages or tools", async () => {

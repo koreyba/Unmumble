@@ -2,8 +2,8 @@ import { useEffect, useState } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
 import { SiteNavigation } from "@/app/components/site-navigation";
-import { Button, Card, CheckIcon, Skeleton, Switch } from "@/app/components/ui";
-import { chatCustomization, type ChatCustomization } from "@/lib/ai-chat/customization/settings";
+import { Button, Card, CheckIcon, Field, SelectInput, Skeleton, Switch } from "@/app/components/ui";
+import { chatCustomization, englishLevel, type ChatCustomization } from "@/lib/ai-chat/customization/settings";
 
 async function requestSettings(accountId: string, patch?: Partial<ChatCustomization>) {
   const response = await fetch("/api/settings/chat", patch ? {
@@ -63,6 +63,19 @@ export function ChatSettings({ accountId }: Readonly<{ accountId: string }>) {
           </Switch>
           <p id="mix-hint">{t("chatSettings.mixHint")}</p>
         </div>
+        <Field label={t("chatSettings.level")} htmlFor="english-level"
+          hint={<span id="level-hint">{t("chatSettings.levelHint")}</span>}>
+          <SelectInput id="english-level" value={settings.englishLevel ?? ""} disabled={status === "saving"}
+            aria-describedby="level-hint" onChange={event => {
+              const level = event.currentTarget.value;
+              void save({ englishLevel: level ? englishLevel.parse(level) : null });
+            }}>
+            <option value="">{t("chatSettings.levelUnset")}</option>
+            {englishLevel.options.map(level => (
+              <option key={level} value={level}>{level} · {t(`chatSettings.level.${level}`)}</option>
+            ))}
+          </SelectInput>
+        </Field>
         {status === "saveError" && <p role="alert">{t("chatSettings.saveError")}</p>}
         {status === "saved" && <output className="settings-saved"><CheckIcon size={16} />{t("chatSettings.saved")}</output>}
       </Card>}

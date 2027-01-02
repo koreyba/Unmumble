@@ -70,7 +70,7 @@
       ],
       "contract": [
         "Replay preserves the three-caption history",
-        "Replay selects caption-1 and restores the paused state",
+        "Replay selects caption-1 and resumes playback",
         "caption-1 remains an untimed replay anchor"
       ]
     },

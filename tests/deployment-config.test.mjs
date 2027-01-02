@@ -72,7 +72,6 @@ test("branch previews apply preview D1 migrations before uploading a version", (
       encoding: "utf8",
       env: {
         ...process.env,
-        WORKERS_CI_BRANCH: "feature/regular-preview",
         WRANGLER_BIN: new URL(
           "fixtures/capture-args.mjs",
           import.meta.url,
@@ -96,28 +95,6 @@ test("branch previews apply preview D1 migrations before uploading a version", (
   assert.match(invocations[1][3], /wrangler\.preview\.jsonc$/);
 });
 
-for (const branch of ["feat/learning-foundation", "feat/learning-languages"]) {
-  test(`${branch} migrates only its isolated DB and binds it to the uploaded version`, () => {
-    const result = spawnSync(process.execPath, ["scripts/deploy-worker.mjs", "branch-preview"], {
-      cwd: new URL("..", import.meta.url), encoding: "utf8",
-      env: {
-        ...process.env, WORKERS_CI_BRANCH: branch,
-        WRANGLER_BIN: new URL("fixtures/capture-preview.mjs", import.meta.url).pathname,
-      },
-    });
-    assert.equal(result.status, 0, result.stderr);
-    const [migrate, upload] = result.stdout.trim().split("\n").map(line => JSON.parse(line));
-    assert.deepEqual(migrate.args.slice(0, 4), ["d1", "migrations", "apply", "unmumble-pr-learning-languages"]);
-    assert.deepEqual(upload.args.slice(0, 2), ["versions", "upload"]);
-    assert.deepEqual(migrate.db, upload.db);
-    assert.equal(upload.db.database_name, "unmumble-pr-learning-languages");
-    assert.ok(upload.db.database_id);
-    for (const other of [previewConfig, productionConfig]) {
-      assert.notEqual(upload.db.database_id, other.d1_databases[0].database_id);
-    }
-  });
-}
-
 test("named preview deploys apply preview D1 migrations before promotion", () => {
   const result = spawnSync(
     process.execPath,
@@ -127,7 +104,6 @@ test("named preview deploys apply preview D1 migrations before promotion", () =>
       encoding: "utf8",
       env: {
         ...process.env,
-        WORKERS_CI_BRANCH: "feature/regular-preview",
         WRANGLER_BIN: new URL(
           "fixtures/capture-args.mjs",
           import.meta.url,
@@ -148,24 +124,23 @@ test("named preview deploys apply preview D1 migrations before promotion", () =>
 });
 
 test("a missing course migration blocks deployment before any write", t => {
-  for (const target of ["production"]) {
-    const result = spawnSync(process.execPath, ["scripts/deploy-worker.mjs", target], {
-      cwd: new URL("..", import.meta.url), encoding: "utf8",
-      env: {
-        ...process.env, WORKERS_CI_BRANCH: "feature/regular-preview", ALLOW_PRODUCTION_DEPLOY: "1", MISSING_STUDY_SCHEMA: "1",
-        WRANGLER_BIN: new URL("fixtures/fail-preview-migration.mjs", import.meta.url).pathname,
-      },
-    });
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /cannot verify migration 0050/);
-    const args = JSON.parse(result.stdout.trim()); // Only the read-only check ran.
-    assert.deepEqual(args.slice(0, 4), ["d1", "execute", target === "production" ? "unmumble-prod-db" : "unmumble-preview-db", "--remote"]);
-    const probe = args[args.indexOf("--command") + 1];
-    const db = migratedSqlite(t, { through: 49 });
-    assert.throws(() => db.prepare(probe), /no such column: learning_language/);
-    applyMigrations(db, { after: 49, through: 50 });
-    assert.deepEqual(db.prepare(probe).all(), []);
-  }
+  const target = "production";
+  const result = spawnSync(process.execPath, ["scripts/deploy-worker.mjs", target], {
+    cwd: new URL("..", import.meta.url), encoding: "utf8",
+    env: {
+      ...process.env, ALLOW_PRODUCTION_DEPLOY: "1", MISSING_STUDY_SCHEMA: "1",
+      WRANGLER_BIN: new URL("fixtures/fail-preview-migration.mjs", import.meta.url).pathname,
+    },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /cannot verify migration 0051/);
+  const args = JSON.parse(result.stdout.trim()); // Only the read-only check ran.
+  assert.deepEqual(args.slice(0, 4), ["d1", "execute", "unmumble-prod-db", "--remote"]);
+  const probe = args[args.indexOf("--command") + 1];
+  const db = migratedSqlite(t, { through: 50 });
+  assert.throws(() => db.prepare(probe), /no such column: learning_language/);
+  applyMigrations(db, { after: 50, through: 51 });
+  assert.deepEqual(db.prepare(probe).all(), []);
 });
 
 test("a failed preview migration blocks the version upload", () => {
@@ -176,7 +151,7 @@ test("a failed preview migration blocks the version upload", () => {
       cwd: new URL("..", import.meta.url),
       encoding: "utf8",
       env: {
-        ...process.env, WORKERS_CI_BRANCH: "feature/regular-preview",
+        ...process.env,
         WRANGLER_BIN: new URL(
           "fixtures/fail-preview-migration.mjs",
           import.meta.url,

@@ -40,7 +40,7 @@ async function practice(translation: string, goal: number, shareName: boolean) {
 
 it("keeps English writable with compatibility keys", async () => {
   const { TEST_MIGRATIONS: migrations } = env as Env & { TEST_MIGRATIONS: D1Migration[] };
-  await applyD1Migrations(db, migrations.filter(({ name }) => name < "0051_"));
+  await applyD1Migrations(db, migrations.filter(({ name }) => name < "0052_"));
   await db.prepare("INSERT INTO users (id, created_at, updated_at) VALUES (?, 'x', 'x')").bind(owner).run();
   const en = await practice("present", 10, true);
   expect(en.language).toBe("english");

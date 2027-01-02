@@ -6,7 +6,7 @@ import { readPracticeCards } from "../lib/vocabulary/practice-cards.ts";
 import { migratedSqlite, SQLiteD1Database } from "./helpers/sqlite-d1.mjs";
 
 function englishLearner(t) {
-  const db = migratedSqlite(t, { through: 49 });
+  const db = migratedSqlite(t, { through: 50 });
   db.exec(`
     INSERT INTO users (id,created_at,updated_at,chat_customization)
       VALUES ('learner','x','x','{"englishLevel":"B1"}');
@@ -20,7 +20,7 @@ function englishLearner(t) {
     INSERT INTO progress_chat_start (user_id,prior_uses) VALUES ('learner',7);
     INSERT INTO progress_chat_words (user_id,day,fingerprint) VALUES ('learner','2026-03-03','example');
   `);
-  applyMigrations(db, { after: 49, through: 50 });
+  applyMigrations(db, { after: 50, through: 51 });
   return db;
 }
 
@@ -42,7 +42,7 @@ function checkEnglish(db) {
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 }
 
-test("0050 preserves English data and the previous Worker's conflict targets", t => {
+test("0051 preserves English data and the previous Worker's conflict targets", t => {
   const db = englishLearner(t);
   checkEnglish(db);
   db.exec(`
@@ -65,7 +65,7 @@ test("0050 preserves English data and the previous Worker's conflict targets", t
   assert.equal(db.prepare("SELECT learning_language FROM progress_chat_words WHERE fingerprint='new'").get().learning_language, "en");
 });
 
-test("0050 supports indexed English lookups while retaining legacy indexes", async t => {
+test("0051 supports indexed English lookups while retaining legacy indexes", async t => {
   const db = englishLearner(t);
   const d1 = new SQLiteD1Database(db, { metrics: true });
   const cards = await readPracticeCards(d1, "learner", ["Gift"]);

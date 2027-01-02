@@ -181,6 +181,12 @@ export default function PrivacyPage() {
             When downloading an update, the app sends an installation identifier and plugin platform
             and version to our server. This lets the update service distinguish installations.
           </li>
+          <li id="ios-waitlist">
+            <strong>iOS waitlist.</strong> If you join, we store your email address, interface language
+            and signup time separately from any account. We use the list to measure interest and send
+            one email when the app is available on the App Store. To leave before launch,{" "}
+            <a href="#contact">contact us</a> from the address you used.
+          </li>
           <li>
             <strong>Website feedback.</strong> When you submit the web feedback form, we store the
             category, message, page path and query, browser information, time and delivery status.

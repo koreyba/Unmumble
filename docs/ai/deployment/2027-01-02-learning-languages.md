@@ -11,10 +11,10 @@ the Worker and signed mobile assets. Production migrations are manual. The
 deploy script needs D1 read access for its schema check. Keep other deployments
 on hold during each change and record the serving version after each release.
 
-1. Rehearse on an isolated database through 0049. Confirm the production DB
+1. Rehearse on an isolated database through 0050. Confirm the production DB
    binding is `unmumble-prod-db`, take a D1 recovery point and check the migration
-   list. Only [0050](../../../drizzle/0050_learning_languages.sql) should be pending.
-   Stop if the list includes 0051 or any unrelated migration.
+   list. Only [0051](../../../drizzle/0051_learning_languages.sql) should be pending.
+   Stop if the list includes 0052 or any unrelated migration.
 
    ```sh
    npx wrangler d1 migrations list DB --remote --config wrangler.production.jsonc
@@ -32,11 +32,11 @@ on hold during each change and record the serving version after each release.
    target for release 2. Wait for old requests and background work to drain.
    Check every hostname and scheduled writer before changing any unique keys.
 
-**Recovery.** While D1 is at 0050 the previous Worker can still run. Leave
-the new columns in place. Once 0051 is applied the earliest safe rollback
+**Recovery.** While D1 is at 0051 the previous Worker can still run. Leave
+the new columns in place. Once 0052 is applied the earliest safe rollback
 is the verified release 1 Worker. Keep the database and all subsequent writes.
 An older Worker can fail to save goals or videos and update both leagues.
 
-Both PR previews use the isolated `unmumble-pr-learning-languages` D1. It
-already has both migrations, so the first preview also exercises the fallback
-against final keys. The local migration tests cover the intermediate schema.
+Both previews use the shared `unmumble-preview-db`. Once it has the final
+keys, use this release or newer for any writes. Older immutable URLs must
+be retired. The migration tests cover the intermediate schema.

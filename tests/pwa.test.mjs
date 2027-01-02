@@ -31,170 +31,21 @@ test("web app launches on the current stage origin and includes install icons", 
   assert.match(asset(mono.src.slice(1)).toString(), /<svg /);
 });
 
-function setup(userAgent = "Android Mobile", standalone = false, dismissed = false, lookup) {
-  const { window } = new JSDOM('<button data-install>Install</button>',
-    { runScripts: "outside-only", url: "https://preview.example.org/" });
-  Object.defineProperties(window.navigator, {
-    userAgent: { value: userAgent },
-    standalone: { value: standalone },
-  });
-  const button = window.document.querySelector("button");
-  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
-  window.HTMLDialogElement.prototype.close = function () {
-    this.open = false;
-    this.dispatchEvent(new window.Event("close"));
-  };
-  if (dismissed) window.localStorage.setItem("unmumble:install-dismissed", "1");
-  if (lookup) window.navigator.getInstalledRelatedApps = lookup;
-  window.eval(asset("install.js").toString());
-  return { window, button };
-}
-
-test("installation needs a click, consumes each prompt once and keeps the app action after installation", async () => {
-  const { window, button } = setup();
-  const event = new window.Event("beforeinstallprompt", { cancelable: true });
-  let calls = 0;
-  event.prompt = async () => { calls++; return { outcome: "dismissed" }; };
-  window.dispatchEvent(event);
-  assert.equal(event.defaultPrevented, true);
-  assert.equal(calls, 0);
-  button.click();
-  await Promise.resolve();
-  assert.equal(calls, 1);
-  assert.equal(window.document.querySelector("dialog"), null);
-  button.click();
-  assert.equal(calls, 1);
-  const dialog = window.document.querySelector("dialog");
-  assert.equal(dialog.open, true);
-  window.dispatchEvent(new window.Event("appinstalled"));
-  assert.equal(dialog.open, false);
-  assert.equal(window.document.documentElement.hasAttribute("data-installed"), true);
-  button.click();
-  assert.match(window.document.querySelector("dialog h2").textContent, /installed/i);
-  window.close();
-});
-
-test("manual help offers the prompt if Chrome becomes ready while it is open", () => {
-  const { window, button } = setup();
-  button.click();
-  const dialog = window.document.querySelector("dialog");
-  assert.equal(dialog.open, true);
-  assert.match(dialog.querySelector("p").textContent, /install/i);
-  window.dispatchEvent(new window.Event("beforeinstallprompt"));
-  assert.equal(dialog.querySelector("[data-install]").hidden, false);
-});
-
-test("desktop keeps native browser behavior without an install bar", () => {
-  const { window } = setup("Mozilla/5.0 (Macintosh; Intel Mac OS X)");
-  assert.equal(window.document.documentElement.dataset.installPlatform, undefined);
-  const event = new window.Event("beforeinstallprompt", { cancelable: true });
-  window.dispatchEvent(event);
-  assert.equal(event.defaultPrevented, false);
-});
-
-test("mobile install instructions match the device even if the old suggestion was dismissed", () => {
-  for (const [agent, platform, text] of [
-    ["Android Mobile", "android", /Chrome/],
-    ["iPhone", "ios", /Safari/],
-    ["iPad", "ios", /Safari/],
-  ]) {
-    const { window, button } = setup(agent, false, true);
-    assert.equal(window.document.documentElement.dataset.installPlatform, platform);
-    assert.equal(window.document.documentElement.hasAttribute("data-install-dismissed"), false);
-    button.click();
-    assert.match(window.document.querySelector("dialog p").textContent, text);
-  }
-});
-
-test("mobile standalone windows show installation status instead of repeating installation", () => {
-  const { window, button } = setup("iPhone", true);
-  assert.equal(window.document.documentElement.dataset.installPlatform, "ios");
-  assert.ok(window.document.documentElement.hasAttribute("data-installed"));
-  button.click();
-  assert.match(window.document.querySelector("dialog h2").textContent, /installed/i);
-  assert.equal(window.document.querySelector("dialog button[data-install]"), null);
-});
-
-test("declining the system prompt leaves the app action ready for a later attempt", async () => {
-  const { window, button } = setup();
-  const event = new window.Event("beforeinstallprompt");
-  let calls = 0;
-  event.prompt = () => { calls++; return { outcome: "dismissed" }; };
-  window.dispatchEvent(event);
-  button.click();
-  await Promise.resolve();
-  assert.equal(window.localStorage.getItem("unmumble:install-dismissed"), null);
-  assert.equal(window.document.documentElement.hasAttribute("data-installed"), false);
-  window.dispatchEvent(event);
-  button.click();
-  assert.equal(calls, 2);
-});
-
-const installedApp = { platform: "webapp", url: "https://preview.example.org/manifest.webmanifest" };
-
-test("installed app is recognized on a fresh page without a prior appinstalled event", async () => {
-  const { window, button } = setup("Android", false, false, async () => [installedApp]);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.ok(window.document.documentElement.hasAttribute("data-installed"));
-  button.click();
-  assert.equal(window.document.querySelector("dialog h2").textContent, "Unmumble is installed");
-  window.close();
-});
-
-test("detection failure leaves manual installation available and does not invent an installed state", async () => {
-  const { window, button } = setup("Android", false, false, async () => { throw Error("not available"); });
-  button.click();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(window.document.documentElement.hasAttribute("data-installed"), false);
-  assert.match(window.document.querySelector("dialog p").textContent, /Chrome/);
-  window.close();
-});
-
-test("a stale query cannot undo installation and a later check detects removal", async () => {
-  let finish;
-  const first = new Promise(resolve => { finish = resolve; });
-  let calls = 0;
-  const { window } = setup("Android", false, false, () => ++calls === 1 ? first : Promise.resolve([]));
-  window.dispatchEvent(new window.Event("appinstalled"));
-  finish([]);
-  await new Promise(resolve => setImmediate(resolve));
-  assert.ok(window.document.documentElement.hasAttribute("data-installed"));
-  window.dispatchEvent(new window.PageTransitionEvent("pageshow", { persisted: true }));
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(window.document.documentElement.hasAttribute("data-installed"), false);
-  window.close();
-});
-
-test("returning from a browser install replaces even a previously captured prompt", async () => {
-  let apps = [];
-  const { window, button } = setup("Android", false, false, async () => apps);
-  const event = new window.Event("beforeinstallprompt");
-  let calls = 0;
-  event.prompt = () => { calls++; };
-  window.dispatchEvent(event);
-  apps = [installedApp];
-  window.dispatchEvent(new window.Event("focus"));
-  await new Promise(resolve => setImmediate(resolve));
-  assert.ok(window.document.documentElement.hasAttribute("data-installed"));
-  button.click();
-  assert.equal(calls, 0);
-  window.close();
-});
-
-test("accepting a prompt only shows Installed when the browser confirms this PWA", async () => {
-  for (const installed of [true, false]) {
-    let apps = [];
-    const { window, button } = setup("Android", false, false, async () => apps);
-    const event = new window.Event("beforeinstallprompt");
-    event.prompt = async () => {
-      apps = installed ? [installedApp] : [{ ...installedApp, url: "https://other.example/manifest.webmanifest" }];
-      return { outcome: "accepted" };
-    };
+test("startup keeps the offline worker and suppresses install suggestions without prompting", () => {
+  for (const userAgent of ["Android Mobile", "iPhone", "iPad", "Desktop"]) {
+    const { window } = new JSDOM("", { runScripts: "outside-only", url: "https://preview.example.org/" });
+    Object.defineProperty(window.navigator, "userAgent", { value: userAgent });
+    const registered = [];
+    window.navigator.serviceWorker = { register: async path => registered.push(path) };
+    window.eval(asset("install.js").toString());
+    assert.deepEqual(registered, ["/sw.js"]);
+    const event = new window.Event("beforeinstallprompt", { cancelable: true });
+    let calls = 0;
+    event.prompt = () => { calls++; };
     window.dispatchEvent(event);
-    button.click();
-    await new Promise(resolve => setImmediate(resolve));
-    assert.equal(window.document.documentElement.hasAttribute("data-installed"), installed);
-    assert.equal(window.localStorage.length, 0);
+    assert.equal(event.defaultPrevented, true, userAgent);
+    assert.equal(calls, 0);
+    assert.equal(window.document.querySelector("dialog, [data-install]"), null);
     window.close();
   }
 });

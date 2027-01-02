@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { access, readFile, writeFile } from "node:fs/promises";
-import { rmSync } from "node:fs";
+import { access, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -56,7 +55,7 @@ if (target === "production" && process.env.ALLOW_PRODUCTION_DEPLOY !== "1") {
   fail("production requires ALLOW_PRODUCTION_DEPLOY=1");
 }
 
-let configPath = path.join(repositoryRoot, deployment.configFile);
+const configPath = path.join(repositoryRoot, deployment.configFile);
 const config = JSON.parse(await readFile(configPath, "utf8"));
 
 if (config.name !== deployment.workerName) {
@@ -76,23 +75,6 @@ for (const artifact of ["dist/server/index.js", "dist/client/trainer.html"]) {
 const wranglerBinary =
   process.env.WRANGLER_BIN ?? path.join(repositoryRoot, "node_modules/.bin/wrangler");
 
-// Exercise both releases against the same isolated D1, including English
-// writes after the final migration. Never migrate the shared DB from the stack.
-if (target === "branch-preview") {
-  const branch = process.env.WORKERS_CI_BRANCH
-    || spawnSync("/usr/bin/git", ["branch", "--show-current"], { cwd: repositoryRoot, encoding: "utf8" }).stdout?.trim();
-  if (!branch) fail("cannot select a preview database without a branch");
-  if (["feat/learning-foundation", "feat/learning-languages"].includes(branch.replace(/^refs\/heads\//, ""))) {
-    const db = config.d1_databases.find(entry => entry.binding === "DB");
-    db.database_name = "unmumble-pr-learning-languages";
-    db.database_id = "99fdeb9b-4eb7-4fd0-9d3f-fddb48f35445";
-    // Keep relative paths for assets, migrations and Worker entry unchanged.
-    configPath = path.join(repositoryRoot, `.wrangler-study-${process.pid}.jsonc`);
-    await writeFile(configPath, JSON.stringify(config), { flag: "wx" });
-    process.once("exit", () => rmSync(configPath, { force: true }));
-  }
-}
-
 const databaseName = config.d1_databases?.find(({ binding }) => binding === "DB")?.database_name;
 if (!databaseName) fail(`${deployment.configFile} must define the DB migration target`);
 const database = [databaseName, "--remote", "--config", configPath];
@@ -104,7 +86,7 @@ if (target === "production") {
   const check = spawnSync(wranglerBinary, ["d1", "execute", ...database, "--command", probe],
     { cwd: repositoryRoot, stdio: "inherit" });
   if (check.status !== 0) {
-    fail(`cannot verify migration 0050 on ${databaseName}. See docs/ai/deployment/2027-01-02-learning-languages.md`);
+    fail(`cannot verify migration 0051 on ${databaseName}. See docs/ai/deployment/2027-01-02-learning-languages.md`);
   }
 }
 

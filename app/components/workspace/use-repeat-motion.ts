@@ -62,7 +62,7 @@ export function useRepeatMotion(
     pendingDepartRef.current = {
       phraseId: item.phraseId,
       text: item.text,
-      sub: item.practice?.lastErrorContext || item.translation,
+      sub: item.translation,
       rect: new DOMRect(departRect.left, departRect.top, departRect.width, Math.min(departRect.height, 74)),
       fallbackDirection: movingUp ? "move-up" : "move-down",
     };

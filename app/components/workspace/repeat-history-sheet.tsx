@@ -74,9 +74,6 @@ export function RepeatHistorySheet({
                       {t("repeat.deleteEntry")}
                     </Button>
                   </div>
-                  {entry.errorContext && (
-                    <p className="repeat-row__note">{entry.errorContext}</p>
-                  )}
                 </li>
               ))}
             </ul>

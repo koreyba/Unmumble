@@ -13,6 +13,7 @@ export default defineConfig({
         r2Buckets: ["SPEECH_MODELS"],
         d1Databases: ["DB"],
         bindings: {
+          STUDY_DE: "all",
           TEST_MIGRATIONS: await readD1Migrations(join(import.meta.dirname, "drizzle")),
         },
       },

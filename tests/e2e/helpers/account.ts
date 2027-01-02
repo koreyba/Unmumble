@@ -17,7 +17,7 @@ type Video = { id: string; videoId: string };
 type Clip = { id: string; phraseId: string };
 
 export async function stubPracticeSession(page: Page, user: { id: string }) {
-  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/session", route => route.fulfill({ json: { studyLanguages: ["en", "de"], user } }));
   await page.route("**/api/practice-memory**", route => route.fulfill({
     json: makeReviewBoard({ dueToday: [], problematic: [], upcoming: [] }),
   }));

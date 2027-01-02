@@ -12,6 +12,10 @@ function newAlias() {
   return Array.from(crypto.getRandomValues(new Uint8Array(8)), byte => alphabet[byte % alphabet.length]).join("");
 }
 
+// The conflict target changes in 0051. Match the complete logical key on
+// either schema, so an alias collision cannot update another membership.
+const sameMembership = "progress_settings.user_id = excluded.user_id AND progress_settings.learning_language = excluded.learning_language";
+
 export function settingsQuery(db: D1Database, userId: string, change?: ProgressChange) {
   if (!change || "claim" in change) {
     return db.prepare(`
@@ -22,7 +26,8 @@ export function settingsQuery(db: D1Database, userId: string, change?: ProgressC
   if ("goal" in change) {
     return db.prepare(`
       INSERT INTO progress_settings (user_id, learning_language, goal) VALUES (?, '${learningLanguage()}', ?)
-      ON CONFLICT(user_id, learning_language) DO UPDATE SET goal = excluded.goal
+      ON CONFLICT DO UPDATE SET goal = excluded.goal
+      WHERE ${sameMembership}
       RETURNING goal
     `).bind(userId, change.goal);
   }
@@ -40,10 +45,11 @@ export function settingsQuery(db: D1Database, userId: string, change?: ProgressC
   // Retrying a join preserves the alias and any later privacy choice.
   return db.prepare(`
     INSERT INTO progress_settings (user_id, learning_language, league_alias, league_share_name) VALUES (?, '${learningLanguage()}', ?, ?)
-    ON CONFLICT(user_id, learning_language) DO UPDATE SET
+    ON CONFLICT DO UPDATE SET
       league_alias = coalesce(progress_settings.league_alias, excluded.league_alias),
       league_share_name = CASE WHEN progress_settings.league_alias IS NULL THEN excluded.league_share_name
                                ELSE progress_settings.league_share_name END
+    WHERE ${sameMembership}
     RETURNING goal
   `).bind(userId, newAlias(), change.shareName ? 1 : 0);
 }

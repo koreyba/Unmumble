@@ -597,6 +597,8 @@
   "install.installed": "Installiert",
   "settings.learningLanguage": "Lernsprache",
   "settings.learningHint": "Jede Sprache hat eigene Wörter, Wiederholungen, Chats, Videos und Fortschritte.",
+  "settings.studyUnavailable": "Diese Lernsprache ist vorübergehend nicht verfügbar.",
+  "settings.studyEnglish": "Mit Englisch fortfahren",
   "settings.studyError": "Sprachwechsel fehlgeschlagen. Erlaube das Speichern im Browser und versuche es erneut.",
   "practice.firstCustom": "Gib oben ein Wort oder eine Wendung ein und tippe zum Speichern auf +.",
   "settings.interfaceLanguage": "Sprache der Oberfläche",

@@ -156,7 +156,8 @@ export async function POST(request: Request) {
     const progress = progressResult.value;
     const progressProvided = progress !== null;
     // Validate the optional phrase and return the canonical row in the same statement.
-    // On conflict the original id survives, even when two clients save at once.
+    // During the key transition either unique index may be active. Restrict
+    // updates to the same account, course and video, even on an id collision.
     const id = "video-" + crypto.randomUUID();
     const row = await db.prepare(`
       INSERT INTO saved_videos
@@ -168,7 +169,7 @@ export async function POST(request: Request) {
         SELECT 1 FROM phrases AS p
         WHERE p.id = ?4 AND ${visiblePhraseSql()}
       )
-      ON CONFLICT(user_id, language, youtube_video_id) DO UPDATE SET
+      ON CONFLICT DO UPDATE SET
         origin_phrase_id = CASE
           WHEN excluded.origin_phrase_id IS NOT NULL THEN excluded.origin_phrase_id
           ELSE saved_videos.origin_phrase_id
@@ -201,6 +202,8 @@ export async function POST(request: Request) {
           ELSE saved_videos.progress_updated_at
         END,
         updated_at = excluded.updated_at
+      WHERE saved_videos.user_id = excluded.user_id AND saved_videos.language = excluded.language
+        AND saved_videos.youtube_video_id = excluded.youtube_video_id
       RETURNING ${videoColumns}
     `).bind(
       id,

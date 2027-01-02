@@ -597,6 +597,8 @@
   "install.installed": "Instalada",
   "settings.learningLanguage": "Idioma de aprendizaje",
   "settings.learningHint": "Cada idioma tiene sus propias palabras, repasos, chats, vídeos y progreso.",
+  "settings.studyUnavailable": "Este idioma de aprendizaje no está disponible temporalmente.",
+  "settings.studyEnglish": "Continuar con inglés",
   "settings.studyError": "No se pudo cambiar el idioma. Permite el almacenamiento en tu navegador e inténtalo de nuevo.",
   "practice.firstCustom": "Escribe una palabra o frase arriba y pulsa + para guardarla.",
   "settings.interfaceLanguage": "Idioma de la interfaz",

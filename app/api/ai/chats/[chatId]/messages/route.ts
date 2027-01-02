@@ -1,5 +1,6 @@
 import { learningLanguage, withLearningLanguage } from "@/lib/learning-context";
 import { env } from "cloudflare:workers";
+import { canStudy, studyUnavailable } from "@/lib/study-rollout";
 import { billingForRequest } from "@/lib/subscriptions/plans";
 import { reserve } from "@/lib/subscriptions/meter";
 import { createUIMessageStreamResponse } from "ai";
@@ -39,6 +40,8 @@ export async function POST(request: Request, context: ChatRouteContext) {
   if (url.searchParams.has("study") && url.searchParams.get("study") !== study) {
     return aiChatErrorResponse({ code: "invalid_request", status: 400 });
   }
+  // Native streaming requests may carry the course only in the JSON body.
+  if (!canStudy(env, study, user.subject)) return studyUnavailable();
   const rateLimit = await enforceAiChatGenerationRateLimit({
     userId: user.subject,
     ...getAiChatRateLimitBindings(),

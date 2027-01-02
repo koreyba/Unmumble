@@ -12,18 +12,19 @@ test("the homepage renders the selected samples before session discovery and ope
   await page.route("**/api/session", async route => {
     lookups++;
     await session.promise;
-    await route.fulfill({ json: { user: { id: "learner" } } });
+    await route.fulfill({ json: { studyLanguages: ["en", "de"], user: { id: "learner" } } });
   });
   await page.route("https://youglish.com/**", route => route.abort());
   await page.goto("/");
   const samples = page.locator(".home-example");
   try {
     await expect(samples.locator('strong[lang="de"]').first()).toBeVisible();
-    await expect(page.locator(".course-switch [role=combobox]")).toHaveAttribute("value", "de");
+    await expect(page.locator(".course-switch [role=combobox]")).toHaveCount(0);
     await expect.poll(() => lookups).toBe(1);
   } finally {
     session.resolve();
   }
+  await expect(page.locator(".course-switch [role=combobox]")).toHaveAttribute("value", "de");
   await expect(samples.first()).toBeVisible();
   expect(lookups).toBe(1);
   await expect(samples.locator('strong[lang="de"]')).toHaveText(GERMAN_HOME_SAMPLES.map(item => item.phrase));
@@ -66,7 +67,7 @@ test("an unavailable session only loads the public catalog for the chosen course
 
 test("the guest picker leaves room for a long translated sign-in label", async ({ page, context, baseURL }) => {
   await context.addCookies([{ name: "unmumble_ui", value: "fr", url: baseURL! }]);
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.route("**/api/session", route => route.fulfill({ json: { studyLanguages: ["en", "de"], user: null } }));
   await page.goto("/");
   await page.locator(".course-switch [role=combobox]").click();
   await expect(page.getByRole("listbox")).toBeVisible();
@@ -85,12 +86,15 @@ test("the guest picker leaves room for a long translated sign-in label", async (
 });
 
 for (const path of ["/library", "/settings", "/settings?section=chat"]) {
-  test("the open header picker keeps focus when the session arrives on " + path, async ({ page }) => {
+  test("the header waits for allowed courses and supports keyboard focus on " + path, async ({ page }) => {
     const session = Promise.withResolvers<void>();
     const user = { id: "learner", name: "Learner", email: "learner@example.com" };
     await page.route("**/api/**", async route => {
       const url = new URL(route.request().url());
-      if (url.pathname === "/api/session") await session.promise;
+      if (url.pathname === "/api/session") {
+        await session.promise;
+        return route.fulfill({ json: { studyLanguages: ["en", "de"], user } });
+      }
       return route.fulfill({ json: {
         user, phrases: [], integrations: [], languages: [], accountId: user.id,
         settings: { mixEnglish: true, englishLevel: null },
@@ -99,14 +103,64 @@ for (const path of ["/library", "/settings", "/settings?section=chat"]) {
     await page.goto(path, { waitUntil: "domcontentloaded" });
     const picker = page.locator(".course-switch [role=combobox]");
     try {
-      await picker.focus();
-      await picker.press("ArrowDown");
-      await expect(picker).toHaveAttribute("aria-expanded", "true");
+      await expect(page.locator(".site-account")).toBeVisible();
+      await expect(picker).toHaveCount(0);
     } finally {
       session.resolve();
     }
     await expect(page.locator(".site-account a[href='/progress']")).toBeVisible();
+    await picker.focus();
+    await picker.press("ArrowDown");
+    await expect(picker).toHaveAttribute("aria-expanded", "true");
     await expect(picker).toBeFocused();
     await expect(page.getByRole("option", { name: "Deutsch DE" })).toBeVisible();
   });
 }
+
+test("an English-only session hides both course pickers without changing the interface languages", async ({ page }) => {
+  await page.route("**/api/**", route => route.fulfill({ json: {
+    user: { id: "learner" }, accountId: "learner", languages: [], integrations: [],
+  } }));
+  await page.goto("/settings");
+  await expect(page.getByRole("combobox", { name: "Interface language" })).toBeVisible();
+  await expect(page.getByRole("combobox", { name: "Learning language" })).toHaveCount(0);
+  await expect(page.locator(".course-switch")).toHaveCount(0);
+});
+
+test("disabling a remembered course keeps its draft isolated and offers a deliberate return to English", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!location.search.includes("save=")) return;
+    localStorage.setItem("unmumble.study", "de");
+    sessionStorage.setItem("unmumble.pendingSave:de", JSON.stringify({
+      id: "draft", destination: "/practice", expires: Date.now() + 60_000, payload: { text: "Geschenk" },
+    }));
+  });
+  const writes: string[] = [];
+  await page.route("**/api/**", route => {
+    if (route.request().method() !== "GET") writes.push(route.request().url());
+    return route.fulfill({ json: { user: { id: "learner" }, phrases: [], completed: true } });
+  });
+  await page.goto("/practice?save=draft");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("temporarily unavailable");
+  await expect(page).toHaveURL("/practice?save=draft");
+  await dialog.getByRole("button", { name: "Continue in English" }).click();
+  await expect(page).toHaveURL("/practice");
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("unmumble.study"))).toBe("en");
+  expect(await page.evaluate(() => sessionStorage.getItem("unmumble.pendingSave:de"))).toContain("Geschenk");
+  expect(writes).toEqual([]);
+});
+
+test("an open German tab reacts to a rollout pause without replaying its request", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem("unmumble.study", "de"));
+  await page.route("**/api/session", route => route.fulfill({ json: { studyLanguages: ["en", "de"], user: null } }));
+  const requests: string[] = [];
+  await page.route("**/api/catalog**", route => {
+    requests.push(new URL(route.request().url()).search);
+    return route.fulfill({ status: 503, json: { code: "STUDY_UNAVAILABLE" } });
+  });
+  await page.goto("/library");
+  await expect(page.getByRole("dialog")).toContainText("temporarily unavailable");
+  expect(requests).toEqual(["?study=de"]);
+});

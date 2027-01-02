@@ -11,7 +11,7 @@ const previous = JSON.stringify({
 test("guests can switch all Practice tabs and preview Videos without touching saved data", async ({ page }) => {
   const personal: string[] = [];
   await page.addInitScript(({key, previous}) => localStorage.setItem(key, previous), {key, previous});
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.route("**/api/session", route => route.fulfill({ json: { studyLanguages: ["en", "de"], user: null } }));
   page.on("request", r => {
     if (/\/api\/(phrases|practice-memory|videos|catalog|examples)\b/.test(r.url())) personal.push(r.url());
   });
@@ -71,7 +71,7 @@ test("guests can switch all Practice tabs and preview Videos without touching sa
 
 test("German guest previews use public German links and keep personal data behind sign-in", async ({ page }) => {
   const personal: string[] = [];
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.route("**/api/session", route => route.fulfill({ json: { studyLanguages: ["en", "de"], user: null } }));
   page.on("request", r => {
     if (/\/api\/(phrases|practice-memory|videos|catalog|examples|ai|progress)\b/.test(r.url())) personal.push(r.url());
   });

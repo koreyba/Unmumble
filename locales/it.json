@@ -597,6 +597,8 @@
   "install.installed": "Installata",
   "settings.learningLanguage": "Lingua di studio",
   "settings.learningHint": "Ogni lingua ha parole, ripassi, chat, video e progressi separati.",
+  "settings.studyUnavailable": "La lingua che stai studiando non è momentaneamente disponibile.",
+  "settings.studyEnglish": "Continua con l’inglese",
   "settings.studyError": "Impossibile cambiare lingua. Consenti il salvataggio dei dati nel browser e riprova.",
   "practice.firstCustom": "Scrivi una parola o una frase qui sopra e premi + per salvarla.",
   "settings.interfaceLanguage": "Lingua dell’interfaccia",

@@ -597,6 +597,8 @@
   "install.installed": "Установлено",
   "settings.learningLanguage": "Изучаемый язык",
   "settings.learningHint": "Для каждого языка свои слова, повторения, чаты, видео и прогресс.",
+  "settings.studyUnavailable": "Этот язык временно недоступен для изучения.",
+  "settings.studyEnglish": "Перейти к английскому",
   "settings.studyError": "Не удалось сменить язык. Разрешите браузеру сохранять данные и попробуйте снова.",
   "practice.firstCustom": "Введите слово или фразу выше и нажмите +, чтобы сохранить.",
   "settings.interfaceLanguage": "Язык интерфейса",

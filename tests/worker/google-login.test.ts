@@ -360,3 +360,13 @@ it("allows only a confirmed Google flow to use the protected Access proof during
   expect(confirmation.headers.get("Location")).toBe(origin + "/settings?signedIn=1");
   expect((await session(cookie(confirmation, APP_SESSION_COOKIE)))?.id).toBe(account.subject);
 });
+
+it("rechecks the guest course hint at Google callback after a rollout change", async () => {
+  const flow = await start("/sign-in?study=de");
+  const result = await send(callback + "?state=" + params.get("state") + "&code=one", {
+    headers: { Cookie: cookie(flow), "Accept-Language": "en-US,de;q=0.8" },
+  }, { ...primary, STUDY_DE: "off" } as Env);
+  expect(result.status).toBe(303);
+  expect(await db.prepare("SELECT native_language FROM users WHERE email = ?").bind(email)
+    .first("native_language")).toBe("de");
+});

@@ -37,7 +37,7 @@ async function startTracking(db: D1Database, userId: string, day: string, match:
   await db.batch([
     db.prepare(`
       INSERT INTO progress_chat_start (user_id, learning_language, prior_uses) VALUES (?, '${learningLanguage()}', ?)
-      ON CONFLICT(user_id, learning_language) DO NOTHING
+      ON CONFLICT DO NOTHING
     `).bind(userId, prior),
     db.prepare(`
       INSERT OR IGNORE INTO progress_chat_words (user_id, learning_language, day, fingerprint)
@@ -87,7 +87,7 @@ export async function prepareChatUsage(db: D1Database, userId: string, turn: Tur
         SELECT 1 FROM ai_chat_messages m JOIN ai_chats c ON c.id = m.chat_id
         WHERE m.id = ?4 AND c.user_id = ?1 AND ${languageFilter("c")} AND m.role = 'user' AND m.status = 'complete'
       )
-      ON CONFLICT(user_id, learning_language, day, fingerprint) DO NOTHING
+      ON CONFLICT DO NOTHING
     `).bind(userId, day, await fingerprints(userId, day, today), turn.id));
   }
   if (writes.length) return () => db.batch(writes);

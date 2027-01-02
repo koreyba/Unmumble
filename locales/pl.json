@@ -597,6 +597,8 @@
   "install.installed": "Zainstalowano",
   "settings.learningLanguage": "Język nauki",
   "settings.learningHint": "Każdy język ma osobne słowa, powtórki, czaty, filmy i postępy.",
+  "settings.studyUnavailable": "Ten język nauki jest tymczasowo niedostępny.",
+  "settings.studyEnglish": "Kontynuuj naukę angielskiego",
   "settings.studyError": "Nie udało się zmienić języka. Zezwól przeglądarce na zapis danych i spróbuj ponownie.",
   "practice.firstCustom": "Wpisz powyżej słowo lub zwrot i naciśnij +, aby zapisać.",
   "settings.interfaceLanguage": "Język interfejsu",

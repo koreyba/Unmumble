@@ -26,8 +26,9 @@ async function claimAwards(
     ...upgrades.map(({ id, stars: level }) => db.prepare(`
       INSERT INTO progress_awards (user_id, learning_language, track, stars, level)
       SELECT id, '${learningLanguage()}', ?, ?, ? FROM users WHERE id = ? AND created_at = ?
-      ON CONFLICT(user_id, learning_language, track) DO UPDATE SET stars = excluded.stars, level = excluded.level
-      WHERE excluded.level > ${AWARD_LEVEL}
+      ON CONFLICT DO UPDATE SET stars = excluded.stars, level = excluded.level
+      WHERE progress_awards.user_id = excluded.user_id AND progress_awards.learning_language = excluded.learning_language
+        AND progress_awards.track = excluded.track AND excluded.level > ${AWARD_LEVEL}
       RETURNING track, level AS stars
     `).bind(id, legacySlots(level), level, userId, createdAt)),
   ]);

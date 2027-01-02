@@ -1,13 +1,13 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { clientLanguage, isLearningLanguage, languageCodes, languages, selectLanguage } from "@/lib/learning-language";
+import {
+  availableLanguages, clientLanguage, isLearningLanguage, languages, selectLanguage, subscribeLanguages,
+} from "@/lib/learning-language";
 import { useTranslate } from "./interface-language";
 import { LanguagePicker } from "./language-picker";
-import { courseSwitchTarget } from "./course-navigation";
+import { courseSwitchTarget } from "@/lib/course-navigation";
 import type { PracticeTabId } from "./workspace/model";
-
-const options = languageCodes.map(code => ({ code, label: languages[code].name, lang: code }));
 
 // Public SSR is always English. Read the device preference after hydration.
 const subscribe = () => () => {};
@@ -33,10 +33,12 @@ export function LearningLanguage({ compact = false, practiceTab, disabled }: Rea
   const [failed, setFailed] = useState(false);
   const label = t("settings.learningLanguage");
   const code = useBrowserLearningCode();
-  if (!code) return null;
+  const available = useSyncExternalStore(subscribeLanguages, availableLanguages, () => undefined);
+  if (!code || !available || available.length < 2) return null;
   const target = courseSwitchTarget(window.location, practiceTab);
   if (!target) return null;
-  const choices = target === "/library" ? options.filter(item => languages[item.code].catalog) : options;
+  const choices = available.filter(item => target !== "/library" || languages[item].catalog)
+    .map(code => ({ code, label: languages[code].name, lang: code }));
   if (choices.length < 2) return null;
   const field = (
     <LanguagePicker

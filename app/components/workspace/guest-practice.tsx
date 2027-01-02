@@ -1,4 +1,4 @@
-import { practicePath } from "../course-navigation";
+import { practicePath } from "@/lib/course-navigation";
 import { useTranslate } from "@/app/components/interface-language";
 import { GuestSignInLink } from "@/app/components/default-account-widget";
 import { SiteNavigation } from "@/app/components/site-navigation";

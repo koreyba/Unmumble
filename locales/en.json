@@ -597,6 +597,8 @@
   "install.installed": "Installed",
   "settings.learningLanguage": "Learning language",
   "settings.learningHint": "Each language has its own words, reviews, chats, videos and progress.",
+  "settings.studyUnavailable": "This learning language is temporarily unavailable.",
+  "settings.studyEnglish": "Continue in English",
   "settings.studyError": "Could not switch languages. Allow storage in your browser and try again.",
   "practice.firstCustom": "Type a word or phrase above and press + to save it.",
   "settings.interfaceLanguage": "Interface language",

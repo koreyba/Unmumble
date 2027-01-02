@@ -1,4 +1,4 @@
-import { practicePath } from "../course-navigation";
+import { practicePath } from "@/lib/course-navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { isPracticeTab, practiceTabs, type Phrase, type PhraseStatus, type Surface } from "./model";
 import { finishPendingSave, pendingSave, type PendingSave } from "@/lib/pending-save";

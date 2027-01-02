@@ -680,7 +680,7 @@
     const MAX_OBSERVED_CAPTIONS = 200;
 
     const {
-      clientLanguage, languageKey, languages, phraseSearchKey, signInHref, studyFetch,
+      applyStudyLanguages, clientLanguage, languageKey, languages, phraseSearchKey, signInHref, studyFetch,
       createGuestLibrary, GUEST_LIBRARY_STORAGE_KEY, LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
       guestPhraseKey, guestCards, loadGuestLibrary, parseVideoTime,
       createTranslationLookup, savePhrase, saveReturnTo, storePendingSave,
@@ -4193,6 +4193,7 @@
         const sessionResponse = await fetch("/api/session", { cache: "no-store", credentials: "same-origin" });
         const sessionData = await sessionResponse.json().catch(() => null);
         if (sessionResponse.ok && sessionData && typeof sessionData === "object") {
+          if (!applyStudyLanguages(sessionData.studyLanguages)) return;
           billingMode = sessionData.billingMode ?? "off";
           checkingExample = billingMode === "enforce";
         }

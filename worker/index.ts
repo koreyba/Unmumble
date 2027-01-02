@@ -1,6 +1,7 @@
 /** Cloudflare Worker entry point for Unmumble. */
 import { withLearningLanguage } from "@/lib/learning-context";
 import { studyFromQuery } from "@/lib/learning-language";
+import { availableStudies, canStudy, publicStudy, studyAudience, studyUnavailable } from "@/lib/study-rollout";
 import { isAdminPage, isPlansPage, subscriptionRequest } from "./subscriptions";
 import { billingForRequest, mode, includesPlan, subscriptionsVisible } from "@/lib/subscriptions/plans";
 import { access } from "@/lib/subscriptions/access";
@@ -21,7 +22,7 @@ import { d1AppSessionStore } from "@/lib/d1-app-sessions";
 import { guestLoginRedirect, isPublicGuestRequest } from "@/lib/guest-access";
 import { isMcpPath, serveMcp } from "@/lib/mcp/oauth";
 import { isMissingPageRequest, pageNotFoundResponse } from "@/lib/page-not-found";
-import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context";
+import { AUTHENTICATED_USER_HEADER, encodeUserContext, type AuthenticatedUser } from "@/lib/user-context";
 import { clearGoogleCookie, googleConfig, type GoogleBindings } from "@/lib/google-oidc";
 import { googleLogin } from "./google-login";
 import { mobileLogin } from "./mobile-login";
@@ -129,7 +130,7 @@ function responseWithCookies(body: object, cookies: string[]) {
 }
 
 const routes = {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext, requestUrl: URL): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext, requestUrl: URL, owner?: AuthenticatedUser): Promise<Response> {
     env = billingForRequest(env, requestUrl);
     const pathname = requestUrl.pathname;
     const google = googleConfig(env as Env & GoogleBindings, requestUrl);
@@ -176,7 +177,7 @@ const routes = {
       const login = new URL("/login", requestUrl);
       const target = requestUrl.searchParams.get("returnTo");
       if (target && target.length <= 2000) login.searchParams.set("returnTo", target);
-      const study = studyFromQuery(requestUrl.searchParams);
+      const study = publicStudy(env, studyFromQuery(requestUrl.searchParams));
       if (study) login.searchParams.set("study", study);
       return new Response(null, { status: 303, headers: {
         "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", Location: login.href,
@@ -191,7 +192,7 @@ const routes = {
         const direct = pathname !== "/login" || google?.primary || requestUrl.searchParams.has("google_legacy");
         if (direct) {
           if (!google) return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
-          const result = await googleLogin(request, env.DB, google,
+          const result = await googleLogin(request, env, google,
             async () => (await verifyAccessIdentity(request, env))?.identity ?? null);
           if (result instanceof Response) return result;
           ({ identity, location } = result);
@@ -199,7 +200,7 @@ const routes = {
           const accessLogin = await verifyAccessIdentity(request, env);
           if (!accessLogin) return unauthorizedResponse();
           identity = accessLogin.identity;
-          const study = studyFromQuery(requestUrl.searchParams);
+          const study = publicStudy(env, studyFromQuery(requestUrl.searchParams));
           const saved = await ensureUser(identity, browserNative(request.headers.get("Accept-Language") ?? "", study));
           if (!saved && google) {
             // An account created during a pilot must still prove its Google sub.
@@ -241,14 +242,14 @@ const routes = {
 
     if (pathname === "/api/session" && (request.method === "GET" || request.method === "HEAD")) {
       try {
-        const identity = await resolveAppSession(request, sessionStore);
+        const identity = owner ?? await resolveAppSession(request, sessionStore);
         if (identity) await migrateLegacyOwnerData(identity);
         const policy = mode(env);
         const plan = identity && policy === "enforce" ? (await access(env, identity.subject)).plan : null;
         const response = optionalSessionResponse(identity, policy, {
           ...(plan ? { chatLocked: plan !== "pro", videosLocked: !includesPlan(plan, "core") } : {}),
           ...(subscriptionsVisible(env) ? { subscriptionsVisible: true } : {}),
-        });
+        }, availableStudies(env, identity?.subject));
         if (request.method === "HEAD") {
           return new Response(null, { status: response.status, headers: response.headers });
         }
@@ -266,6 +267,12 @@ const routes = {
       if (pathname === "/delete-account" || pathname === "/delete-account/") {
         return privatePageResponse(response, "delete-account");
       }
+      if (owner) {
+        // Trial-only catalog responses must never be reused by a guest.
+        const privateResponse = new Response(response.body, response);
+        privateResponse.headers.set("Cache-Control", "private, no-store");
+        return privateResponse;
+      }
       return withPublicCache(response, pathname);
     }
 
@@ -273,7 +280,7 @@ const routes = {
 
     let identity;
     try {
-      identity = await resolveAppSession(request, sessionStore);
+      identity = owner ?? await resolveAppSession(request, sessionStore);
     } catch (error) {
       console.warn("Application session lookup failed:", error instanceof Error ? error.message : "unknown error");
       return sessionUnavailableResponse();
@@ -321,6 +328,20 @@ export default {
     if (!language) {
       return Response.json({ error: "Unsupported learning language." }, { status: 400 });
     }
-    return withLearningLanguage(language, () => routes.fetch(request, env, ctx, requestUrl));
+    const audience = studyAudience(env, language);
+    if (audience === "off") return studyUnavailable();
+    // Trial access to public APIs (including the catalog) needs an identity.
+    // Reuse it for account routes. MCP authenticates its own bearer separately.
+    let owner: AuthenticatedUser | undefined;
+    if (audience === "owner" && requestUrl.pathname !== "/mcp") {
+      try {
+        const session = await resolveAppSession(request, d1AppSessionStore(env.DB));
+        if (!session || !canStudy(env, language, session.subject)) return studyUnavailable();
+        owner = session;
+      } catch {
+        return sessionUnavailableResponse();
+      }
+    }
+    return withLearningLanguage(language, () => routes.fetch(request, env, ctx, requestUrl, owner));
   },
 } satisfies ExportedHandler<Env>;

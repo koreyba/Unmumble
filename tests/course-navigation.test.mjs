@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { courseSwitchTarget } from "../app/components/course-navigation.ts";
+import { courseRecoveryTarget, courseSwitchTarget } from "../lib/course-navigation.ts";
 
 const target = (path, tab) => courseSwitchTarget(new URL(path, "https://unmumble.test"), tab);
 
@@ -48,4 +48,15 @@ test("only complete legacy video links pin the provider's course in the current 
     assert.equal(clientLanguage(), expected, path);
     assert.equal(tab, expected, path);
   }
+});
+
+test("course recovery keeps sections while dropping pending actions and disabled item links", () => {
+  const recover = path => courseRecoveryTarget(new URL(path, "https://unmumble.test"));
+  assert.equal(recover("/practice?tab=review&from=reminder&study=de"), "/practice?tab=review");
+  assert.equal(recover("/settings?section=chat&study=de"), "/settings?section=chat");
+  assert.equal(recover("/practice?save=draft"), "/practice");
+  assert.equal(recover("/practice?tab=review%26save%3Ddraft"), "/practice?tab=review%26save%3Ddraft");
+  assert.equal(recover("/videos?video=example0001"), "/videos");
+  assert.equal(recover("/chat?chat=previous&study=de"), "/chat");
+  assert.equal(recover("/trainer.html?phrase=Gift&study=de"), "/");
 });

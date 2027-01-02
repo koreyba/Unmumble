@@ -27,7 +27,7 @@ test("a guest Library save survives sign-in in the original course, including af
   let user = null;
   const posts = [];
   t.mock.method(globalThis, "fetch", async (path, init) => {
-    if (path === "/api/session") return Response.json({ user });
+    if (path === "/api/session") return Response.json({ studyLanguages: ["en", "de"], user });
     posts.push([path, JSON.parse(init.body)]);
     return Response.json({ id: "de-001" });
   });

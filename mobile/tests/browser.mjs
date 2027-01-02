@@ -32,7 +32,7 @@ async function packagedPhone(t, locale) {
     const { pathname, host } = new URL(route.request().url());
     if (host !== "localhost") return route.abort();
     if (pathname === "/api/catalog") return route.fulfill({ json: { cards, formats: {}, mechanisms: {} } });
-    if (pathname.startsWith("/api/")) return route.fulfill({ json: { user: null, phrases: [] } });
+    if (pathname.startsWith("/api/")) return route.fulfill({ json: { studyLanguages: ["en", "de"], user: null, phrases: [] } });
     const path = www + (pathname.includes(".") ? pathname.slice(1) : "index.html");
     if (!existsSync(path)) return route.fulfill({ status: 404 });
     return route.fulfill({ path });
@@ -59,7 +59,7 @@ test("tapping Google sign-in in the packaged app opens native login and preserve
         return "1";
       },
       nativePromise: async (plugin, method, args) => {
-        if (method === "request") return { status: 200, body: JSON.stringify({ user: null }) };
+        if (method === "request") return { status: 200, body: JSON.stringify({ studyLanguages: ["en", "de"], user: null }) };
         if (plugin === "Unmumble" && method === "openLogin") window.loginCalls.push(args);
       },
     };
@@ -109,7 +109,7 @@ async function reminderPhone(t, { supported = true, blocked = false } = {}) {
       ],
       nativeCallback: () => "1",
       nativePromise: async (name, method, args) => {
-        if (method === "request") return { status: 200, body: JSON.stringify({ user: window.account }) };
+        if (method === "request") return { status: 200, body: JSON.stringify({ studyLanguages: ["en", "de"], user: window.account }) };
         if (method === "setStudy") {
           window.studyChanges.push(args.code);
           if (window.failStudy) throw new Error("Cannot save study language");
@@ -603,6 +603,7 @@ for (const platform of ["android", "ios"]) {
     let study; // Older shells omit the fourth argument.
     let guest = false;
     let sameLanguage = false;
+    let studyLanguages = ["en", "de"];
     await page.exposeFunction("nativeMessage", async message => {
       const { operation, id, data } = message;
       if (operation === "ready") return page.evaluate(args => window.showSelection(...args), [selected, preference, approved, study]);
@@ -619,7 +620,7 @@ for (const platform of ["android", "ios"]) {
         });
       }
       const result = {
-        session: { user: guest ? null : { id: "owner" } },
+        session: { studyLanguages, user: guest ? null : { id: "owner" } },
         translate: { translation: "подожди" },
         lookup: { match: data.translation === "подожди" ? "saved" : "none" },
         save: { id: "card", created: true, updated_at: "revision", translation: data.translation },
@@ -688,6 +689,11 @@ for (const platform of ["android", "ios"]) {
     await page.getByText(/Sign in from the Unmumble app to save/).waitFor();
     assert.equal(await page.locator("#study").textContent(), "DE");
     assert.equal(await page.locator("#meaning").inputValue(), "подожди");
+    studyLanguages = undefined;
+    calls.length = 0;
+    await page.setContent(html);
+    await page.getByText(/learning language is temporarily unavailable/).waitFor();
+    assert.deepEqual(calls.map(c => c.operation), ["session"]);
   });
 }
 

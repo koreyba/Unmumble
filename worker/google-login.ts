@@ -6,6 +6,7 @@ import { guestLoginRedirect } from "@/lib/guest-access";
 import type { AuthenticatedUser } from "@/lib/user-context";
 import { browserNative } from "@/lib/dictation/catalog";
 import { studyFromQuery } from "@/lib/learning-language";
+import { publicStudy } from "@/lib/study-rollout";
 
 const headers = {
   "Cache-Control": "private, no-store",
@@ -52,16 +53,17 @@ function notice(request: Request, status: number, message: "error" | "confirm" |
 type Completed = { identity: AuthenticatedUser; location: string };
 
 export async function googleLogin(
-  request: Request, db: D1Database, config: GoogleConfig,
+  request: Request, env: Env, config: GoogleConfig,
   verifyPreviousLogin: () => Promise<AuthenticatedUser | null>,
 ): Promise<Response | Completed> {
+  const db = env.DB;
   const { pathname, searchParams } = new URL(request.url);
   if (request.method !== "GET") return new Response(null, { status: 405, headers: { ...headers, Allow: "GET" } });
   const legacy = pathname === "/login" && searchParams.has("google_legacy");
   if (!legacy && pathname !== "/auth/google/callback") {
     const next = guestLoginRedirect(request);
     if (next.href.length > 2200) return notice(request, 400, "error");
-    const { url, cookie } = await googleAuthorization(config, next.href, studyFromQuery(searchParams));
+    const { url, cookie } = await googleAuthorization(config, next.href, publicStudy(env, studyFromQuery(searchParams)));
     return new Response(null, { status: 303, headers: { ...headers, Location: url.href, "Set-Cookie": cookie } });
   }
   const flow = await readFlow(config, request);
@@ -82,7 +84,7 @@ export async function googleLogin(
   }
   const profile = await googleIdentity(config, code, flow.verifier, flow.nonce).catch(() => null);
   if (!profile) return notice(request, 401, "error");
-  const language = browserNative(request.headers.get("Accept-Language") ?? "", flow.study);
+  const language = browserNative(request.headers.get("Accept-Language") ?? "", publicStudy(env, flow.study));
   const result = await resolveGoogleAccount(db, request, profile, language);
   if ("user" in result) return { identity: result.user, location: flow.next };
   if (result.error === "conflict") return notice(request, 409, "conflict");

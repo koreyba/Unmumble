@@ -34,7 +34,7 @@ test("an empty Review survives a course switch without consuming the pending Pra
 });
 
 test("guest Practice keeps the visible sample across courses and respects ordinary visits", async ({ page }) => {
-  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.route("**/api/session", route => route.fulfill({ json: { studyLanguages: ["en", "de"], user: null } }));
   await page.goto("/practice");
   const sample = page.locator(".guest-preview");
   await expect(sample).toHaveAttribute("data-preview", "learning_now");

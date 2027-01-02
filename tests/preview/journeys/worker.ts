@@ -29,6 +29,7 @@ export async function startWorker() {
     d1Databases: ["DB"],
     kvNamespaces: ["OAUTH_KV"],
     bindings: {
+      STUDY_DE: "all",
       OPENROUTER_API_KEY: "local-only",
       OPENROUTER_MODEL: preview.vars.OPENROUTER_MODEL,
       DEEPL_DEFAULT_API_KEY: "local-only",

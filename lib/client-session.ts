@@ -1,4 +1,4 @@
-import { clientLanguage, languageKey } from "./learning-language.ts";
+import { applyStudyLanguages, clientLanguage, languageKey } from "./learning-language.ts";
 import { audioSession } from "./chat-audio/cache.ts";
 
 export type AccountSessionUser = {
@@ -80,7 +80,10 @@ export async function readAccountSession(fetcher: SessionFetcher = fetch) {
         credentials: "same-origin",
       });
       if (!response.ok) throw new Error("Session unavailable");
-      const data = await response.json() as { user?: Partial<AccountSessionUser> | null };
+      const data = await response.json() as { user?: Partial<AccountSessionUser> | null; studyLanguages?: unknown };
+      // Stop signed-in actions (including consuming a pending save) until a
+      // deliberate switch or retry opens a new document.
+      if (fetcher === fetch && !applyStudyLanguages(data.studyLanguages)) throw new Error("Course unavailable");
       if (fetcher === fetch) void audioSession(typeof data.user?.id === "string" && data.user.id || null);
       if (!data.user || typeof data.user.id !== "string" || !data.user.id) {
         return null;

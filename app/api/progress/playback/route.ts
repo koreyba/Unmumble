@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     const now = new Date().toISOString();
     const day = localDateOf(now, zone.value);
     const recordDay = "INSERT INTO progress_playback_days (user_id, learning_language, day)";
-    const once = "ON CONFLICT(user_id, learning_language, day) DO NOTHING";
+    const once = "ON CONFLICT DO NOTHING";
     if (phraseId) {
       // Invalid or inaccessible items must not qualify as practice.
       await db.batch([

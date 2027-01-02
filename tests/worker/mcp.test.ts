@@ -1,4 +1,5 @@
 /// <reference types="@cloudflare/vitest-plugin/types" />
+import { createHash } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { env } from "cloudflare:workers";
@@ -917,4 +918,18 @@ it("accepts a connector that authorizes with its full German endpoint", async ()
   const reply = await rpc("initialize", { protocolVersion: "2025-11-25", capabilities: {},
     clientInfo: { name: "test", version: "1" } });
   expect(reply.instructions).toContain("Deutsch");
+});
+
+it("checks each German MCP request against its OAuth subject after a rollout change", async () => {
+  const { access_token } = await connect("mcp-trial");
+  const invoke = (flag: string, owner: string) => worker.fetch(new Request(resource + "?study=de", {
+    method: "POST",
+    headers: { authorization: "Bearer " + access_token,
+      "content-type": "application/json", accept: "application/json, text/event-stream" },
+    body: JSON.stringify({ jsonrpc: "2.0", method: "tools/list", params: {}, id: 1 }),
+  }), { ...env, STUDY_DE: flag, BILLING_ADMIN_ID_SHA256: createHash("sha256").update(owner).digest("hex") } as Env,
+  createExecutionContext());
+  expect((await invoke("owner", "mcp-trial")).status).toBe(200);
+  expect((await invoke("owner", "other")).status).toBe(503);
+  expect((await invoke("off", "mcp-trial")).status).toBe(503);
 });

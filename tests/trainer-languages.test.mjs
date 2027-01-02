@@ -21,12 +21,12 @@ async function germanTrainer(t, path, setup) {
     fetchImpl: async (path, init) => {
       const url = new URL(path, origin);
       calls.push({ url, body: init?.body && JSON.parse(init.body) });
-      if (url.pathname === "/api/session") return Response.json({ user });
+      if (url.pathname === "/api/session") return Response.json({ studyLanguages: languageCodes, user });
       if (url.pathname === "/api/translate") return Response.json({ translation: "приветствие" });
       if (url.hostname === "api.tatoeba.org") {
         return Response.json({ data: [{ id: 8, text: "Grüße aus Köln!", audios: [{ id: 7 }] }] });
       }
-      return Response.json({ user, videos: [], phrases: [], examples: [] });
+      return Response.json({ studyLanguages: languageCodes, user, videos: [], phrases: [], examples: [] });
     },
   });
   t.after(trainer.close);
@@ -37,7 +37,7 @@ test("every signed-in trainer has a single Settings link in the header", async t
   for (const study of languageCodes) {
     const trainer = await createTrainer({
       study, url: origin + "/trainer?phrase=Gift",
-      fetchImpl: async () => Response.json({ user, videos: [], phrases: [], examples: [] }),
+      fetchImpl: async () => Response.json({ studyLanguages: languageCodes, user, videos: [], phrases: [], examples: [] }),
     });
     t.after(trainer.close);
     const header = trainer.document.querySelector("header");
@@ -101,7 +101,7 @@ test("searching again keeps the course from a shared link, including after a ref
   const trainer = await createTrainer({
     url: origin + "/trainer?phrase=Hallo&study=de",
     study: "en",
-    fetchImpl: async () => Response.json({ user, videos: [], phrases: [], examples: [] }),
+    fetchImpl: async () => Response.json({ studyLanguages: languageCodes, user, videos: [], phrases: [], examples: [] }),
   });
   t.after(trainer.close);
   const { document } = trainer;
@@ -208,7 +208,7 @@ test("a German guest can listen and adjust speed while search still prompts for 
     url: origin + "/trainer?phrase=überraschen&play=1",
     study: "de",
     beforeStart(window) { window.localStorage.setItem(key, english); },
-    fetchImpl: async () => Response.json({ user: null }),
+    fetchImpl: async () => Response.json({ studyLanguages: languageCodes, user: null }),
   });
   t.after(trainer.close);
   const { document, widgetCalls } = trainer;
@@ -251,7 +251,7 @@ test("German guest clip drafts stay in the selected tab and never consume Englis
     },
     fetchImpl: async path => {
       calls.push(path);
-      return Response.json({ user: null });
+      return Response.json({ studyLanguages: languageCodes, user: null });
     },
   });
   t.after(trainer.close);
@@ -284,7 +284,7 @@ test("German guests resolve saved German catalog IDs and ignore English storage 
     },
     fetchImpl: async path => {
       calls.push(path);
-      return Response.json({ user: null, cards: [{ id: "de-005", text: "Bis später" }] });
+      return Response.json({ studyLanguages: languageCodes, user: null, cards: [{ id: "de-005", text: "Bis später" }] });
     },
   });
   t.after(trainer.close);
@@ -304,7 +304,7 @@ test("German guest links ignore legacy English phrase IDs and respect enforced Y
   const trainer = await createTrainer({
     url: origin + "/trainer?phrase=you+know+what+I+mean&phraseId=preset-1",
     study: "de",
-    fetchImpl: async () => Response.json({ user: null, billingMode: "enforce" }),
+    fetchImpl: async () => Response.json({ studyLanguages: languageCodes, user: null, billingMode: "enforce" }),
   });
   t.after(trainer.close);
   assert.equal(new URL(trainer.location()).searchParams.has("phraseId"), false);
@@ -324,7 +324,7 @@ test("a speed tap before session discovery cannot overwrite a guest's saved pref
     },
     fetchImpl: async path => {
       if (path === "/api/session") browser.document.getElementById("slowPlaybackBtn").click();
-      return Response.json({ user: null });
+      return Response.json({ studyLanguages: languageCodes, user: null });
     },
   });
   t.after(trainer.close);
@@ -341,7 +341,7 @@ test("pre-selector full-video bookmarks restore their course without changing th
     const trainer = await createTrainer({
       url: origin + "/trainer?fullVideo=1&video=" + clip + "&query=Gift&restoreQuery=Gift&restoreAnchorTime=4&language=" + language,
       study,
-      fetchImpl: async () => Response.json({ user, videos: [], phrases: [], examples: [] }),
+      fetchImpl: async () => Response.json({ studyLanguages: languageCodes, user, videos: [], phrases: [], examples: [] }),
     });
     t.after(trainer.close);
     assert.deepEqual(trainer.widgetCalls.fetch, [[`Gift #${clip}`, language]]);
@@ -358,11 +358,26 @@ test("a decomposed German search finds the existing card returned in NFC", async
     url: origin + "/trainer?phrase=" + encodeURIComponent(text.normalize("NFD")) + "&study=de",
     study: "de",
     fetchImpl: async path => Response.json({
-      user, videos: [], examples: [],
+      studyLanguages: languageCodes, user, videos: [], examples: [],
       phrases: path.startsWith("/api/phrases?") ? [{ id: "word1", text, status: "to_learn" }] : [],
     }),
   });
   t.after(trainer.close);
   assert.equal(new URL(trainer.location()).searchParams.get("phraseId"), "word1");
   assert.equal(trainer.document.getElementById("addViewerPhraseBtn").disabled, true);
+});
+
+test("a stale German trainer link on an English-only Worker never starts a player or replays the query", async t => {
+  const calls = [];
+  const trainer = await createTrainer({
+    url: origin + "/trainer?phrase=überraschen&study=de&play=1",
+    fetchImpl: async path => {
+      calls.push(path);
+      return Response.json({ user });
+    },
+  });
+  t.after(trainer.close);
+  assert.equal(trainer.document.getElementById("study-unavailable").open, true);
+  assert.deepEqual(calls, ["/api/session"]);
+  assert.deepEqual(trainer.widgetCalls.fetch, []);
 });

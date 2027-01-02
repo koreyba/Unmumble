@@ -597,6 +597,8 @@
   "install.installed": "Установлено",
   "settings.learningLanguage": "Мова, яку вивчаю",
   "settings.learningHint": "Для кожної мови свої слова, повторення, чати, відео та прогрес.",
+  "settings.studyUnavailable": "Ця мова тимчасово недоступна для вивчення.",
+  "settings.studyEnglish": "Перейти до англійської",
   "settings.studyError": "Не вдалося змінити мову. Дозвольте браузеру зберігати дані й спробуйте ще раз.",
   "practice.firstCustom": "Введіть слово або фразу вище й натисніть +, щоб зберегти.",
   "settings.interfaceLanguage": "Мова інтерфейсу",

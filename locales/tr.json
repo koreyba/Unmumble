@@ -597,6 +597,8 @@
   "install.installed": "Yüklendi",
   "settings.learningLanguage": "Öğrenilen dil",
   "settings.learningHint": "Her dilin kelimeleri, tekrarları, sohbetleri, videoları ve ilerleme durumu ayrıdır.",
+  "settings.studyUnavailable": "Öğrendiğiniz dil şu anda kullanılamıyor.",
+  "settings.studyEnglish": "İngilizce ile devam et",
   "settings.studyError": "Dil değiştirilemedi. Tarayıcıda veri depolamaya izin verip yeniden dene.",
   "practice.firstCustom": "Yukarıya bir kelime veya ifade yaz ve kaydetmek için + düğmesine bas.",
   "settings.interfaceLanguage": "Arayüz dili",

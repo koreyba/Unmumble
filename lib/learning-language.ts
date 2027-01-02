@@ -1,3 +1,5 @@
+import { courseRecoveryTarget } from "./course-navigation.ts";
+import { showStudyUnavailable } from "./study-unavailable.ts";
 import { parseVideoTime } from "./video-time.ts";
 import { isYouTubeVideoId } from "./youtube-player.ts";
 
@@ -89,6 +91,29 @@ export function clientLanguage(): LearningLanguage {
   return selected;
 }
 
+// Only the existing session lookup can opt this document into extra courses.
+// Old Workers omit the field. Never cache access across accounts or page loads.
+const englishOnly: readonly LearningLanguage[] = ["en"];
+let available = englishOnly;
+const listeners = new Set<() => void>();
+export const availableLanguages = () => available;
+export function subscribeLanguages(update: () => void) {
+  listeners.add(update);
+  return () => { listeners.delete(update); };
+}
+
+export function applyStudyLanguages(codes: unknown) {
+  available = Array.isArray(codes)
+    ? languageCodes.filter(code => code === "en" || codes.includes(code))
+    : englishOnly;
+  listeners.forEach(update => update());
+  if (available.includes(selected)) return true;
+
+  // Keep the current document pinned until an explicit switch or retry.
+  showStudyUnavailable(() => selectLanguage("en", courseRecoveryTarget(window.location)));
+  return false;
+}
+
 // Human-facing search also folds IPA and letters outside the indexed vocabulary alphabet.
 export function phraseSearchKey(text: string) {
   return text.normalize("NFC").trim().replace(/\s+/gu, " ").toLocaleLowerCase(clientLanguage());
@@ -130,5 +155,12 @@ export const studyFetch: typeof fetch = (input, init) => {
     return fetch(input, init);
   }
   url.searchParams.set("study", language);
-  return fetch(input instanceof Request ? new Request(url, input) : url.pathname + url.search, init);
+  return fetch(input instanceof Request ? new Request(url, input) : url.pathname + url.search, init).then(async response => {
+    // Rollout can be paused while a tab is open. Other 503s are transient.
+    if (response.status === 503) {
+      const error = await response.clone().json().catch(() => null) as { code?: string } | null;
+      if (error?.code === "STUDY_UNAVAILABLE") applyStudyLanguages(undefined);
+    }
+    return response;
+  });
 };

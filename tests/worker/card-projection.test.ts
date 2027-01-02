@@ -44,7 +44,7 @@ it("refreshes get_phrase and list_phrases after clearing, leaving the saved conv
   const traces = createAiChatToolTraceRepository(db);
   const vocabulary = createVocabularyRepository(db);
   const open = () => createChatWithVocabularyOpening({
-    chatRepository: chats, vocabularyRepository: vocabulary, userId, targets: [],
+    chatRepository: chats, vocabularyRepository: vocabulary, userId, targets: [], nativeLanguage: "ru", catalog: undefined,
   });
   const chat = await open();
   expect(chat.messages[0].content).toContain(shared.translation);

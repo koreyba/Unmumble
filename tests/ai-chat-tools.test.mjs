@@ -3,6 +3,7 @@ import test from "node:test";
 import { z } from "zod";
 import { AI_CHAT_MAX_TOOL_CALLS_PER_TURN, createAiChatTools } from "../lib/ai-chat/tools.ts";
 import { buildVocabularyOpeningMessage } from "../lib/ai-chat/vocabulary-opening.ts";
+import ru from "../locales/ru.json" with { type: "json" };
 
 const executor = { execute: (input) => input.run() };
 const write = { readOnlyHint: false, destructiveHint: true };
@@ -203,14 +204,14 @@ test("opening message presents recent vocabulary with translations without a mod
       meanings: [],
       meaningCount: 0,
     }),
-  ]);
-  assert.match(message, /Последние 2 добавленных/u);
+  ], ru);
+  assert.match(message, /Недавно добавленные слова и фразы \(2\)/u);
   assert.match(message, /run — бежать/u);
   assert.match(message, /break even — перевод пока не сохранён/u);
   assert.match(message, /Хочешь потренировать/u);
 
   assert.match(
-    buildVocabularyOpeningMessage([]),
+    buildVocabularyOpeningMessage([], ru),
     /В словаре пока нет слов/u,
   );
 
@@ -227,7 +228,7 @@ test("opening message presents recent vocabulary with translations without a mod
       })),
       meaningCount: 8,
     }),
-  ));
+  ), ru);
   assert.ok([...bounded].length <= 4_000);
   assert.match(bounded, /ещё 5/u);
 });

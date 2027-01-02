@@ -20,7 +20,7 @@ function createHarness(overrides = {}) {
       calls.settings = { userId, chatId };
       return overrides.settings === undefined
         ? {
-            explanationLanguage: "ru",
+            customization: { mixEnglish: true, englishLevel: null },
             preferredName: "Леся",
           }
         : overrides.settings;
@@ -171,7 +171,7 @@ test("turn preparation uses stored targets and canonical history only", async ()
   assert.deepEqual(harness.calls.promptInput, {
     exerciseFeedback: false,
     omittedExercises: false,
-    explanationLanguage: "ru",
+    customization: { mixEnglish: true, englishLevel: null },
     preferredName: "Леся",
     targets: harness.calls.begin.input.practiceContext,
     history: [{ role: "assistant", content: "Canonical earlier answer" }],
@@ -251,7 +251,7 @@ test("turn preparation uses stored targets and canonical history only", async ()
 });
 
 async function saveReply(text, chatVoice, supportsChatAudio = true) {
-  const harness = createHarness({ settings: { explanationLanguage: "ru", chatVoice } });
+  const harness = createHarness({ settings: { chatVoice } });
   harness.runtime.timeout = { firstChunkMs: 20000 };
   harness.runtime.normalizeTelemetry = () => ({});
   harness.runtime.model = new MockLanguageModelV4({

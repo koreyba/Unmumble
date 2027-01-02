@@ -8,6 +8,11 @@ const catalogs = new Map(Object.entries(files).map(([file, catalog]) => [
 
 const codes = [...catalogs.keys()];
 
+export function catalogForLanguage(language: string) {
+  const code = matchCatalog(language, codes);
+  return code ? catalogs.get(code) : undefined;
+}
+
 function detect(header: string) {
   const languages = header.split(",").map(entry => {
     const [tag, weight] = entry.trim().split(/\s*;\s*q=/i);

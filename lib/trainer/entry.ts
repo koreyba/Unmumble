@@ -1,6 +1,6 @@
 // Exposed to the standalone Trainer as one synchronous classic script.
 export { createPhraseSpeaker } from "../phrase-speech.ts";
-export { clientLanguage, languageKey, languages, resetGuestLanguage, studyFetch } from "../learning-language.ts";
+export { clientLanguage, languageKey, languages, studyFetch } from "../learning-language.ts";
 export { readMigratedStorage, writeMigratedStorage } from "../browser-storage.ts";
 export {
   createGuestLibrary, GUEST_LIBRARY_STORAGE_KEY, LEGACY_GUEST_LIBRARY_STORAGE_KEYS,

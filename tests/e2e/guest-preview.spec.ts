@@ -69,6 +69,45 @@ test("guests can switch all Practice tabs and preview Videos without touching sa
   expect(personal).toEqual([]);
 });
 
+test("German guest previews use public German links and keep personal data behind sign-in", async ({ page }) => {
+  const personal: string[] = [];
+  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  page.on("request", r => {
+    if (/\/api\/(phrases|practice-memory|videos|catalog|examples|ai|progress)\b/.test(r.url())) personal.push(r.url());
+  });
+  await page.addInitScript(() => {
+    localStorage.setItem("unmumble.study", "de");
+    sessionStorage.setItem("unmumble.pendingSave:de", JSON.stringify({
+      id: "selected", destination: "/practice", expires: Date.now() + 60_000, payload: { text: "Wie geht es dir" },
+    }));
+  });
+  await page.goto("/practice?save=selected");
+  const sample = page.locator(".guest-preview__sample");
+  await expect(page.locator('.guest-preview__login p[lang="de"]')).toHaveText("Wie geht es dir");
+  for (const [tab, first] of [
+    ["To Learn", "Bis später"], ["Learning Now", "Vielen Dank"], ["Learned", "Guten Morgen"], ["Review", "Ich weiß nicht"],
+  ]) {
+    await page.getByRole("tab", { name: tab, exact: true }).click();
+    const links = sample.locator(".phrase-row__play");
+    await expect(links).toHaveCount(3);
+    await expect(links.first()).toHaveAttribute("href", "/trainer?phrase=" + encodeURIComponent(first) + "&play=1&study=de");
+    await expect(sample.locator('a[href$="study=de"]:not([href*="phraseId"])')).toHaveCount(3);
+    await expect(sample.getByRole("button", { name: /^(?!Listen to )/ })).toHaveCount(0);
+  }
+  await expect(sample.locator(".repeat-upcoming .practice-time-group__count")).toHaveText("2");
+  await page.goto("/videos");
+  await expect(sample).toHaveAttribute("inert", "");
+  await expect(sample.locator('.watch-copy strong[lang="de"]')).toHaveText(["Guten Morgen", "Vielen Dank", "Ich weiß nicht"]);
+  await page.goto("/chat");
+  await page.getByRole("button", { name: "Ich weiß nicht" }).click();
+  await expect(page.locator(".sample-reply mark")).toHaveText("Ich weiß nicht");
+  await expect(page.locator(".sample-reply a")).toHaveAttribute("href", "/trainer?phrase=Ich%20wei%C3%9F%20nicht&play=1&study=de");
+  await expect(page.getByRole("main").getByRole("textbox")).toHaveCount(0);
+  await expect(page.locator(".guest-preview__login a")).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("unmumble-guest-review-v1"))).toBeNull();
+  expect(personal).toEqual([]);
+});
+
 test("AI Chat shows one shared sign-in card below the example and returns to the current chat", async ({ page }) => {
   await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
   await page.goto("/chat?example=1");

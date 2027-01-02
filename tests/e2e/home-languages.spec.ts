@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { GERMAN_HOME_SAMPLES } from "../../lib/catalog/german";
 
-test("the homepage waits for the course and sends each German sample to the German trainer", async ({ page }) => {
+test("the homepage renders the selected samples before session discovery and opens the German trainer", async ({ page }) => {
   const session = Promise.withResolvers<void>();
   let lookups = 0;
   await page.addInitScript(() => {
@@ -18,7 +18,9 @@ test("the homepage waits for the course and sends each German sample to the Germ
   await page.goto("/");
   const samples = page.locator(".home-example");
   try {
-    await expect(samples.first()).toBeHidden();
+    await expect(samples.locator('strong[lang="de"]').first()).toBeVisible();
+    await expect(page.locator(".course-switch [role=combobox]")).toHaveAttribute("value", "de");
+    await expect.poll(() => lookups).toBe(1);
   } finally {
     session.resolve();
   }
@@ -37,13 +39,8 @@ test("the homepage waits for the course and sends each German sample to the Germ
   expect(await page.evaluate(() => localStorage.getItem("unmumble.study"))).toBe("en");
 });
 
-test("signed-out visitors keep the English samples after a German session expires", async ({ page, context, baseURL }) => {
+test("a German interface starts with English samples on a fresh browser", async ({ page, context, baseURL }) => {
   await context.addCookies([{ name: "unmumble_ui", value: "de", url: baseURL! }]);
-  await page.addInitScript(() => {
-    if (sessionStorage.getItem("seeded")) return;
-    sessionStorage.setItem("seeded", "1");
-    localStorage.setItem("unmumble.study", "de");
-  });
   await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
   await page.goto("/", { waitUntil: "commit" });
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
@@ -52,13 +49,37 @@ test("signed-out visitors keep the English samples after a German session expire
   await expect(page.locator('.home-example[href$="study=en"]')).toHaveCount(3);
 });
 
-test("an unavailable session cannot mix the guest library into a German tab", async ({ page }) => {
+test("an unavailable session only loads the public catalog for the chosen course", async ({ page }) => {
   await page.addInitScript(() => sessionStorage.setItem("unmumble.study", "de"));
   await page.route("**/api/session", route => route.fulfill({ status: 503 }));
+  await page.route("**/api/catalog?study=de", route => route.fulfill({ json: { cards: [] } }));
   const requests: string[] = [];
-  page.on("request", req => { if (req.url().includes("/api/catalog")) requests.push(req.url()); });
+  page.on("request", req => {
+    const { pathname, search } = new URL(req.url());
+    if (/^\/api\/(catalog|phrases|practice-memory)\b/.test(pathname)) requests.push(pathname + search);
+  });
   await page.goto("/library");
-  await expect(page.getByText("Could not load account phrases.")).toBeVisible();
-  expect(requests).toEqual([]);
+  await expect(page.locator(".library-toolbar")).toBeVisible();
+  await expect.poll(() => requests).toEqual(["/api/catalog?study=de"]);
   await expect(page.locator(".phrase-row")).toHaveCount(0);
+});
+
+test("the guest picker leaves room for a long translated sign-in label", async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: "unmumble_ui", value: "fr", url: baseURL! }]);
+  await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+  await page.goto("/");
+  await page.locator(".course-switch [role=combobox]").click();
+  await expect(page.getByRole("listbox")).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [320, 390, 768, 1024]) {
+    await page.setViewportSize({ width, height: 720 });
+    const [brand, nav, account, menu] = await Promise.all(
+      [".site-brand-context", ".site-primary-links", ".site-account", ".course-switch .language-options"]
+        .map(selector => page.locator(selector).evaluate(el => el.getBoundingClientRect())),
+    );
+    expect(brand.right).toBeLessThan(width < 761 ? account.left : nav.left);
+    if (width >= 761) expect(nav.right).toBeLessThan(account.left);
+    expect(menu.left).toBeGreaterThanOrEqual(0);
+    expect(account.right).toBeLessThanOrEqual(width);
+  }
 });

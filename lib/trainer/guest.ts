@@ -3,13 +3,18 @@ import {
   type GuestLibraryState, type GuestPhraseStatus,
   createGuestLibrary, GUEST_LIBRARY_STORAGE_KEY, LEGACY_GUEST_LIBRARY_STORAGE_KEYS, normalizeGuestLibrary,
 } from "../guest-library.ts";
+import { clientLanguage } from "../learning-language.ts";
 import { normalizeVocabularyTarget } from "../vocabulary/contracts.ts";
 import { findCard } from "../vocabulary/card-match.ts";
 import { legacyPhrases } from "./legacy-phrases.ts";
 
+// base-N and preset-N identify cards in the original English catalog only.
+const study = clientLanguage();
+const presets = study === "en" ? legacyPhrases : [];
+
 export function guestPhraseKey(value: unknown) {
   const text = typeof value === "string" ? value.trim().replace(/\s+/g, " ").slice(0, 240) : "";
-  return normalizeVocabularyTarget(text);
+  return normalizeVocabularyTarget(text, study);
 }
 
 export function loadGuestLibrary() {
@@ -34,7 +39,7 @@ export function guestCards(library: GuestLibraryState, viewerId: string, viewerT
     const match = /^(?:preset|base)-(\d+)$/.exec(id);
     if (match) {
       const index = Number(match[1]);
-      const text = legacyPhrases[index];
+      const text = presets[index];
       if (text) {
         // Practice uses preset-N. Older Trainer saves and their clips can still use base-N.
         const old = `base-${index}`;
@@ -51,15 +56,12 @@ export function guestCards(library: GuestLibraryState, viewerId: string, viewerT
     const requested = record(viewerId);
     const key = guestPhraseKey(viewerText);
     const candidates: Card[] = library.customPhrases.filter(phrase => guestPhraseKey(phrase.text) === key);
-    const index = legacyPhrases.findIndex(text => guestPhraseKey(text) === key);
+    const index = presets.findIndex(text => guestPhraseKey(text) === key);
     if (index >= 0) candidates.push(record(`preset-${index}`)!);
-    if (requested && guestPhraseKey(requested.text) === key && !candidates.some(item => item.id === requested.id)) {
-      candidates.push(requested);
-    }
+    const selected = requested && guestPhraseKey(requested.text) === key ? requested : undefined;
+    if (selected && !candidates.some(item => item.id === selected.id)) candidates.push(selected);
     const active = candidates.filter(item => item.status !== "pick");
-    let card = requested && requested.text.toLocaleLowerCase("en") === viewerText.toLocaleLowerCase("en")
-      ? requested
-      : active.find(item => item.id === viewerId) || active[0] || candidates[0];
+    let card = selected ?? active.find(item => item.id === viewerId) ?? active[0] ?? candidates[0];
     // Saving a clip promotes its card. Prefer the one active card matching the entire translation.
     if (card?.status === "pick") card = findCard(active, card.translation) || card;
     return { card, checkCatalog: !requested && (!card || card.status === "pick") };

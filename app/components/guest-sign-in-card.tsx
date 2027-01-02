@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import "../styles/guest-preview.css";
 import { signInHref } from "@/lib/client-session";
 import { useTranslate } from "./interface-language";
@@ -14,7 +15,7 @@ export function GuestSignInCard({ section, returnTo, selection }: Readonly<{
     <div className="guest-preview__login">
       <h2>{t(selection ? "preview.save" : "preview.signIn")}</h2>
       {selection
-        ? <p lang="en">{selection}</p>
+        ? <p lang={clientLanguage()}>{selection}</p>
         : <p aria-live="polite">{t("preview." + section)}</p>}
       <ButtonLink native variant="primary" href={signInHref(returnTo)}>{t("auth.google")}</ButtonLink>
     </div>

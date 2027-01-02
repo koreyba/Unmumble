@@ -155,6 +155,14 @@ it("uses OAuth code + S256, validates the Google identity, keeps credentials ser
   expect(await session(cookie(again, APP_SESSION_COOKIE))).toMatchObject({ id: user!.id, email: claims.email });
 });
 
+it("returns to the same Library draft after Google sign-in without forwarding the reference to Google", async () => {
+  const id = crypto.randomUUID();
+  const next = "/practice?save=" + id;
+  const flow = await start("/sign-in?returnTo=" + encodeURIComponent(next));
+  expect(params.toString()).not.toContain(id);
+  expect((await finish(flow)).headers.get("Location")).toBe(origin + next + "&signedIn=1");
+});
+
 it("rejects mismatched, missing or tampered flow state and cancellation before contacting Google", async () => {
   const flow = await start();
   const valid = cookie(flow);

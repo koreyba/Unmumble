@@ -115,15 +115,17 @@ async function reminderPhone(t, { supported = true, blocked = false } = {}) {
   return page;
 }
 
-test("a guest opening German listening links must sign in before any media loads", async t => {
+test("German guest examples wait for media consent and use German YouGlish", async t => {
   const page = await packagedPhone(t);
-  const path = "/trainer.html?phrase=Hallo&study=de&play=1";
-  await page.goto("https://localhost" + path);
-  await page.locator("#trainerSignIn").waitFor();
-  const target = await page.locator("#continueSignIn").getAttribute("href");
-  assert.equal(new URL(target, page.url()).searchParams.get("returnTo"), path);
-  assert.equal(await page.locator("#mediaConsent[open]").count(), 0);
-  assert.equal(await page.locator("main").evaluate(main => main.inert), true);
+  const external = await monitor(page);
+  await page.goto("https://localhost/trainer.html?phrase=Hallo&study=de&play=1");
+  await page.locator("#allowMedia").waitFor();
+  assert.deepEqual(external, []);
+  assert.equal(await page.locator("#trainerSignIn").isVisible(), false);
+  await page.locator("#allowMedia").click();
+  await page.locator("mark").waitFor();
+  const frame = page.frameLocator("#youglishWidgetHost iframe").locator("body");
+  assert.equal(await frame.getAttribute("data-query"), JSON.stringify(['"Hallo"', "german"]));
 });
 
 test("the native study preference follows explicit switches and rolls back on a failed write", async t => {

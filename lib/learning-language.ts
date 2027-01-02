@@ -83,20 +83,9 @@ export async function selectLanguage(code: LearningLanguage) {
     throw error;
   }
   pinTab(code);
-  window.location.replace("/practice");
-}
-
-export function resetGuestLanguage(reload = true) {
-  try { window.sessionStorage.removeItem(preference); } catch { /* Optional tab storage. */ }
-  if (selected === "en" && storedLanguage() === "en") return;
-  try {
-    window.localStorage.removeItem(preference);
-  } catch { return; }
-  if (reload && selected !== "en") {
-    const url = new URL(window.location.href);
-    url.searchParams.delete("study");
-    window.location.replace(url.href);
-  }
+  // Reload the public surface in place. Drop course-specific IDs and filters.
+  const path = window.location.pathname.replace(/\/$/, "") || "/";
+  window.location.replace(path === "/" || path === "/library" ? path : "/practice");
 }
 
 export function languageKey(key: string, language = clientLanguage()) {

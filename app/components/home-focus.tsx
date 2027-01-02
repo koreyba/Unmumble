@@ -1,13 +1,10 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { GERMAN_HOME_SAMPLES } from "@/lib/catalog/german";
-import { readAccountSession } from "@/lib/client-session";
 import type { LearningLanguage } from "@/lib/learning-language";
 import type english from "@/locales/en.json";
-import { GuestSignInLink } from "./default-account-widget";
-import { SignedInSiteAccount } from "./signed-in-site-account";
-import { useLearningCode } from "./learning-language";
+import { useBrowserLearningCode, useLearningCode } from "./learning-language";
 import { useTranslate } from "./interface-language";
 import { ButtonLink, ChevronRightIcon, ChromeIcon, PlayIcon } from "./ui";
 import { listenHref } from "./focus-view";
@@ -31,23 +28,11 @@ export function EnglishHomeContent({ children }: Readonly<{ children: ReactNode 
 
 export function HomeFocus({ children }: Readonly<{ children?: ReactNode }>) {
   const t = useTranslate();
-  const study = useLearningCode();
-  // Share one session lookup with the header. A signed-out device can still
-  // have a previous learner's language in storage until session discovery.
-  const [session, setSession] = useState<"loading" | "member" | "guest" | "offline">("loading");
-  useEffect(() => {
-    let current = true;
-    void readAccountSession().then(
-      user => { if (current) setSession(user ? "member" : "guest"); },
-      () => { if (current) setSession("offline"); },
-    );
-    return () => { current = false; };
-  }, []);
-  const pending = session === "loading" || (session === "guest" && study !== "en");
-  const account = session === "member" ? <SignedInSiteAccount /> : <GuestSignInLink returnTo="/" />;
+  const selected = useBrowserLearningCode();
+  const study = selected ?? "en";
   return (
     <>
-      <SiteNavigation active="home" focus account={account} />
+      <SiteNavigation active="home" focus />
       <main className="home-focus">
         <section className="home-opening" aria-labelledby="home-headline">
           <div className="home-copy">
@@ -81,7 +66,7 @@ export function HomeFocus({ children }: Readonly<{ children?: ReactNode }>) {
             <h2 id="home-try">{t("home.try")}</h2>
             <p>{t("home.pick")}</p>
           </div>
-          <div aria-busy={pending}>
+          <div aria-busy={!selected}>
             {samples[study].map(({ phrase, prompt }) => (
               <ButtonLink native key={phrase} className="home-example" href={listenHref(phrase, study)} variant="ghost">
                 <span><PlayIcon size={21} /></span>

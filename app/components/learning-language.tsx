@@ -9,8 +9,12 @@ const options = languageCodes.map(code => ({ code, label: languages[code].name, 
 
 // Public SSR is always English. Read the device preference after hydration.
 const subscribe = () => () => {};
+export function useBrowserLearningCode() {
+  return useSyncExternalStore(subscribe, clientLanguage, () => undefined);
+}
+
 export function useLearningCode() {
-  return useSyncExternalStore(subscribe, clientLanguage, () => "en" as const);
+  return useBrowserLearningCode() ?? "en";
 }
 
 export function useCourse() {
@@ -22,15 +26,15 @@ export function LearningLanguage({ compact = false }: Readonly<{ compact?: boole
   const [switching, setSwitching] = useState(false);
   const [failed, setFailed] = useState(false);
   const label = t("settings.learningLanguage");
-  const code = useLearningCode();
+  const code = useBrowserLearningCode();
   const field = (
     <LanguagePicker
       options={options}
       compact={compact}
       label={label}
       describedBy={compact ? undefined : "study-hint"}
-      value={code}
-      disabled={switching}
+      value={code ?? "en"}
+      disabled={!code || switching}
       onSelect={async next => {
         if (!isLearningLanguage(next) || code === next) return;
         setFailed(false);

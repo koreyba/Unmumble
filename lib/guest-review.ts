@@ -65,8 +65,8 @@ export function normalizeGuestReview(value: unknown): GuestReviewState {
   return { version: 1, autoMoveToLearned: autoMoveToLearned === true, events: Object.fromEntries(events) };
 }
 
-function exampleEvents(now: Date): PracticeEvents {
-  return Object.fromEntries(REVIEW_EXAMPLES.map(({ id, history }) => [
+function exampleEvents(now: Date, cards: typeof REVIEW_EXAMPLES): PracticeEvents {
+  return Object.fromEntries(cards.map(({ id, history }) => [
     id,
     history.map(([daysAgo, rating]) => ({
       id: `${id}-${daysAgo}`,
@@ -90,7 +90,7 @@ function eventId() {
 export function createGuestReview(
   storage: BrowserStorage | null,
   createdAt = new Date(),
-  { includeExamples = true, autoMoveToLearned = true } = {},
+  { includeExamples = true, autoMoveToLearned = true, sampleCards = REVIEW_EXAMPLES } = {},
 ) {
   let saved = normalizeGuestReview({ autoMoveToLearned });
 
@@ -114,7 +114,7 @@ export function createGuestReview(
     }
   }
 
-  let examples: PracticeEvents = !includeExamples || Object.keys(read().events).length ? {} : exampleEvents(createdAt);
+  let examples: PracticeEvents = !includeExamples || Object.keys(read().events).length ? {} : exampleEvents(createdAt, sampleCards);
 
   function eventsOf(phraseId: string): PracticeEventRow[] {
     return examples[phraseId] ?? read().events[phraseId] ?? [];
@@ -134,7 +134,7 @@ export function createGuestReview(
   function board(phrases: readonly GuestReviewPhrase[], timeZone = "UTC", now = new Date()): ReviewBoard {
     const { autoMoveToLearned } = read();
     const nowIso = now.toISOString();
-    const activeExamples = REVIEW_EXAMPLES.filter(({ id }) => examples[id]?.length);
+    const activeExamples = sampleCards.filter(({ id }) => examples[id]?.length);
     const own = phrases
       .filter((phrase) => phrase.status === "learning_now")
       .sort((a, b) => compareBinary(b.updated_at, a.updated_at) || compareBinary(a.id, b.id))

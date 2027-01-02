@@ -1,10 +1,14 @@
 // Stable preset IDs survive reordering. Keep search text free of sentence punctuation.
+export const GERMAN_EXAMPLES = {
+  greeting: { id: "de-001", text: "Guten Morgen", prompt: "home.germanGreeting", after: ", wie hast du geschlafen?" },
+  thanks: { id: "de-002", text: "Vielen Dank", prompt: "home.germanThanks", after: " für deine Hilfe!" },
+  unsure: { id: "de-003", text: "Ich weiß nicht", prompt: "home.germanUnsure", after: ", ob sie heute kommt." },
+  noProblem: { id: "de-004", text: "Kein Problem", prompt: "repeat.exampleNoProblem", after: ", ich warte hier." },
+  seeYou: { id: "de-005", text: "Bis später", prompt: "repeat.exampleSeeYouLater", after: ", wir sehen uns im Café!" },
+} as const;
+
 const phrases = [
-  { id: "de-001", text: "Guten Morgen", prompt: "home.germanGreeting" },
-  { id: "de-002", text: "Vielen Dank", prompt: "home.germanThanks" },
-  { id: "de-003", text: "Ich weiß nicht", prompt: "home.germanUnsure" },
-  { id: "de-004", text: "Kein Problem" },
-  { id: "de-005", text: "Bis später" },
+  ...Object.values(GERMAN_EXAMPLES),
   { id: "de-006", text: "Tut mir leid" },
   { id: "de-007", text: "Einen Moment" },
   { id: "de-008", text: "Sehr gerne" },
@@ -16,5 +20,5 @@ const phrases = [
 
 export const GERMAN_CARDS = phrases.map(({ id, text }, index) => ({ id, text, rank: index + 1 }));
 
-export const GERMAN_HOME_SAMPLES = phrases.flatMap(item =>
-  "prompt" in item ? [{ phrase: item.text, prompt: item.prompt } as const] : []);
+const { greeting, thanks, unsure } = GERMAN_EXAMPLES;
+export const GERMAN_HOME_SAMPLES = [greeting, thanks, unsure].map(({ text, prompt }) => ({ phrase: text, prompt }));

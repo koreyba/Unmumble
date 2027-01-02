@@ -34,7 +34,16 @@
     border: 0;
     backdrop-filter: none;
   }
-  .site-brand-context { gap: 8px; }
+  /* Give the sign-in label its translated width. Fit the logo and Beta
+     badge into the space left by the menu and account controls. */
+  .site-brand-context {
+    container: brand / inline-size;
+    width: auto;
+    flex: 1;
+    gap: 8px;
+  }
+  .site-brand { min-width: 0; }
+  .site-brand-logo { max-width: 100%; }
   .site-beta-badge {
     display: inline-flex;
     min-height: 18px;
@@ -46,6 +55,9 @@
     font-size: 9px;
     letter-spacing: .06em;
   }
+  @container brand (max-width: 117px) {
+    .site-beta-badge { display: none; }
+  }
   .site-signin-full { display: none; }
   .site-signin-short { display: inline; }
   .site-navigation .theme-toggle {
@@ -56,7 +68,7 @@
     box-shadow: none;
   }
   .site-navigation .theme-toggle:hover { color: var(--ink); }
-  .site-navigation .site-account { gap: 4px; }
+  .site-navigation .site-account { flex: none; gap: 4px; }
   .site-navigation .site-account-link {
     --ui-bg: var(--wash);
     --ui-bg-hover: var(--hairline);
@@ -72,7 +84,7 @@
   @media (min-width: 761px) {
     .site-navigation-inner {
       width: 100%;
-      grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+      grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
       gap: 12px;
       padding: 12px 3vw 0;
     }

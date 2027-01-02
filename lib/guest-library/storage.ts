@@ -1,3 +1,4 @@
+import { clientLanguage, languageKey } from "../learning-language.ts";
 import { exampleFields, videoFields } from "./media-fields.ts";
 import type { GuestCustomPhrase, GuestLibraryState, GuestPhraseStatus, GuestSavedExample, GuestSavedVideo } from "./model.ts";
 import {
@@ -5,8 +6,8 @@ import {
   MAX_CUSTOM_PHRASES, MAX_SAVED_EXAMPLES, MAX_SAVED_VIDEOS, MAX_STATUSES,
 } from "./fields.ts";
 
-export const GUEST_LIBRARY_STORAGE_KEY = "unmumble-guest-library-v1";
-export const LEGACY_GUEST_LIBRARY_STORAGE_KEYS = ["listen-to-learn-guest-library-v1"] as const;
+export const GUEST_LIBRARY_STORAGE_KEY = languageKey("unmumble-guest-library-v1");
+export const LEGACY_GUEST_LIBRARY_STORAGE_KEYS = clientLanguage() === "en" ? ["listen-to-learn-guest-library-v1"] : [];
 
 export function createGuestLibrary(): GuestLibraryState {
   return {

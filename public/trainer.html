@@ -677,12 +677,10 @@
 
     const initialViewerParams = new URLSearchParams(window.location.search);
     let fromPractice = initialViewerParams.get("from") === "practice";
-    const GUEST_TRAINER_STORAGE_KEY = "unmumble-trainer-v1:anonymous";
-    const LEGACY_GUEST_TRAINER_STORAGE_KEYS = ["connected-speech-trainer-v1:anonymous"];
     const MAX_OBSERVED_CAPTIONS = 200;
 
     const {
-      clientLanguage, languageKey, languages, resetGuestLanguage, studyFetch,
+      clientLanguage, languageKey, languages, studyFetch,
       createGuestLibrary, GUEST_LIBRARY_STORAGE_KEY, LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
       guestPhraseKey, guestCards, loadGuestLibrary, parseVideoTime,
       createTranslationLookup, savePhrase, saveReturnTo, storePendingSave,
@@ -697,6 +695,8 @@
       document.getElementById(id).lang = study;
     }
 
+    const GUEST_TRAINER_STORAGE_KEY = languageKey("unmumble-trainer-v1:anonymous");
+    const LEGACY_GUEST_TRAINER_STORAGE_KEYS = study === "en" ? ["connected-speech-trainer-v1:anonymous"] : [];
     let STORAGE_KEY = GUEST_TRAINER_STORAGE_KEY;
     let LEGACY_STORAGE_KEYS = [...LEGACY_GUEST_TRAINER_STORAGE_KEYS];
     const DEFAULT_STATE = {
@@ -1021,7 +1021,7 @@
         }));
     }
 
-    let state = study === "en" ? safeLoad() : cloneDefaultState();
+    let state = cloneDefaultState();
     exampleMode = state.exampleMode;
     // A listening link affects this visit only, even when the player
     // subsequently persists a speed change.
@@ -1030,7 +1030,8 @@
     let linkedVideo = "";
 
     function saveState() {
-      if (tourMode) return;
+      // Ignore early input until we know whose preferences to load.
+      if (!trainerReady || tourMode) return;
       try {
         window.UnmumbleTrainer.writeMigratedStorage(localStorage, STORAGE_KEY, LEGACY_STORAGE_KEYS, JSON.stringify({ ...state, ...storedPreferences }));
       } catch (err) {
@@ -1207,7 +1208,7 @@
       const saved = currentGuestCards();
       if (!Object.keys(statuses).some(id => statuses[id] !== "pick" && !saved.record(id))) return null;
       try {
-        guestCatalogRequest ??= fetch("/api/catalog").then(async response => {
+        guestCatalogRequest ??= studyFetch("/api/catalog").then(async response => {
           if (!response.ok) throw new Error(`HTTP ${response.status}`);
           return (await response.json()).cards;
         });
@@ -1229,7 +1230,7 @@
       const idAtRequest = VIEWER_PHRASE_ID;
       const { card, checkCatalog } = currentGuestCards().resolve();
       let phrase = card;
-      if (!fullVideoMode && checkCatalog) {
+      if (!fullVideoMode && course.catalog && checkCatalog) {
         phrase = await savedGuestCatalogPhrase(phraseAtRequest) || phrase;
       }
       if (phraseAtRequest !== VIEWER_PHRASE || idAtRequest !== VIEWER_PHRASE_ID) return;
@@ -4189,7 +4190,6 @@
 
     async function initializeTrainer() {
       let sessionUser = null;
-      let signedOut = false;
       try {
         const sessionResponse = await fetch("/api/session", { cache: "no-store", credentials: "same-origin" });
         const sessionData = await sessionResponse.json().catch(() => null);
@@ -4197,7 +4197,6 @@
           billingMode = sessionData.billingMode ?? "off";
           checkingExample = billingMode === "enforce";
         }
-        signedOut = sessionResponse.ok && sessionData?.user === null;
         videosLocked = sessionData?.user?.videosLocked === true;
         if (sessionResponse.ok && sessionData && sessionData.user && typeof sessionData.user.id === "string") {
           sessionUser = sessionData.user;
@@ -4206,20 +4205,10 @@
 
       // Reopening history, following the sign-in link or reloading a search
       // must keep its original course even if another tab changed the default.
-      if ((sessionUser || study !== "en") && viewerParams.get("study") !== study) {
+      if (viewerParams.get("study") !== study) {
         const url = new URL(location.href);
         url.searchParams.set("study", study);
         history.replaceState(history.state, "", url);
-      }
-      if (signedOut) {
-        resetGuestLanguage(false);
-        if (study !== "en") {
-          document.querySelector("main").inert = true;
-          updateAuthLink();
-          showWidgetError("Sign in to continue");
-          promptSignIn();
-          return;
-        }
       }
 
       const startTrainerTour = await loadTrainerTour(sessionUser?.id);
@@ -4285,31 +4274,20 @@
           if (study === "en" && data.user && data.user.legacyStateAvailable) {
             LEGACY_STORAGE_KEYS.push("connected-speech-trainer-v1");
           }
-          state = safeLoad();
-          exampleMode = state.exampleMode;
-          savedExampleSequenceKey = "";
-          saveState();
         } catch (error) {
           accountPhraseData = { user: sessionUser, phrases: [] };
           console.error(error);
         }
       }
 
-      if (!isAuthenticated) {
-        if (study !== "en") {
-          showWidgetError("Could not check the phrase library.");
-          return;
-        }
-        STORAGE_KEY = GUEST_TRAINER_STORAGE_KEY;
-        LEGACY_STORAGE_KEYS = [...LEGACY_GUEST_TRAINER_STORAGE_KEYS];
-        guestLibrary = loadGuestLibrary();
-        state = safeLoad();
-        exampleMode = state.exampleMode;
-        savedExampleSequenceKey = "";
-      }
+      if (!isAuthenticated) guestLibrary = loadGuestLibrary();
+      state = safeLoad();
+      exampleMode = state.exampleMode;
+      savedExampleSequenceKey = "";
+      trainerReady = true;
+      if (isAuthenticated) saveState();
 
       const launch = fullVideoMode ? "ordinary" : applyListeningLink(accountPhraseData);
-      trainerReady = true;
       el.viewerQuery.readOnly = !isAuthenticated;
       if (!isAuthenticated) {
         for (const control of [el.viewerQuery, el.openSearchBtn, el.addViewerPhraseBtn, el.watchFullVideoBtn, el.saveExampleBtn]) {

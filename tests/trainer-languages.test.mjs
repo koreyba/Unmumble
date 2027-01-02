@@ -200,3 +200,135 @@ test("YouGlish decodes UTF-8 and legacy code units once, preserving literal perc
   }
   assert.deepEqual(trainer.scriptErrors, []);
 });
+
+test("a German guest can listen and adjust speed while search still prompts for sign-in", async t => {
+  const key = "unmumble-trainer-v1:anonymous";
+  const english = JSON.stringify({ source: "tatoeba", speed: 0.75 });
+  const trainer = await createTrainer({
+    url: origin + "/trainer?phrase=überraschen&play=1",
+    study: "de",
+    beforeStart(window) { window.localStorage.setItem(key, english); },
+    fetchImpl: async () => Response.json({ user: null }),
+  });
+  t.after(trainer.close);
+  const { document, widgetCalls } = trainer;
+  const { localStorage, sessionStorage } = document.defaultView;
+  assert.equal(localStorage.getItem("unmumble.study"), "de");
+  assert.equal(sessionStorage.getItem("unmumble.study"), "de");
+  assert.deepEqual(widgetCalls.fetch, [['"überraschen"', "german"]]);
+  assert.equal(document.getElementById("trainerSignIn").open, false);
+  assert.equal(document.getElementById("viewerQuery").readOnly, true);
+  assert.equal(document.getElementById("trainerProgress").hidden, true);
+
+  const speed = document.getElementById("slowPlaybackBtn");
+  speed.click();
+  assert.equal(JSON.parse(localStorage.getItem(key + ":de")).speed, 0.75);
+  assert.equal(localStorage.getItem(key), english);
+  const win = document.defaultView;
+  win.dispatchEvent(new win.StorageEvent("storage", { key }));
+  assert.equal(speed.getAttribute("aria-pressed"), "true");
+  win.dispatchEvent(new win.StorageEvent("storage", { key: key + ":de" }));
+  assert.equal(speed.getAttribute("aria-pressed"), "false");
+  document.getElementById("openSearchBtn").click();
+  assert.equal(document.getElementById("trainerSignIn").open, true);
+  const target = new URL(document.getElementById("continueSignIn").href).searchParams.get("returnTo");
+  assert.equal(new URL(target, origin).searchParams.get("study"), "de");
+});
+
+test("German guest clip drafts stay in the selected tab and never consume English legacy storage", async t => {
+  const calls = [];
+  const trainer = await createTrainer({
+    url: origin + "/trainer?phrase=Gift&study=de",
+    study: "en",
+    beforeStart(window) {
+      window.localStorage.setItem("listen-to-learn-guest-library-v1", JSON.stringify({
+        customPhrases: [{ id: "english", text: "Gift", status: "learnt" }],
+      }));
+      window.sessionStorage.setItem("unmumble.pendingSave", "english draft");
+    },
+    fetchImpl: async path => {
+      calls.push(path);
+      return Response.json({ user: null });
+    },
+  });
+  t.after(trainer.close);
+  const { localStorage, sessionStorage } = trainer.document.defaultView;
+  assert.equal(localStorage.getItem("unmumble.study"), "en");
+  assert.equal(sessionStorage.getItem("unmumble.study"), "de");
+  assert.equal(new URL(trainer.location()).searchParams.has("phraseId"), false);
+  assert.equal(localStorage.getItem("unmumble-guest-library-v1"), null);
+  assert.ok(localStorage.getItem("listen-to-learn-guest-library-v1"));
+  assert.ok(localStorage.getItem("connected-speech-trainer-v1:anonymous"));
+  observeVideo(trainer, clip, [caption("match", 15, "Das [[[Gift]]] wirkt.", clip)]);
+  trainer.document.getElementById("saveExampleBtn").click();
+  assert.equal(sessionStorage.getItem("unmumble.pendingSave:de"), null);
+  trainer.confirmSignIn();
+  const draft = JSON.parse(sessionStorage.getItem("unmumble.pendingSave:de"));
+  assert.equal(draft.payload.text, "Gift");
+  assert.equal(draft.example.externalId, clip);
+  assert.equal(sessionStorage.getItem("unmumble.pendingSave"), "english draft");
+  assert.deepEqual(calls, ["/api/session"]);
+});
+
+test("German guests resolve saved German catalog IDs and ignore English storage events", async t => {
+  const key = "unmumble-guest-library-v1:de";
+  const calls = [];
+  const trainer = await createTrainer({
+    url: origin + "/trainer?phrase=BIS+SPÄTER",
+    study: "de",
+    beforeStart(window) {
+      window.localStorage.setItem(key, JSON.stringify({ statuses: { "de-005": "to_learn" } }));
+    },
+    fetchImpl: async path => {
+      calls.push(path);
+      return Response.json({ user: null, cards: [{ id: "de-005", text: "Bis später" }] });
+    },
+  });
+  t.after(trainer.close);
+  const win = trainer.document.defaultView;
+  const add = trainer.document.getElementById("addViewerPhraseBtn");
+  assert.deepEqual(calls, ["/api/session", "/api/catalog?study=de"]);
+  assert.equal(new URL(trainer.location()).searchParams.get("phraseId"), "de-005");
+  assert.equal(add.disabled, true);
+  win.localStorage.removeItem(key);
+  win.dispatchEvent(new win.StorageEvent("storage", { key: "unmumble-guest-library-v1" }));
+  assert.equal(add.disabled, true);
+  win.dispatchEvent(new win.StorageEvent("storage", { key }));
+  assert.equal(add.disabled, false);
+});
+
+test("German guest links ignore legacy English phrase IDs and respect enforced YouGlish access", async t => {
+  const trainer = await createTrainer({
+    url: origin + "/trainer?phrase=you+know+what+I+mean&phraseId=preset-1",
+    study: "de",
+    fetchImpl: async () => Response.json({ user: null, billingMode: "enforce" }),
+  });
+  t.after(trainer.close);
+  assert.equal(new URL(trainer.location()).searchParams.has("phraseId"), false);
+  assert.deepEqual(trainer.widgetCalls.fetch, []);
+  assert.equal(trainer.document.getElementById("loginLink").hidden, false);
+});
+
+test("a speed tap before session discovery cannot overwrite a guest's saved preferences", async t => {
+  const key = "unmumble-trainer-v1:anonymous";
+  const preferences = { source: "tatoeba", accent: "uk", speed: 1 };
+  let browser;
+  const trainer = await createTrainer({
+    url: origin + "/trainer?phrase=hello&provider=youglish",
+    beforeStart(window) {
+      browser = window;
+      window.localStorage.setItem(key, JSON.stringify(preferences));
+    },
+    fetchImpl: async path => {
+      if (path === "/api/session") browser.document.getElementById("slowPlaybackBtn").click();
+      return Response.json({ user: null });
+    },
+  });
+  t.after(trainer.close);
+  assert.deepEqual(JSON.parse(browser.localStorage.getItem(key)), preferences);
+  browser.document.getElementById("slowPlaybackBtn").click();
+  const saved = JSON.parse(browser.localStorage.getItem(key));
+  assert.equal(saved.source, "tatoeba");
+  assert.equal(saved.accent, "uk");
+  assert.equal(saved.speed, 0.75);
+});

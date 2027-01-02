@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { practiceTabs, type Phrase, type PhraseStatus, type Surface } from "./model";
 import { finishPendingSave, pendingSave, type PendingSave } from "@/lib/pending-save";
 import { mergeGuestCatalog } from "@/lib/catalog/guest-catalog";
-import { LEGACY_PRESET_PHRASES } from "@/lib/catalog/connected-speech-catalog";
 import type { AccountSessionUser } from "@/lib/client-session";
 import { createGuestLibrary } from "@/lib/guest-library";
 import { createAccountFetch, fetchCatalog, fetchPhrases, type CatalogCard } from "./workspace-client";
@@ -39,10 +38,10 @@ export function useWorkspaceData({
       const cards = await fetchCatalog(signal);
       if (signal.aborted) return;
       setCatalogCards(cards);
-      setPhrases(mergeGuestCatalog(next, cards, LEGACY_PRESET_PHRASES));
+      setPhrases(mergeGuestCatalog(next, cards, []));
     } catch (reason) {
       if (signal.aborted) return;
-      setPhrases(mergeGuestCatalog(next, [], LEGACY_PRESET_PHRASES));
+      setPhrases([]);
       setError(reason instanceof Error ? reason.message : "Could not load the connected-speech catalog.");
     } finally {
       if (!signal.aborted) setLoading(false);

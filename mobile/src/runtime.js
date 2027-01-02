@@ -33,11 +33,19 @@ if (Capacitor.isNativePlatform()) {
       return change;
     },
   };
-  if (!sessionStorage.getItem("updateChecked")) void window.unmumbleStudy.select(storedLanguage());
+  // Native sessions start with English on each exchange. Reapply the
+  // browser choice for reminders and the popup after a guest signs in.
+  const syncStudy = () => window.unmumbleStudy.select(storedLanguage()).catch(() => {
+    console.warn("Could not sync learning language");
+  });
+  if (!sessionStorage.getItem("updateChecked")) void syncStudy();
   // An OTA can update the composer before the app declares microphone access.
   window.unmumbleSupportsDictation = () => api.supportsDictation().then(() => true, () => false);
   if (location.pathname.replace(/\/$/, "") === "/settings" || location.pathname === "/integrations") {
-    window.unmumbleDemoLogin = access => demoLogin(api, access, localStorage);
+    window.unmumbleDemoLogin = async access => {
+      await demoLogin(api, access, localStorage);
+      await syncStudy();
+    };
   }
   window.fetch = nativeFetch(api, location, window.fetch.bind(window));
   const failed = () => window.alert("Sign-in failed. Please try again from Unmumble.");
@@ -51,8 +59,10 @@ if (Capacitor.isNativePlatform()) {
   const callback = async info => {
     try {
       const connected = await finishLogin(api, localStorage, info?.url, scheme);
-      if (connected?.savePath) location.replace(connected.savePath);
-      else if (connected) location.reload();
+      if (!connected) return;
+      await syncStudy();
+      if (connected.savePath) location.replace(connected.savePath);
+      else location.reload();
     } catch { failed(); }
   };
   void App.addListener("appUrlOpen", callback);

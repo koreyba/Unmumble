@@ -1,4 +1,4 @@
-import { clientLanguage, languageKey, resetGuestLanguage } from "./learning-language.ts";
+import { clientLanguage, languageKey } from "./learning-language.ts";
 import { audioSession } from "./chat-audio/cache.ts";
 
 export type AccountSessionUser = {
@@ -38,7 +38,6 @@ export async function completeSignOut(
     return false;
   }
 
-  resetGuestLanguage(false);
   await audioSession(null);
   navigate("/");
   return true;
@@ -83,7 +82,6 @@ export async function readAccountSession(fetcher: SessionFetcher = fetch) {
       const data = await response.json() as { user?: Partial<AccountSessionUser> | null };
       if (fetcher === fetch) void audioSession(typeof data.user?.id === "string" && data.user.id || null);
       if (!data.user || typeof data.user.id !== "string" || !data.user.id) {
-        if (fetcher === fetch && data.user === null) resetGuestLanguage();
         return null;
       }
       return {

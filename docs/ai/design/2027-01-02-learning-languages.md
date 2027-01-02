@@ -43,9 +43,15 @@ goals, regular awards and league participation belong to a course.
 ## Library and home
 
 The German home examples come from the same list as the Library seed in
-`lib/catalog/german.ts`. Only the marked examples appear on the home page.
+`lib/catalog/german.ts`. The named examples supply
+the home selection and the guest previews. Review uses five fixed examples,
+independent of how many phrases appear on the home page.
 The links pin the current study language. Loading home reads no catalog rows.
-Guests see English, independently of their interface language.
+Guests and members share the same header switch. English is the default
+regardless of interface language. The browser remembers an explicit choice
+across sign-in and sign-out. Switching on Home or Library keeps the page open.
+The public catalog and previews follow the selection. Saving still requires
+sign-in, and existing tabs retain their course and pending saves.
 
 For another simple collection, assign stable IDs, mark its home examples and
 register that selection in `HomeFocus`. Generate the seed with

@@ -125,8 +125,56 @@ test("the German home samples belong to Library and a saved phrase stays in Germ
   await course(page).click();
   await page.getByRole("option", { name: "English EN" }).click();
   await expect(course(page)).toHaveAttribute("value", "en");
-  await page.goto("/library");
+  await expect(page).toHaveURL("/library");
   await expect(page.locator(".library-formats")).toBeVisible();
   await expect(page.locator(".phrase-row__text").first()).toBeVisible();
   await expect(page.getByText("Bis später", { exact: true })).toHaveCount(0);
+});
+
+test("guests can browse both courses and retain their choice without unlocking saves", async ({ page, context }) => {
+  const session = await context.cookies();
+  await context.clearCookies();
+  const personal: string[] = [];
+  context.on("request", r => {
+    if (/^\/api\/(phrases|videos|practice-memory|examples)\b/.test(new URL(r.url()).pathname)) personal.push(r.url());
+  });
+  await page.goto("/");
+  await expect(course(page)).toHaveAttribute("value", "en");
+  await expect(page.locator(".home-example strong").first()).toHaveText("did you");
+  await course(page).click();
+  await page.getByRole("option", { name: "Deutsch DE" }).click();
+  await expect(page.locator('.home-example strong[lang="de"]')).toHaveText(GERMAN_HOME_SAMPLES.map(item => item.phrase));
+  await expect(page).toHaveURL("/");
+  await page.reload();
+  await expect(course(page)).toHaveAttribute("value", "de");
+  await expect(page.locator(".site-account-link")).toBeVisible();
+  const other = await context.newPage();
+  await other.goto("/library");
+  await expect(other.locator(".phrase-row__text")).toHaveText(GERMAN_CARDS.map(item => item.text));
+  await course(other).click();
+  await other.getByRole("option", { name: "English EN" }).click();
+  await expect(other.locator(".library-formats")).toBeVisible();
+  await expect(other).toHaveURL("/library");
+  expect(await other.evaluate(() => localStorage.getItem("unmumble.study"))).toBe("en");
+  await page.locator('.home-actions a[href="/library"]').click();
+  await expect(page.locator(".phrase-row__text")).toHaveText(GERMAN_CARDS.map(item => item.text));
+  await page.getByRole("button", { name: "Add to Learn" }).first().click();
+  const main = page.getByRole("main");
+  const login = main.getByRole("link", { name: "Sign in with Google" });
+  await expect(login).toHaveAttribute("href", /^\/sign-in\?returnTo=%2Fpractice%3Fsave%3D/);
+  await expect(main).toContainText(GERMAN_CARDS[0].text);
+  expect(personal).toEqual([]);
+
+  // Restore the local learner at the same return URL used by Google.
+  const back = new URL(await login.getAttribute("href") as string, page.url()).searchParams.get("returnTo");
+  await context.addCookies(session);
+  await page.goto(back + "&signedIn=1");
+  await expect(page.locator(".phrase-row__text")).toHaveText(GERMAN_CARDS[0].text);
+  await expect(course(page)).toHaveAttribute("value", "de");
+  expect(personal.every(url => new URL(url).searchParams.get("study") === "de")).toBe(true);
+  await page.goto("/logout");
+  await expect(page).toHaveURL("/");
+  await expect(page.locator(".site-account-link")).toBeVisible();
+  await expect(course(page)).toHaveAttribute("value", "de");
+  expect(await page.evaluate(() => localStorage.getItem("unmumble.study"))).toBe("en");
 });

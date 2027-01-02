@@ -14,14 +14,14 @@ routes.push("/trainer?phrase=did+you");
 const webOnly = new Map([["/admin", 401], ["/plans", 401], ["/beta", 200]]);
 
 // Compare the actual production builds, excluding the website's floating feedback
-// widget and the browser install prompt. Both pages receive the same test data.
+// widget and mobile app invitations. Both pages receive the same test data.
 async function content(page: Page) {
   return page.evaluate(() => {
     const visible = (el: HTMLElement) => el.getClientRects().length && getComputedStyle(el).visibility !== "hidden";
     const blocks = Array.from(document.querySelectorAll<HTMLElement>("main, body > footer, #root > footer"));
     const controls = Array.from(document.querySelectorAll<HTMLElement>(
       "main :is(button, input, select, textarea, a), footer a, .site-primary-links a"
-    )).filter(el => visible(el) && !el.closest("[data-install]") && !el.matches('.speech-model input[type="checkbox"]'));
+    )).filter(el => visible(el) && !el.matches('.speech-model input[type="checkbox"]'));
     // The browser installs WASM, while the Android shell offers a Wi-Fi constraint.
     // These platforms have different download sizes, asserted separately below.
     const normalize = (text: string) => text.replace(/\s+/g, " ").replace(/(?:369|384) MB/g, "# MB")
@@ -126,6 +126,13 @@ for (const [locale, width, signedIn] of [["ru-RU", 320, false], ["en-US", 412, t
             await current.locator("main details").last().locator("summary").click();
           }
         }));
+        await expect(page.locator("[data-install]")).toHaveCount(0);
+        await expect(app.locator('[data-install], .home-apps, a[href="/beta"]')).toHaveCount(0);
+        if (webPath === "/") {
+          await expect(page.locator('.home-actions a[href="/beta"]')).toBeVisible();
+          await expect(page.locator(".home-apps button")).toBeVisible();
+          await page.addStyleTag({ content: ".home-focus .home-apps { display: none; }" });
+        }
         await expect(async () => {
           const [web, mobile] = await Promise.all([content(page), content(app)]);
           expect(web.text.join(" ").trim().length).toBeGreaterThan(0);

@@ -49,6 +49,12 @@ export const mobileLoginCodes = sqliteTable("mobile_login_codes", {
   index("idx_mobile_login_session").on(table.sessionHash),
 ]);
 
+export const iosWaitlist = sqliteTable("ios_waitlist", {
+  email: text("email").primaryKey(),
+  locale: text("locale").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
 export const feedbackSubmissions = sqliteTable("feedback_submissions", {
   id: text("id").primaryKey(),
   category: text("category").notNull(),

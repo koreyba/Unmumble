@@ -14,9 +14,92 @@
   h1 { font-size: clamp(44px, 5vw, 66px); font-weight: 650; letter-spacing: -.05em; word-spacing: .028em; line-height: 1.055; text-wrap: balance; }
   h1 span { background: linear-gradient(var(--mark), var(--mark)) 0 90% / 100% .23em no-repeat; }
   .home-copy p { margin: 24px 0 0; max-width: 485px; font-size: clamp(17px, 1.5vw, 19px); line-height: 1.55; letter-spacing: -.016em; color: var(--quiet); text-wrap: pretty; }
-  .home-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 14px; margin-top: 30px; }
-  .home-actions .ui-button { padding: 0 23px 0 17px; font-size: 16px; height: 54px; border-radius: 17px; }
-  :root[data-install-platform] & .home-extension-cta { display: none; }
+  .home-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-columns: minmax(0, 1fr);
+    width: fit-content;
+    max-width: 100%;
+    gap: 20px 14px;
+    margin-top: 30px;
+  }
+  .home-actions .ui-button {
+    min-height: 54px;
+    height: auto;
+    padding: 6px 9px;
+    gap: 6px;
+    font-size: 15px;
+    line-height: 1.2;
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+    border-radius: 17px;
+  }
+  /* The third column only exists when the extension link is visible. */
+  .home-extension-cta { grid-column: 3; }
+  :root[data-mobile] & .home-extension-cta { display: none; }
+  .home-apps {
+    display: grid;
+    grid-column: 1 / 3;
+    grid-template-columns: subgrid;
+    row-gap: 2px;
+    > :is(a, button) {
+      display: grid;
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+      grid-template-columns: 28px auto;
+      column-gap: 10px;
+      align-items: end;
+      justify-content: center;
+      padding-inline: 5px;
+      color: var(--ink);
+      text-align: left;
+      text-wrap: balance;
+      line-height: 1.3;
+      text-decoration: none;
+    }
+    > :is(a, button)::before {
+      content: "";
+      grid-row: span 2;
+      align-self: center;
+      height: 30px;
+    }
+    > a::before { background: url("@/public/brand/google-play.svg?inline") center / contain no-repeat; }
+    > button::before {
+      background: currentColor;
+      mask: url("@/public/brand/apple.svg?inline") center / contain no-repeat;
+    }
+    strong { font-size: 15px; font-weight: 600; letter-spacing: -.025em; }
+    span { display: flex; align-self: start; align-items: center; gap: 2px; color: var(--accent-ink); font-size: 14px; font-weight: 500; }
+    svg { flex: none; }
+    :is(a, button):is(:hover, :focus-visible) span { text-decoration: underline; text-underline-offset: 3px; }
+  }
+  @media (min-width: 761px) and (max-width: 1199px) {
+    .home-actions { column-gap: 12px; }
+    .home-actions .ui-button { padding-inline: 6px; font-size: 14px; gap: 5px; }
+    .home-apps > :is(a, button) { grid-template-columns: 24px auto; column-gap: 6px; padding-inline: 0; }
+    .home-apps strong { font-size: 14px; }
+    .home-apps span { font-size: 13px; }
+  }
+  @media (max-width: 460px), (min-width: 761px) and (max-width: 1099px) {
+    .home-apps {
+      > :is(a, button) {
+        grid-template-columns: 1fr;
+        grid-row: span 3;
+        place-items: center;
+        padding-inline: 0;
+        text-align: center;
+      }
+      > :is(a, button)::before { grid-row: auto; width: 26px; height: 28px; margin-bottom: 4px; }
+      strong { font-size: 14px; }
+      span { font-size: 13px; }
+      svg { display: none; }
+    }
+  }
+  @media (max-width: 359px) {
+    .home-apps { margin-inline: -6px; }
+    .home-apps span { letter-spacing: -.02em; }
+  }
   .home-mcp-logo {
     width: 21px;
     height: 21px;
@@ -65,8 +148,6 @@
   @media (min-width: 761px) and (max-width: 980px) {
     width: calc(100% - 56px);
     h1 { font-size: 5.2vw; }
-    .home-actions { gap: 12px; }
-    .home-actions .ui-button { padding: 0 12px; font-size: 14px; gap: 6px; }
     .home-copy p { font-size: 16px; }
   }
   @media (max-width: 760px) {
@@ -76,10 +157,9 @@
     .home-copy { text-align: center; padding: 0; }
     h1 { font-size: min(9.6vw, 54px); }
     .home-copy p { margin: 16px auto 0; font-size: 16px; line-height: 1.45; text-wrap: balance; }
-    .home-actions { gap: 10px; margin-top: 21px; justify-content: center; }
-    .home-actions .install-app { flex-basis: 100%; justify-content: center; }
+    .home-actions { margin: 21px auto 0; column-gap: 12px; }
     .home-actions .home-extension-cta { display: none; }
-    .home-actions .ui-button { font-size: 15px; height: 48px; padding: 0 14px; border-radius: 15px; gap: 6px; }
+    .home-actions .ui-button { min-height: 48px; padding-inline: 14px; border-radius: 15px; }
     .home-phrases { display: block; padding-top: 24px; }
     h2 { font-size: 22px; margin: 0 0 5px; }
     .home-phrases p { margin-bottom: 8px; font-size: 15px; }
@@ -88,24 +168,43 @@
     .home-example strong { font-size: 17px; }
     .home-example small { font-size: 14px; }
   }
-  @media (max-width: 439px) {
+  @media (max-width: 460px) {
+    .home-actions { width: 100%; grid-template-columns: repeat(2, 1fr); }
     .home-actions .ui-button { padding-inline: 10px; font-size: 14px; gap: 5px; }
+    .home-apps { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: inherit; position: relative; }
+    .home-apps::after {
+      content: "";
+      position: absolute;
+      inset: 12px auto 12px 50%;
+      border-left: 1px solid var(--hairline);
+    }
   }
-  /* Keep the two links together, including longer Cyrillic labels. */
+  /* Keep the full MCP label while both actions fit on one row. */
   @media (max-width: 419px) {
     .home-mcp:is(:lang(ru), :lang(uk)) { --mcp-short: "MCP"; --mcp-label: none; }
   }
   @media (max-width: 379px) {
-    .home-mcp { --mcp-short: "MCP"; --mcp-label: none; }
+    .home-mcp:is(:lang(es), :lang(fr), :lang(pt-BR)) { --mcp-short: "MCP"; --mcp-label: none; }
   }
   .home-mcp span:last-child { display: var(--mcp-label, inline); }
   .home-mcp::after { content: var(--mcp-short, none); }
   @media (max-width: 359px) {
-    .home-actions { gap: 8px; }
+    .home-mcp { --mcp-short: "MCP"; --mcp-label: none; }
+    .home-actions { column-gap: 8px; }
     .home-actions .ui-button > svg { display: none; }
-    .home-actions .ui-button { padding-inline: 10px; }
   }
   @media (max-width: 360px) {
     .home-copy p { font-size: 15px; }
   }
+}
+
+.ui-sheet:has(.ios-waitlist) .ui-sheet__title { padding-right: 32px; }
+.ios-waitlist {
+  display: grid;
+  gap: 16px;
+  color: var(--ink);
+  .ios-waitlist-close { position: absolute; top: 10px; right: 10px; }
+  > p { line-height: 1.45; color: var(--quiet); }
+  .ui-input { height: 48px; font-size: 16px; background: var(--wash); color: var(--ink); }
+  > a { justify-self: center; color: var(--quiet); text-decoration: underline; text-underline-offset: 3px; font-size: 13px; }
 }

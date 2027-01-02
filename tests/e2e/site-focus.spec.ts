@@ -138,6 +138,24 @@ test("only the Settings account panel shows the email and sign-out action", asyn
   }
 });
 
+test("the mobile homepage aligns the main buttons with the two app links", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/");
+  const actions = page.locator(".home-actions");
+  await expect(actions.getByText("Connect MCP", { exact: true })).toBeVisible();
+  const [library, mcp, android, ios] = await actions.locator("a:visible, button:visible").evaluateAll(elements =>
+    elements.map(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return { center: x + width / 2, y, width, height };
+    })
+  );
+  expect(library.y).toBe(mcp.y);
+  expect(library.height).toBe(mcp.height);
+  expect(Math.abs(library.width - mcp.width)).toBeLessThan(1);
+  expect(Math.abs(library.center - android.center)).toBeLessThan(1);
+  expect(Math.abs(mcp.center - ios.center)).toBeLessThan(1);
+});
+
 test("the homepage links to the Android beta without offering web app installation", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");

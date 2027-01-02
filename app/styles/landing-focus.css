@@ -73,7 +73,7 @@
     }
   }
   @media (max-width: 359px) {
-    .home-apps { flex-grow: 1; margin-inline: -6px; gap: 8px; }
+    .home-apps { margin-inline: -6px; gap: 8px; }
     .home-apps span { letter-spacing: -.02em; }
   }
   .home-mcp-logo {
@@ -146,22 +146,34 @@
     .home-example strong { font-size: 17px; }
     .home-example small { font-size: 14px; }
   }
-  @media (max-width: 439px) {
+  @media (max-width: 460px) {
+    .home-actions {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 20px 12px;
+    }
     .home-actions .ui-button { padding-inline: 10px; font-size: 14px; gap: 5px; }
+    .home-apps { grid-column: 1 / -1; position: relative; margin-top: 0; }
+    .home-apps::after {
+      content: "";
+      position: absolute;
+      inset: 12px auto 12px 50%;
+      border-left: 1px solid var(--hairline);
+    }
   }
-  /* Keep the two links together, including longer Cyrillic labels. */
+  /* Keep the full MCP label while both actions fit on one row. */
   @media (max-width: 419px) {
     .home-mcp:is(:lang(ru), :lang(uk)) { --mcp-short: "MCP"; --mcp-label: none; }
   }
   @media (max-width: 379px) {
-    .home-mcp { --mcp-short: "MCP"; --mcp-label: none; }
+    .home-mcp:is(:lang(es), :lang(fr), :lang(pt-BR)) { --mcp-short: "MCP"; --mcp-label: none; }
   }
   .home-mcp span:last-child { display: var(--mcp-label, inline); }
   .home-mcp::after { content: var(--mcp-short, none); }
   @media (max-width: 359px) {
-    .home-actions { gap: 8px; }
+    .home-mcp { --mcp-short: "MCP"; --mcp-label: none; }
+    .home-actions { column-gap: 8px; }
     .home-actions .ui-button > svg { display: none; }
-    .home-actions .ui-button { padding-inline: 10px; }
   }
   @media (max-width: 360px) {
     .home-copy p { font-size: 15px; }

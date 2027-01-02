@@ -138,14 +138,29 @@ test("only the Settings account panel shows the email and sign-out action", asyn
   }
 });
 
-test("the web app identifies itself on this origin and offers installation only on mobile", async ({ page, isMobile }) => {
-  for (const path of ["/", "/settings"]) {
+test("the homepage links to the Android beta without offering web app installation", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
+  await expect(page.locator("[data-install]")).toHaveCount(0);
+  const beta = page.locator(".home-actions").getByRole("link", { name: "Android coming soon Join beta" });
+  await expect(beta).toBeVisible();
+  await expect(beta).toHaveAttribute("href", "/beta");
+  await beta.click();
+  await expect(page).toHaveURL("/beta");
+  await expect(page.getByRole("heading", { name: "Test Unmumble on Android" })).toBeVisible();
+});
+
+test("Settings and the trainer keep web app support without inviting users to install it", async ({ page }) => {
+  await page.route("https://youglish.com/**", route => route.abort());
+  for (const path of ["/settings", "/integrations", "/trainer?phrase=did+you"]) {
     await page.goto(path);
     await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
-    const install = page.locator("button.install-app");
-    await expect(install).toHaveCount(1);
-    if (isMobile) await expect(install).toHaveAccessibleName("Install on Android");
-    await expect(install).toBeVisible({ visible: isMobile });
+    await expect(page.locator("[data-install], #install-help")).toHaveCount(0);
+    expect(await page.evaluate(() => {
+      const event = new Event("beforeinstallprompt", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    })).toBe(true);
   }
   const response = await page.request.get("/manifest.webmanifest");
   expect(response.ok()).toBe(true);

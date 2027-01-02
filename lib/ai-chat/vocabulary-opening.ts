@@ -33,9 +33,8 @@ export function buildVocabularyOpeningMessage(entries: readonly VocabularyEntry[
       .slice(0, 3)
       .map((translation) => truncateCharacters(translation, 120));
     const hiddenMeaningCount = Math.max(0, entry.meaningCount - translations.length);
-    const meaningText = translations.length
-      ? `${translations.join("; ")}${hiddenMeaningCount > 0 ? `; ${opening.more(hiddenMeaningCount)}` : ""}`
-      : opening.missing;
+    if (translations.length && hiddenMeaningCount > 0) translations.push(opening.more(hiddenMeaningCount));
+    const meaningText = translations.join("; ") || opening.missing;
     return `${index + 1}. ${truncateCharacters(entry.text, 160)} — ${meaningText}`;
   }).join("\n");
   return [opening.heading(entries.length), vocabulary, opening.question].join("\n\n");

@@ -94,11 +94,14 @@ export async function readPhraseDetail(
     pageSize + 1, userId, userId, phraseId,
   ).first<DetailRow>();
   if (!row) return null;
+  return detailFromRow(row, pageSize, Boolean(cursor), catalog);
+}
 
+async function detailFromRow(row: DetailRow, pageSize: number, continuation: boolean, catalog: boolean) {
   const legacyId = row.source_type === "custom" ? scopedLegacyMeaningId(row.id) : VOCABULARY_LEGACY_MEANING_ID;
   const hasLegacy = Boolean(row.legacy_translation.trim());
   const meanings: (VocabularyMeaning & { id: string })[] = [];
-  if (hasLegacy && !cursor) {
+  if (hasLegacy && !continuation) {
     meanings.push({ id: legacyId, source: "legacy", translation: row.legacy_translation, context: row.legacy_context });
   }
   const personal = JSON.parse(row.personal_json) as PersonalRow[];

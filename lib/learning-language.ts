@@ -32,7 +32,9 @@ function readLanguage(): LearningLanguage {
   const query = new URLSearchParams(location?.search);
   const trainer = /^\/trainer(?:\.html|\/)?$/.test(location?.pathname);
   const chat = location?.pathname === "/chat" && query.has("chat");
-  const linked = trainer || chat ? query.get("study") ?? (chat ? "en" : null) : null;
+  // Legacy chat links predate the selector and always identify English chats.
+  const legacy = chat ? "en" : null;
+  const linked = trainer || chat ? query.get("study") ?? legacy : null;
   if (isLearningLanguage(linked)) {
     pinTab(linked);
     return linked;

@@ -1,6 +1,6 @@
+/** Cloudflare Worker entry point for Unmumble. */
 import { withLearningLanguage } from "@/lib/learning-context";
 import { isLearningLanguage } from "@/lib/learning-language";
-/** Cloudflare Worker entry point for Unmumble. */
 import { isAdminPage, isPlansPage, subscriptionRequest } from "./subscriptions";
 import { billingForRequest, mode, includesPlan, subscriptionsVisible } from "@/lib/subscriptions/plans";
 import { access } from "@/lib/subscriptions/access";
@@ -128,20 +128,8 @@ function responseWithCookies(body: object, cookies: string[]) {
   return new Response(JSON.stringify(body), { headers });
 }
 
-const worker = {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const requestUrl = new URL(request.url);
-    if (!requestUrl.pathname.startsWith("/api/") && requestUrl.pathname !== "/mcp") return handleRequest(request, env, ctx, requestUrl);
-    const requested = requestUrl.searchParams.getAll("study");
-    const language = requested[0] ?? "en";
-    if (requested.length > 1 || !isLearningLanguage(language)) {
-      return Response.json({ error: "Unsupported learning language." }, { status: 400 });
-    }
-    return withLearningLanguage(language, () => handleRequest(request, env, ctx, requestUrl));
-  },
-} satisfies ExportedHandler<Env>;
-
-async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, requestUrl: URL): Promise<Response> {
+const routes = {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext, requestUrl: URL): Promise<Response> {
     env = billingForRequest(env, requestUrl);
     const pathname = requestUrl.pathname;
     const google = googleConfig(env as Env & GoogleBindings, requestUrl);
@@ -319,6 +307,18 @@ async function handleRequest(request: Request, env: Env, ctx: ExecutionContext, 
       scheduleBackfill(identity.subject, forwardedRequest, ctx);
     }
     return response;
-}
+  },
+};
 
-export default worker;
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const requestUrl = new URL(request.url);
+    if (!requestUrl.pathname.startsWith("/api/") && requestUrl.pathname !== "/mcp") return routes.fetch(request, env, ctx, requestUrl);
+    const requested = requestUrl.searchParams.getAll("study");
+    const language = requested[0] ?? "en";
+    if (requested.length > 1 || !isLearningLanguage(language)) {
+      return Response.json({ error: "Unsupported learning language." }, { status: 400 });
+    }
+    return withLearningLanguage(language, () => routes.fetch(request, env, ctx, requestUrl));
+  },
+} satisfies ExportedHandler<Env>;

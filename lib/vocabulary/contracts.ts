@@ -130,11 +130,8 @@ export function normalizeVocabularyMeaning(value: unknown): string {
 // Match the indexed virtual phrases.text_key in migration 0049. Preserve
 // existing English ASCII semantics and distinguish German ß from ss.
 export function normalizeVocabularyTarget(value: unknown, language: LearningLanguage = "en"): string {
-  return typeof value === "string"
-    ? value
-      .normalize("NFC")
-      .trim()
-      .replace(/\s+/gu, " ")
-      .replace(language === "de" ? /[A-ZÄÖÜẞ]/gu : /[A-Z]/gu, character => character.toLowerCase())
-    : "";
+  if (typeof value !== "string") return "";
+  const uppercase = language === "de" ? /[A-ZÄÖÜẞ]/gu : /[A-Z]/gu;
+  return value.normalize("NFC").trim().replace(/\s+/gu, " ")
+    .replace(uppercase, character => character.toLowerCase());
 }

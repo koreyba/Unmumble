@@ -16,6 +16,6 @@ export function learningLanguage(): LearningLanguage {
 
 // Only fixed registry keys, never request text, are interpolated into SQL.
 export function languageFilter(alias = "") {
-  if (alias && !/^[a-zA-Z_][a-zA-Z_0-9]*$/.test(alias)) throw new TypeError("Invalid table alias");
+  if (alias && !/^[a-zA-Z_]\w*$/.test(alias)) throw new TypeError("Invalid table alias");
   return `${alias ? alias + "." : ""}learning_language = '${learningLanguage()}'`;
 }

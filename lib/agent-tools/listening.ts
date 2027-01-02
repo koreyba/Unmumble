@@ -31,6 +31,17 @@ async function savedProvider(db: D1Database, user: string, input: z.infer<typeof
     ...(accent && accent !== "all" ? [accent] : [])).first<string>("provider");
 }
 
+function validateListening(input: z.infer<typeof inputSchema>, canUseExamples: boolean) {
+  const { phraseId, text, accent, exampleId } = input;
+  if (Boolean(text) === Boolean(phraseId)) return fail("Supply either text or a saved phraseId.");
+  if (exampleId && input.saved === false) return fail("An exampleId requires saved mode.");
+  const saved = Boolean(exampleId || input.saved);
+  if (saved && !phraseId) return fail("Supply the saved phraseId with this example.");
+  if (saved && !canUseExamples) return fail("Reconnect with the examples permission for saved playback.");
+  if (accent && accent !== "all" && learningLanguage() !== "en") return fail("Omit the accent for this language.");
+  if (accent && input.provider === "tatoeba") return fail("Accent applies only to YouGlish.");
+}
+
 export function listeningTools({ db, user: { subject }, origin, canUseExamples }: ToolContext) {
   return [defineTool({
     name: "start_listening_practice",
@@ -39,15 +50,11 @@ export function listeningTools({ db, user: { subject }, origin, canUseExamples }
     inputSchema: learningLanguage() === "en" ? inputSchema : noAccentInput,
     mcpMeta: { ui: { resourceUri: TRAINER_RESOURCE_URI }, "openai/outputTemplate": TRAINER_RESOURCE_URI },
     async run(input: z.infer<typeof inputSchema>) {
+      const invalid = validateListening(input, canUseExamples);
+      if (invalid) return invalid;
       const { phraseId, text, accent, exampleId } = input;
-      if (Boolean(text) === Boolean(phraseId)) return fail("Supply either text or a saved phraseId.");
-      if (exampleId && input.saved === false) return fail("An exampleId requires saved mode.");
       const saved = Boolean(exampleId || input.saved);
-      if (saved && !phraseId) return fail("Supply the saved phraseId with this example.");
-      if (saved && !canUseExamples) return fail("Reconnect with the examples permission for saved playback.");
       let provider = input.provider ?? (accent ? "youglish" : undefined);
-      if (accent && accent !== "all" && learningLanguage() !== "en") return fail("Omit the accent for this language.");
-      if (accent && provider === "tatoeba") return fail("Accent applies only to YouGlish.");
       const phrase = phraseId ? (await createVocabularyRepository(db).getEntry(subject, phraseId))?.text : text;
       if (!phrase) return fail("Phrase not found.");
       if (saved) {

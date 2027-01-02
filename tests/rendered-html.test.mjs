@@ -209,7 +209,7 @@ test("Full Video Mode keeps learning controls and removes result-only controls",
   assert.match(listenTransition, /history\.pushState\(\{ listenFromFullVideo: true \}/);
   assert.match(trainer, /window\.addEventListener\("popstate"[\s\S]*?fetchPhrase\(fullVideoOrigin\.originalQuery/);
   assert.doesNotMatch(trainer, /const restoreQuery = fullVideoOrigin\.resumeCaption/);
-  assert.match(trainer, /event\.state && event\.state\.listenFromFullVideo[\s\S]*?fetchPhrase\(VIEWER_PHRASE, true\)/);
+  assert.match(trainer, /event\.state\?\.listenFromFullVideo[\s\S]*?fetchPhrase\(VIEWER_PHRASE, true\)/);
 });
 
 test("YouGlish results keep clip filters aligned and save videos without navigation", async () => {

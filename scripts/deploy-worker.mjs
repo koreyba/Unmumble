@@ -80,7 +80,7 @@ const wranglerBinary =
 // and upload this branch against the same isolated D1, without touching them.
 if (target === "branch-preview") {
   const branch = process.env.WORKERS_CI_BRANCH
-    || spawnSync("git", ["branch", "--show-current"], { cwd: repositoryRoot, encoding: "utf8" }).stdout?.trim();
+    || spawnSync("/usr/bin/git", ["branch", "--show-current"], { cwd: repositoryRoot, encoding: "utf8" }).stdout?.trim();
   if (!branch) fail("cannot select a preview database without a branch");
   if (branch.replace(/^refs\/heads\//, "") === "feat/learning-languages") {
     const db = config.d1_databases.find(entry => entry.binding === "DB");

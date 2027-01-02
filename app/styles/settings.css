@@ -110,7 +110,7 @@
 .course-switch .language-chevron { right: 7px; color: var(--accent-ink); }
 .course-switch .language-options {
   left: auto;
-  width: min(198px, 62vw);
+  width: min(198px, 55vw);
   max-height: 60dvh;
   background: var(--paper);
   border-color: var(--hairline);

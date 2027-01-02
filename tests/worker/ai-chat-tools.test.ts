@@ -168,7 +168,7 @@ it("follows language, level and mixing changes on the very next turn of an exist
     const result = await send(language + "-" + mixEnglish);
     const { prompt } = model.doStreamCalls[0];
     expect(prompt[0].content).toContain("Use " + name + " for explanations");
-    expect(String(prompt[0].content).includes("replace about 15%")).toBe(mixEnglish);
+    expect(String(prompt[0].content).includes("replace about 10%")).toBe(mixEnglish);
     if (englishLevel) expect(prompt[0].content).toContain("CEFR " + englishLevel);
     else expect(prompt[0].content).not.toContain("CEFR");
     expect(JSON.stringify(prompt.slice(1))).not.toMatch(/mixEnglish|englishLevel|CEFR/);
@@ -198,7 +198,7 @@ it("keeps current preferences outside truncated history across tool calls and re
   for (const { prompt } of first.doStreamCalls) {
     expect(prompt[0].role).toBe("system");
     expect(prompt[0].content).toContain("Use Ukrainian for explanations");
-    expect(prompt[0].content).toContain("replace about 15% (12 in 80) of the words with English words at CEFR level C1");
+    expect(prompt[0].content).toContain("replace about 10% (8 in 80) of the words with English words at CEFR level C1");
     expect(prompt[0].content).toContain("CEFR C1");
     expect(JSON.stringify(prompt[1])).toContain("Реплика №3.");
     expect(JSON.stringify(prompt[historyMessages + 1])).toContain("write your reply in Ukrainian");
@@ -212,7 +212,7 @@ it("keeps current preferences outside truncated history across tool calls and re
   expect(prompt[0].content).toContain("Use German for explanations");
   expect(prompt[0].content).toContain("CEFR C2");
   expect(JSON.stringify(prompt)).not.toContain("CEFR C1");
-  expect(prompt[0].content).not.toContain("replace about 15%");
+  expect(prompt[0].content).not.toContain("replace about 10%");
   expect(JSON.stringify(prompt.at(-1))).toContain("write your reply in German");
   expect(JSON.stringify(prompt)).not.toContain("Ukrainian");
 });

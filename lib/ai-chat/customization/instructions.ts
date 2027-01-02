@@ -1,7 +1,6 @@
 import { defaultCustomization, type ChatCustomization, type EnglishLevel } from "./settings.ts";
 
-// DeepSeek Flash undershoots percentages. This prompt aims for ~10% in the reply.
-const englishWordPercent = 15;
+const englishWordPercent = 10;
 const exampleWords = 80;
 
 const levelGuidance: Record<EnglishLevel, string> = {

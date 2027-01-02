@@ -26,6 +26,7 @@ test("chat customization persists the toggle, handles a failed save and fits nar
   await expect(toggle).toBeChecked();
   failed = false;
   await toggle.click();
+  await expect(page.locator("output.settings-saved")).toBeVisible();
   await expect(toggle).not.toBeChecked();
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.reload();
@@ -63,7 +64,7 @@ test("levels apply independently from mixing, survive reload and can be cleared"
   for (const value of ["A1", "A2", "B1", "B2", "C1", "C2"]) {
     await level.selectOption(value);
     await expect(level).toHaveValue(value);
-    await expect(level).toBeEnabled();
+    await expect(page.locator("output.settings-saved")).toBeVisible();
     expect(englishLevel).toBe(value);
   }
   await page.reload();
@@ -107,4 +108,60 @@ test("guest and demo sessions never load private chat settings", async ({ page }
     await expect(page.getByRole("link", { name: "Customize chat" })).toHaveCount(0);
   }
   expect(requests).toEqual([]);
+});
+
+test("typing B2 and toggling while B1 is saving preserves focus and both choices", async ({ page }) => {
+  await signedIn(page);
+  const settings = { mixEnglish: true, englishLevel: null };
+  let release!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  const patches: unknown[] = [];
+  await page.route("**/api/settings/chat", async route => {
+    const req = route.request();
+    if (req.method() === "PATCH") {
+      const { patch } = req.postDataJSON();
+      patches.push(patch);
+      if (patches.length === 1) await blocked;
+      Object.assign(settings, patch);
+    }
+    await route.fulfill({ json: { accountId: learner.id, settings } });
+  });
+  await page.goto("/settings?section=chat");
+  const level = page.getByRole("combobox", { name: "English level" });
+  await level.focus();
+  try {
+    await page.keyboard.type("b2");
+    await expect(level).toBeFocused();
+    await expect(level).toHaveValue("B2");
+    await page.getByRole("switch", { name: "Mix in English words" }).press("Space");
+    await expect.poll(() => patches.length).toBe(1);
+  } finally {
+    release();
+  }
+  await expect(page.locator("output.settings-saved")).toBeVisible();
+  expect(patches).toEqual([{ englishLevel: "B1" }, { englishLevel: "B2", mixEnglish: false }]);
+  expect(settings).toEqual({ englishLevel: "B2", mixEnglish: false });
+});
+
+test("a session change during a save discards pending edits and reloads the new account", async ({ page }) => {
+  await signedIn(page);
+  let user = learner;
+  let writes = 0;
+  await page.route("**/api/session", route => route.fulfill({ json: { user } }));
+  await page.route("**/api/settings/chat", route => {
+    if (route.request().method() === "PATCH") {
+      writes++;
+      user = { id: "another", email: "another@example.com" };
+      return route.fulfill({ status: 409, json: {} });
+    }
+    const settings = { mixEnglish: true, englishLevel: user === learner ? "B1" : "C2" };
+    return route.fulfill({ json: { accountId: user.id, settings } });
+  });
+  await page.goto("/settings?section=chat");
+  const level = page.getByRole("combobox", { name: "English level" });
+  await expect(level).toHaveValue("B1");
+  await page.getByRole("switch", { name: "Mix in English words" }).click();
+  await expect(level).toHaveValue("C2");
+  await expect(page.getByRole("switch", { name: "Mix in English words" })).toBeChecked();
+  expect(writes).toBe(1);
 });

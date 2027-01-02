@@ -9,7 +9,7 @@ export function languageInstructions(settings: ChatCustomization = defaultCustom
   if (settings.mixEnglish && !feedback) {
     lines.push(
       `In ordinary replies in any language other than English, replace about ${englishWordPercent}% (${exampleCount} in ${exampleWords}) of the words with English words that are clear from context.`,
-      "Skip this for single-language requests, translations, quotations, corrections, exercises, review prompts, answer keys, saved cards, audio, code or tool calls.",
+      "Skip this when the learner explicitly asks for one language only. Never mix words into translations, quotations, corrections, exercises, review prompts, answer keys, saved cards, audio, code or tool calls.",
     );
   } else {
     lines.push("Do not imitate incidental language mixing from earlier replies.");

@@ -1,5 +1,8 @@
 import { env } from "cloudflare:workers";
 import { beforeEach, expect, it } from "vitest";
+import { buildVocabularyOpeningMessage } from "@/lib/ai-chat/vocabulary-opening";
+import { nativeCodes } from "@/lib/dictation/catalog";
+import { catalogForLanguage } from "@/lib/interface-locale";
 import { ensureUser } from "@/lib/auth";
 import { createAiChatRepository } from "@/lib/ai-chat/repository";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context";
@@ -79,6 +82,12 @@ it("rejects foreign, demo, unauthenticated, stale, oversized and invalid changes
   }
 });
 
+it("has a localized opening for every built-in native language, even without saved words", () => {
+  for (const code of nativeCodes) {
+    expect(buildVocabularyOpeningMessage([], catalogForLanguage(code), code), code).not.toBe("");
+  }
+});
+
 it("uses the account language only for the opening of each new chat", async () => {
   const open = () => createChat(new Request(origin + "/api/ai/chats", {
     method: "POST",
@@ -101,5 +110,8 @@ it("uses the account language only for the opening of each new chat", async () =
   const next = await (await open()).json<{ chat: typeof chat }>();
   expect(next.chat.explanationLanguage).toBe("fr");
   expect(next.chat.messages[0].content).toContain("Votre vocabulaire");
+  await env.DB.prepare("UPDATE users SET native_language = 'nl' WHERE id = ?").bind(alice).run();
+  const dutch = await (await open()).json<{ chat: typeof chat }>();
+  expect(dutch.chat.messages[0].content).toBe("Welke Engelse woorden wil je oefenen?");
   expect(await repository.getGenerationSettings(bob, chat.id)).toBeNull();
 });

@@ -803,7 +803,7 @@
   "settings.nameInvalid": "Wpisz imię bez cyfr i znaków specjalnych.",
   "settings.nameLoadError": "Nie udało się wczytać imienia.",
   "settings.nameSaveError": "Nie udało się zapisać imienia.",
-  "settings.speechOnly": "Tylko dyktowanie",
+  "settings.speechOnly": "Czat i dyktowanie",
   "settings.unsupportedTranslation": "Tłumaczenie na ten język jest niedostępne.",
   "settings.nativePurpose": "Do powitań na czacie, dyktowania i nowych tłumaczeń.",
   "settings.nativeLanguage": "Język ojczysty",

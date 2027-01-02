@@ -803,7 +803,7 @@
   "settings.nameInvalid": "Digite um nome sem números nem símbolos especiais.",
   "settings.nameLoadError": "Não foi possível carregar seu nome.",
   "settings.nameSaveError": "Não foi possível salvar seu nome.",
-  "settings.speechOnly": "Apenas ditado",
+  "settings.speechOnly": "Chat e ditado",
   "settings.unsupportedTranslation": "A tradução não está disponível para este idioma.",
   "settings.nativePurpose": "Para as saudações do chat, o ditado e novas traduções.",
   "settings.nativeLanguage": "Idioma nativo",

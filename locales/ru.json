@@ -803,7 +803,7 @@
   "settings.nameInvalid": "Укажите имя без цифр и специальных символов.",
   "settings.nameLoadError": "Не удалось загрузить имя.",
   "settings.nameSaveError": "Не удалось сохранить имя.",
-  "settings.speechOnly": "Только диктовка",
+  "settings.speechOnly": "Чат и диктовка",
   "settings.unsupportedTranslation": "Перевод на этот язык недоступен.",
   "settings.nativePurpose": "Для приветствий в чате, диктовки и новых переводов.",
   "settings.nativeLanguage": "Родной язык",

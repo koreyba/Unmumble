@@ -803,7 +803,7 @@
   "settings.nameInvalid": "Rakam veya özel karakter içermeyen bir ad girin.",
   "settings.nameLoadError": "Adınız yüklenemedi.",
   "settings.nameSaveError": "Adınız kaydedilemedi.",
-  "settings.speechOnly": "Yalnızca dikte",
+  "settings.speechOnly": "Sohbet ve dikte",
   "settings.unsupportedTranslation": "Bu dile çeviri yapılamıyor.",
   "settings.nativePurpose": "Sohbet karşılama mesajları, dikte ve yeni çeviriler için.",
   "settings.nativeLanguage": "Ana dil",

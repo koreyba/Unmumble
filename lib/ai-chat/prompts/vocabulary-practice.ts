@@ -8,7 +8,7 @@ import { AI_CHAT_MAX_TOOL_CALLS_PER_TURN, AI_CHAT_MAX_TOOL_STEPS } from "../tool
 import { EXERCISE_INSTRUCTIONS, EXERCISE_REMINDER, FEEDBACK_INSTRUCTIONS } from "../exercise/instructions.ts";
 
 export const AI_CHAT_PROMPT_ID = "unmumble.vocabulary-practice";
-export const AI_CHAT_PROMPT_VERSION = "36";
+export const AI_CHAT_PROMPT_VERSION = "37";
 
 export type AiChatModelMessage = {
   role: "user" | "assistant";

@@ -1,12 +1,17 @@
 import type { VocabularyEntry } from "../vocabulary/repository.ts";
+import { openingQuestion } from "./opening-questions.ts";
 
 function truncateCharacters(value: string, maximum: number) {
   return [...value].slice(0, maximum).join("");
 }
 
-// Without a matching catalog, show just the saved data.
-export function buildVocabularyOpeningMessage(entries: readonly VocabularyEntry[], catalog?: Record<string, string>) {
-  if (!entries.length) return catalog?.["chatOpening.empty"] ?? "";
+export function buildVocabularyOpeningMessage(
+  entries: readonly VocabularyEntry[],
+  catalog?: Record<string, string>,
+  nativeLanguage?: string,
+) {
+  const question = catalog?.["chatOpening.ask"] ?? (nativeLanguage && openingQuestion(nativeLanguage));
+  if (!entries.length) return catalog?.["chatOpening.empty"] ?? question ?? "";
   const vocabulary = entries.map((entry, index) => {
     const allTranslations = [...new Set(
       entry.meanings.map((meaning) => meaning.translation.trim()).filter(Boolean),
@@ -21,10 +26,9 @@ export function buildVocabularyOpeningMessage(entries: readonly VocabularyEntry[
     const meaningText = translations.join("; ") || catalog?.["chatOpening.missing"];
     return `${index + 1}. ${truncateCharacters(entry.text, 160)}${meaningText ? " — " + meaningText : ""}`;
   }).join("\n");
-  if (!catalog) return vocabulary;
   return [
-    catalog["chatOpening.recent"].replace("{count}", String(entries.length)),
+    catalog?.["chatOpening.recent"].replace("{count}", String(entries.length)),
     vocabulary,
-    catalog["chatOpening.ask"],
-  ].join("\n\n");
+    question,
+  ].filter(Boolean).join("\n\n");
 }

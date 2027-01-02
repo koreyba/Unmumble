@@ -25,6 +25,6 @@ export async function createChatWithVocabularyOpening(input: {
   return input.chatRepository.createChat(input.userId, {
     targets: input.targets,
     explanationLanguage: input.nativeLanguage,
-    openingMessage: buildVocabularyOpeningMessage(recentVocabulary, input.catalog),
+    openingMessage: buildVocabularyOpeningMessage(recentVocabulary, input.catalog, input.nativeLanguage),
   });
 }

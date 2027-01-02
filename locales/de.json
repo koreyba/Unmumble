@@ -803,7 +803,7 @@
   "settings.nameInvalid": "Gib einen Vornamen ohne Zahlen oder Sonderzeichen ein.",
   "settings.nameLoadError": "Dein Name konnte nicht geladen werden.",
   "settings.nameSaveError": "Dein Name konnte nicht gespeichert werden.",
-  "settings.speechOnly": "Nur Diktat",
+  "settings.speechOnly": "Chat und Diktat",
   "settings.unsupportedTranslation": "Für diese Sprache ist keine Übersetzung verfügbar.",
   "settings.nativePurpose": "Für Begrüßungen im Chat, Diktate und neue Übersetzungen.",
   "settings.nativeLanguage": "Muttersprache",

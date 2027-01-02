@@ -26,7 +26,7 @@ test("untrusted or obsolete fields never become instructions, and the default is
 test("mixing depends on the reply language without overriding a new request or the conversation", () => {
   const ordinary = system(true);
   assert.match(ordinary, /In ordinary replies in any language other than English, replace about 10% \(8 in 80\) of the words with English words that are clear from context/);
-  assert.match(ordinary, /Skip this for single-language requests/);
+  assert.match(ordinary, /Skip this when the learner explicitly asks for one language only/);
   assert.match(ordinary, /translations, quotations, corrections, exercises, review prompts, answer keys, saved cards, audio, code or tool calls/);
   assert.doesNotMatch(ordinary, /native language|explanation language|Do not mirror|CEFR/i);
   const history = [{ role: "assistant", content: "Привет!" }];
@@ -49,10 +49,20 @@ test("CEFR applies to all generated English independently of mixing and the curr
   }
 });
 
-test("an unsupported UI language gets a neutral vocabulary listing without a Russian greeting", () => {
+test("an unknown language gets a neutral vocabulary listing without a Russian greeting", () => {
   assert.equal(buildVocabularyOpeningMessage([]), "");
   assert.equal(buildVocabularyOpeningMessage([
     { text: "word", meanings: [], meaningCount: 0 },
     { text: "cheese", meanings: [{ translation: "sir" }], meaningCount: 1 },
   ]), "1. word\n2. cheese — sir");
+});
+
+test("native languages without UI catalogs keep saved translations and get a localized question", () => {
+  const entries = [{ text: "cheese", meanings: [{ translation: "sir" }], meaningCount: 1 }];
+  const question = "Koje engleske riječi želiš vježbati?";
+  assert.equal(buildVocabularyOpeningMessage([], undefined, "hr"), question);
+  assert.equal(buildVocabularyOpeningMessage(entries, undefined, "hr-HR"), "1. cheese — sir\n\n" + question);
+  assert.match(buildVocabularyOpeningMessage([], undefined, "sr-Latn"), /^Koje/);
+  assert.match(buildVocabularyOpeningMessage([], undefined, "sr"), /^Које/);
+  assert.match(buildVocabularyOpeningMessage([], undefined, "zh-hant"), /練習/);
 });

@@ -803,7 +803,7 @@
   "settings.nameInvalid": "Saisissez un prénom sans chiffres ni caractères spéciaux.",
   "settings.nameLoadError": "Impossible de charger votre prénom.",
   "settings.nameSaveError": "Impossible d’enregistrer votre prénom.",
-  "settings.speechOnly": "Dictée uniquement",
+  "settings.speechOnly": "Chat et dictée",
   "settings.unsupportedTranslation": "La traduction est indisponible pour cette langue.",
   "settings.nativePurpose": "Pour les messages d’accueil du chat, la dictée et les nouvelles traductions.",
   "settings.nativeLanguage": "Langue maternelle",

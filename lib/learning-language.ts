@@ -28,9 +28,9 @@ export function isLearningLanguage(value: unknown): value is LearningLanguage {
   return typeof value === "string" && Object.hasOwn(languages, value);
 }
 
-// Optional hint for selecting a new account's native language. Ignore
-// ambiguous or unknown values and preserve the legacy default at login.
-export function loginStudy(params: URLSearchParams) {
+// Accept exactly one registered code. APIs reject invalid input, while
+// sign-in treats it as an absent hint for native language detection.
+export function studyFromQuery(params: URLSearchParams) {
   const codes = params.getAll("study");
   return codes.length === 1 && isLearningLanguage(codes[0]) ? codes[0] : undefined;
 }

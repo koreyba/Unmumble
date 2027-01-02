@@ -83,3 +83,30 @@ test("the guest picker leaves room for a long translated sign-in label", async (
     expect(account.right).toBeLessThanOrEqual(width);
   }
 });
+
+for (const path of ["/library", "/settings", "/settings?section=chat"]) {
+  test("the open header picker keeps focus when the session arrives on " + path, async ({ page }) => {
+    const session = Promise.withResolvers<void>();
+    const user = { id: "learner", name: "Learner", email: "learner@example.com" };
+    await page.route("**/api/**", async route => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/session") await session.promise;
+      return route.fulfill({ json: {
+        user, phrases: [], integrations: [], languages: [], accountId: user.id,
+        settings: { mixEnglish: true, englishLevel: null },
+      } });
+    });
+    await page.goto(path, { waitUntil: "domcontentloaded" });
+    const picker = page.locator(".course-switch [role=combobox]");
+    try {
+      await picker.focus();
+      await picker.press("ArrowDown");
+      await expect(picker).toHaveAttribute("aria-expanded", "true");
+    } finally {
+      session.resolve();
+    }
+    await expect(page.locator(".site-account a[href='/progress']")).toBeVisible();
+    await expect(picker).toBeFocused();
+    await expect(page.getByRole("option", { name: "Deutsch DE" })).toBeVisible();
+  });
+}

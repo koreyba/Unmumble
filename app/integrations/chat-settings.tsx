@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslate } from "@/app/components/interface-language";
-import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
-import { SiteNavigation } from "@/app/components/site-navigation";
 import { Button, Card, CheckIcon, Field, SelectInput, Skeleton, Switch } from "@/app/components/ui";
 import { chatCustomization, englishLevel, type ChatCustomization } from "@/lib/ai-chat/customization/settings";
 import { studyFetch } from "@/lib/learning-language";
@@ -22,7 +20,10 @@ async function requestSettings(accountId: string, patch?: Partial<ChatCustomizat
   return chatCustomization.parse(data.settings);
 }
 
-export function ChatSettings({ accountId }: Readonly<{ accountId: string }>) {
+export function ChatSettings({ accountId, onSaving }: Readonly<{
+  accountId: string;
+  onSaving: (saving: boolean) => void;
+}>) {
   const t = useTranslate();
   const destination = useRef<string | null>(null);
   const pending = useRef<Partial<ChatCustomization> | null>(null);
@@ -68,6 +69,7 @@ export function ChatSettings({ accountId }: Readonly<{ accountId: string }>) {
       Object.assign(pending.current, patch);
       return;
     }
+    onSaving(true);
     setStatus("saving");
     let confirmed = settings;
     let next = patch;
@@ -97,13 +99,13 @@ export function ChatSettings({ accountId }: Readonly<{ accountId: string }>) {
       setSettings(confirmed);
       setStatus("saveError");
     } finally {
+      onSaving(false);
       destination.current = null;
       pending.current = null;
     }
   }
 
-  return <>
-    <SiteNavigation active="settings" focus account={<SignedInSiteAccount />} disableCourseSwitch={status === "saving"} />
+  return (
     <main className="page-shell preferences">
       <header className="page-header">
         <a className="settings-back" href="/settings"><span aria-hidden="true">←</span> {t("nav.settings")}</a>
@@ -139,5 +141,5 @@ export function ChatSettings({ accountId }: Readonly<{ accountId: string }>) {
         {status === "saved" && <output className="settings-saved"><CheckIcon size={16} />{t("chatSettings.saved")}</output>}
       </Card>}
     </main>
-  </>;
+  );
 }

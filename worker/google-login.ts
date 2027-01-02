@@ -5,7 +5,7 @@ import {
 import { guestLoginRedirect } from "@/lib/guest-access";
 import type { AuthenticatedUser } from "@/lib/user-context";
 import { browserNative } from "@/lib/dictation/catalog";
-import { loginStudy } from "@/lib/learning-language";
+import { studyFromQuery } from "@/lib/learning-language";
 
 const headers = {
   "Cache-Control": "private, no-store",
@@ -61,7 +61,7 @@ export async function googleLogin(
   if (!legacy && pathname !== "/auth/google/callback") {
     const next = guestLoginRedirect(request);
     if (next.href.length > 2200) return notice(request, 400, "error");
-    const { url, cookie } = await googleAuthorization(config, next.href, loginStudy(searchParams));
+    const { url, cookie } = await googleAuthorization(config, next.href, studyFromQuery(searchParams));
     return new Response(null, { status: 303, headers: { ...headers, Location: url.href, "Set-Cookie": cookie } });
   }
   const flow = await readFlow(config, request);

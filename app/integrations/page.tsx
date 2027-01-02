@@ -1,8 +1,11 @@
 "use client";
 
+import { use, useEffect, useState, type ReactNode } from "react";
+import { GuestSignInLink } from "@/app/components/default-account-widget";
+import { useTranslate } from "@/app/components/interface-language";
 import { LearningLanguage } from "@/app/components/learning-language";
-
-import { use, useEffect, useState } from "react";
+import { SignedInSiteAccount } from "@/app/components/signed-in-site-account";
+import { SiteNavigation } from "@/app/components/site-navigation";
 import { isFocusView, type ViewPageProps } from "@/app/components/focus-view";
 import { accountSession, type AccountSessionUser } from "@/lib/client-session";
 import { ClassicGuestSettings, ClassicSettings } from "./classic-settings";
@@ -15,7 +18,9 @@ import { useNativeLanguage } from "./use-native-language";
 
 export default function IntegrationsPage({ searchParams }: ViewPageProps) {
   const { view, section } = use(searchParams);
+  const t = useTranslate();
   const focus = isFocusView(view);
+  const [chatSaving, setChatSaving] = useState(false);
   const customizeChat = section === "chat";
   const [session, setSession] = useState<AccountSessionUser | null>(null);
   const [loading, setLoading] = useState(true);
@@ -38,10 +43,21 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
     })();
   }, [customizeChat, loadStatus, loadLanguages, reportStatusError]);
 
-  if (loading) return <LoadingSettings focus={focus} />;
-  if (!session) return focus ? <SettingsLayout session={null} /> : <ClassicGuestSettings />;
+  // Keep the header mounted while the session and preferences resolve.
+  // Remounting it closes the picker and loses the learner's keyboard focus.
+  function page(content: ReactNode) {
+    let account = session ? <SignedInSiteAccount /> : <GuestSignInLink returnTo="/settings" />;
+    if (loading) account = <span aria-live="polite" className="site-account-name">{t("auth.checking")}</span>;
+    return <>
+      <SiteNavigation active="settings" focus={focus} account={account} disableCourseSwitch={chatSaving} />
+      {content}
+    </>;
+  }
+
+  if (loading) return page(<LoadingSettings focus={focus} />);
+  if (!session) return page(focus ? <SettingsLayout session={null} /> : <ClassicGuestSettings />);
   if (customizeChat && !session.id.startsWith("demo:")) {
-    return <ChatSettings key={session.id} accountId={session.id} />;
+    return page(<ChatSettings key={session.id} accountId={session.id} onSaving={setChatSaving} />);
   }
 
   const keyFeedback = <KeyFeedback {...feedback} />;
@@ -63,7 +79,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
       />
     </>
   );
-  return focus
+  return page(focus
     ? <SettingsLayout session={session}>{controls}</SettingsLayout>
-    : <ClassicSettings session={session} keyFeedback={keyFeedback}>{controls}</ClassicSettings>;
+    : <ClassicSettings session={session} keyFeedback={keyFeedback}>{controls}</ClassicSettings>);
 }

@@ -1,5 +1,5 @@
 import { presentPracticeSummary, type PracticeStateRow, type PracticeSummary } from "./fsrs-engine.ts";
-import { ACTIVE_PHRASE_EXISTS_SQL } from "./practice-events.ts";
+import { activePhraseExistsSql } from "./practice-events.ts";
 import { stateKeys } from "./review-rows.ts";
 
 const STATE_COLUMNS_SQL = stateKeys.join(", ");
@@ -26,7 +26,7 @@ export async function getPracticeSummary(
     SELECT ${STATE_COLUMNS_SQL}
     FROM phrase_practice_state
     WHERE user_id = ? AND phrase_id = ?
-      AND EXISTS (${ACTIVE_PHRASE_EXISTS_SQL})
+      AND EXISTS (${activePhraseExistsSql()})
   `).bind(userId, phraseId, userId, phraseId).first<PracticeStateRow>();
   return row ? presentPracticeSummary(row, now) : null;
 }

@@ -72,7 +72,7 @@ test("trainer copy says clip for videos and example for Tatoeba, and captions ar
   assert.match(trainer, /id="selectionMessage" class="selection-message" role="status"/);
 });
 
-test("Save clip works for a phrase outside the library and Back falls back to the Library", async () => {
+test("Save clip works outside the library and Back respects course catalog availability", async () => {
   const trainer = await readFile(
     new URL("../public/trainer.html", import.meta.url),
     "utf8",
@@ -84,7 +84,7 @@ test("Save clip works for a phrase outside the library and Back falls back to th
   assert.match(trainer, /if \(!VIEWER_PHRASE_ID\) \{\s*showExampleMessage\(`Adding phrase to To Learn and saving \$\{itemLabel\}…`\);/);
   const backAction = trainer.match(/el\.backBtn\.addEventListener\("click", \(\) => \{([\s\S]*?)\n    \}\);/)?.[1] || "";
   assert.match(backAction, /if \(fullVideoMode && .*?\) \{\s*window\.location\.href = "\/videos";/);
-  assert.match(backAction, /if \(history\.length > 1\) history\.back\(\);\s*else window\.location\.href = "\/library";/);
+  assert.match(backAction, /if \(history\.length > 1\) history\.back\(\);\s*else window\.location\.href = course\.catalog \? "\/library" : "\/practice";/);
 });
 
 test("trainer renders a prominent non-blocking restoring banner inside the video", async () => {

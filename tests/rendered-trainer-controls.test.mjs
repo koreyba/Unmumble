@@ -69,7 +69,7 @@ test("trainer owns a compact YouGlish accent selector and slow toggle", async ()
   assert.match(trainer, /<option value="uk">UK<\/option>/);
   assert.match(trainer, /<option value="aus">AUS<\/option>/);
   assert.match(trainer, /\["us", "uk", "aus", ""\]\.includes\(s\.accent\)/);
-  assert.match(trainer, /el\.accentControl\.hidden = tatoeba \|\| fullVideoMode;/);
+  assert.match(trainer, /el\.accentControl\.hidden = tatoeba \|\| fullVideoMode \|\| !hasAccents;/);
   assert.match(trainer, /el\.accentSelect\.addEventListener\("change"/);
   assert.match(trainer, /id="slowPlaybackBtn"[^>]*aria-label="Slow playback"[^>]*aria-pressed="false"/);
   assert.match(trainer, /el\.slowPlaybackBtn\.addEventListener\("click"/);

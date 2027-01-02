@@ -1,3 +1,4 @@
+import { languageFilter, learningLanguage } from "../learning-context.ts";
 import type { LeagueChange } from "./model.ts";
 
 export type ProgressChange = { goal: number } | LeagueChange | { claim: true };
@@ -15,13 +16,13 @@ export function settingsQuery(db: D1Database, userId: string, change?: ProgressC
   if (!change || "claim" in change) {
     return db.prepare(`
       SELECT s.goal, u.created_at FROM users u
-      LEFT JOIN progress_settings s ON s.user_id = u.id WHERE u.id = ?
+      LEFT JOIN progress_settings s ON s.user_id = u.id AND ${languageFilter("s")} WHERE u.id = ?
     `).bind(userId);
   }
   if ("goal" in change) {
     return db.prepare(`
-      INSERT INTO progress_settings (user_id, goal) VALUES (?, ?)
-      ON CONFLICT(user_id) DO UPDATE SET goal = excluded.goal
+      INSERT INTO progress_settings (user_id, learning_language, goal) VALUES (?, '${learningLanguage()}', ?)
+      ON CONFLICT(user_id, learning_language) DO UPDATE SET goal = excluded.goal
       RETURNING goal
     `).bind(userId, change.goal);
   }
@@ -29,17 +30,17 @@ export function settingsQuery(db: D1Database, userId: string, change?: ProgressC
     // Another tab may have left. Keep the name private and return the actual goal.
     return db.prepare(`
       UPDATE progress_settings SET league_share_name = CASE WHEN league_alias IS NULL THEN 0 ELSE ? END
-      WHERE user_id = ? RETURNING goal
+      WHERE user_id = ? AND ${languageFilter()} RETURNING goal
     `).bind(Number(change.shareName), userId);
   }
   if (!change.joined) {
-    return db.prepare("UPDATE progress_settings SET league_alias = NULL, league_share_name = 0 WHERE user_id = ? RETURNING goal")
+    return db.prepare(`UPDATE progress_settings SET league_alias = NULL, league_share_name = 0 WHERE user_id = ? AND ${languageFilter()} RETURNING goal`)
       .bind(userId);
   }
   // Retrying a join preserves the alias and any later privacy choice.
   return db.prepare(`
-    INSERT INTO progress_settings (user_id, league_alias, league_share_name) VALUES (?, ?, ?)
-    ON CONFLICT(user_id) DO UPDATE SET
+    INSERT INTO progress_settings (user_id, learning_language, league_alias, league_share_name) VALUES (?, '${learningLanguage()}', ?, ?)
+    ON CONFLICT(user_id, learning_language) DO UPDATE SET
       league_alias = coalesce(progress_settings.league_alias, excluded.league_alias),
       league_share_name = CASE WHEN progress_settings.league_alias IS NULL THEN excluded.league_share_name
                                ELSE progress_settings.league_share_name END

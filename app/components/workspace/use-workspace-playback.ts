@@ -1,3 +1,4 @@
+import { studyFetch } from "@/lib/learning-language";
 import { buildTrainerHref, type Phrase, type Surface } from "./model";
 import { usePhraseSpeech } from "./use-phrase-speech";
 import { getBrowserTimeZone } from "./practice-memory-client";
@@ -9,7 +10,7 @@ export function useWorkspacePlayback(list: string, surface: Surface, tour: boole
   async function reportListen(phraseId: string) {
     if (tour || !viewer?.id || viewer.id.startsWith("demo:")) return;
     try {
-      await fetch("/api/progress/playback", {
+      await studyFetch("/api/progress/playback", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ accountId: viewer.id, timeZone: getBrowserTimeZone() ?? "UTC", phraseId }),

@@ -280,7 +280,7 @@ it("unites Review, playback and all sent chat days while keeping the card goal a
 
 it("ignores invalid and future timestamps and counts a playback-only day once", async () => {
   const played = (userId: string, day: string) => env.DB.prepare(`
-    INSERT INTO progress_playback_days (user_id, day) VALUES (?, ?) ON CONFLICT(user_id, day) DO NOTHING
+    INSERT INTO progress_playback_days (user_id, day) VALUES (?, ?) ON CONFLICT(user_id, learning_language, day) DO NOTHING
   `).bind(userId, day);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO ai_chats (id, user_id, title, created_at, updated_at) VALUES ('dates', ?, 'x', 'x', 'x')")

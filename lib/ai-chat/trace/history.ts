@@ -1,3 +1,4 @@
+import { languageFilter } from "../../learning-context.ts";
 import { cleanIdentifier, parseJson } from "./codec.ts";
 import type { AiChatEarlierWrite, AiChatListContinuation, AiChatToolTraceContext } from "./model.ts";
 
@@ -37,7 +38,7 @@ export function createTraceHistory(db: D1Database) {
         AND json_type(calls.result_json, '$.nextCursor') IS NOT NULL
         AND attempts.status = 'complete'
         AND assistant_messages.status = 'complete'
-        AND chats.user_id = ?
+        AND chats.user_id = ? AND ${languageFilter("chats")}
         ${sequencePredicate}
       ORDER BY calls.completed_at DESC, calls.id DESC
       LIMIT 1
@@ -61,6 +62,7 @@ export function createTraceHistory(db: D1Database) {
       SELECT calls.tool_name, calls.args_json, calls.user_message_id,
         CASE WHEN calls.status = 'succeeded' THEN calls.result_json END AS result_json
       FROM ai_chat_tool_calls AS calls
+      JOIN ai_chats AS chats ON chats.id = calls.chat_id AND ${languageFilter("chats")}
       WHERE calls.user_id = ? AND calls.chat_id = ?
         AND (calls.user_message_id = ? OR calls.created_at > COALESCE((
           SELECT MAX(completed_at)

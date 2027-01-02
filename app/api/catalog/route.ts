@@ -1,3 +1,5 @@
+import { languageFilter, learningLanguage } from "@/lib/learning-context";
+import { languages } from "@/lib/learning-language";
 import { getD1 } from "@/db";
 import {
   mapCatalogRows,
@@ -11,6 +13,11 @@ import {
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  if (!languages[learningLanguage()].catalog) {
+    return Response.json({ cards: [], formats: [], mechanisms: [] }, {
+      headers: { "Cache-Control": "public, max-age=300" },
+    });
+  }
   try {
     const result = await getD1().prepare(`
       SELECT
@@ -29,7 +36,7 @@ export async function GET(request: Request) {
       FROM catalog_phrase_analysis AS analysis
       INNER JOIN phrases ON phrases.id = analysis.phrase_id
       LEFT JOIN phrase_mechanisms AS mechanisms ON mechanisms.phrase_id = phrases.id
-      WHERE analysis.active = 1
+      WHERE analysis.active = 1 AND ${languageFilter("phrases")}
       GROUP BY phrases.id
       ORDER BY
         CASE analysis.kind WHEN 'atom' THEN 1 WHEN 'lexicon' THEN 2 ELSE 3 END,

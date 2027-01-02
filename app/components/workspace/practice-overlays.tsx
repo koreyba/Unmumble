@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import type { CSSProperties } from "react";
 import { PlayIcon } from "@/app/components/ui";
 import { phraseDetail } from "./model";
@@ -25,7 +26,7 @@ export function PracticeOverlays({ motion, gestures }: {
           <PlayIcon size={14} />
         </span>
         <div className="practice-drag-card__body">
-          <span className="practice-drag-preview" lang="en">
+          <span className="practice-drag-preview" lang={clientLanguage()}>
             {drag?.phrase.text}
           </span>
           {dragDetail && (
@@ -40,7 +41,7 @@ export function PracticeOverlays({ motion, gestures }: {
           aria-hidden="true"
           className="practice-fly-pill"
           key={flyPill.key}
-          lang="en"
+          lang={clientLanguage()}
           style={{
             "--fly-from-x": `${flyPill.fromX}px`,
             "--fly-from-y": `${flyPill.fromY}px`,
@@ -70,7 +71,7 @@ export function PracticeOverlays({ motion, gestures }: {
             <PlayIcon size={14} />
           </span>
           <div className="practice-delete-ghost__body">
-            <span className="practice-delete-ghost__text" lang="en">{ghost.text}</span>
+            <span className="practice-delete-ghost__text" lang={clientLanguage()}>{ghost.text}</span>
             {ghost.sub && <span className="practice-delete-ghost__sub">{ghost.sub}</span>}
           </div>
         </div>

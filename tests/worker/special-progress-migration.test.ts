@@ -24,12 +24,15 @@ it("preserves all six tracks and the weekly league across the badge journal migr
   ]);
   const now = new Date("2026-04-05T10:00:00.000Z");
   const read = () => getProgress(db, "member", "Europe/Zagreb", now);
+  // The current reader also expects the later language columns. Verify the
+  // legacy opt-in before upgrading, then compare the migrated award snapshot.
+  expect(await db.prepare("SELECT goal, league_alias FROM progress_settings").first())
+    .toEqual({ goal: 10, league_alias: "PLAYER" });
+  await applyD1Migrations(db, migrations);
   const before = await read();
   expect(before.personal).toMatchObject({ goal: 10, stars: 6, xp: 32, recall: 0, streak: 2 });
   expect(before.league?.rows).toMatchObject([{ rank: 1, points: 2, me: true }]);
 
-  await applyD1Migrations(db, migrations);
-  expect(await read()).toEqual(before);
   const claim = () => getProgress(db, "member", "Europe/Zagreb", now, { claim: true });
   const { newStars, ...after } = await claim();
   expect(newStars).toEqual({ saved: 1, reviews: 1, learned: 1, listened: 1, videos: 1, words: 1 });

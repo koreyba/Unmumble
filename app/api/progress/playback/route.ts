@@ -1,3 +1,6 @@
+import { visiblePhraseSql } from "@/lib/vocabulary/visibility";
+import { learningLanguage } from "@/lib/learning-context";
+import { languages } from "@/lib/learning-language";
 import { getD1 } from "@/db";
 import { localDateOf } from "@/lib/vocabulary/page-filters";
 import { isYouTubeVideoId } from "@/lib/youtube-player";
@@ -24,29 +27,30 @@ export async function POST(request: Request) {
     const db = getD1();
     const now = new Date().toISOString();
     const day = localDateOf(now, zone.value);
-    const recordDay = "INSERT INTO progress_playback_days (user_id, day)";
-    const once = "ON CONFLICT(user_id, day) DO NOTHING";
+    const recordDay = "INSERT INTO progress_playback_days (user_id, learning_language, day)";
+    const once = "ON CONFLICT(user_id, learning_language, day) DO NOTHING";
     if (phraseId) {
       // Invalid or inaccessible items must not qualify as practice.
       await db.batch([
         db.prepare(`
           INSERT INTO progress_listens (user_id, phrase_id)
-          SELECT ?1, id FROM phrases WHERE id = ?2 AND (source_type = 'preset' OR owner_id = ?1)
+          SELECT ?1, id FROM phrases WHERE id = ?2 AND ${visiblePhraseSql("phrases", "?1")}
           ON CONFLICT(user_id, phrase_id) DO NOTHING
         `).bind(userId, phraseId),
         db.prepare(`
           ${recordDay}
-          SELECT ?1, ?2 FROM progress_listens WHERE user_id = ?1 AND phrase_id = ?3
+          SELECT ?1, '${learningLanguage()}', ?2 FROM phrases WHERE id = ?3
+            AND ${visiblePhraseSql("phrases", "?1")}
           ${once}
         `).bind(userId, day, phraseId),
       ]);
     } else {
       // Free searches and spoken selections need no saved item or transcript.
-      const playback = db.prepare(`${recordDay} VALUES (?, ?) ${once}`).bind(userId, day);
+      const playback = db.prepare(`${recordDay} VALUES (?, '${learningLanguage()}', ?) ${once}`).bind(userId, day);
       if (isYouTubeVideoId(videoId)) {
         await db.batch([playback, db.prepare(`
           UPDATE saved_videos SET first_played_at = ?
-          WHERE user_id = ? AND youtube_video_id = ? AND first_played_at IS NULL
+          WHERE user_id = ? AND language = '${languages[learningLanguage()].youglish}' AND youtube_video_id = ? AND first_played_at IS NULL
         `).bind(now, userId, videoId)]);
       } else {
         await playback.run();

@@ -3,11 +3,16 @@ import type { Phrase, PhraseStatus } from "./model";
 import type { PhraseEdit } from "./phrase-editor";
 import { tourEntry } from "./practice-tour";
 import { filterPracticePhrases } from "@/lib/practice-list";
+import { clientLanguage } from "@/lib/learning-language";
 import { normalizeVocabularyTarget } from "@/lib/vocabulary/contracts";
 import { translationKey, translationMatch } from "@/lib/vocabulary/card-match";
 import type { WorkspaceFilters } from "./use-workspace-filters";
 import type { WorkspaceData } from "./use-workspace-data";
 import { addPhrase, editPhrase } from "./phrase-commands";
+
+function vocabularyKey(text: string) {
+  return normalizeVocabularyTarget(text, clientLanguage());
+}
 
 type Options = {
   data: WorkspaceData;
@@ -51,8 +56,8 @@ export function usePhraseEditor({
       return;
     }
     if (!viewer) return;
-    const target = normalizeVocabularyTarget(text);
-    const saved = phrases.find(item => item.status !== "pick" && normalizeVocabularyTarget(item.text) === target);
+    const target = vocabularyKey(text);
+    const saved = phrases.find(item => item.status !== "pick" && vocabularyKey(item.text) === target);
     if (saved) {
       setEditor({ phrase: saved, adding: true });
       return;
@@ -61,8 +66,8 @@ export function usePhraseEditor({
   }
 
   async function saveCustom({ text, translation }: PhraseEdit) {
-    const target = normalizeVocabularyTarget(text);
-    const justRemoved = pending.find(phrase => normalizeVocabularyTarget(phrase.text) === target
+    const target = vocabularyKey(text);
+    const justRemoved = pending.find(phrase => vocabularyKey(phrase.text) === target
       && (!translation || translationMatch(translation, phrase.translation) === "saved"));
     if (justRemoved) {
       handleUndoRemoval(justRemoved);
@@ -137,10 +142,10 @@ export function usePhraseEditor({
     }
     const renamed = edit.text !== phrase.text;
     const personalCopy = renamed && phrase.sourceType !== "custom";
-    const target = normalizeVocabularyTarget(edit.text);
+    const target = vocabularyKey(edit.text);
     const key = translationKey(edit.translation);
     if (phrases.some(item => item.id !== phrase.id && item.status !== "pick"
-        && normalizeVocabularyTarget(item.text) === target && translationKey(item.translation) === key)) {
+        && vocabularyKey(item.text) === target && translationKey(item.translation) === key)) {
       throw new Error("practice.duplicate");
     }
 

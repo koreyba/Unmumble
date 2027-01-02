@@ -34,8 +34,8 @@ export function setupVideoFixtures() {
   });
 }
 
-export function get(subject = owner, etag = "") {
-  const request = new Request(endpoint, { headers: headers(subject) });
+export function get(subject = owner, etag = "", search = "") {
+  const request = new Request(endpoint + search, { headers: headers(subject) });
   if (etag) request.headers.set("if-none-match", etag);
   return GET(request);
 }

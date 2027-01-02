@@ -75,7 +75,7 @@ export async function beginTurn(
     const raced = await findTurn(db, userId, chatId, input.clientMessageId);
     if (!raced) {
       const chat = await db.prepare(`
-        SELECT ${hasActiveTurn} AS active FROM ai_chats WHERE ${isOwnedChat}
+        SELECT ${hasActiveTurn} AS active FROM ai_chats WHERE ${isOwnedChat()}
       `).bind(chatId, userId, timestamp).first<{ active: number }>();
       if (!chat) repositoryError("not_found", "Chat not found.");
       if (chat.active) repositoryError("turn_in_progress", "Another turn is already running.");

@@ -1,3 +1,4 @@
+import { clientLanguage, languages } from "@/lib/learning-language";
 import type { ReactNode } from "react";
 import { InterfaceLanguageSettings, useTranslate } from "@/app/components/interface-language";
 import { AppearanceSettings } from "@/app/components/appearance-settings";
@@ -42,7 +43,7 @@ export function SettingsLayout({ session, children }: Readonly<{ session: Accoun
               {children}
             </Card>
             <AppearanceSettings />
-            {session && <SpeechSettings accountId={session.id} key={session.id} />}
+            {session && languages[clientLanguage()].speech && <SpeechSettings accountId={session.id} key={session.id} />}
             {typeof window !== "undefined" && window.unmumbleReminders && !session?.id.startsWith("demo:") && (
               <Card interactive>
                 <a className="reminder-link" href="/settings?section=notifications">

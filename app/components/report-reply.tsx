@@ -1,5 +1,7 @@
 "use client";
 
+import { studyFetch } from "@/lib/learning-language";
+
 import { useState } from "react";
 import { useTranslate } from "./interface-language";
 import { Button } from "./ui";
@@ -10,7 +12,7 @@ export function ReportReply({ chatId, messageId }: Readonly<{ chatId: string; me
   async function report() {
     setState("sending");
     try {
-      const response = await fetch("/api/ai/reports", {
+      const response = await studyFetch("/api/ai/reports", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ chatId, messageId }),
       });

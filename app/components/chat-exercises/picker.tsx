@@ -1,3 +1,4 @@
+import { clientLanguage, languages } from "@/lib/learning-language";
 import { useContext, useState } from "react";
 import { AI_CHAT_MESSAGE_MAX_CHARACTERS } from "@/lib/ai-chat/contracts";
 import { templateIds } from "@/lib/ai-chat/exercise/templates/contract";
@@ -19,7 +20,7 @@ export function ExercisePicker({ hasExercise, draft, disabled, insert }: Readonl
   const speech = useSpeechModel();
   const choices = [
     ...(hasExercise ? ["revise" as const] : []), "suggest" as const,
-    ...(speech?.supported ? ["audio" as const] : []), ...templateIds,
+    ...(languages[clientLanguage()].speech && speech?.supported ? ["audio" as const] : []), ...templateIds,
   ];
   return (
     <>

@@ -1,3 +1,4 @@
+import { catalogEnabled, visiblePhraseSql } from "./visibility.ts";
 import { mapCatalogRows, type CatalogProjectionRow } from "../catalog/catalog-api.ts";
 import {
   scopedLegacyMeaningId,
@@ -54,6 +55,7 @@ export async function readPhraseDetail(
     ? Math.min(limit, VOCABULARY_LIMITS.readEntries)
     : VOCABULARY_LIMITS.readEntries;
 
+  const catalog = catalogEnabled();
   // Keep the Practice selection, counts and bounded page in one D1 snapshot.
   const row = await db.prepare(`
     SELECT p.id, p.text, p.source_type, progress.status,
@@ -62,11 +64,11 @@ export async function readPhraseDetail(
            ${activeOnly ? activeFields : practiceFields},
            ${practiceMeaningId} AS personal_id,
            ${selectionSnapshot} AS selection_snapshot,
-           analysis.kind AS analysis_kind, analysis.rank AS analysis_rank,
+           ${catalog ? `analysis.kind AS analysis_kind, analysis.rank AS analysis_rank,
            analysis.pattern AS analysis_pattern, analysis.ipa AS analysis_ipa,
            analysis.search_query AS analysis_search_query, analysis.alternate_query AS analysis_alternate_query,
            (SELECT json_group_array(json_array(mechanism, display_order))
-            FROM phrase_mechanisms WHERE phrase_id = p.id) AS mechanisms_json,
+            FROM phrase_mechanisms WHERE phrase_id = p.id)` : "NULL"} AS mechanisms_json,
            (SELECT COUNT(*) FROM phrase_examples
             WHERE user_id = progress.user_id AND phrase_id = p.id
               AND provider IN ('youglish', 'tatoeba') AND id <> '' AND external_id <> '' AND query <> '') AS example_count,
@@ -84,8 +86,8 @@ export async function readPhraseDetail(
     FROM phrases AS p
     JOIN phrase_progress AS progress ON progress.phrase_id = p.id AND progress.user_id = ?
     ${personalMeaningJoin}
-    LEFT JOIN catalog_phrase_analysis AS analysis ON analysis.phrase_id = p.id AND analysis.active = 1
-    WHERE p.id = ? AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+    ${catalog ? "LEFT JOIN catalog_phrase_analysis AS analysis ON analysis.phrase_id = p.id AND analysis.active = 1" : ""}
+    WHERE p.id = ? AND ${visiblePhraseSql("p", "progress.user_id")}
       AND progress.status IN ('to_learn', 'learning_now', 'learnt', 'learned')
   `).bind(
     ...(cursor ? [cursor.createdAt, cursor.meaningId] : []),
@@ -113,7 +115,7 @@ export async function readPhraseDetail(
     addedAt: row.added_at,
     updatedAt: row.updated_at,
     sourceType: row.source_type,
-    analysis: mapCatalogRows([row]).at(0)?.analysis ?? null,
+    analysis: catalog ? mapCatalogRows([row]).at(0)?.analysis ?? null : null,
     activeMeaningId: row.translation.trim() ? row.personal_id ?? legacyId : null,
     activeVersion,
     translation: row.translation,

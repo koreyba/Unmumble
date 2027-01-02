@@ -14,6 +14,7 @@ public final class UnmumblePlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "supportsDictation", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "request", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setStudy", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncSelection", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openLogin", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "exchange", returnType: CAPPluginReturnPromise)
@@ -21,6 +22,13 @@ public final class UnmumblePlugin: CAPPlugin, CAPBridgedPlugin {
     private let api = DeviceApi()
 
     @objc func supportsDictation(_ call: CAPPluginCall) { call.resolve() }
+
+    @objc func setStudy(_ call: CAPPluginCall) {
+        do {
+            try api.setStudy(call.getString("code") ?? "")
+            call.resolve()
+        } catch { call.reject("Could not save study language") }
+    }
 
     @objc func syncSelection(_ call: CAPPluginCall) {
         do {

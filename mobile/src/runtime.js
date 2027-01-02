@@ -4,6 +4,7 @@ import { LiveUpdate } from "@capawesome/capacitor-live-update";
 import { activateBundle, channel, scheme, stageUpdate } from "./updates.js";
 import { beginLogin, demoLogin, finishLogin } from "./auth.js";
 import { nativeFetch } from "./transport.js";
+import { storedLanguage } from "../../lib/learning-language.ts";
 import { installPullToRefresh } from "./pull-to-refresh.js";
 
 window.addEventListener("DOMContentLoaded", installPullToRefresh, { once: true });
@@ -20,6 +21,19 @@ async function checkUpdates(api) {
 
 if (Capacitor.isNativePlatform()) {
   const api = registerPlugin("Unmumble");
+  // An older shell may lack setStudy. Serialize changes so a late startup
+  // sync never overwrites an explicit selection on the first screen.
+  let pendingStudy = Promise.resolve();
+  window.unmumbleStudy = {
+    select(code) {
+      const change = pendingStudy.then(() => api.setStudy({ code })).catch(error => {
+        if (error?.code !== "UNIMPLEMENTED") throw error;
+      });
+      pendingStudy = change.catch(() => {});
+      return change;
+    },
+  };
+  if (!sessionStorage.getItem("updateChecked")) void window.unmumbleStudy.select(storedLanguage());
   // An OTA can update the composer before the app declares microphone access.
   window.unmumbleSupportsDictation = () => api.supportsDictation().then(() => true, () => false);
   if (location.pathname.replace(/\/$/, "") === "/settings" || location.pathname === "/integrations") {

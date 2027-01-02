@@ -1,3 +1,5 @@
+import { learningLanguage, withLearningLanguage } from "@/lib/learning-context";
+import { languages } from "@/lib/learning-language";
 import { registerAppResource, registerAppTool, RESOURCE_MIME_TYPE } from "@modelcontextprotocol/ext-apps/server";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
@@ -18,9 +20,10 @@ function mcpResult(outcome: ToolResult): CallToolResult {
 }
 
 export function registerTools(server: McpServer, tools: readonly AgentTool[]) {
+  const course = learningLanguage();
   for (const { name, description, annotations, inputSchema, mcpMeta, run } of tools) {
     const config = { description, annotations, inputSchema };
-    const call = async (input: Record<string, unknown>) => mcpResult(await run(input));
+    const call = (input: Record<string, unknown>) => withLearningLanguage(course, async () => mcpResult(await run(input)));
     if (mcpMeta) registerAppTool(server, name, { ...config, _meta: mcpMeta }, call);
     else server.registerTool(name, config, call);
   }
@@ -36,7 +39,9 @@ function registerTrainer(server: McpServer, origin: string) {
 export async function handleMcp(request: Request, db: D1Database, user: AuthenticatedUser, canUseExamples = false) {
   if (request.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
   const { origin } = new URL(request.url);
-  const server = new McpServer({ name: "unmumble", version: "1.0.0" });
+  const server = new McpServer({ name: "unmumble", version: "1.0.0" }, {
+    instructions: `Use these tools for the ${languages[learningLanguage()].name} vocabulary and practice only.`,
+  });
   registerTools(server, agentTools({ db, user, origin, canUseExamples }));
   registerTrainer(server, origin);
   const transport = new WebStandardStreamableHTTPServerTransport({

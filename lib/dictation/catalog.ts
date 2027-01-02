@@ -1,3 +1,5 @@
+import type { LearningLanguage } from "../learning-language.ts";
+
 // Languages reported by tinyasr_lang, including script and dialect variants.
 // The pinned revision also fixes the model format understood by the WASM runtime.
 export const revision = "c2e03f26442ab2e4b9e14c3919a85eede2f86d84";
@@ -93,14 +95,18 @@ export function nativeName(code: string) {
   return code.toUpperCase();
 }
 
-export function speechPlan(tag: string, mode: SpeechMode) {
-  const native = speechLanguage(tag) ?? "en";
-  const pack = packs.find(p => p.languages.includes(native) && p.languages.includes("en"))
+export function speechPlan(tag: string, mode: SpeechMode, target: LearningLanguage = "en") {
+  const native = speechLanguage(tag) ?? target;
+  // Prefer one shared pack; otherwise fetch only the two selected decoders.
+  const pack = packs.find(p => p.languages.includes(native) && p.languages.includes(target))
     ?? packs.find(p => p.languages.includes(native))!;
-  const english = pack.languages.includes("en") ? pack : packs.find(p => p.name === "en-ru-uk")!;
-  const auto = mode === "auto" && native !== "en";
-  const models = auto && pack !== english ? [pack, english] : [pack];
-  return { native, mode: auto ? "auto" : "native", models,
+  const auto = mode === "auto" && native !== target;
+  const models = [pack];
+  if (auto && !pack.languages.includes(target)) {
+    models.push(target === "en" ? packs.find(p => p.name === "en-ru-uk")!
+      : packs.find(p => p.languages.includes(target))!);
+  }
+  return { native, target, mode: auto ? "auto" : "native", models,
     files: [wasm, vad, ...(auto ? [lid] : []), ...models] };
 }
 

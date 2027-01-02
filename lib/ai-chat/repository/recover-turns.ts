@@ -1,3 +1,4 @@
+import { languageFilter } from "../../learning-context.ts";
 import { serializeAiChatTerminalTelemetry } from "../terminal-telemetry.ts";
 import { AI_CHAT_PENDING_LEASE_MS } from "./turn-lease.ts";
 
@@ -23,6 +24,9 @@ export function stalePendingTurnRecoveryStatements(
         WHERE chat_id = ? AND status = 'pending'
       )
         AND user_id = ? AND lease_expires_at <= ?
+        AND EXISTS (
+          SELECT 1 FROM ai_chats WHERE id = ai_chat_assistant_attempts.chat_id AND ${languageFilter("ai_chats")}
+        )
     `).bind(
       serializeAiChatTerminalTelemetry({ termination: "lease_expired" }),
       timestamp,
@@ -52,7 +56,7 @@ export function stalePendingTurnRecoveryStatements(
             AND active.status = 'pending'
         )
         AND EXISTS (
-          SELECT 1 FROM ai_chats WHERE ai_chats.id = ? AND ai_chats.user_id = ?
+          SELECT 1 FROM ai_chats WHERE ai_chats.id = ? AND ai_chats.user_id = ? AND ${languageFilter("ai_chats")}
         )
     `).bind(timestamp, chatId, staleBefore, chatId, userId),
   ];
@@ -68,7 +72,7 @@ export async function recoverStalePendingTurns(
     db.prepare(`
       UPDATE ai_chats
       SET updated_at = ?
-      WHERE id = ? AND user_id = ?
+      WHERE id = ? AND user_id = ? AND ${languageFilter("ai_chats")}
         AND EXISTS (
           SELECT 1
           FROM ai_chat_messages

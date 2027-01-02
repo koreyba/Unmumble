@@ -1,3 +1,4 @@
+import { studyFetch } from "@/lib/learning-language";
 import { REVIEW_ACCOUNT_HEADER } from "@/lib/vocabulary/review-request";
 import { parseTimeZone } from "@/lib/vocabulary/page-filters";
 
@@ -30,7 +31,7 @@ export async function requestPracticeJson<T>(
   init: RequestInit | undefined,
   fallbackError: string,
 ): Promise<T> {
-  const response = await fetch(url, init);
+  const response = await studyFetch(url, init);
   const data = await response.json().catch(() => null) as (T & { error?: string; code?: string }) | null;
   if (!response.ok || !data) {
     const message = data?.code === "plan_required" ? "billing.studyLocked"

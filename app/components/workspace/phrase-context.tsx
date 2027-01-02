@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ChevronRightIcon } from "@/app/components/ui";
 
@@ -38,7 +39,7 @@ export function PhraseContext({ context, text }: Readonly<{ context: string; tex
 
   const line = <span ref={lineRef} className="phrase-context__line">{highlightPhrase(context, text)}</span>;
   return (
-    <div className="phrase-row__context" ref={container} lang="en">
+    <div className="phrase-row__context" ref={container} lang={clientLanguage()}>
       {clipped ? (
         <button type="button" aria-expanded={expanded} aria-label={context} onClick={() => setExpanded(!expanded)}>
           {line}

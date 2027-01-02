@@ -1,3 +1,5 @@
+import { languageKey, studyFetch } from "./learning-language.ts";
+
 // The standalone trainer writes the same envelope. Only a random reference
 // crosses the login redirect. The selected text stays in this tab.
 export type SaveDestination = "/practice" | "/videos";
@@ -9,7 +11,7 @@ export type PendingSave = {
   example?: Record<string, unknown>;
 };
 
-const key = "unmumble.pendingSave";
+const key = languageKey("unmumble.pendingSave");
 
 export function storePendingSave(selection: Omit<PendingSave, "expires">) {
   const item: PendingSave = { ...selection, expires: Date.now() + 10 * 60_000 };
@@ -70,7 +72,7 @@ async function post(accountFetch: typeof fetch, path: string, payload: unknown) 
 }
 
 /** Called only after session discovery, before loading the account's lists. */
-export async function finishPendingSave(item: PendingSave, accountFetch = fetch) {
+export async function finishPendingSave(item: PendingSave, accountFetch = studyFetch) {
   if (item.destination === "/videos") {
     await post(accountFetch, "/api/videos", item.payload);
     return {};

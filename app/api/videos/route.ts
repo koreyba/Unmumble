@@ -1,11 +1,17 @@
 import { getD1 } from "@/db";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
+import { learningLanguage } from "@/lib/learning-context";
+import { languages } from "@/lib/learning-language";
 import { normalizeStoredVideoProgress, readVideoProgressInput } from "@/lib/video-history";
 import { parseVideoTime } from "@/lib/video-time";
+import { visiblePhraseSql } from "@/lib/vocabulary/visibility";
 import { isYouTubeVideoId } from "@/lib/youtube-player";
 
 export const dynamic = "force-dynamic";
 const MAX_BODY_LENGTH = 16_384;
+const videoColumns = `id, youtube_video_id, origin_phrase_id, origin_query, restore_query,
+  restore_anchor_seconds, origin_caption, language, accent, resume_seconds, resume_caption_id,
+  resume_caption_text, progress_updated_at, created_at, updated_at`;
 
 type SavedVideoRow = {
   id: string;
@@ -59,7 +65,7 @@ function json(value: unknown, init: ResponseInit = {}) {
 
 // An origin can be cleared by a foreign key without changing the saved video's timestamp.
 async function videoListEtag(subject: string, body: string) {
-  const bytes = new TextEncoder().encode(`${JSON.stringify(subject)}\n${body}`);
+  const bytes = new TextEncoder().encode(`${JSON.stringify([subject, learningLanguage()])}\n${body}`);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const hash = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
   return `W/"videos-${hash}"`;
@@ -70,15 +76,21 @@ export async function GET(request: Request) {
   if (!user) return unauthorizedResponse();
 
   try {
-    const result = await getD1().prepare(`
-      SELECT id, youtube_video_id, origin_phrase_id, origin_query, restore_query, restore_anchor_seconds,
-        origin_caption, language, accent,
-        resume_seconds, resume_caption_id, resume_caption_text, progress_updated_at, created_at, updated_at
+    // Trainer only needs membership to disable Save. Avoid sending up to 200
+    // transcripts and resume positions on every open of a phrase.
+    const idsOnly = new URL(request.url).searchParams.get("fields") === "id";
+    const query = getD1().prepare(`
+      SELECT ${idsOnly ? "youtube_video_id" : videoColumns}
       FROM saved_videos
-      WHERE user_id = ? AND restore_query <> '' AND restore_anchor_seconds >= 0
+      WHERE user_id = ? AND language = ? AND restore_query <> '' AND restore_anchor_seconds >= 0
       ORDER BY updated_at DESC, id ASC
       LIMIT 200
-    `).bind(user.subject).all<SavedVideoRow>();
+    `).bind(user.subject, languages[learningLanguage()].youglish);
+    if (idsOnly) {
+      const result = await query.all<Pick<SavedVideoRow, "youtube_video_id">>();
+      return json({ videos: result.results.map(row => ({ videoId: row.youtube_video_id })) });
+    }
+    const result = await query.all<SavedVideoRow>();
     const body = JSON.stringify({ videos: result.results.map(publicVideo) });
     const etag = await videoListEtag(user.subject, body);
     const cacheHeaders: Record<string, string> = {
@@ -122,11 +134,13 @@ export async function POST(request: Request) {
     const restoreQuery = cleanText(payload.restoreQuery, 240);
     const restoreAnchorTime = parseVideoTime(payload.restoreAnchorTime);
     const originCaption = cleanText(payload.originCaption, 1_000);
-    const language = cleanText(payload.language, 20).toLocaleLowerCase("en") || "english";
+    const study = learningLanguage();
+    const language = languages[study].youglish;
+    const requestedLanguage = cleanText(payload.language, 20).toLocaleLowerCase("en");
     const accent = cleanText(payload.accent, 20).toLocaleLowerCase("en");
     const progressResult = readVideoProgressInput(payload.progress);
-    const validLanguage = language === "english";
-    const validAccent = !accent || accent === "us" || accent === "uk";
+    const validLanguage = !requestedLanguage || requestedLanguage === language;
+    const validAccent = !accent || (study === "en" && (accent === "us" || accent === "uk"));
     if (!isYouTubeVideoId(videoId) || !originQuery || !restoreQuery || restoreAnchorTime === null) {
       return json({ error: "A valid YouTube video, display query, restore query, and restore anchor are required." }, { status: 400 });
     }
@@ -138,33 +152,23 @@ export async function POST(request: Request) {
     }
 
     const db = getD1();
-    let visiblePhraseId: string | null = null;
-    if (originPhraseId) {
-      const phrase = await db.prepare(`
-        SELECT p.id
-        FROM phrases AS p
-        WHERE p.id = ? AND (p.source_type = 'preset' OR p.owner_id = ?)
-      `).bind(originPhraseId, user.subject).first<{ id: string }>();
-      if (!phrase) return json({ error: "Origin phrase not found." }, { status: 404 });
-      visiblePhraseId = phrase.id;
-    }
-
-    const existing = await db.prepare(`
-      SELECT id
-      FROM saved_videos
-      WHERE user_id = ? AND youtube_video_id = ?
-    `).bind(user.subject, videoId).first<{ id: string }>();
     const now = new Date().toISOString();
     const progress = progressResult.value;
     const progressProvided = progress !== null;
-    const id = existing?.id || "video-" + crypto.randomUUID();
-    await db.prepare(`
+    // Validate the optional phrase and return the canonical row in the same statement.
+    // On conflict the original id survives, even when two clients save at once.
+    const id = "video-" + crypto.randomUUID();
+    const row = await db.prepare(`
       INSERT INTO saved_videos
         (id, user_id, youtube_video_id, origin_phrase_id, origin_query, restore_query, restore_anchor_seconds,
           origin_caption, language, accent,
           resume_seconds, resume_caption_id, resume_caption_text, progress_updated_at, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(user_id, youtube_video_id) DO UPDATE SET
+      SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+      WHERE ?4 IS NULL OR EXISTS (
+        SELECT 1 FROM phrases AS p
+        WHERE p.id = ?4 AND ${visiblePhraseSql()}
+      )
+      ON CONFLICT(user_id, language, youtube_video_id) DO UPDATE SET
         origin_phrase_id = CASE
           WHEN excluded.origin_phrase_id IS NOT NULL THEN excluded.origin_phrase_id
           ELSE saved_videos.origin_phrase_id
@@ -179,7 +183,6 @@ export async function POST(request: Request) {
           WHEN excluded.origin_caption <> '' THEN excluded.origin_caption
           ELSE saved_videos.origin_caption
         END,
-        language = excluded.language,
         accent = excluded.accent,
         resume_seconds = CASE
           WHEN excluded.progress_updated_at IS NOT NULL THEN excluded.resume_seconds
@@ -198,11 +201,12 @@ export async function POST(request: Request) {
           ELSE saved_videos.progress_updated_at
         END,
         updated_at = excluded.updated_at
+      RETURNING ${videoColumns}
     `).bind(
       id,
       user.subject,
       videoId,
-      visiblePhraseId,
+      originPhraseId || null,
       originQuery,
       restoreQuery,
       restoreAnchorTime,
@@ -215,17 +219,11 @@ export async function POST(request: Request) {
       progressProvided ? now : null,
       now,
       now,
-    ).run();
-
-    const row = await db.prepare(`
-      SELECT id, youtube_video_id, origin_phrase_id, origin_query, restore_query, restore_anchor_seconds,
-        origin_caption, language, accent,
-        resume_seconds, resume_caption_id, resume_caption_text, progress_updated_at, created_at, updated_at
-      FROM saved_videos
-      WHERE user_id = ? AND youtube_video_id = ?
-    `).bind(user.subject, videoId).first<SavedVideoRow>();
-    if (!row) throw new Error("saved video missing after upsert");
-    return json({ video: publicVideo(row), created: !existing }, { status: existing ? 200 : 201 });
+      user.subject,
+    ).first<SavedVideoRow>();
+    if (!row) return json({ error: "Origin phrase not found." }, { status: 404 });
+    const created = row.id === id;
+    return json({ video: publicVideo(row), created }, { status: created ? 201 : 200 });
   } catch (error) {
     console.error("Videos POST failed:", error instanceof Error ? error.message : "unknown error");
     return json({ error: "Could not save the video." }, { status: 500 });
@@ -241,8 +239,8 @@ export async function DELETE(request: Request) {
     if (!id) return json({ error: "Saved video is required." }, { status: 400 });
     const result = await getD1().prepare(`
       DELETE FROM saved_videos
-      WHERE id = ? AND user_id = ?
-    `).bind(id, user.subject).run();
+      WHERE id = ? AND user_id = ? AND language = ?
+    `).bind(id, user.subject, languages[learningLanguage()].youglish).run();
     if (!result.meta.changes) return json({ error: "Saved video not found." }, { status: 404 });
     return json({ deleted: true });
   } catch (error) {

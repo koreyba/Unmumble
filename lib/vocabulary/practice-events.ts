@@ -1,3 +1,4 @@
+import { visiblePhraseSql } from "./visibility.ts";
 import type { PracticeRating, PracticeEventRow } from "./fsrs-engine.ts";
 
 export const MAX_CONCURRENCY_RETRIES = 2;
@@ -7,12 +8,12 @@ export function eventSnapshot(events: readonly PracticeEventRow[]): string {
   return JSON.stringify(events.map(event => [event.id, event.rating, event.error_context, event.practiced_at]));
 }
 
-export const ACTIVE_PHRASE_EXISTS_SQL = `
+export const activePhraseExistsSql = () => `
   SELECT 1 FROM phrase_progress AS progress
   JOIN phrases AS p ON p.id = progress.phrase_id
   WHERE progress.user_id = ? AND progress.phrase_id = ?
     AND progress.status IN (${ACTIVE_STATUS_SQL})
-    AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+    AND ${visiblePhraseSql("p", "progress.user_id")}
 `;
 
 export const EVENT_SNAPSHOT_SQL = `
@@ -68,7 +69,7 @@ export function updateEventStatement(
     UPDATE phrase_practice_events
     SET rating = ?, error_context = ?
     WHERE id = ? AND user_id = ? AND phrase_id = ?
-      AND EXISTS (${ACTIVE_PHRASE_EXISTS_SQL})
+      AND EXISTS (${activePhraseExistsSql()})
       AND ${EVENT_SNAPSHOT_SQL} = ?
   `).bind(rating, errorContext, eventId, userId, phraseId, userId, phraseId, userId, phraseId, snapshot);
 }

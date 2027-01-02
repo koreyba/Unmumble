@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { clientLanguage, languages } from "@/lib/learning-language";
 import { createEnglishUtterance, englishVoice, getSynth } from "@/public/english-speech";
 import type { Phrase } from "./model";
 
@@ -6,7 +7,7 @@ export type SpeakablePhrase = Pick<Phrase, "id" | "text">;
 
 /** One utterance for the entire list, including virtualized rows. */
 export function usePhraseSpeech(list: string, onPlayback?: (phraseId: string) => void) {
-  const [synth] = useState(getSynth);
+  const [synth] = useState(() => languages[clientLanguage()].speech ? getSynth() : null);
   const active = useRef<SpeechSynthesisUtterance | null>(null);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);

@@ -1,3 +1,4 @@
+import { clientLanguage, languages } from "@/lib/learning-language";
 import { useTranslate } from "@/app/components/interface-language";
 import { Button, ButtonLink, ChevronRightIcon, EmptyState } from "@/app/components/ui";
 import { practiceTabs, type PhraseStatus } from "./model";
@@ -14,7 +15,9 @@ export function PracticeEmpty({
   onTabChange: (tab: PhraseStatus) => void;
 }>) {
   const t = useTranslate();
+  const catalog = languages[clientLanguage()].catalog;
   if (!hasPhrases && !filtered) {
+    if (!catalog) return <EmptyState className="practice-start" title={t("practice.first")} description={t("practice.firstCustom")} />;
     return (
       <EmptyState
         className="practice-start"
@@ -40,9 +43,9 @@ export function PracticeEmpty({
     );
   }
 
-  const browse = <ButtonLink native href="/library" variant="soft">{t("home.browse")}</ButtonLink>;
+  const browse = catalog && <ButtonLink native href="/library" variant="soft">{t("home.browse")}</ButtonLink>;
   if (active === "to_learn") {
-    return <EmptyState title={t("practice.add")} description={t("practice.typeHint")} action={browse} />;
+    return <EmptyState title={t("practice.add")} description={t(catalog ? "practice.typeHint" : "practice.firstCustom")} action={browse} />;
   }
 
   if (active === "learning_now") {

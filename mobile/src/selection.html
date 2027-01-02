@@ -26,6 +26,7 @@
       display: flex; flex-direction: column; min-height: 100vh;
     }
     header { display: flex; align-items: center }
+    #study { font-size: 13px; font-weight: 650; color: var(--quiet); margin-inline: 5px }
     img { display: block; width: min(150px, 52vw); height: auto; margin-right: auto }
     [data-theme=dark] .light, [data-theme=light] .dark { display: none }
     svg { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
@@ -69,6 +70,7 @@
   <header>
     <img class="light" alt="Unmumble" src="LOGO_LIGHT" width="1845" height="505">
     <img class="dark" alt="Unmumble" src="LOGO_DARK" width="1845" height="505">
+    <span id="study"></span>
     <button id="theme" aria-label="Switch to dark theme">
       <svg class="light" width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 13A9 9 0 0 1 11 3.2 9 9 0 1 0 20.8 13Z"/></svg>
       <svg class="dark" width="34" height="34" viewBox="0 0 24 24" aria-hidden="true">

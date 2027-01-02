@@ -1,3 +1,4 @@
+import type { LearningLanguage } from "../../lib/learning-language.ts";
 export type ViewPageProps = {
   searchParams: Promise<{ view?: string }>;
 };
@@ -8,6 +9,6 @@ export function isFocusView(view?: string) {
 }
 
 /** A deliberate Listen action, distinct from simply loading a shared trainer URL. */
-export function listenHref(phrase: string) {
-  return `/trainer?phrase=${encodeURIComponent(phrase)}&play=1`;
+export function listenHref(phrase: string, language: LearningLanguage = "en") {
+  return `/trainer?phrase=${encodeURIComponent(phrase)}&play=1&study=${language}`;
 }

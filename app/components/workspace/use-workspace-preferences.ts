@@ -1,11 +1,12 @@
+import { languageKey } from "@/lib/learning-language";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { catalogSortOptions, practiceSortOptions, practiceTabs, type PhraseSort, type PhraseStatus, type Surface } from "./model";
 import { readMigratedStorage, writeMigratedStorage } from "@/lib/browser-storage";
 import { isPracticeTimeBucket, type PracticeTimeBucket } from "@/lib/practice-time-groups";
 
 const PHRASE_SORT_STORAGE_KEY = "unmumble-library-sort-v1";
-const PRACTICE_TAB_STORAGE_KEY = "unmumble-practice-tab-v1";
-const PRACTICE_COLLAPSED_STORAGE_KEY = "unmumble-practice-collapsed-buckets-v1";
+const PRACTICE_TAB_STORAGE_KEY = languageKey("unmumble-practice-tab-v1");
+const PRACTICE_COLLAPSED_STORAGE_KEY = languageKey("unmumble-practice-collapsed-buckets-v1");
 const LEGACY_PHRASE_SORT_STORAGE_KEYS = ["listen-to-learn-library-sort-v1"] as const;
 
 type CollapsedGroups = Partial<Record<PhraseStatus, PracticeTimeBucket[]>>;

@@ -1,3 +1,4 @@
+import { catalogEnabled, visiblePhraseSql, vocabularyKey } from "./visibility.ts";
 import {
   isVocabularyCategoryFilter, isVocabularyStoredTimestamp, normalizeVocabularyMeaning,
   VOCABULARY_LIMITS, type VocabularyCategoryFilter, type VocabularyPage, type VocabularyPageCursor,
@@ -82,7 +83,7 @@ export async function listPage(
     JOIN phrases ON phrases.id = progress.phrase_id
     WHERE progress.user_id = ?
       AND progress.status IN (${statusPlaceholders})
-      AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+      AND ${visiblePhraseSql("phrases")}
       ${filter.where}
       ${cursorPredicate}
     ORDER BY julianday(${orderDate}) ${filter.direction}, phrases.id ${filter.direction}
@@ -125,6 +126,8 @@ export async function searchPage(db: D1Database, userId: string, input: PageFilt
   if (!query) return { entries: [], hasMore: false, nextCursor: null };
   const statuses = statusesForCategory(category);
   const normalizedQuery = normalizeVocabularyMeaning(query);
+  const textKey = vocabularyKey(query);
+  const matchCatalog = input.practice && catalogEnabled();
   const limit = boundedLimit(input.limit ?? 10, 10);
   const filter = pageFilterSql(input);
   const orderDate = input.sort ? "updated_at" : "added_at";
@@ -138,7 +141,7 @@ export async function searchPage(db: D1Database, userId: string, input: PageFilt
     WITH matches AS (
       SELECT ${allSavedFields},
         CASE
-          WHEN phrases.text = ? COLLATE NOCASE THEN 0
+          WHEN phrases.text_key = ? THEN 0
           WHEN phrases.translation = ? COLLATE NOCASE THEN 1
           WHEN EXISTS (
             SELECT 1 FROM phrase_meanings AS exact_meanings
@@ -152,16 +155,17 @@ export async function searchPage(db: D1Database, userId: string, input: PageFilt
       JOIN phrases ON phrases.id = progress.phrase_id
       WHERE progress.user_id = ?
         AND progress.status IN (${statuses.map(() => "?").join(", ")})
-        AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+        AND ${visiblePhraseSql("phrases")}
         ${filter.where}
         AND (
           ${input.practice ? `instr(lower(phrases.context), lower(?)) > 0
           OR instr(lower(phrases.pattern), lower(?)) > 0 OR instr(lower(phrases.ipa), lower(?)) > 0
-          OR EXISTS (
+          OR` : ""}
+          ${matchCatalog ? `EXISTS (
             SELECT 1 FROM catalog_phrase_analysis a WHERE a.phrase_id = phrases.id AND a.active = 1
               AND (instr(lower(a.pattern), lower(?)) > 0 OR instr(lower(a.ipa), lower(?)) > 0)
           ) OR` : ""}
-          instr(lower(phrases.text), lower(?)) > 0
+          instr(phrases.text_key, ?) > 0
           OR instr(lower(phrases.translation), lower(?)) > 0
           OR EXISTS (
             SELECT 1 FROM phrase_meanings AS matching_meanings
@@ -180,10 +184,11 @@ export async function searchPage(db: D1Database, userId: string, input: PageFilt
     ORDER BY match_rank, julianday(${orderDate}) ${filter.direction}, phrase_id ${filter.direction}
     LIMIT ?
   `).bind(
-    query, query, normalizedQuery,
+    textKey, query, normalizedQuery,
     userId, ...statuses, userId, ...filter.values,
-    ...(input.practice ? [query, query, query, query, query] : []),
-    query, query, query, normalizedQuery,
+    ...(input.practice ? [query, query, query] : []),
+    ...(matchCatalog ? [query, query] : []),
+    textKey, query, query, normalizedQuery,
     ...(input.practice ? [query] : []),
     ...(cursor ? [cursor.rank, cursor.rank, input.sort ? cursor.updatedAt : cursor.addedAt, cursor.phraseId] : []),
     limit + 1,

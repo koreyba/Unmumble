@@ -168,7 +168,7 @@ test("a native language rejected by the translator stays available for speech an
 test("DeepL translation uses the saved native language and keeps the key on the server", async (t) => {
   const database = fixture(t);
   database.prepare("UPDATE users SET native_language = 'uk' WHERE id = 'user-a'").run();
-  const { translateEnglishToNativeLanguage } = await compile("lib/deepl.ts");
+  const { translateToNativeLanguage } = await compile("lib/deepl.ts");
   const originalFetch = globalThis.fetch;
   let request;
   globalThis.fetch = async (url, options) => {
@@ -176,7 +176,7 @@ test("DeepL translation uses the saved native language and keeps the key on the 
     return Response.json({ translations: [{ text: "привіт" }] });
   };
   try {
-    assert.deepEqual(await translateEnglishToNativeLanguage(["hello"], "", { request: new Request("http://local.test") }), ["привіт"]);
+    assert.deepEqual(await translateToNativeLanguage(["hello"], "", { request: new Request("http://local.test") }), ["привіт"]);
     assert.equal(request.url, "https://api-free.deepl.com/v2/translate");
     assert.equal(request.options.headers.Authorization, "DeepL-Auth-Key shared-test-key:fx");
     assert.deepEqual(JSON.parse(request.options.body), { text: ["hello"], source_lang: "EN", target_lang: "uk" });

@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import { useTranslate } from "@/app/components/interface-language";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { CancelDownloadIcon, MicrophoneIcon, SendIcon, StopIcon, CloseIcon } from "@/app/components/ai-chat-icons";
@@ -30,8 +31,9 @@ export function useComposerVoice({
 }: Options) {
   const t = useTranslate();
   const { mode: preferredMode, choose } = useSpeechMode();
-  const native = dictationLanguage && (speechLanguage(dictationLanguage) ?? "en");
-  const mode = native === "en" ? "native" : preferredMode;
+  const target = clientLanguage();
+  const native = dictationLanguage && (speechLanguage(dictationLanguage) ?? target);
+  const mode = native === target ? "native" : preferredMode;
   const tiny = dictationProvider === "TinyASR";
   const limit = tiny ? LOCAL_MAX_SECONDS : MAX_SECONDS;
   const voice = useDictation(
@@ -87,7 +89,7 @@ export function useComposerVoice({
   );
   const microphone = voice.available && !dictating && (
     <>
-      {tiny && dictationLanguage && native !== "en" && (
+      {tiny && dictationLanguage && native !== target && (
         <DictationLanguage native={dictationLanguage} mode={mode} choose={choose} disabled={waitingForModel} />
       )}
       <IconButton
@@ -118,7 +120,7 @@ export function useComposerVoice({
             <strong>{t("chat.recording")}</strong>{" "}
             <time aria-live="off">{recordingTime(voice.seconds)} / {recordingTime(limit)}</time>
             {tiny ? (
-              <small>{mode === "auto" && t("chat.voiceAuto") + " · "}{voice.language.toUpperCase() || (dictationLanguage?.toUpperCase() + " + EN")}</small>
+              <small>{mode === "auto" && t("chat.voiceAuto") + " · "}{voice.language.toUpperCase() || (dictationLanguage?.toUpperCase() + " + " + target.toUpperCase())}</small>
             ) : <small>{t("chat.audioDestination", { provider: dictationProvider ?? "" })}</small>}
           </>
         ) : t(pendingLabel)}

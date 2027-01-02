@@ -1,3 +1,4 @@
+import { languageFilter } from "../learning-context.ts";
 import { visiblePhrase, type MeaningRow } from "./saved-meanings.ts";
 import {
   VOCABULARY_LEGACY_MEANING_ID,
@@ -127,7 +128,7 @@ export function createVocabularyPracticeReader(
         SELECT items.*, items.rowid AS item_rowid
         FROM ai_chat_practice_items AS items
         JOIN ai_chats AS chats ON chats.id = items.chat_id
-        WHERE items.chat_id = ? AND chats.user_id = ?
+        WHERE items.chat_id = ? AND chats.user_id = ? AND ${languageFilter("chats")}
       ),
       ranked_meanings AS (
         SELECT

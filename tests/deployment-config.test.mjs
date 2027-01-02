@@ -70,6 +70,7 @@ test("branch previews apply preview D1 migrations before uploading a version", (
       encoding: "utf8",
       env: {
         ...process.env,
+        WORKERS_CI_BRANCH: "feature/regular-preview",
         WRANGLER_BIN: new URL(
           "fixtures/capture-args.mjs",
           import.meta.url,
@@ -93,6 +94,26 @@ test("branch previews apply preview D1 migrations before uploading a version", (
   assert.match(invocations[1][3], /wrangler\.preview\.jsonc$/);
 });
 
+test("language preview migrates only its isolated DB and binds it to the uploaded version", () => {
+  const result = spawnSync(process.execPath, ["scripts/deploy-worker.mjs", "branch-preview"], {
+    cwd: new URL("..", import.meta.url), encoding: "utf8",
+    env: {
+      ...process.env, WORKERS_CI_BRANCH: "feat/learning-languages",
+      WRANGLER_BIN: new URL("fixtures/capture-preview.mjs", import.meta.url).pathname,
+    },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const [migrate, upload] = result.stdout.trim().split("\n").map(line => JSON.parse(line));
+  assert.deepEqual(migrate.args.slice(0, 4), ["d1", "migrations", "apply", "unmumble-pr-learning-languages"]);
+  assert.deepEqual(upload.args.slice(0, 2), ["versions", "upload"]);
+  assert.deepEqual(migrate.db, upload.db);
+  assert.equal(upload.db.database_name, "unmumble-pr-learning-languages");
+  assert.ok(upload.db.database_id);
+  for (const other of [previewConfig, productionConfig]) {
+    assert.notEqual(upload.db.database_id, other.d1_databases[0].database_id);
+  }
+});
+
 test("named preview deploys apply preview D1 migrations before promotion", () => {
   const result = spawnSync(
     process.execPath,
@@ -102,6 +123,7 @@ test("named preview deploys apply preview D1 migrations before promotion", () =>
       encoding: "utf8",
       env: {
         ...process.env,
+        WORKERS_CI_BRANCH: "feature/regular-preview",
         WRANGLER_BIN: new URL(
           "fixtures/capture-args.mjs",
           import.meta.url,
@@ -130,6 +152,7 @@ test("a failed preview migration blocks the version upload", () => {
       encoding: "utf8",
       env: {
         ...process.env,
+        WORKERS_CI_BRANCH: "feature/regular-preview",
         WRANGLER_BIN: new URL(
           "fixtures/fail-preview-migration.mjs",
           import.meta.url,

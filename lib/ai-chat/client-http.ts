@@ -1,3 +1,4 @@
+import { studyFetch } from "../learning-language.ts";
 import type { AiChatClientDetail, AiChatClientSummary, AiChatUiMetadata } from "./client.ts";
 
 type ApiError = { error?: string | { code?: string } };
@@ -59,7 +60,7 @@ export async function requestAiChatJson<T>(
   input: RequestInfo | URL,
   init?: RequestInit,
 ): Promise<T> {
-  const response = await fetch(input, {
+  const response = await studyFetch(input, {
     cache: "no-store",
     credentials: "same-origin",
     ...init,

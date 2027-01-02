@@ -1,3 +1,4 @@
+import { clientLanguage, languages } from "@/lib/learning-language";
 import { useTranslate } from "@/app/components/interface-language";
 import { PracticePhraseGrid } from "@/app/components/practice-phrase-grid";
 import { ButtonLink, ChipButton, CloseIcon, EmptyState, ListSkeleton } from "@/app/components/ui";
@@ -42,7 +43,7 @@ export function PracticeView({
   } = filters;
   const { drag } = gestures;
   const { captureFlipSnapshot, pulseTabId, pulseBucketId } = motion;
-  const filterButton = <WorkspaceFilterButton filters={filters} />;
+  const filterButton = languages[clientLanguage()].catalog && <WorkspaceFilterButton filters={filters} />;
   const practiceSortButton = focus && surface === "practice" ? (
     <FocusSortButton
       onClick={() => {
@@ -117,7 +118,7 @@ export function PracticeView({
             />
           ) : visible.length === 0 ? (
             <EmptyState
-              action={!anyPhrases ? (
+              action={!anyPhrases && languages[clientLanguage()].catalog ? (
                 <ButtonLink href="/library" variant="primary">{t("library.browse")}</ButtonLink>
               ) : undefined}
               description={activeTab === "learning_now"

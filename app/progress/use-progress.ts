@@ -1,3 +1,4 @@
+import { languageKey, studyFetch } from "@/lib/learning-language";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getBrowserTimeZone } from "@/app/components/workspace/practice-memory-client";
 import { readAccountSession } from "@/lib/client-session";
@@ -10,7 +11,7 @@ type Snapshot = ProgressResponse & { accountId: string; feedback?: Feedback };
 
 // Keep only a timestamp in this tab. The server remains the source of truth
 // when a learner follows a native link before their save has settled.
-const PENDING = "unmumble.progressPending";
+const PENDING = languageKey("unmumble.progressPending");
 function pendingWrite(stamp?: string) {
   try {
     if (stamp) sessionStorage.setItem(PENDING, stamp);
@@ -28,7 +29,7 @@ class SessionChanged extends Error {}
 
 async function requestProgress(accountId: string, signal: AbortSignal, change?: Change | { claim: true }): Promise<Snapshot> {
   const zone = encodeURIComponent(getBrowserTimeZone() ?? "UTC");
-  const response = await fetch(`/api/progress?timeZone=${zone}&milestones=2`, {
+  const response = await studyFetch(`/api/progress?timeZone=${zone}&milestones=2`, {
     cache: "no-store", signal,
     ...(change && {
       method: "POST",

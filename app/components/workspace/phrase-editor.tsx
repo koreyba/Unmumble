@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { BottomSheet, Button, Field, TextArea } from "@/app/components/ui";
@@ -54,7 +55,7 @@ export function PhraseEditor({ phrase, adding = false, renderTranslationGuide, o
       open
       onClose={() => { if (!saving) onClose(); }}
       title={t(adding ? "phrase.addTranslation" : "phrase.edit")}
-      subtitle={adding ? <span lang="en">{phrase.text}</span> : undefined}
+      subtitle={adding ? <span lang={clientLanguage()}>{phrase.text}</span> : undefined}
     >
       <form
         className="phrase-editor"
@@ -71,7 +72,7 @@ export function PhraseEditor({ phrase, adding = false, renderTranslationGuide, o
           <Field htmlFor="edit-text" label={t("practice.phrase")}
             hint={renamed && phrase.sourceType !== "custom" ? t("phrase.personalCopy") : undefined}>
             <TextArea
-              id="edit-text" lang="en" rows={1} required readOnly={saving || Boolean(renderTranslationGuide)}
+              id="edit-text" lang={clientLanguage()} rows={1} required readOnly={saving || Boolean(renderTranslationGuide)}
               maxLength={VOCABULARY_LIMITS.entryTextCharacters}
               onChange={(event) => setText(event.target.value)} value={text}
             />

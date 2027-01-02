@@ -1,3 +1,4 @@
+import { clientLanguage, languages, studyFetch } from "../learning-language.ts";
 import { readMigratedStorage, writeMigratedStorage } from "../browser-storage.ts";
 import { legacyYoutubeProgressStorageKeys, youtubeProgressStorageKey } from "../client-session.ts";
 import { MAX_PROGRESS_VIDEOS, type YouTubeProgressEntry } from "../youtube-progress.ts";
@@ -19,7 +20,7 @@ type ProgressSync = {
 };
 
 async function send(snapshot: Snapshot, { keepalive }: Flush) {
-  const response = await fetch("/api/videos", {
+  const response = await studyFetch("/api/videos", {
     method: "POST",
     headers: { "Content-Type": "application/json; charset=utf-8" },
     body: JSON.stringify({ ...snapshot.origin, progress: snapshot.progress }),
@@ -69,7 +70,7 @@ export function createVideoProgress(account: string, sync?: ProgressSync, onErro
         origin: {
           videoId: video.videoId, originPhraseId: video.originPhraseId, originQuery: video.originalQuery,
           restoreQuery: video.restoreQuery, restoreAnchorTime: video.restoreAnchorTime,
-          originCaption: video.originCaption, language: video.language || "english", accent: video.accent || "",
+          originCaption: video.originCaption, language: video.language || languages[clientLanguage()].youglish, accent: video.accent || "",
         },
         progress,
       });

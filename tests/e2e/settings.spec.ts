@@ -67,7 +67,8 @@ test("language controls stay together and the account and guides remain reachabl
   const appearance = page.getByRole("region", { name: "Appearance" });
   const account = page.getByRole("region", { name: "Account", exact: true });
   const tools = page.getByRole("region", { name: "Apps & guides" });
-  await expect(language.getByRole("combobox")).toHaveCount(2);
+  await expect(language.getByRole("combobox")).toHaveCount(3);
+  await expect(language.getByRole("combobox", { name: "Learning language" })).toHaveValue("en");
   await expect(language.getByText("Saved translations keep their current language.")).toBeVisible();
   await expect(language.getByText("Connect a personal key")).toBeVisible();
   await expect(appearance.getByRole("button", { pressed: true })).toHaveText("System");

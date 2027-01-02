@@ -49,6 +49,15 @@ public class UnmumblePlugin extends Plugin {
 
     @PluginMethod public void supportsDictation(PluginCall call) { call.resolve(); }
 
+    @PluginMethod public void setStudy(PluginCall call) {
+        queue.execute(() -> {
+            try {
+                api.setStudy(call.getString("code"));
+                call.resolve();
+            } catch (Exception error) { call.reject("Could not save study language"); }
+        });
+    }
+
     @PluginMethod public void syncSelection(PluginCall call) {
         SelectionBundle.activate(getContext(), getBridge().getServerBasePath(), call.getString("digest"));
         call.resolve();

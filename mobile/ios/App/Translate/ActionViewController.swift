@@ -7,6 +7,7 @@ final class ActionViewController: UIViewController, WKScriptMessageHandler, WKNa
     private var popup: WKWebView!
     private var text = ""
     private var account = ""
+    private var study = "en"
     private var popupReady = false
 
     override func viewDidLoad() {
@@ -27,7 +28,9 @@ final class ActionViewController: UIViewController, WKScriptMessageHandler, WKNa
 
     private func show(_ selection: String) {
         text = selection.utf16.count <= 5000 ? selection : ""
+        // Keep this selection, Save and Undo on the same course.
         account = api.token
+        study = api.study
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.userContentController.add(self, name: "selection")
@@ -83,7 +86,8 @@ final class ActionViewController: UIViewController, WKScriptMessageHandler, WKNa
             popupReady = true
             let theme = UserDefaults.standard.string(forKey: "selectionTheme") ?? ""
             let approved = UserDefaults.standard.bool(forKey: "selectionConsentV1")
-            popup.callAsyncJavaScript("window.showSelection(text, theme, approved)", arguments: ["text": text, "theme": theme, "approved": approved],
+            popup.callAsyncJavaScript("window.showSelection(text, theme, approved, study)",
+                                      arguments: ["text": text, "theme": theme, "approved": approved, "study": study],
                                       in: nil, in: .page, completionHandler: nil)
             return
         }
@@ -118,6 +122,7 @@ final class ActionViewController: UIViewController, WKScriptMessageHandler, WKNa
         default: throw URLError(.badURL)
         }
         let body = method == "POST" ? try JSONSerialization.data(withJSONObject: data) : nil
-        return try await api.request(path, method, body, account: account)
+        let suffix = study == "en" ? "" : (path.contains("?") ? "&" : "?") + "study=" + study
+        return try await api.request(path + suffix, method, body, account: account)
     }
 }

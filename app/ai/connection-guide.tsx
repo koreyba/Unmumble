@@ -1,11 +1,13 @@
 "use client";
 
+import { clientLanguage, languages, type LearningLanguage } from "@/lib/learning-language";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { Button, CheckIcon, PlusIcon } from "@/app/components/ui";
 import { exampleFeatures, vocabularyFeatures } from "./features";
 
-const serverUrl = "https://unmumble.online/mcp";
+const server = "https://unmumble.online/mcp";
+const exampleWord = { en: "fine", de: "Geldstrafe" } satisfies Record<LearningLanguage, string>;
 
 // Only enable clipboard actions once the click handler is attached.
 const subscribe = () => () => {};
@@ -58,13 +60,13 @@ function CopyText({ value, url = false }: { value: string; url?: boolean }) {
   );
 }
 
-function AllFeatures() {
+function AllFeatures({ catalog }: Readonly<{ catalog: boolean }>) {
   const t = useTranslate();
   return (
     <details>
       <summary>{t("connect.all")}</summary>
       <ul className="guide-features">
-        {Object.keys({ ...vocabularyFeatures, ...exampleFeatures }).map(id => (
+        {Object.keys({ ...vocabularyFeatures, ...exampleFeatures }).filter(id => catalog || id !== "connect.library").map(id => (
           <li key={id}><CheckIcon size={16} />{t(id)}</li>
         ))}
       </ul>
@@ -72,7 +74,7 @@ function AllFeatures() {
   );
 }
 
-function Examples() {
+function Examples({ study }: Readonly<{ study: LearningLanguage }>) {
   const t = useTranslate();
   return (
     <section className="guide-examples" aria-labelledby="guide-examples">
@@ -85,7 +87,7 @@ function Examples() {
               <path d="M4 20l5-1 12-12a2.83 2.83 0 0 0-4-4L5 15zM14 6l4 4" />
             </svg>
           </span>
-          {t("connect.edit")}
+          {t("connect.edit", { word: exampleWord[study] })}
         </li>
         <li>
           <span>
@@ -97,13 +99,15 @@ function Examples() {
           {t("connect.today")}
         </li>
       </ul>
-      <AllFeatures />
+      <AllFeatures catalog={languages[study].catalog} />
     </section>
   );
 }
 
 export function ConnectionGuide({ children }: { children: ReactNode }) {
   const t = useTranslate();
+  const study = useSyncExternalStore(subscribe, clientLanguage, () => "en" as const);
+  const serverUrl = study === "en" ? server : server + "?study=" + study;
   return (
     <main className="connection-guide">
       <header className="guide-intro">
@@ -114,7 +118,7 @@ export function ConnectionGuide({ children }: { children: ReactNode }) {
         {children}
       </header>
 
-      <Examples />
+      <Examples study={study} />
 
       <section className="guide-setup" aria-labelledby="guide-setup">
         <div>

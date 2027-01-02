@@ -1,3 +1,4 @@
+import { languageFilter } from "../../learning-context.ts";
 import type { StoredTurn } from "./find-turn.ts";
 import type { TerminalReply, TurnTransition } from "./terminal-write.ts";
 import { pendingTurnIsStale } from "./turn-lease.ts";
@@ -34,7 +35,7 @@ export function providerResultStatements(db: D1Database, transition: TurnTransit
             AND attempts.lease_expires_at > ?
         )
         AND EXISTS (
-          SELECT 1 FROM ai_chats WHERE ai_chats.id = ? AND ai_chats.user_id = ?
+          SELECT 1 FROM ai_chats WHERE ai_chats.id = ? AND ai_chats.user_id = ? AND ${languageFilter("ai_chats")}
         )
     `).bind(
       content, status, provider, model, usageJson, errorCode, timestamp,
@@ -58,7 +59,7 @@ export function providerResultStatements(db: D1Database, transition: TurnTransit
     ),
     db.prepare(`
       UPDATE ai_chats SET updated_at = ?
-      WHERE id = ? AND user_id = ?
+      WHERE id = ? AND user_id = ? AND ${languageFilter("ai_chats")}
         AND EXISTS (
           SELECT 1 FROM ai_chat_assistant_attempts
           WHERE id = ? AND status = ? AND updated_at = ?

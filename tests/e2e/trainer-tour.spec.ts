@@ -105,7 +105,7 @@ test("the standalone guide uses real controls, keeps demo changes isolated and s
   await page.getByRole("link", { name: "Finish" }).click();
   await expect(page.locator(".trainer-tour")).toHaveCount(0);
   await expect(page.locator("#captionText")).toContainText("puzzle");
-  await expect(page).toHaveURL(trainer + "&from=practice");
+  await expect(page).toHaveURL(trainer + "&from=practice&study=en");
   await expect(page.locator("#watchFullVideoBtn")).toHaveAccessibleName("Save to Videos");
   await page.reload();
   await expect(page.locator("#captionText")).toContainText("puzzle");
@@ -139,7 +139,7 @@ test("Not now restores the original phrase and only defers the tour for this vis
   await step(page, "next");
   await page.getByRole("link", { name: "Not now" }).click();
   await expect(page.locator(".trainer-tour")).toHaveCount(0);
-  await expect(page).toHaveURL(url);
+  await expect(page).toHaveURL(url + "&study=en");
   await expect(page.locator("#viewerPhrase")).toHaveText("try this");
   await expect(page.locator("#viewerQuery")).toBeEditable();
   expect(results).toEqual([]);
@@ -183,7 +183,7 @@ test("a failed tour write still opens the regular player without restarting", as
   await expect(page.locator(".trainer-tour")).toHaveCount(0);
   await expect(page.locator("#captionText")).toContainText("puzzle");
   await expect(page.locator("#exampleMessage")).toContainText("tour may appear again");
-  await expect(page).toHaveURL(trainer);
+  await expect(page).toHaveURL(trainer + "&study=en");
 });
 
 test("an autoplaying clip can be paused and resumed before caption navigation", async ({ page }) => {

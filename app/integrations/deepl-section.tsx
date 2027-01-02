@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import type { ReactNode } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { Badge, Card, Notice } from "@/app/components/ui";
@@ -66,7 +67,7 @@ export function DeepLSection({ keyFeedback, ...props }: DeepLProps) {
         <div>
           <p className="settings-card__label">{t("settings.translation")}</p>
           <h2 id="deepl-title">DeepL</h2>
-          <p className="settings-card__text">{t("settings.translationHint")}</p>
+          <p className="settings-card__text">{t(clientLanguage() === "en" ? "settings.translationHint" : "settings.nativePurpose")}</p>
         </div>
         {badge}
       </div>

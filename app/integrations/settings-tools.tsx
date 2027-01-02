@@ -1,3 +1,4 @@
+import { clientLanguage, languages } from "@/lib/learning-language";
 import { InstallSettings } from "@/app/components/install-app";
 import { listenHref } from "@/app/components/focus-view";
 import { AppsIcon, ButtonLink, Card, ChevronRightIcon, PlayIcon } from "@/app/components/ui";
@@ -23,7 +24,7 @@ export function SettingsTools({ signedIn }: Readonly<{ signedIn: boolean }>) {
         </span>
         <ChevronRightIcon size={16} />
       </a>
-      {signedIn && (
+      {signedIn && languages[clientLanguage()].catalog && (
         <section className="settings-tours" aria-labelledby="tours-heading">
           <h3 id="tours-heading">{t("tour.settings")}</h3>
           <div className="settings-card__actions">

@@ -1,3 +1,4 @@
+import { languageFilter } from "../../learning-context.ts";
 import { readVoice } from "../../chat-audio/contract.ts";
 import { preferredName, type NameFields } from "../../preferred-name.ts";
 import { AI_CHAT_PREVIEW_SOURCE_CHARACTERS, toChatPreview } from "../preview.ts";
@@ -55,7 +56,7 @@ const summaryQuery = `
 export async function getChatSummary(db: D1Database, userId: string, chatId: string): Promise<AiChatSummary | null> {
   const row = await db.prepare(`
     ${summaryQuery}
-    WHERE chats.id = ? AND chats.user_id = ?
+    WHERE chats.id = ? AND chats.user_id = ? AND ${languageFilter("chats")}
     LIMIT 1
   `).bind(chatId, userId).first<ChatRow>();
   return row ? mapChat(row) : null;
@@ -64,7 +65,7 @@ export async function getChatSummary(db: D1Database, userId: string, chatId: str
 export async function listChats(db: D1Database, userId: string) {
   const result = await db.prepare(`
     ${summaryQuery}
-    WHERE chats.user_id = ?
+    WHERE chats.user_id = ? AND ${languageFilter("chats")}
     ORDER BY chats.updated_at DESC, chats.id DESC
     LIMIT ?
   `).bind(userId, AI_CHAT_LIST_LIMIT).all<ChatRow>();
@@ -76,7 +77,7 @@ export async function getGenerationSettings(db: D1Database, userId: string, chat
   const row = await db.prepare(`
     SELECT chats.explanation_language, users.display_name, users.given_name, users.preferred_name, users.chat_voice
     FROM ai_chats AS chats JOIN users ON users.id = chats.user_id
-    WHERE chats.id = ? AND chats.user_id = ?
+    WHERE chats.id = ? AND chats.user_id = ? AND ${languageFilter("chats")}
   `).bind(chatId, userId).first<NameFields & { explanation_language: string; chat_voice: string | null }>();
   const chatVoice = row && !userId.startsWith("demo:") && readVoice(row.chat_voice);
   return row && {

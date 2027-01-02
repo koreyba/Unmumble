@@ -13,7 +13,7 @@ test("Tatoeba searches the public endpoint directly and plays the matching audio
   let requested;
   const timers = new Map();
   const context = {
-    window: {}, URL, URLSearchParams, AbortController, DOMException, el,
+    window: {}, course: { tatoeba: "eng" }, URL, URLSearchParams, AbortController, DOMException, el,
     setTimeout(callback, ms) { timers.set(ms, callback); return ms; },
     clearTimeout(id) { timers.delete(id); },
     tatoebaAbortController: null, tatoebaRequest: 0, state: { source: "tatoeba", speed: 1 },
@@ -39,6 +39,7 @@ test("Tatoeba searches the public endpoint directly and plays the matching audio
   await vm.runInNewContext(source + '\nfetchTatoeba("tell him & more")', context);
   assert.equal(timers.size, 0);
   assert.equal(requested.origin + requested.pathname, "https://api.tatoeba.org/v1/sentences");
+  assert.equal(requested.searchParams.get("lang"), "eng");
   assert.equal(requested.searchParams.get("q"), "tell him & more");
   assert.equal(requested.searchParams.get("sort"), "relevance");
   assert.equal(requested.searchParams.get("has_audio"), "yes");

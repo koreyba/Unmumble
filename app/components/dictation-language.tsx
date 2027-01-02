@@ -1,5 +1,6 @@
 "use client";
 
+import { clientLanguage } from "@/lib/learning-language";
 import { useEffect, useRef, useState } from "react";
 import { nativeName as languageName } from "@/lib/dictation/catalog";
 import type { LocalSpeech, SpeechMode } from "@/lib/dictation/local";
@@ -78,7 +79,7 @@ export function DictationLanguage({ native, mode, choose, disabled }: LocalSpeec
               setOpen(false);
               trigger.current?.focus({ preventScroll: true });
             }}>
-              <span>{names[value]}{value === "auto" && <small>{nativeName} + {languageName("en")}</small>}</span>
+              <span>{names[value]}{value === "auto" && <small>{nativeName} + {languageName(clientLanguage())}</small>}</span>
               {value === mode && <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20">
                 <path d="m4 10 4 4 8-8" stroke="currentColor" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
               </svg>}

@@ -5,6 +5,8 @@ import { clearAccountStorage } from "../lib/clear-account-storage.ts";
 test("account deletion only clears the current account and its matching legacy mirrors", () => {
   const values = new Map([
     ["unmumble-trainer-v1:student%3Aa", "a"],
+    ["unmumble-trainer-v1:student%3Aa:de", "a-de"],
+    ["unmumble-youtube-progress-v1:student%3Aa:de", "a-de"],
     ["connected-speech-trainer-v1:student%3Aa", "old-a"],
     ["connected-speech-trainer-v1", "old-a"],
     ["unmumble-youtube-progress-v1:student%3Aa", "a"],

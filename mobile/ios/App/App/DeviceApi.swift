@@ -36,6 +36,27 @@ final class DeviceApi {
         return String(decoding: data, as: UTF8.self)
     }
 
+    // Keep the popup's course on the same item so replacing or deleting a
+    // session also resets its language. A legacy session has no attribute.
+    var study: String {
+        var query = item
+        query[kSecReturnAttributes as String] = true
+        var value: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &value) == errSecSuccess,
+              let attributes = value as? [String: Any],
+              let data = attributes[kSecAttrGeneric as String] as? Data else { return "en" }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    func setStudy(_ code: String) throws {
+        guard code.utf8.count == 2, code.utf8.allSatisfy({ (97...122).contains($0) })
+        else { throw URLError(.badURL) }
+        guard code != study else { return }
+        let attributes = [kSecAttrGeneric as String: Data(code.utf8)]
+        let result = SecItemUpdate(item as CFDictionary, attributes as CFDictionary)
+        if result != errSecSuccess && result != errSecItemNotFound { throw URLError(.cannotWriteToFile) }
+    }
+
     func exchange(code: String, verifier: String) async throws {
         let url = URL(string: Self.origin + "/api/mobile/exchange")!
         var request = URLRequest(url: url)
@@ -50,6 +71,7 @@ final class DeviceApi {
         else { throw URLError(.userAuthenticationRequired) }
         let attrs: [String: Any] = [
             kSecValueData as String: Data(secret.utf8),
+            kSecAttrGeneric as String: Data("en".utf8),
             kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
         ]
         let status = SecItemUpdate(item as CFDictionary, attrs as CFDictionary)

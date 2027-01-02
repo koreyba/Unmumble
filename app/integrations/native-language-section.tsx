@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import { useTranslate } from "@/app/components/interface-language";
 import { NativeLanguageCombobox } from "@/app/components/native-language-combobox";
 import { Card, CheckIcon } from "@/app/components/ui";
@@ -13,7 +14,8 @@ type NativeLanguageProps = Readonly<{
 export function NativeLanguageSection({ focus, field, busy, configured }: NativeLanguageProps) {
   const t = useTranslate();
   const { nativeLanguage, languages, savingLanguage, languageSaved, languageError, saveLanguage } = field;
-  const speechOnly = languages.some(item => item.code === nativeLanguage && item.speechOnly);
+  const speechOnly = nativeLanguage?.split("-")[0].toLowerCase() === clientLanguage()
+    || languages.some(item => item.code === nativeLanguage && item.speechOnly);
   const languageField = (
     <div className="native-language-field">
       <NativeLanguageCombobox

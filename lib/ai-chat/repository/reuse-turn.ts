@@ -1,3 +1,4 @@
+import { languageFilter } from "../../learning-context.ts";
 import { serializeAiChatTerminalTelemetry } from "../terminal-telemetry.ts";
 import { attemptLeaseExpiresAt, pendingTurnIsStale } from "./turn-lease.ts";
 import { findTurn, type StoredTurn } from "./find-turn.ts";
@@ -63,7 +64,7 @@ export async function reuseTurn(
             usage_json = NULL, error_code = NULL, updated_at = ?
         WHERE id = ? AND chat_id = ? AND status = ? AND updated_at = ?
           AND EXISTS (
-            SELECT 1 FROM ai_chats WHERE ai_chats.id = ? AND ai_chats.user_id = ?
+            SELECT 1 FROM ai_chats WHERE ai_chats.id = ? AND ai_chats.user_id = ? AND ${languageFilter("ai_chats")}
           )
       `).bind(
         timestamp,

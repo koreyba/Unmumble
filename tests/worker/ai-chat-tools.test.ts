@@ -6,6 +6,7 @@ import { setupD1 } from "./d1-fixture";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "../../app/api/ai/chats/[chatId]/messages/route";
 import { PUT as saveName } from "../../app/api/settings/name/route";
+import { withLearningLanguage } from "../../lib/learning-context";
 import { agentTools } from "../../lib/agent-tools";
 import { TRANSLATION_BUDGET_MS } from "../../lib/agent-tools/import";
 import { AI_CHAT_GENERATION_TIMEOUT } from "../../lib/ai-chat/contracts";
@@ -470,4 +471,57 @@ it("reads the resolved last exercise only for a revision and ends tool access be
   expect(JSON.parse((output.value as {source:string}).source)).toEqual({...task,theme:{radius:5}});
   expect(after.tools ?? []).toHaveLength(0);
   expect(result.body).not.toContain("read_last_exercise");
+});
+
+it("scopes German chat tools, saved examples and streaming writes to their own course", async () => {
+  const repository = createAiChatRepository(db);
+  const english = chatId;
+  await withLearningLanguage("de", async () => {
+    chatId = (await repository.createChat(user.subject)).id;
+    expect(await repository.getChat(user.subject, english)).toBeNull();
+    const tools = agentTools({ db, user, origin, canUseExamples: true });
+    expect(tools.some(tool => tool.name.includes("catalog"))).toBe(false);
+    const model = script([
+      [{ toolName: "add_phrases", input: { phrases: [{ text: "die Tür", translation: "дверь" }] } }],
+      [{ toolName: "list_phrases", input: {} }],
+      [{ toolName: "start_listening_practice", input: { text: "die Tür" } }],
+      "Gespeichert.",
+    ]);
+    const result = await withLearningLanguage("en", () => send("de-turn", { study: "de", supportsChatAudio: true }, true));
+    expect(result.answer).toMatchObject({ status: "complete", content: "Gespeichert." });
+    expect(model.doStreamCalls[0].prompt[0].content).toContain("German vocabulary practice partner");
+    expect(model.doStreamCalls[0].prompt[0].content).not.toContain("af_heart");
+    expect(result.calls).toHaveLength(3);
+    expect(JSON.parse(result.calls[2].result_json).url).toMatch(/^\/trainer\?.*study=de/);
+    const { entries } = JSON.parse(result.calls[1].result_json);
+    expect(entries).toMatchObject([{ text: "die Tür", translation: "дверь" }]);
+    const phraseId = entries[0].phraseId;
+    const run = (name: string, input: Record<string, unknown>) => tools.find(tool => tool.name === name)!.run(input);
+    expect(await run("list_phrases", { query: "DIE TÜR" })).toMatchObject({
+      ok: true, data: { entries: [{ phraseId }] },
+    });
+    expect(await run("get_phrase", { phraseId: "card-0" })).toMatchObject({ ok: false });
+    expect(await run("start_listening_practice", { phraseId: "card-0" })).toMatchObject({ ok: false });
+    expect(await run("start_listening_practice", { phraseId })).toMatchObject({
+      ok: true, data: { url: expect.stringContaining("study=de") },
+    });
+    const example = { provider: "tatoeba", externalId: "123" };
+    expect(await run("save_example", { ...example, phraseId: "card-0" })).toMatchObject({ ok: false });
+    expect(await run("save_example", { ...example, phraseId })).toMatchObject({ ok: true });
+    expect(await run("list_examples", {})).toMatchObject({ ok: true, data: { examples: [{ phraseId }] } });
+  });
+  const tools = agentTools({ db, user, origin, canUseExamples: true });
+  expect(await tools.find(tool => tool.name === "list_examples")!.run({})).toMatchObject({
+    ok: true, data: { examples: [] },
+  });
+  expect(await repository.getChat(user.subject, chatId)).toBeNull();
+});
+
+it("rejects a conflicting course before starting a chat turn", async () => {
+  const response = await POST(new Request(origin + "/api/ai/chats/" + chatId + "/messages?study=en", {
+    method: "POST",
+    headers: { [AUTHENTICATED_USER_HEADER]: encodeUserContext(user), origin, "content-type": "application/json" },
+    body: JSON.stringify({ clientMessageId: "conflict", study: "de", content: "Try." }),
+  }), { params: Promise.resolve({ chatId }) });
+  expect(response.status).toBe(400);
 });

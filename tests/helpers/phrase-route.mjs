@@ -38,7 +38,7 @@ export async function compileRoute(entry = "app/api/phrases/route.ts") {
                 this.code = code;
               }
             }
-            export async function translateEnglishToNativeLanguage(texts) {
+            export async function translateToNativeLanguage(texts) {
               globalThis.__phrasesRouteTranslationCalls += 1;
               const translations = globalThis.__phrasesRouteTranslations;
               return texts.map((text, index) => translations[index] || ("translated:" + text));

@@ -1,3 +1,5 @@
+import { visiblePhraseSql } from "@/lib/vocabulary/visibility";
+import { learningLanguage } from "@/lib/learning-context";
 import { z } from "zod";
 import { VOCABULARY_LIMITS } from "@/lib/vocabulary/contracts";
 import { cleanMetadata, cleanText, parseMetadata, validExampleId } from "@/lib/vocabulary/examples";
@@ -35,17 +37,19 @@ const saveInput = z.strictObject({
   }).optional().describe("Optional attribution metadata."),
 });
 
+const noAccentInput = saveInput.omit({ accent: true });
+
 // Require an active saved phrase at the time of each operation. Saving a clip
 // through MCP must never silently add or restore a vocabulary card.
-const savedPhrase = `
+const savedPhrase = () => `
   FROM phrase_progress AS progress JOIN phrases AS p ON p.id = progress.phrase_id
   WHERE progress.user_id = ? AND progress.status IN ('to_learn', 'learning_now', 'learnt', 'learned')
-    AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+    AND ${visiblePhraseSql("p", "progress.user_id")}
 `;
-const visibleExamples = `SELECT e.id AS exampleId, e.phrase_id AS phraseId, e.provider,
+const visibleExamples = () => `SELECT e.id AS exampleId, e.phrase_id AS phraseId, e.provider,
   e.external_id AS externalId, e.query, e.caption, e.accent, e.metadata, e.created_at AS createdAt
   FROM phrase_examples e
-  WHERE e.user_id = ? AND EXISTS (SELECT 1 ${savedPhrase} AND p.id = e.phrase_id)
+  WHERE e.user_id = ? AND EXISTS (SELECT 1 ${savedPhrase()} AND p.id = e.phrase_id)
     AND e.provider IN ('youglish', 'tatoeba') AND e.id <> '' AND e.external_id <> '' AND e.query <> ''`;
 type Row = { exampleId: string; createdAt: string; metadata: string };
 
@@ -59,7 +63,7 @@ async function listExamples(db: D1Database, user: string, input: z.infer<typeof 
     return fail("Use nextCursor with the same phraseId and provider.");
   }
   const { results } = await db.prepare(`
-    ${visibleExamples}
+    ${visibleExamples()}
     ${filter.phraseId ? "AND e.phrase_id = ?" : ""}
     ${filter.provider ? "AND e.provider = ?" : ""}
     ${cursor ? "AND (e.created_at, e.id) < (?, ?)" : ""}
@@ -73,6 +77,7 @@ async function listExamples(db: D1Database, user: string, input: z.infer<typeof 
 
 async function saveExample(db: D1Database, user: string, input: z.infer<typeof saveInput>) {
   const { phraseId, provider, externalId, accent, metadata } = input;
+  if (accent && accent !== "all" && learningLanguage() !== "en") return fail("Omit the accent for this language.");
   if (!validExampleId(provider, externalId)) return fail("Supply a YouGlish video ID or a numeric Tatoeba audio ID.");
   if (provider === "tatoeba" && (accent || !Number.isSafeInteger(Number(externalId)) || externalId.startsWith("0"))) {
     return fail("Use a positive Tatoeba audio ID and omit accent.");
@@ -81,11 +86,11 @@ async function saveExample(db: D1Database, user: string, input: z.infer<typeof s
     db.prepare(`
       INSERT INTO phrase_examples (id, user_id, phrase_id, provider, external_id, query, caption, accent, metadata, created_at)
       SELECT ?, progress.user_id, p.id, ?, ?, COALESCE(?, p.text), ?, ?, ?, ?
-      ${savedPhrase} AND p.id = ?
+      ${savedPhrase()} AND p.id = ?
       ON CONFLICT(user_id, phrase_id, provider, external_id) DO NOTHING
     `).bind("example-" + crypto.randomUUID(), provider, externalId, cleanText(input.query, 240) || null,
       cleanText(input.caption, 1000), accent || "", JSON.stringify(cleanMetadata(metadata)), new Date().toISOString(), user, phraseId),
-    db.prepare(`${visibleExamples} AND e.phrase_id = ? AND e.provider = ? AND e.external_id = ?`)
+    db.prepare(`${visibleExamples()} AND e.phrase_id = ? AND e.provider = ? AND e.external_id = ?`)
       .bind(user, user, phraseId, provider, externalId),
   ]);
   if (!read.results.length) return fail("Save the phrase first and use its current phraseId.");
@@ -101,7 +106,8 @@ export function exampleTools({ db, user: { subject } }: Pick<ToolContext, "db" |
   }), defineTool({
     name: "save_example",
     description: "Save a known YouGlish video ID or Tatoeba audio ID on an already saved phrase. Include the original query and attribution when known. Repeat saves keep existing captions and metadata.",
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }, inputSchema: saveInput,
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    inputSchema: learningLanguage() === "en" ? saveInput : noAccentInput,
     run: input => saveExample(db, subject, input),
   }), defineTool({
     name: "delete_example",
@@ -114,7 +120,7 @@ export function exampleTools({ db, user: { subject } }: Pick<ToolContext, "db" |
     async run({ phraseId, exampleId }) {
       const change = await db.prepare(`
         DELETE FROM phrase_examples WHERE user_id = ? AND phrase_id = ? AND id = ?
-          AND EXISTS (SELECT 1 ${savedPhrase} AND p.id = phrase_examples.phrase_id)
+          AND EXISTS (SELECT 1 ${savedPhrase()} AND p.id = phrase_examples.phrase_id)
       `).bind(subject, phraseId, exampleId, subject).run();
       return change.meta.changes === 1 ? result({ deleted: true, phraseId, exampleId }) : fail("Saved example not found.");
     },

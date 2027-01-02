@@ -1,3 +1,4 @@
+import { languageFilter } from "@/lib/learning-context";
 import { z } from "zod";
 import { defineTool, type ToolContext } from "./define";
 import { fail, result } from "./result";
@@ -43,9 +44,9 @@ type CatalogRow = CatalogProjectionRow & {
 };
 
 // Browsing and saving must agree about which IDs are in the public catalog.
-const activeCatalog = `
+const activeCatalog = () => `
   FROM catalog_phrase_analysis AS a JOIN phrases AS p ON p.id = a.phrase_id
-  WHERE a.active = 1 AND p.source_type = 'preset' AND p.owner_id IS NULL
+  WHERE a.active = 1 AND ${languageFilter("p")} AND p.source_type = 'preset' AND p.owner_id IS NULL
 `;
 
 function catalogFilters({ query, format, mechanism, category, cursor }: ListInput) {
@@ -93,7 +94,7 @@ async function listCatalog(db: D1Database, subject: string, input: ListInput) {
              a.ipa AS analysis_ipa, a.search_query AS analysis_search_query, a.alternate_query AS analysis_alternate_query,
              CASE a.kind WHEN 'atom' THEN 1 WHEN 'lexicon' THEN 2 ELSE 3 END AS section,
              COALESCE((SELECT status FROM phrase_progress WHERE user_id = ? AND phrase_id = p.id), 'pick') AS status
-      ${activeCatalog}
+      ${activeCatalog()}
     )
     SELECT cards.*, (SELECT json_group_array(json_array(mechanism, display_order))
                      FROM phrase_mechanisms WHERE phrase_id = cards.id) AS mechanisms_json
@@ -129,7 +130,7 @@ export function catalogTools({ db, user: { subject } }: Pick<ToolContext, "db" |
     async run({ phraseId, category = "to_learn" }) {
       const row = await db.prepare(`
         SELECT p.text, (SELECT status FROM phrase_progress WHERE user_id = ? AND phrase_id = p.id) AS status
-        ${activeCatalog} AND p.id = ?
+        ${activeCatalog()} AND p.id = ?
       `).bind(subject, phraseId).first<{ text: string; status: VocabularyStatus | "pick" | null }>();
       if (!row) return fail("Active catalog phrase not found. Refresh list_catalog.");
       if (row.status && row.status !== "pick") {
@@ -140,7 +141,7 @@ export function catalogTools({ db, user: { subject } }: Pick<ToolContext, "db" |
       const now = new Date().toISOString();
       const change = await db.prepare(`
         INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
-        SELECT ?, p.id, ?, ?, ? ${activeCatalog} AND p.id = ? AND ${guard.sql}
+        SELECT ?, p.id, ?, ?, ? ${activeCatalog()} AND p.id = ? AND ${guard.sql}
         ON CONFLICT(user_id, phrase_id) DO UPDATE SET
           status = excluded.status, created_at = excluded.created_at, updated_at = excluded.updated_at
         WHERE phrase_progress.status = 'pick'

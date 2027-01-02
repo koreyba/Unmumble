@@ -1,3 +1,4 @@
+import { studyFetch } from "@/lib/learning-language";
 import { reviewAccountHeaders } from "@/lib/vocabulary/review-request";
 import type { Phrase } from "./model";
 import type { CatalogAnalysis } from "@/lib/catalog/catalog-api";
@@ -8,7 +9,7 @@ export type CatalogCard = { id: string; text: string; sourceType: "catalog"; ana
 type CatalogResponse = { cards?: CatalogCard[]; error?: string };
 
 export async function fetchCatalog(signal: AbortSignal) {
-  const response = await fetch("/api/catalog", { signal });
+  const response = await studyFetch("/api/catalog", { signal });
   const data = await response.json() as CatalogResponse;
   if (!response.ok || !Array.isArray(data.cards)) {
     throw new Error(data.error || "Could not load the connected-speech catalog.");
@@ -21,7 +22,7 @@ export function createAccountFetch(accountId: string | undefined, onAccountChang
     if (!accountId) throw new Error("repeat.accountChanged");
     const headers = new Headers(init?.headers);
     for (const [name, value] of Object.entries(reviewAccountHeaders(accountId))) headers.set(name, value);
-    const response = await fetch(input, { ...init, headers });
+    const response = await studyFetch(input, { ...init, headers });
     const conflict = response.status === 409
       ? await response.clone().json().catch(() => null) as { code?: string } | null : null;
     if (response.status === 401 || conflict?.code === "review_account_changed") {

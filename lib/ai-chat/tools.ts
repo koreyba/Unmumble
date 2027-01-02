@@ -1,3 +1,4 @@
+import { learningLanguage, withLearningLanguage } from "../learning-context.ts";
 import { tool, type ToolSet } from "ai";
 import { z } from "zod";
 import { splitAudio } from "../chat-audio/contract.ts";
@@ -49,7 +50,13 @@ async function runTool(shared: AgentTool, input: Input): Promise<Result> {
   for (;;) {
     const outcome = await shared.run(attempt);
     if (!outcome.ok) return reject(outcome.message);
-    const value = { ...outcome.data, ok: true as const };
+    const value: { ok: true } & Input = { ...outcome.data, ok: true };
+    // A native WebView serves its own local trainer. Keep the link in the
+    // app on every host, while external MCP clients keep the absolute URL.
+    if (shared.name === "start_listening_practice" && typeof value.url === "string") {
+      const trainer = new URL(value.url);
+      value.url = trainer.pathname + trainer.search;
+    }
     if (fits(value, TRACE_LIMITS.resultJsonCharacters)) return value;
     if (!shared.annotations.readOnlyHint) return shortWriteResult(value);
     // Read a shorter page here so that its cursor stays correct.
@@ -79,6 +86,8 @@ export function createAiChatTools(
   exerciseSource?: string,
   onTool?: (name: string | null, input?: Input) => void,
 ): ToolSet {
+  // Provider callbacks may run after the request handler has returned.
+  const course = learningLanguage();
   let calls = 0;
   let editing = false;
   let queue: Promise<unknown> = Promise.resolve();
@@ -89,7 +98,7 @@ export function createAiChatTools(
       inputSchema: shared.inputSchema,
       execute: (modelInput, { toolCallId, abortSignal }) => {
         // The AI SDK runs the calls of one step together. Keep their order and count them one by one.
-        const queued = queue.then(async () => {
+        const queued = queue.then(() => withLearningLanguage(course, async () => {
           abortSignal?.throwIfAborted();
           if (editing) return reject("Finish the exercise revision without any other tools.");
           const input = withTimeZone(shared, modelInput, timeZone);
@@ -113,7 +122,7 @@ export function createAiChatTools(
               }
             },
           });
-        });
+        }));
         queue = queued.catch(() => undefined);
         return rejectWhenAborted(queued, abortSignal);
       },

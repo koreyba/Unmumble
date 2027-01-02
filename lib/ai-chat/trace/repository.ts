@@ -1,4 +1,5 @@
-import { createCallReads } from "./call-reads.ts";
+import { languageFilter } from "../../learning-context.ts";
+import { createCallReads, currentCourseCall } from "./call-reads.ts";
 import { boundedResult, canonicalTraceJson, cleanIdentifier, sha256Hex } from "./codec.ts";
 import { createTraceHistory } from "./history.ts";
 import {
@@ -40,6 +41,7 @@ export function createAiChatToolTraceRepository(
           completed_at = ?
       WHERE id = ? AND user_id = ? AND chat_id = ? AND user_message_id = ?
         AND assistant_attempt_id = ? AND status = 'received'
+        AND ${currentCourseCall()}
     `).bind(
       canonicalTraceJson(stale),
       timestamp,
@@ -92,7 +94,7 @@ export function createAiChatToolTraceRepository(
           AND attempts.assistant_message_id = ?
           AND attempts.status = 'pending'
           AND attempts.lease_expires_at > ?
-          AND chats.user_id = ?
+          AND chats.user_id = ? AND ${languageFilter("chats")}
           AND user_messages.chat_id = ?
           AND user_messages.role = 'user'
           AND user_messages.status = 'complete'
@@ -194,6 +196,7 @@ export function createAiChatToolTraceRepository(
       SET status = ?, result_json = ?, error_code = ?, completed_at = ?
       WHERE id = ? AND user_id = ? AND chat_id = ? AND user_message_id = ?
         AND assistant_attempt_id = ? AND status = 'received'
+        AND ${currentCourseCall()}
         AND EXISTS (
           SELECT 1
           FROM ai_chat_assistant_attempts AS attempts

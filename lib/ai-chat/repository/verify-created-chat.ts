@@ -1,3 +1,4 @@
+import { languageFilter } from "../../learning-context.ts";
 import type { AiChatMeaningMode } from "../contracts.ts";
 import type { CreatedTargetDraft } from "./chat-targets.ts";
 
@@ -5,6 +6,7 @@ type CreatedChatPayloadRow = {
   chat_id: string;
   chat_title: string;
   explanation_language: string;
+  native_language: string;
   chat_created_at: string;
   chat_updated_at: string;
   target_id: string | null;
@@ -35,7 +37,7 @@ export async function createdChatPayloadMatches(db: D1Database, input: {
   userId: string;
   chatId: string;
   title: string;
-  explanationLanguage: string;
+  explanationLanguage: string | null;
   timestamp: string;
   targets: readonly CreatedTargetDraft[];
   openingMessageId: string | null;
@@ -45,7 +47,7 @@ export async function createdChatPayloadMatches(db: D1Database, input: {
     SELECT
       chats.id AS chat_id,
       chats.title AS chat_title,
-      chats.explanation_language,
+      chats.explanation_language, users.native_language,
       chats.created_at AS chat_created_at,
       chats.updated_at AS chat_updated_at,
       items.id AS target_id,
@@ -69,10 +71,10 @@ export async function createdChatPayloadMatches(db: D1Database, input: {
       messages.error_code AS message_error_code,
       messages.created_at AS message_created_at,
       messages.updated_at AS message_updated_at
-    FROM ai_chats AS chats
+    FROM ai_chats AS chats JOIN users ON users.id = chats.user_id
     LEFT JOIN ai_chat_practice_items AS items ON items.chat_id = chats.id
     LEFT JOIN ai_chat_messages AS messages ON messages.chat_id = chats.id
-    WHERE chats.id = ? AND chats.user_id = ?
+    WHERE chats.id = ? AND chats.user_id = ? AND ${languageFilter("chats")}
   `).bind(input.chatId, input.userId).all<CreatedChatPayloadRow>();
   if (!result.results.length) return false;
 
@@ -82,7 +84,7 @@ export async function createdChatPayloadMatches(db: D1Database, input: {
     if (
       row.chat_id !== input.chatId
       || row.chat_title !== input.title
-      || row.explanation_language !== input.explanationLanguage
+      || row.explanation_language !== (input.explanationLanguage ?? row.native_language)
       || row.chat_created_at !== input.timestamp
       || row.chat_updated_at !== input.timestamp
     ) {

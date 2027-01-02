@@ -75,7 +75,9 @@ public class ReminderJobTest {
             try (Socket client = server.accept()) {
                 client.setSoTimeout(5000);
                 var input = new BufferedReader(new InputStreamReader(client.getInputStream(), StandardCharsets.US_ASCII));
-                assertTrue(input.readLine().startsWith("GET /api/practice-memory?practiceBoard=count-v1&timeZone="));
+                String request = input.readLine();
+                assertTrue(request.startsWith("GET /api/practice-memory?practiceBoard=count-v1&timeZone="));
+                assertEquals(session.study().equals("de"), request.contains("&study=de "));
                 while (!input.readLine().isEmpty()) { /* drain headers */ }
                 beforeResponse.run();
                 String body = "{\"format\":\"count-v1\",\"dueCount\":" + count + "}";
@@ -104,6 +106,16 @@ public class ReminderJobTest {
         assertFalse(state.getBoolean("enabled", false));
         assertTrue(jobs.getAllPendingJobs().isEmpty());
         assertTrue(state.contains("lastDay"));
+    }
+
+    @Test public void changingStudyLanguageDropsOldCountsWithoutLosingOptIn() throws Exception {
+        session.setStudy("de");
+        assertEquals("de", new AccountApi(context).study());
+        runCheck(5, () -> session.setStudy("en"));
+        assertTrue(state.getBoolean("enabled", false));
+        assertEquals(1, jobs.getAllPendingJobs().size());
+        assertFalse(state.contains("lastDay"));
+        assertEquals(0, notifications.getActiveNotifications().length);
     }
 
     @Test public void disablingDuringTheRequestDropsTheResult() throws Exception {
@@ -145,7 +157,9 @@ public class ReminderJobTest {
     @Test public void accountReplacementCancelsPendingWork() throws Exception {
         int generation = session.generation();
         ReminderJob.configure(context, 0, "en", generation);
+        session.setStudy("de");
         session.save("localTestAccountNoExternalServiceIsCalled02");
+        assertEquals("en", session.study());
         assertThrows(IllegalStateException.class, () -> ReminderJob.configure(context, 0, "en", generation));
         assertFalse(state.getBoolean("enabled", false));
         assertTrue(jobs.getAllPendingJobs().isEmpty());

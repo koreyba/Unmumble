@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { env } from "cloudflare:workers";
 import { applyD1Migrations, type D1Migration } from "cloudflare:test";
 import { importPhrases, TRANSLATION_BUDGET_MS } from "@/lib/agent-tools/import";
-import { listDeeplTargetLanguages, translateEnglishToNativeLanguage } from "@/lib/deepl";
+import { listDeeplTargetLanguages, translateToNativeLanguage } from "@/lib/deepl";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context";
 
 const release = vi.fn(async () => {});
@@ -14,7 +14,7 @@ vi.mock("@/lib/integration-secrets", () => ({ readIntegrationSecret: async () =>
 const request = new Request("https://local.test/api/translate", {
   headers: { [AUTHENTICATED_USER_HEADER]: encodeUserContext({ subject: "reader", name: "", email: "" }) },
 });
-const translate = () => translateEnglishToNativeLanguage(["Hello"], "", { request, targetLanguage: "de" });
+const translate = () => translateToNativeLanguage(["Hello"], "", { request, targetLanguage: "de" });
 const mode = (env as Env & { BILLING_MODE?: string }).BILLING_MODE;
 
 beforeEach(() => {

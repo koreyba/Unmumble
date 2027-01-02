@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import { useState, type CSSProperties } from "react";
 import { type Translate, useTranslate } from "@/app/components/interface-language";
 import {
@@ -258,7 +259,7 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, landed, restor
         <span className="sr-only">{screenReaderKind(t, phrase, surface)}</span>
         <div className={showContext ? "phrase-row__heading" : "contents"}>
           <div className="phrase-row__term">
-            {isLibrary ? <span className="phrase-row__text phrase-arc-text" lang="en">{text}</span> : (
+            {isLibrary ? <span className="phrase-row__text phrase-arc-text" lang={clientLanguage()}>{text}</span> : (
               <button
                 aria-haspopup="dialog"
                 className="phrase-row__text phrase-arc-text"
@@ -267,7 +268,7 @@ export function PhraseRow({ phrase, focus, surface, busy, moving, landed, restor
                 title={t("phrase.edit")}
                 type="button"
               >
-                <span lang="en">{text}</span>
+                <span lang={clientLanguage()}>{text}</span>
                 <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
                   <path d="M4 16 16.5 3.5a2.83 2.83 0 0 1 4 4L8 20l-5 1zM14 6l4 4" />
                 </svg>

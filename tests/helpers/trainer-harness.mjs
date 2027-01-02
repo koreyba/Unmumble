@@ -30,6 +30,7 @@ export async function liveTraceScenario(id) {
  */
 export async function createTrainer({
   autoPlayerReady = true,
+  study,
   beforeStart,
   virtualTimers = false,
   controlledTimeoutMs,
@@ -125,6 +126,10 @@ export async function createTrainer({
 
   const dom = new JSDOM(html, {
     beforeParse(window) {
+      if (study) {
+        window.Request = Request;
+        window.localStorage.setItem("unmumble.study", study);
+      }
       for (const source of [core, navigationSource, videoRestoreSource, videoProgressSyncSource]) window.eval(source);
       if (tailSeconds !== undefined || controlledTimeoutMs !== undefined) {
         const trainer = window.UnmumbleTrainer;

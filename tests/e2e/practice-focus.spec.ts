@@ -113,7 +113,7 @@ test("saving the first untimed caption waits for playback and keeps Practice ope
   await expect(page.getByText("Press Play to finish saving.", { exact: true })).toBeHidden();
   await expect(button("Pause playback")).toBeVisible();
   await expect(button("Next video")).toBeVisible();
-  await expect(page).toHaveURL(/trainer\?phrase=relentless$/);
+  await expect(page).toHaveURL(/trainer\?phrase=relentless&study=en$/);
   await page.reload();
   await expect(button("Saved to Videos")).toBeDisabled();
   await page.goto("/videos");

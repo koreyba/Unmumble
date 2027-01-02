@@ -1,3 +1,4 @@
+import { languageFilter } from "../../learning-context.ts";
 import { AI_CHAT_LIMITS } from "../contracts.ts";
 import type { AiChatCanonicalMessage } from "./models.ts";
 import type { MessageRow } from "./messages.ts";
@@ -36,7 +37,7 @@ export async function getCanonicalHistory(
       FROM ai_chat_messages AS messages
       JOIN ai_chats AS chats ON chats.id = messages.chat_id
       WHERE messages.chat_id = ?
-        AND chats.user_id = ?
+        AND chats.user_id = ? AND ${languageFilter("chats")}
         AND messages.status = 'complete'
         AND (
           messages.role = 'assistant'

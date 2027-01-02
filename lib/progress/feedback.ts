@@ -1,7 +1,8 @@
+import { languageKey, clientLanguage } from "../learning-language.ts";
 import type { PersonalProgress } from "./model.ts";
 
-export function progressViewKey(accountId: string) {
-  return "unmumble.progressView.v1:" + encodeURIComponent(accountId);
+export function progressViewKey(accountId: string, language = clientLanguage()) {
+  return languageKey("unmumble.progressView.v1:" + encodeURIComponent(accountId), language);
 }
 
 export type Feedback = { from?: number; newDay?: boolean };

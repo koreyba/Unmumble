@@ -33,10 +33,13 @@ public final class ReminderJob extends JobService {
 
     static synchronized void setForeground(Context context, boolean visible) {
         foreground = visible;
-        if (visible) {
-            revision++;
-            ReminderNotification.cancel(context);
-        }
+        if (visible) invalidate(context);
+    }
+
+    // Drop any in-flight count from the previous course without changing the schedule.
+    static synchronized void invalidate(Context context) {
+        revision++;
+        ReminderNotification.cancel(context);
     }
 
     static synchronized void disable(Context context) {

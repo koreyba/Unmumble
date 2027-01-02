@@ -1,3 +1,4 @@
+import { learningLanguage } from "@/lib/learning-context";
 import { z } from "zod";
 import { createVocabularyRepository } from "@/lib/vocabulary/repository";
 import { defineTool, type ToolContext } from "./define";
@@ -14,6 +15,8 @@ const inputSchema = z.strictObject({
   saved: z.boolean().optional().describe("With examples access and phraseId, set true to play saved examples or false for live search."),
   exampleId: id.optional().describe("Specific saved exampleId from list_examples (requires phraseId and examples access)."),
 });
+
+const noAccentInput = inputSchema.omit({ accent: true });
 
 async function savedProvider(db: D1Database, user: string, input: z.infer<typeof inputSchema>) {
   const { phraseId, exampleId, accent, provider } = input;
@@ -33,9 +36,9 @@ export function listeningTools({ db, user: { subject }, origin, canUseExamples }
     name: "start_listening_practice",
     description: "Return a direct listening link and trainer widget (YouGlish or Tatoeba) to hear one phrase without saving anything. Pass text for an unsaved phrase or phraseId for a saved card (with examples access, optionally pass saved=true or exampleId). Saved links require the same signed-in account. Always show the direct link. Not for FSRS flashcard reviews — use get_review_candidates and log_practice for that.",
     annotations: { readOnlyHint: true, openWorldHint: true },
-    inputSchema,
+    inputSchema: learningLanguage() === "en" ? inputSchema : noAccentInput,
     mcpMeta: { ui: { resourceUri: TRAINER_RESOURCE_URI }, "openai/outputTemplate": TRAINER_RESOURCE_URI },
-    async run(input) {
+    async run(input: z.infer<typeof inputSchema>) {
       const { phraseId, text, accent, exampleId } = input;
       if (Boolean(text) === Boolean(phraseId)) return fail("Supply either text or a saved phraseId.");
       if (exampleId && input.saved === false) return fail("An exampleId requires saved mode.");
@@ -43,6 +46,7 @@ export function listeningTools({ db, user: { subject }, origin, canUseExamples }
       if (saved && !phraseId) return fail("Supply the saved phraseId with this example.");
       if (saved && !canUseExamples) return fail("Reconnect with the examples permission for saved playback.");
       let provider = input.provider ?? (accent ? "youglish" : undefined);
+      if (accent && accent !== "all" && learningLanguage() !== "en") return fail("Omit the accent for this language.");
       if (accent && provider === "tatoeba") return fail("Accent applies only to YouGlish.");
       const phrase = phraseId ? (await createVocabularyRepository(db).getEntry(subject, phraseId))?.text : text;
       if (!phrase) return fail("Phrase not found.");
@@ -59,6 +63,8 @@ export function listeningTools({ db, user: { subject }, origin, canUseExamples }
       if (accent) target.searchParams.set("accent", accent);
       if (saved || input.saved === false) target.searchParams.set("saved", saved ? "1" : "0");
       if (exampleId) target.searchParams.set("exampleId", exampleId);
+      // A shared link can open on a device with a different default course.
+      target.searchParams.set("study", learningLanguage());
       return result({ url: target.href, phrase }, "[Practice in Unmumble](" + target.href + ")");
     },
   })];

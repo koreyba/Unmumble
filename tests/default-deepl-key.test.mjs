@@ -135,7 +135,7 @@ test("translation uses custom key or falls back to default key", async () => {
   globalThis.__mockUserSecrets = { "user-test": { deepl: "user-custom-key:fx" } };
 
   await withMockDeeplFetch("Привет", async (getAuth) => {
-    const res = await deepl.translateEnglishToNativeLanguage(["Hello"], "", { request: translateRequest });
+    const res = await deepl.translateToNativeLanguage(["Hello"], "", { request: translateRequest });
     assert.deepEqual(res, ["Привет"]);
     assert.equal(getAuth(), "DeepL-Auth-Key user-custom-key:fx");
   });
@@ -143,7 +143,7 @@ test("translation uses custom key or falls back to default key", async () => {
   // Case B: User has NO custom key -> falls back to default key
   globalThis.__mockUserSecrets = {};
   await withMockDeeplFetch("Мир", async (getAuth) => {
-    const res = await deepl.translateEnglishToNativeLanguage(["World"], "", { request: translateRequest });
+    const res = await deepl.translateToNativeLanguage(["World"], "", { request: translateRequest });
     assert.deepEqual(res, ["Мир"]);
     assert.equal(getAuth(), "DeepL-Auth-Key default-system-key:fx");
   });
@@ -154,7 +154,7 @@ test("translation uses custom key or falls back to default key", async () => {
   delete process.env.DEEPL_API_KEY;
 
   await assert.rejects(
-    () => deepl.translateEnglishToNativeLanguage(["Hi"], "", { request: translateRequest }),
+    () => deepl.translateToNativeLanguage(["Hi"], "", { request: translateRequest }),
     (err) => err.code === "not_configured",
   );
 

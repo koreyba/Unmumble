@@ -133,7 +133,9 @@ async function translate() {
   }
 }
 meaning.oninput = () => lookup(300);
-window.showSelection = (selection, preference, approved) => {
+window.showSelection = (selection, preference, approved, study = "en") => {
+  byId("study").textContent = study.toUpperCase();
+  byId("term").lang = study;
   const systemTheme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
   applyTheme(preference === "light" || preference === "dark" ? preference : systemTheme);
   text = selection.normalize("NFC").trim().replace(/\s+/gu, " ");

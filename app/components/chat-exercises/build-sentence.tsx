@@ -1,3 +1,4 @@
+import { clientLanguage } from "@/lib/learning-language";
 import { useState, type PointerEvent } from "react";
 import { correct, orderedParts, responseText, type ExerciseItem } from "@/lib/ai-chat/exercise/templates/model";
 import { useTranslate } from "../interface-language";
@@ -70,7 +71,7 @@ function SentenceBoard({row, item}: Readonly<{row: Question; item: Sentence}>) {
   return (
     <div className="sentence-builder" ref={root}>
       <div className="sentence-prompt" dir="auto">{item.prompt}</div>
-      <fieldset className="sentence-tray" lang="en" aria-label={item.prompt}
+      <fieldset className="sentence-tray" lang={clientLanguage()} aria-label={item.prompt}
         data-mark={row.mark} data-over={over != null && over >= 0 || undefined}>
         {order.map((id, i) => (
           <ChipButton key={id} data-piece={id}
@@ -81,14 +82,14 @@ function SentenceBoard({row, item}: Readonly<{row: Question; item: Sentence}>) {
         {row.value && <span className="sentence-end">{item.end}</span>}
       </fieldset>
       <output className="sentence-feedback" data-mark={row.mark}>{feedback}</output>
-      <div className="sentence-bank" lang="en" data-over={over === RETURN_TO_BANK || undefined}>
+      <div className="sentence-bank" lang={clientLanguage()} data-over={over === RETURN_TO_BANK || undefined}>
         {bank.map(id => (
           <ChipButton key={id} data-piece={id} disabled={order.includes(id)}
             onKeyDown={event => { if (event.key === "Escape") cancelDrag(); }}
             {...bind(id, () => place(id, order.length))}>{item.parts[id]}</ChipButton>
         ))}
       </div>
-      {lift && <span className="exercise-lift" lang="en" aria-hidden="true"
+      {lift && <span className="exercise-lift" lang={clientLanguage()} aria-hidden="true"
         style={{left:lift.x, top:lift.y}}>{item.parts[lift.chip]}</span>}
     </div>
   );

@@ -1,5 +1,7 @@
 "use client";
 
+import { LearningLanguage } from "@/app/components/learning-language";
+
 import { use, useEffect, useState } from "react";
 import { isFocusView, type ViewPageProps } from "@/app/components/focus-view";
 import { accountSession, type AccountSessionUser } from "@/lib/client-session";
@@ -37,6 +39,7 @@ export default function IntegrationsPage({ searchParams }: ViewPageProps) {
   const keyFeedback = <KeyFeedback {...feedback} />;
   const controls = (
     <>
+      <LearningLanguage />
       <NativeLanguageSection
         focus={focus}
         field={field}

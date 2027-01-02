@@ -1,3 +1,4 @@
+import { visiblePhraseSql } from "@/lib/vocabulary/visibility";
 import { practiceRequest } from "@/lib/vocabulary/review-request";
 import { cleanMetadata, cleanText, parseMetadata, validExampleId } from "@/lib/vocabulary/examples";
 import { activationGuard } from "@/lib/vocabulary/activation-guard";
@@ -96,7 +97,7 @@ export async function GET(request: Request) {
       FROM phrases AS p
       LEFT JOIN phrase_examples AS examples
         ON examples.user_id = ? AND examples.phrase_id = p.id
-      WHERE p.id = ? AND (p.source_type = 'preset' OR p.owner_id = ?)
+      WHERE p.id = ? AND ${visiblePhraseSql()}
       ORDER BY examples.created_at DESC
     `).bind(user.subject, phraseId, user.subject).all<VisibleExampleRow>();
     if (!result.results.length) {
@@ -162,7 +163,7 @@ export async function POST(request: Request) {
           AND existing.phrase_id = p.id
           AND existing.provider = ?
           AND existing.external_id = ?
-      WHERE p.id = ? AND (p.source_type = 'preset' OR p.owner_id = ?)
+      WHERE p.id = ? AND ${visiblePhraseSql()}
     `).bind(user.subject, user.subject, provider, externalId, phraseId, user.subject)
       .first<PhraseExampleIdentityRow>();
     if (!phrase) return Response.json({ error: "Phrase not found." }, { status: 404 });
@@ -254,8 +255,12 @@ export async function DELETE(request: Request) {
     const id = cleanText(new URL(request.url).searchParams.get("id"), 120);
     if (!id) return Response.json({ error: "Example is required." }, { status: 400 });
     const result = await getD1()
-      .prepare("DELETE FROM phrase_examples WHERE id = ? AND user_id = ?")
-      .bind(id, user.subject)
+      .prepare(`
+        DELETE FROM phrase_examples WHERE id = ? AND user_id = ?
+          AND EXISTS (SELECT 1 FROM phrases AS p WHERE p.id = phrase_examples.phrase_id
+            AND ${visiblePhraseSql()})
+      `)
+      .bind(id, user.subject, user.subject)
       .run();
     if (!result.meta.changes) return Response.json({ error: "Saved example not found." }, { status: 404 });
     return Response.json({ ok: true });

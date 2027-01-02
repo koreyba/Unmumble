@@ -1,5 +1,7 @@
 "use client";
 
+import { useCourse } from "./learning-language";
+
 import { observeNavigationLabels } from "@/lib/navigation-labels";
 import { useTranslate } from "./interface-language";
 import Link from "next/link";
@@ -67,6 +69,7 @@ export function SiteNavigation({
   account?: ReactNode;
 }>) {
   const t = useTranslate();
+  const { catalog } = useCourse();
   const NavLink = focus ? "a" : Link;
   return (
     <header className="site-navigation" data-focus={focus || undefined}>
@@ -78,7 +81,7 @@ export function SiteNavigation({
           <span className="site-beta-badge">{t("nav.beta")}</span>
         </div>
         <nav aria-label={t("nav.primary")} className="site-primary-links" ref={observeNavigationLabels}>
-          {primaryLinks.map((link) => (
+          {primaryLinks.filter(link => link.section !== "library" || catalog).map((link) => (
             <NavLink
               aria-current={active === link.section ? "page" : undefined}
               className="site-primary-link"

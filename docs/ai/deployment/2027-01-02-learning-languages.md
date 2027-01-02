@@ -19,11 +19,14 @@ With both leagues populated, the old name-sharing update changed both courses.
 
 The [deploy script](../../../scripts/deploy-worker.mjs) isolates only
 `deploy:branch-preview` on `feat/learning-languages` in
-`unmumble-pr-learning-languages`. Named preview and other branches automatically
-migrate `unmumble-preview-db`. Before the first such build with 0050, pause
-preview uploads and block old versions, including immutable URLs. Either
-retire those versions and upgrade shared preview under maintenance, or leave
-their database at 0049 and configure a separate D1 for all newer builds.
+`unmumble-pr-learning-languages`. For named preview and other branches the deploy script
+first checks for the new column on `progress_settings` in `unmumble-preview-db`.
+A missing column or failed check stops the deployment before any migration.
+To upgrade shared preview, pause uploads, block old versions including
+immutable URLs and drain pending writes. Apply the migrations manually with
+`wrangler.preview.jsonc` under maintenance. Automatic migrations resume on
+the upgraded schema. Alternatively keep the old database at 0049 and
+configure a separate D1 for all newer builds.
 Verify migration and deployment use the same binding. Resume only compatible
 builds. If the isolated PR database already ran the two course migrations
 under earlier filenames, reconcile its migration history with the schema

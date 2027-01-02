@@ -99,9 +99,22 @@ if (deployment.applyMigrations) {
     fail(`${deployment.configFile} must define the DB migration target`);
   }
 
+  const database = [databaseName, "--remote", "--config", configPath];
+  if (databaseName === "unmumble-preview-db") {
+    // Older immutable previews share this database. Never automatically
+    // change their conflict targets. The last table rebuilt in 0050 must
+    // already have the new column. LIMIT 0 reads no learner data.
+    const check = spawnSync(wranglerBinary, [
+      "d1", "execute", ...database, "--command", "SELECT learning_language FROM progress_settings LIMIT 0",
+    ], { cwd: repositoryRoot, stdio: "inherit" });
+    if (check.status !== 0) {
+      fail("cannot verify migration 0050 on shared preview D1. See docs/ai/deployment/2027-01-02-learning-languages.md");
+    }
+  }
+
   const migrationResult = spawnSync(
     wranglerBinary,
-    ["d1", "migrations", "apply", databaseName, "--remote", "--config", configPath],
+    ["d1", "migrations", "apply", ...database],
     {
       cwd: repositoryRoot,
       env: process.env,

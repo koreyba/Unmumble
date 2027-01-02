@@ -31,16 +31,13 @@ test("current language overrides history, mixing respects explicit requests and 
   assert.match(ordinary, /English-only conversation/);
   assert.match(ordinary, /write the response in Ukrainian/);
   assert.doesNotMatch(ordinary, /match their language/);
-  assert.match(ordinary, /never adjacent English words/);
-  assert.match(ordinary, /one word in ten \(about 10%\)/);
-  assert.match(ordinary, /4 in 40, or 8 in 80/);
-  assert.match(ordinary, /easy to infer from context/);
-  assert.match(ordinary, /Skip short replies/);
+  assert.match(ordinary, /replace about 15% \(12 in 80\) of the words with English words that are clear from context/);
+  assert.match(ordinary, /Skip this for single-language requests/);
   assert.match(ordinary, /translations, quotations, corrections, exercises, review prompts, answer keys, saved cards, audio, code or tool calls/);
-  assert.match(system("ru", true), /ordinary Russian explanations/);
+  assert.match(system("ru", true), /ordinary Russian replies/);
   assert.match(system("de", false), /Use German for explanations/);
   for (const input of [["uk", false], ["en-US", true], ["fr", true, true]]) {
-    assert.doesNotMatch(system(...input), /one word in ten|about 10%|8 in 80/);
+    assert.doesNotMatch(system(...input), /replace about|15%/);
   }
   assert.match(system("fr", true, true), /Use French for explanations/);
 });
@@ -55,14 +52,15 @@ test("each CEFR level supplies its own system guidance without requiring inciden
     const prompt = system("uk", true, false, level);
     assert.ok(prompt.includes("The learner's English level is CEFR " + level + "."));
     assert.ok(prompt.includes(cue));
-    assert.match(prompt, /spoken English, examples and individual English words inserted in native-language text/);
+    assert.ok(prompt.includes(`replace about 15% (12 in 80) of the words with English words at CEFR level ${level} that are clear from context`));
+    assert.match(prompt, /Match this level in spoken English and examples/);
     assert.match(prompt, /Preserve exact translations/);
     assert.equal(Object.values(cues).filter(text => prompt.includes(text)).length, 1);
   }
   for (const input of [["ru", false, false], ["en", true, false], ["uk", true, true]]) {
     const prompt = system(...input, "C2");
     assert.match(prompt, /CEFR C2.*spoken English and examples/);
-    assert.doesNotMatch(prompt, /one word in ten|individual English words inserted/);
+    assert.doesNotMatch(prompt, /replace about|15%/);
   }
 });
 

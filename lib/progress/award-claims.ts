@@ -1,3 +1,4 @@
+import { languageFilter, learningLanguage } from "../learning-context.ts";
 import { eligibleSpecialBadges } from "./special-eligibility.ts";
 import { grantAutomaticBadges } from "./special-store.ts";
 import { legacySlots } from "./milestones.ts";
@@ -8,7 +9,7 @@ import type { AchievementId, PersonalProgress, ProgressResponse } from "./model.
 const AWARD_LEVEL = "max(level, CASE stars WHEN 3 THEN 4 ELSE stars END)";
 
 export function awardsQuery(db: D1Database, userId: string) {
-  return db.prepare(`SELECT track, ${AWARD_LEVEL} AS stars FROM progress_awards WHERE user_id = ?`).bind(userId);
+  return db.prepare(`SELECT track, ${AWARD_LEVEL} AS stars FROM progress_awards WHERE user_id = ? AND ${languageFilter()}`).bind(userId);
 }
 
 async function claimAwards(
@@ -23,10 +24,11 @@ async function claimAwards(
   const [before, ...writes] = await db.batch<{ track: AchievementId; stars: number }>([
     awardsQuery(db, userId),
     ...upgrades.map(({ id, stars: level }) => db.prepare(`
-      INSERT INTO progress_awards (user_id, track, stars, level)
-      SELECT id, ?, ?, ? FROM users WHERE id = ? AND created_at = ?
-      ON CONFLICT(user_id, track) DO UPDATE SET stars = excluded.stars, level = excluded.level
-      WHERE excluded.level > ${AWARD_LEVEL}
+      INSERT INTO progress_awards (user_id, learning_language, track, stars, level)
+      SELECT id, '${learningLanguage()}', ?, ?, ? FROM users WHERE id = ? AND created_at = ?
+      ON CONFLICT DO UPDATE SET stars = excluded.stars, level = excluded.level
+      WHERE progress_awards.user_id = excluded.user_id AND progress_awards.learning_language = excluded.learning_language
+        AND progress_awards.track = excluded.track AND excluded.level > ${AWARD_LEVEL}
       RETURNING track, level AS stars
     `).bind(id, legacySlots(level), level, userId, createdAt)),
   ]);

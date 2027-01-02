@@ -1,3 +1,5 @@
+import { languages, type LearningLanguage } from "../learning-language.ts";
+
 export const VOCABULARY_LIMITS = Object.freeze({
   entryTextCharacters: 240,
   meaningCharacters: 1_000,
@@ -125,15 +127,11 @@ export function normalizeVocabularyMeaning(value: unknown): string {
     : "";
 }
 
-// SQLite's built-in NOCASE collation folds ASCII only. Keep mutation receipt
-// keys byte-for-byte aligned with the database uniqueness boundary instead of
-// claiming a broader Unicode equivalence that D1 cannot enforce.
-export function normalizeVocabularyTarget(value: unknown): string {
-  return typeof value === "string"
-    ? value
-      .normalize("NFC")
-      .trim()
-      .replace(/\s+/gu, " ")
-      .replace(/[A-Z]/gu, (character) => character.toLowerCase())
-    : "";
+// Match the indexed virtual phrases.text_key in migration 0050. Preserve
+// existing English ASCII semantics and distinguish German ß from ss.
+export function normalizeVocabularyTarget(value: unknown, language: LearningLanguage = "en"): string {
+  if (typeof value !== "string") return "";
+  const { uppercase } = languages[language];
+  return value.normalize("NFC").trim().replace(/\s+/gu, " ")
+    .replace(uppercase, character => character.toLowerCase());
 }

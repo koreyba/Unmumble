@@ -1,3 +1,4 @@
+import { visiblePhraseSql } from "./visibility.ts";
 import { activeFields, personalMeaningJoin } from "./card-projection.ts";
 import { scheduleKeys } from "./review-rows.ts";
 
@@ -19,7 +20,7 @@ export function queueRowsQuery(db: D1Database, userId: string) {
       ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
     ${personalMeaningJoin}
     WHERE progress.user_id = ? AND progress.status = 'learning_now'
-      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+      AND ${visiblePhraseSql("p", "progress.user_id")}
   `).bind(userId, userId);
 }
 
@@ -28,18 +29,18 @@ const practicedCards = `
     JOIN phrase_progress AS progress
       ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
     JOIN phrases AS p ON p.id = progress.phrase_id`;
-const dueFilter = `
+const dueFilter = () => `
     WHERE state.user_id = ?
       AND state.next_review_at < ?
       AND state.last_practiced_at < ?
-      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)`;
+      AND ${visiblePhraseSql("p", "progress.user_id")}`;
 
 // Other Practice tabs only show the due badge. No card text, meanings or history.
 export function reviewCountQuery(db: D1Database, userId: string, today: { startIso: string; endIso: string }) {
   return db.prepare(`
     SELECT COUNT(*) AS n
     ${practicedCards}
-    ${dueFilter}
+    ${dueFilter()}
       AND progress.status = 'learning_now'
   `).bind(userId, today.endIso, today.startIso);
 }
@@ -56,7 +57,7 @@ export function practicedRowsQuery(
            json_array(${scheduleSql}) AS schedule
     ${practicedCards}
     ${personalMeaningJoin}
-    ${dueFilter}
+    ${dueFilter()}
       AND progress.status IN (${placeholders})
   `).bind(
     userId,
@@ -74,7 +75,7 @@ export function unpracticedCountQuery(db: D1Database, userId: string, statuses: 
     FROM phrase_progress AS progress
     JOIN phrases AS p ON p.id = progress.phrase_id
     WHERE progress.user_id = ?
-      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+      AND ${visiblePhraseSql("p", "progress.user_id")}
       AND progress.status IN (${placeholders})
       AND NOT EXISTS (
         SELECT 1 FROM phrase_practice_state AS state
@@ -96,7 +97,7 @@ export function unpracticedRowsQuery(
     JOIN phrases AS p ON p.id = progress.phrase_id
     ${personalMeaningJoin}
     WHERE progress.user_id = ?
-      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+      AND ${visiblePhraseSql("p", "progress.user_id")}
       AND progress.status IN (${placeholders})
       AND NOT EXISTS (
         SELECT 1 FROM phrase_practice_state AS state

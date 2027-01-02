@@ -1,3 +1,5 @@
+import { languages } from "../../learning-language.ts";
+import { languageFilter, learningLanguage } from "../../learning-context.ts";
 import { AI_CHAT_LIMITS, type AiChatTargetInput } from "../contracts.ts";
 import type { VocabularyPracticeTargetDraft as TargetDraft } from "../../vocabulary/practice-reader.ts";
 import type { RepositoryContext } from "./context.ts";
@@ -14,7 +16,7 @@ function cleanContext(value: string) {
 }
 
 function deriveTitle(targets: readonly TargetDraft[]) {
-  if (!targets.length) return "New vocabulary practice";
+  if (!targets.length) return languages[learningLanguage()].newChatTitle;
   const first = truncateCharacters(targets[0].text, 72);
   return targets.length === 1 ? first : `${first} +${targets.length - 1}`;
 }
@@ -32,7 +34,7 @@ export async function createChat(
   const targets = await resolveTargets(practiceReader, userId, input.targets || []);
   const timestamp = now();
   const chatId = createId("chat");
-  const language = truncateCharacters(cleanSingleLine(input.explanationLanguage || "ru"), 35) || "ru";
+  const language = truncateCharacters(cleanSingleLine(input.explanationLanguage || ""), 35) || null;
   const title = deriveTitle(targets);
   const openingMessage = input.openingMessage === undefined
     ? ""
@@ -48,19 +50,20 @@ export async function createChat(
   const statements = [
     db.prepare(`
       INSERT INTO ai_chats (
-        id, user_id, title, explanation_language, created_at, updated_at
+        id, user_id, title, explanation_language, created_at, updated_at, learning_language
       )
-      SELECT ?, ?, ?, ?, ?, ?
-      WHERE (
+      SELECT ?, users.id, ?, COALESCE(?, users.native_language), ?, ?, ?
+      FROM users WHERE users.id = ? AND (
         SELECT COUNT(*) FROM ai_chats WHERE user_id = ?
       ) < ?
     `).bind(
       chatId,
-      userId,
       title,
       language,
       timestamp,
       timestamp,
+      learningLanguage(),
+      userId,
       userId,
       AI_CHAT_ACCOUNT_LIMIT,
     ),
@@ -75,7 +78,7 @@ export async function createChat(
       SELECT ?, ?, 'assistant', 1, ?, 'complete', '[]', ?,
         NULL, NULL, NULL, NULL, ?, ?
       WHERE EXISTS (
-        SELECT 1 FROM ai_chats WHERE id = ? AND user_id = ?
+        SELECT 1 FROM ai_chats WHERE id = ? AND user_id = ? AND ${languageFilter("ai_chats")}
       )
     `).bind(
       openingMessageId,
@@ -108,7 +111,7 @@ export async function createChat(
     return recovered;
   }
   if (Number(results[0]?.meta.changes || 0) !== 1) {
-    repositoryError("conflict", "Chat account limit reached.");
+    repositoryError("chat_limit_reached", "Chat account limit reached.");
   }
   const chat = await getChatAfterRecovery(context, userId, chatId);
   if (!chat) repositoryError("conflict", "Chat could not be persisted.");

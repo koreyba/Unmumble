@@ -1,3 +1,5 @@
+import { languages } from "../learning-language.ts";
+import { learningLanguage } from "../learning-context.ts";
 import { DICTATION_PREFIX, SPOKEN_PREFIX } from "../dictation/draft.ts";
 
 export type ChatMessage = { content: string; clientMessageId: string };
@@ -5,7 +7,9 @@ export type ChatMessage = { content: string; clientMessageId: string };
 // Keep contractions and compounds intact. Include non-English letters, marks
 // and digits in a token so a partial English substring cannot score.
 const TOKEN = /[\p{L}\p{M}\p{N}_]+(?:['-][\p{L}\p{M}\p{N}_]+)*/gu;
-const ENGLISH_WORD = /^[a-z]+(?:['-][a-z]+)*$/;
+function wordPattern() {
+  return languages[learningLanguage()].word;
+}
 const PRINTABLE_ASCII = /^[\x20-\x7E]*$/u;
 const LINK_OR_EMAIL = /@|:\/\/|www\.|[\p{L}\d-]\.[a-z]{2,}\b/iu;
 
@@ -18,10 +22,11 @@ type Branch = { next?: Map<string, Branch>; term?: string };
 
 // Shared prefixes let us check all saved expressions in one pass per message.
 function vocabulary(cards: { text: string }[], available?: Set<string>) {
+  const pattern = wordPattern();
   const root: Branch = {};
   for (const card of cards) {
     const words = normalize(card.text.trim()).split(/\s+/u);
-    if (!words.every(word => available ? available.has(word) : ENGLISH_WORD.test(word))) continue;
+    if (!words.every(word => available ? available.has(word) : pattern.test(word))) continue;
     let node = root;
     for (const word of words) {
       node.next ??= new Map();
@@ -68,9 +73,10 @@ export function matchVocabulary(cards: { text: string }[]) {
 // The same matcher still enforces word order, punctuation and boundaries.
 export function matchChatMessage(cards: { text: string }[], content: string) {
   const text = messageText(content);
+  const pattern = wordPattern();
   const available = new Set<string>();
   for (const [word] of text.matchAll(TOKEN)) {
-    if (ENGLISH_WORD.test(word)) available.add(word);
+    if (pattern.test(word)) available.add(word);
   }
   return matches(available.size ? vocabulary(cards, available) : {}, text);
 }

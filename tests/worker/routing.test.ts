@@ -108,3 +108,17 @@ it("applies the same HTTP validation before dispatching either Owner API", async
     expect(await oversized.json()).toEqual({ error: "Invalid request." });
   }
 });
+
+it("keeps English available but rejects delayed course requests on rollback", async () => {
+  const headers = { cookie, origin };
+  for (const path of ["/api/catalog?study=de", "/api/phrases?study=de", "/mcp?study=de",
+    "/api/videos?study=en&study=de", "/api/progress?study=de"]) {
+    const response = await send(path, { headers, method: path.startsWith("/api/catalog") ? "GET" : "POST" });
+    expect(response.status, path).toBe(503);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.json()).toMatchObject({ code: "STUDY_UNAVAILABLE" });
+  }
+  for (const path of ["/api/phrases", "/api/phrases?study=en"]) {
+    expect(await (await send(path, { headers })).text()).toBe("app");
+  }
+});

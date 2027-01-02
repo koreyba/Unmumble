@@ -1,3 +1,4 @@
+import { languageFilter, learningLanguage } from "../learning-context.ts";
 import { isExerciseAnswer } from "../ai-chat/exercise/protocol.ts";
 import { matchChatMessage, matchVocabulary } from "./chat.ts";
 import { milestone } from "./milestones.ts";
@@ -35,12 +36,12 @@ async function startTracking(db: D1Database, userId: string, day: string, match:
   const prior = Math.max(previous.size, milestone("words", earned)) - earlierToday.size;
   await db.batch([
     db.prepare(`
-      INSERT INTO progress_chat_start (user_id, prior_uses) VALUES (?, ?)
-      ON CONFLICT(user_id) DO NOTHING
+      INSERT INTO progress_chat_start (user_id, learning_language, prior_uses) VALUES (?, '${learningLanguage()}', ?)
+      ON CONFLICT DO NOTHING
     `).bind(userId, prior),
     db.prepare(`
-      INSERT OR IGNORE INTO progress_chat_words (user_id, day, fingerprint)
-      SELECT ?1, ?2, value FROM json_each(?3)
+      INSERT OR IGNORE INTO progress_chat_words (user_id, learning_language, day, fingerprint)
+      SELECT ?1, '${learningLanguage()}', ?2, value FROM json_each(?3)
     `).bind(userId, day, await fingerprints(userId, day, earlierToday)),
   ]);
 }
@@ -52,8 +53,8 @@ export async function prepareChatUsage(db: D1Database, userId: string, turn: Tur
   const day = turn.createdAt.slice(0, 10); // Server UTC, independent of the viewing device.
   const [start, cards] = await db.batch<Record<string, unknown>>([
     db.prepare(`
-      SELECT (SELECT min(day) FROM progress_chat_words WHERE user_id = ?1) AS oldest
-      FROM progress_chat_start WHERE user_id = ?1
+      SELECT (SELECT min(day) FROM progress_chat_words WHERE user_id = ?1 AND ${languageFilter()}) AS oldest
+      FROM progress_chat_start WHERE user_id = ?1 AND ${languageFilter()}
     `).bind(userId),
     chatVocabulary(db, userId, true),
   ]);
@@ -70,23 +71,23 @@ export async function prepareChatUsage(db: D1Database, userId: string, turn: Tur
     writes.push(
       db.prepare(`
         UPDATE progress_chat_start SET prior_uses = prior_uses + (
-          SELECT count(*) FROM progress_chat_words WHERE user_id = ?1 AND day < ?2
-        ) WHERE user_id = ?1
+          SELECT count(*) FROM progress_chat_words WHERE user_id = ?1 AND ${languageFilter()} AND day < ?2
+        ) WHERE user_id = ?1 AND ${languageFilter()}
       `).bind(userId, yesterday),
-      db.prepare("DELETE FROM progress_chat_words WHERE user_id = ? AND day < ?").bind(userId, yesterday),
+      db.prepare(`DELETE FROM progress_chat_words WHERE user_id = ? AND ${languageFilter()} AND day < ?`).bind(userId, yesterday),
     );
   }
 
   const today = new Set(history ? history(turn.content) : matchChatMessage(saved, turn.content));
   if (today.size) {
     writes.push(db.prepare(`
-      INSERT INTO progress_chat_words (user_id, day, fingerprint)
-      SELECT ?1, ?2, value FROM json_each(?3)
+      INSERT INTO progress_chat_words (user_id, learning_language, day, fingerprint)
+      SELECT ?1, '${learningLanguage()}', ?2, value FROM json_each(?3)
       WHERE EXISTS (
         SELECT 1 FROM ai_chat_messages m JOIN ai_chats c ON c.id = m.chat_id
-        WHERE m.id = ?4 AND c.user_id = ?1 AND m.role = 'user' AND m.status = 'complete'
+        WHERE m.id = ?4 AND c.user_id = ?1 AND ${languageFilter("c")} AND m.role = 'user' AND m.status = 'complete'
       )
-      ON CONFLICT(user_id, day, fingerprint) DO NOTHING
+      ON CONFLICT DO NOTHING
     `).bind(userId, day, await fingerprints(userId, day, today), turn.id));
   }
   if (writes.length) return () => db.batch(writes);

@@ -1,3 +1,4 @@
+import { languageFilter } from "../../learning-context.ts";
 import type { AiChatConfiguredProvenance } from "./models.ts";
 import type { StoredTurn } from "./find-turn.ts";
 import { cleanSingleLine } from "./chat-text.ts";
@@ -70,7 +71,7 @@ export function insertPendingAttempt(db: D1Database, attempt: PendingAttempt) {
       JOIN ai_chats AS chats ON chats.id = messages.chat_id
       WHERE messages.id = ? AND messages.chat_id = ?
         AND messages.role = 'assistant' AND messages.status = 'pending'
-        AND messages.updated_at = ? AND chats.user_id = ?
+        AND messages.updated_at = ? AND chats.user_id = ? AND ${languageFilter("chats")}
     )
   `).bind(...values, assistantMessageId, chatId, timestamp, userId);
 }

@@ -1,3 +1,4 @@
+import { languageFilter } from "../../learning-context.ts";
 import { AI_CHAT_LIMITS, isMeaningMode, type AiChatTargetInput } from "../contracts.ts";
 import {
   VocabularyPracticeReaderError,
@@ -91,7 +92,7 @@ export function createTargetInsert(
   return db.prepare(`
     ${insertTarget}
     SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
-    WHERE EXISTS (SELECT 1 FROM ai_chats WHERE id = ? AND user_id = ?)
+    WHERE EXISTS (SELECT 1 FROM ai_chats WHERE id = ? AND user_id = ? AND ${languageFilter("ai_chats")})
   `).bind(...targetValues(chatId, target, timestamp), chatId, userId);
 }
 
@@ -109,7 +110,7 @@ export async function replacePracticeItems(
       DELETE FROM ai_chat_practice_items
       WHERE chat_id = ?
         AND EXISTS (
-          SELECT 1 FROM ai_chats WHERE ai_chats.id = ? AND ai_chats.user_id = ?
+          SELECT 1 FROM ai_chats WHERE ai_chats.id = ? AND ai_chats.user_id = ? AND ${languageFilter("ai_chats")}
         )
     `).bind(chatId, chatId, userId),
     ...targets.map((target) => db.prepare(`${insertTarget} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)

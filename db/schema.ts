@@ -75,8 +75,12 @@ export const feedbackSubmissions = sqliteTable("feedback_submissions", {
 ]);
 
 export const phrases = sqliteTable("phrases", {
+  learningLanguage: text("learning_language").notNull().default("en"),
   id: text("id").primaryKey(),
   text: text("text").notNull(),
+  textKey: text("text_key").generatedAlwaysAs(sql`lower(CASE WHEN learning_language = 'de' THEN
+    replace(replace(replace(replace(text, 'Ä', 'ä'), 'Ö', 'ö'), 'Ü', 'ü'), 'ẞ', 'ß')
+    ELSE text END)`, { mode: "virtual" }),
   pattern: text("pattern").notNull(),
   ipa: text("ipa").notNull().default(""),
   translation: text("translation").notNull().default(""),
@@ -91,6 +95,9 @@ export const phrases = sqliteTable("phrases", {
 }, (table) => [
   index("idx_phrases_source_catalog").on(table.sourceType, table.catalogOrder),
   index("idx_phrases_owner_updated").on(table.ownerId, table.updatedAt),
+  index("idx_phrases_bridge_preset").on(table.learningLanguage, table.textKey).where(sql`${table.sourceType} = 'preset'`),
+  index("idx_phrases_bridge_custom").on(table.ownerId, table.learningLanguage, table.textKey)
+    .where(sql`${table.sourceType} = 'custom' AND ${table.ownerId} IS NOT NULL`),
   index("idx_phrases_text_nocase").on(sql`${table.text} COLLATE NOCASE`),
   uniqueIndex("idx_phrases_custom_card")
     .on(table.ownerId, sql`${table.text} COLLATE NOCASE`, table.cardKey)
@@ -214,6 +221,7 @@ export const phraseMeanings = sqliteTable("phrase_meanings", {
 ]);
 
 export const aiChats = sqliteTable("ai_chats", {
+  learningLanguage: text("learning_language").notNull().default("en"),
   id: text("id").primaryKey(),
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   title: text("title").notNull().default(""),
@@ -602,6 +610,7 @@ export const phrasePracticeEvents = sqliteTable("phrase_practice_events", {
 ]);
 
 export const progressSettings = sqliteTable("progress_settings", {
+  learningLanguage: text("learning_language").notNull().default("en"),
   userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
   goal: integer("goal").notNull().default(5),
   leagueAlias: text("league_alias"),
@@ -614,6 +623,7 @@ export const progressSettings = sqliteTable("progress_settings", {
 ]);
 
 export const progressAwards = sqliteTable("progress_awards", {
+  learningLanguage: text("learning_language").notNull().default("en"),
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   track: text("track").notNull(),
   stars: integer("stars").notNull(),
@@ -627,6 +637,7 @@ export const progressAwards = sqliteTable("progress_awards", {
 ]);
 
 export const progressPlaybackDays = sqliteTable("progress_playback_days", {
+  learningLanguage: text("learning_language").notNull().default("en"),
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   day: text("day").notNull(),
 }, table => [
@@ -735,6 +746,7 @@ export const aiReplySlots = sqliteTable("ai_reply_slots", {
 ]);
 
 export const progressChatStart = sqliteTable("progress_chat_start", {
+  learningLanguage: text("learning_language").notNull().default("en"),
   userId: text("user_id").primaryKey().notNull().references(() => users.id, { onDelete: "cascade" }),
   priorUses: integer("prior_uses").notNull(),
 }, table => [
@@ -743,6 +755,7 @@ export const progressChatStart = sqliteTable("progress_chat_start", {
 ]);
 
 export const progressChatWords = sqliteTable("progress_chat_words", {
+  learningLanguage: text("learning_language").notNull().default("en"),
   userId: text("user_id").notNull().references(() => progressChatStart.userId, { onDelete: "cascade" }),
   day: text("day").notNull(),
   fingerprint: text("fingerprint").notNull(),

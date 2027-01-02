@@ -13,7 +13,7 @@ it("D1 saves the personal copy and meaning together and ignores stale edits", as
   const now = new Date().toISOString();
   await db.prepare("INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
     .bind(user, "practice@example.com", "Practice", now, now).run();
-  const preset = await db.prepare("SELECT id FROM phrases WHERE source_type = 'preset' LIMIT 1").first<string>("id");
+  const preset = await db.prepare("SELECT id FROM phrases WHERE source_type = 'preset' AND learning_language = 'en' LIMIT 1").first<string>("id");
   await db.prepare("INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?)")
     .bind(user, preset, "to_learn", now, now).run();
 

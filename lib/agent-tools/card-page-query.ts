@@ -1,3 +1,6 @@
+import { learningLanguage } from "@/lib/learning-context";
+import { languages } from "@/lib/learning-language";
+import { visiblePhraseSql, vocabularyKey } from "@/lib/vocabulary/visibility";
 import {
   normalizeVocabularyMeaning, vocabularyStatusForCategory,
   type VocabularyCategory, type VocabularyPageCursor, type VocabularyStatus,
@@ -29,7 +32,7 @@ export function cardPageRows(db: D1Database, userId: string, input: CardPage & {
   const filter = pageFilterSql(input, "p");
   const statuses = !category ? ["to_learn", "learning_now", "learnt", "learned"]
     : category === "learned" ? ["learned", "learnt"] : [vocabularyStatusForCategory(category)];
-  const where = `WHERE progress.user_id = ? AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+  const where = `WHERE progress.user_id = ? AND ${visiblePhraseSql("p", "progress.user_id")}
     AND progress.status IN (${statuses.map(() => "?").join(", ")})
     ${filter.where}`;
   const values = [userId, ...statuses, ...filter.values];
@@ -57,27 +60,32 @@ export function cardPageRows(db: D1Database, userId: string, input: CardPage & {
   }
 
   // Search must inspect the visible meaning before ranking or paging.
+  const { connectedSpeech } = languages[learningLanguage()];
+  const catalogMatches = connectedSpeech ? `
+        OR instr(lower(pattern), needle) OR instr(lower(ipa), needle)
+        OR EXISTS (
+          SELECT 1 FROM catalog_phrase_analysis a WHERE a.phrase_id = ranked.phraseId AND a.active = 1
+            AND (instr(lower(a.pattern), needle) OR instr(lower(a.ipa), needle))
+        )` : "";
+  const textKey = vocabularyKey(query);
   const order = sort ? "updatedAt" : "addedAt";
   return db.prepare(`
     WITH cards AS (
-      SELECT ${fields}, fallback_meaning.normalized_translation AS normalized, p.pattern, p.ipa
+      SELECT ${fields}, fallback_meaning.normalized_translation AS normalized, p.text_key${connectedSpeech ? ", p.pattern, p.ipa" : ""}
       FROM phrase_progress progress JOIN phrases p ON p.id = progress.phrase_id
       ${personalMeaningJoin}
       ${where}
     ), ranked AS (
       SELECT cards.*, CASE
-        WHEN text = ? COLLATE NOCASE THEN 0
+        WHEN text_key = ? THEN 0
         WHEN translation = ? COLLATE NOCASE OR (personalId IS NOT NULL AND normalized = ?) THEN 1
         ELSE 2 END AS rank FROM cards
     ), matches AS (
       SELECT ranked.* FROM ranked
       CROSS JOIN (SELECT lower(?) AS needle)
-      WHERE rank < 2 OR instr(lower(text), needle) OR instr(lower(translation), needle)
-        OR instr(lower(context), needle) OR instr(lower(pattern), needle) OR instr(lower(ipa), needle)
-        OR EXISTS (
-          SELECT 1 FROM catalog_phrase_analysis a WHERE a.phrase_id = ranked.phraseId AND a.active = 1
-            AND (instr(lower(a.pattern), needle) OR instr(lower(a.ipa), needle))
-        )
+      WHERE rank < 2 OR instr(text_key, ?) OR instr(lower(translation), needle)
+        OR instr(lower(context), needle)
+        ${catalogMatches}
     )
     SELECT phraseId, text, sourceType, status, addedAt, updatedAt, translation, context, personalId, rank
     FROM matches
@@ -85,6 +93,6 @@ export function cardPageRows(db: D1Database, userId: string, input: CardPage & {
       ${filter.comparison} (julianday(?), ?))` : ""}
     ORDER BY rank, julianday(${order}) ${filter.direction}, phraseId ${filter.direction}
     LIMIT ?
-  `).bind(userId, ...values, query, query, normalizeVocabularyMeaning(query), query,
+  `).bind(userId, ...values, textKey, query, normalizeVocabularyMeaning(query), query, textKey,
     ...(cursor ? [cursor.rank ?? 0, cursor.rank ?? 0, ...after] : []), limit + 1).all<CardRow>();
 }

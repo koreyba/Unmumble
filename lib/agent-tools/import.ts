@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { DeepLError, translateEnglishToNativeLanguage } from "@/lib/deepl";
+import { DeepLError, translateToNativeLanguage } from "@/lib/deepl";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext, type AuthenticatedUser } from "@/lib/user-context";
 import {
-  normalizeVocabularyTarget, VOCABULARY_CATEGORIES, VOCABULARY_LIMITS,
+  VOCABULARY_CATEGORIES, VOCABULARY_LIMITS,
   type VocabularyCategory,
 } from "@/lib/vocabulary/contracts";
+import { vocabularyKey } from "@/lib/vocabulary/visibility";
 import { getImportTargets } from "@/lib/vocabulary/import-targets";
 import { VOCABULARY_BULK_ENTRY_LIMIT } from "@/lib/vocabulary/mutations";
 import { translationMatch } from "@/lib/vocabulary/card-match";
@@ -12,7 +13,7 @@ import { savePracticeCards } from "@/lib/vocabulary/practice-cards";
 
 const phrase = z.strictObject({
   text: z.string().trim().min(1).max(VOCABULARY_LIMITS.entryTextCharacters)
-    .describe(`English word or phrase to save (1–${VOCABULARY_LIMITS.entryTextCharacters} chars).`),
+    .describe(`Word or phrase to save in the active learning language (1–${VOCABULARY_LIMITS.entryTextCharacters} chars).`),
   translation: z.string().trim().max(VOCABULARY_LIMITS.meaningCharacters).optional()
     .describe(`Optional translation (up to ${VOCABULARY_LIMITS.meaningCharacters} chars). Omit to auto-translate with DeepL.`),
   context: z.string().trim().max(VOCABULARY_LIMITS.contextCharacters).optional()
@@ -45,7 +46,7 @@ async function translateMissing(db: D1Database, user: AuthenticatedUser, entries
   const batches: { context: string; groups: Entry[][] }[] = [];
   for (const [context, rows] of Map.groupBy(entries, row => row.context ?? "")) {
     const missing: Entry[][] = [];
-    for (const [key, group] of Map.groupBy(rows, row => normalizeVocabularyTarget(row.text))) {
+    for (const [key, group] of Map.groupBy(rows, row => vocabularyKey(row.text))) {
       const cards = targets.get(key) ?? [];
       if (cards.some(card => card.cleared || (card.translation && (!context || cleanContext(card.context) === context)))) continue;
       const supplied = group.find(row => row.translation)?.translation;
@@ -71,7 +72,7 @@ async function translateMissing(db: D1Database, user: AuthenticatedUser, entries
     for (const { context, groups } of batches.slice(0, MAX_DEEPL_REQUESTS)) {
       const texts = groups.map(group => group[0].text);
       const translations = await Promise.race([
-        translateEnglishToNativeLanguage(texts, context, { request, signal: controller.signal }).catch(error => {
+        translateToNativeLanguage(texts, context, { request, signal: controller.signal }).catch(error => {
           if (!(error instanceof DeepLError)) throw error;
           return error.code === "not_configured" || error.code === "unsupported_language" ? null : [];
         }),
@@ -135,7 +136,7 @@ export async function importPhrases(
   let group: number[] = [];
   const seen = new Set<string>();
   for (const index of valid) {
-    const key = normalizeVocabularyTarget(entries[index].text);
+    const key = vocabularyKey(entries[index].text);
     if (group.length === VOCABULARY_BULK_ENTRY_LIMIT || seen.has(key)) {
       await save(group);
       seen.clear();

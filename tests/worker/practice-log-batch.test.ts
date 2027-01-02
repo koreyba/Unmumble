@@ -7,7 +7,7 @@ it("loads twenty initial states together and still commits each review separatel
   const db = env.DB;
   await applyD1Migrations(db, (env as Env & { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS);
   const user = "batch-learner";
-  const { results } = await db.prepare("SELECT id FROM phrases WHERE source_type='preset' ORDER BY id LIMIT 20")
+  const { results } = await db.prepare("SELECT id FROM phrases WHERE source_type='preset' AND learning_language='en' ORDER BY id LIMIT 20")
     .all<{ id: string }>();
   const entries = results.map(row => ({ phraseId: row.id, rating: "good" as const }));
   expect(entries).toHaveLength(20);

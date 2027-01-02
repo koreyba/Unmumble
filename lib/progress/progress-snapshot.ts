@@ -1,3 +1,4 @@
+import { languageFilter } from "../learning-context.ts";
 import { localDateOf } from "../vocabulary/page-filters.ts";
 import { activityQuery } from "./activity-query.ts";
 import { awardsQuery } from "./award-claims.ts";
@@ -19,14 +20,14 @@ export async function progressSnapshot(
     settingsQuery(db, userId, change),
     db.prepare(`
       SELECT phrase_id AS phraseId, practiced_at AS practicedAt, rating
-      FROM phrase_practice_events
+      FROM phrase_practice_events e JOIN phrases p ON p.id = e.phrase_id AND ${languageFilter("p")}
       WHERE user_id = ? AND practiced_at <= ?
-      ORDER BY practiced_at, id
+      ORDER BY practiced_at, e.id
     `).bind(userId, now.toISOString()),
     leagueQuery(db, userId, now),
     awardsQuery(db, userId),
     activityQuery(db, userId, timeZone, now),
-    db.prepare("SELECT day FROM progress_playback_days WHERE user_id = ?").bind(userId),
+    db.prepare(`SELECT day FROM progress_playback_days WHERE user_id = ? AND ${languageFilter()}`).bind(userId),
     sentMessageTimes(db, userId),
     chatWindow(db, userId),
     chatVocabulary(db, userId),

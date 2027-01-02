@@ -90,7 +90,7 @@ test("public catalog route is read-only D1 projection without account state", as
 
   assert.match(route, /export async function GET/);
   assert.doesNotMatch(route, /export async function (?:POST|PATCH|PUT|DELETE)/);
-  assert.match(route, /FROM catalog_phrase_analysis AS analysis/);
+  assert.match(route, /JOIN catalog_phrase_analysis AS analysis/);
   assert.match(route, /Cache-Control.*public, max-age=300/s);
   assert.doesNotMatch(route, /getCurrentUser|phrase_progress|owner_id/);
 });

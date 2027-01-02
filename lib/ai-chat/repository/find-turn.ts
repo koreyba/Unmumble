@@ -1,3 +1,4 @@
+import { languageFilter } from "../../learning-context.ts";
 import { parseAiChatTerminalTelemetry } from "../terminal-telemetry.ts";
 import type { AiChatAssistantAttempt, AiChatTurn } from "./models.ts";
 import { mapMessage, messageColumns, type MessageRow } from "./messages.ts";
@@ -43,7 +44,7 @@ export async function findTurn(db: D1Database, userId: string, chatId: string, c
     JOIN ai_chats AS chats ON chats.id = messages.chat_id
     WHERE messages.chat_id = ?
       AND messages.client_message_id = ?
-      AND chats.user_id = ?
+      AND chats.user_id = ? AND ${languageFilter("chats")}
     ORDER BY messages.sequence
   `).bind(chatId, clientMessageId, userId).all<MessageRow>();
   if (!result.results.length) return null;

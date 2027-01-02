@@ -1,3 +1,5 @@
+import { learningLanguage } from "@/lib/learning-context";
+import { languages } from "@/lib/learning-language";
 import { catalogTools } from "./catalog";
 import type { AgentTool, ToolContext } from "./define";
 import { exampleTools } from "./examples";
@@ -10,7 +12,7 @@ export function agentTools(context: ToolContext): AgentTool[] {
   return [
     ...vocabularyTools(context),
     ...practiceMemoryTools(context),
-    ...catalogTools(context),
+    ...(languages[learningLanguage()].catalog ? catalogTools(context) : []),
     ...(context.canUseExamples ? exampleTools(context) : []),
     ...listeningTools(context),
   ];

@@ -3,7 +3,7 @@ import {
   type PracticeEventRow, type PracticeRating, type PracticeSummary,
 } from "./fsrs-engine.ts";
 import {
-  ACTIVE_PHRASE_EXISTS_SQL, EVENT_SNAPSHOT_SQL, eventSnapshot, MAX_CONCURRENCY_RETRIES,
+  activePhraseExistsSql, EVENT_SNAPSHOT_SQL, eventSnapshot, MAX_CONCURRENCY_RETRIES,
   readOrderedEvents, updateEventStatement,
 } from "./practice-events.ts";
 import { undoAutoMoveUnlessLearned } from "./review-moves.ts";
@@ -40,7 +40,7 @@ export async function listPracticeHistory(
     return { ok: false, error: "Invalid cursor timestamp. Restart the list." };
   }
   const [active, history] = await db.batch([
-    db.prepare(ACTIVE_PHRASE_EXISTS_SQL).bind(userId, phraseId),
+    db.prepare(activePhraseExistsSql()).bind(userId, phraseId),
     db.prepare(`
       SELECT id, rating, error_context, practiced_at
       FROM phrase_practice_events
@@ -83,7 +83,7 @@ export async function deletePracticeEvent(
   const nowIso = now.toISOString();
   for (let attempt = 0; attempt <= MAX_CONCURRENCY_RETRIES; attempt += 1) {
     const [active, history] = await db.batch([
-      db.prepare(ACTIVE_PHRASE_EXISTS_SQL).bind(userId, phraseId),
+      db.prepare(activePhraseExistsSql()).bind(userId, phraseId),
       db.prepare(`
         SELECT id, rating, error_context, practiced_at
         FROM phrase_practice_events
@@ -101,7 +101,7 @@ export async function deletePracticeEvent(
       db.prepare(`
         DELETE FROM phrase_practice_events
         WHERE id = ? AND user_id = ? AND phrase_id = ?
-          AND EXISTS (${ACTIVE_PHRASE_EXISTS_SQL})
+          AND EXISTS (${activePhraseExistsSql()})
           AND ${EVENT_SNAPSHOT_SQL} = ?
       `).bind(eventId, userId, phraseId, userId, phraseId, userId, phraseId, eventSnapshot(events)),
       recomputed
@@ -147,7 +147,7 @@ export async function restorePracticeEvent(
   const nowIso = now.toISOString();
   for (let attempt = 0; attempt <= MAX_CONCURRENCY_RETRIES; attempt += 1) {
     const [active, events] = await Promise.all([
-      db.prepare(ACTIVE_PHRASE_EXISTS_SQL).bind(userId, phraseId).first(),
+      db.prepare(activePhraseExistsSql()).bind(userId, phraseId).first(),
       readOrderedEvents(db, userId, phraseId),
     ]);
     if (!active) return { ok: false, reason: "not_found" };

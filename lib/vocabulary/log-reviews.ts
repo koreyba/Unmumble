@@ -3,7 +3,7 @@ import {
   type PracticeEventRow, type PracticeRating, type PracticeSummary,
 } from "./fsrs-engine.ts";
 import {
-  ACTIVE_PHRASE_EXISTS_SQL, APPEND_GUARD_SQL, eventSnapshot, MAX_CONCURRENCY_RETRIES,
+  activePhraseExistsSql, APPEND_GUARD_SQL, eventSnapshot, MAX_CONCURRENCY_RETRIES,
   latestSnapshot, readOrderedEvents, updateEventStatement,
 } from "./practice-events.ts";
 import { isSamePracticeSession } from "./review-board.ts";
@@ -118,7 +118,7 @@ export async function recordPracticeReviews(
         db.prepare(`
           INSERT INTO phrase_practice_events (id, user_id, phrase_id, rating, error_context, practiced_at)
           SELECT ?, ?, ?, ?, ?, ?
-          WHERE EXISTS (${ACTIVE_PHRASE_EXISTS_SQL})
+          WHERE EXISTS (${activePhraseExistsSql()})
             AND ${APPEND_GUARD_SQL}
         `).bind(
           eventId,

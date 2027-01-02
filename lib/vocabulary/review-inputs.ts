@@ -1,3 +1,4 @@
+import { visiblePhraseSql } from "./visibility.ts";
 import type { PracticeEventRow, PracticeStateRow } from "./fsrs-engine.ts";
 import { ACTIVE_STATUS_SQL } from "./practice-events.ts";
 import { stateKeys } from "./review-rows.ts";
@@ -39,7 +40,7 @@ export async function reviewInputs(db: D1Database, userId: string, ids: string[]
     )
     WHERE progress.user_id = ? AND progress.phrase_id = request.value
       AND progress.status IN (${ACTIVE_STATUS_SQL})
-      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+      AND ${visiblePhraseSql("p", "progress.user_id")}
   `).bind(JSON.stringify(ids), userId)]);
   for (const { phrase_id, event_count, id, rating, error_context, practiced_at, ...state } of result.results) {
     cache.set(phrase_id, {

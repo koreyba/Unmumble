@@ -1,3 +1,4 @@
+import { visiblePhraseSql } from "./visibility.ts";
 import { scopedLegacyMeaningId, VOCABULARY_LEGACY_MEANING_ID, type VocabularyEntry } from "./contracts.ts";
 import { personalMeaningJoin, practiceMeaningId, selectionSnapshot } from "./card-projection.ts";
 
@@ -24,7 +25,7 @@ type SelectionRow = {
   target_context: string | null;
 };
 
-const selectionQuery = `
+const selectionQuery = () => `
   SELECT ${selectionSnapshot} AS snapshot, p.text, p.source_type, progress.practice_meaning_id,
          p.translation AS legacy_translation, p.context AS legacy_context,
          ${practiceMeaningId} AS active_personal_id,
@@ -34,7 +35,7 @@ const selectionQuery = `
   ${personalMeaningJoin}
   LEFT JOIN phrase_meanings AS target
     ON target.user_id = progress.user_id AND target.phrase_id = p.id AND target.id = ?
-  WHERE p.id = ? AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
+  WHERE p.id = ? AND ${visiblePhraseSql("p", "progress.user_id")}
     AND progress.status IN ('to_learn', 'learning_now', 'learnt', 'learned')
 `;
 
@@ -42,7 +43,7 @@ export async function changePracticeMeaning(
   db: D1Database, userId: string, phraseId: string, input: MeaningAction,
 ): Promise<boolean> {
   const args = [userId, userId, input.meaningId, phraseId];
-  const row = await db.prepare(selectionQuery).bind(...args).first<SelectionRow>();
+  const row = await db.prepare(selectionQuery()).bind(...args).first<SelectionRow>();
   if (!row) return false;
 
   const legacyId = row.source_type === "custom" ? scopedLegacyMeaningId(phraseId) : VOCABULARY_LEGACY_MEANING_ID;
@@ -67,7 +68,7 @@ export async function changePracticeMeaning(
     UPDATE phrase_progress SET practice_meaning_id = ?
     WHERE user_id = ? AND phrase_id = ?
       AND EXISTS (
-        SELECT 1 FROM (${selectionQuery}) AS current
+        SELECT 1 FROM (${selectionQuery()}) AS current
         WHERE current.snapshot = ? AND current.target_id IS ?
           AND current.target_translation IS ? AND current.target_context IS ?
       )

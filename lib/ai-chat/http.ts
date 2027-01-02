@@ -88,7 +88,7 @@ export function aiChatRouteErrorResponse(error: unknown) {
   if (error instanceof AiChatRepositoryError) {
     const status = error.code === "not_found"
       ? 404
-      : error.code === "conflict" || error.code === "turn_in_progress"
+      : error.code === "conflict" || error.code === "turn_in_progress" || error.code === "chat_limit_reached"
         ? 409
         : 400;
     return aiChatErrorResponse({ code: error.code, status });

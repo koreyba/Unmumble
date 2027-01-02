@@ -168,6 +168,11 @@ it("follows native language and mixing changes on the very next turn of an exist
     expect(prompt[0].content).toContain("Use " + name + " for explanations");
     expect(String(prompt[0].content).includes("one word in ten")).toBe(mixEnglish);
     expect(JSON.stringify(prompt.slice(1))).not.toContain("mixEnglish");
+    if (prompt.length > 2) {
+      expect(JSON.stringify(prompt.at(-1))).toContain("write your reply in " + name);
+      expect(JSON.stringify(prompt.slice(1, -1))).not.toContain("Unmumble account preference");
+    }
+    expect(result.body).not.toContain("Unmumble account preference");
     expect(result.body).not.toContain("mixEnglish");
   }
 });

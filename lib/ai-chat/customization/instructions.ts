@@ -31,5 +31,9 @@ export function languageInstructions(language: string, settings: ChatCustomizati
     lines.push("Do not imitate incidental language mixing from earlier replies. Keep English learning material intact.");
   }
   lines.push(`A question written in another language is not a request to switch. Unless a different reply language is requested, write the response in ${name}. Do not mirror the input language.`);
-  return lines;
+  return {
+    system: lines,
+    // Re-anchor long conversations at the current turn. This text is never persisted.
+    reminder: `[Unmumble account preference: write your reply in ${name} (${tag}), unless a different language is requested. Keep language practice and exact translations as requested.]\n\n`,
+  };
 }

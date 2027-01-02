@@ -47,7 +47,7 @@ test("prompt keeps vocabulary practice learner-led and explains in Russian", () 
   const result = build();
 
   assert.equal(result.id, "unmumble.vocabulary-practice");
-  assert.equal(result.version, "31");
+  assert.equal(result.version, "32");
   assert.match(result.system, /default to one Check button per page/);
   assert.match(result.system, /learner asks for immediate feedback.*"immediateFeedback":true/);
   assert.match(result.system, /end on the last card with only Back available/);
@@ -335,7 +335,8 @@ test("history keeps the latest forty complete messages and always appends the cu
   assert.equal(result.messages.length, 41);
   assert.equal(result.messages[0].content, "history-05");
   assert.equal(result.messages[39].content, "history-44");
-  assert.deepEqual(result.messages[40], { role: "user", content: "current-user-turn" });
+  assert.equal(result.messages[40].role, "user");
+  assert.match(result.messages[40].content, /^\[Unmumble account preference: .*Russian \(ru\).*\]\n\ncurrent-user-turn$/);
 });
 
 test("history keeps the latest complete-message suffix within thirty-two thousand characters", () => {
@@ -353,7 +354,8 @@ test("history keeps the latest complete-message suffix within thirty-two thousan
     boundedHistory.reduce((total, message) => total + [...message.content].length, 0),
     32_000,
   );
-  assert.deepEqual(result.messages.at(-1), { role: "user", content: "current-user-turn" });
+  assert.equal(result.messages.at(-1).role, "user");
+  assert.ok(result.messages.at(-1).content.endsWith("\n\ncurrent-user-turn"));
 });
 
 test("provider input bounds targets meanings contexts and individual messages deterministically", () => {
@@ -381,6 +383,6 @@ test("provider input bounds targets meanings contexts and individual messages de
   assert.ok([...serializedTargetData(result.system)].length <= 48_000);
   assert.equal(data.targets.at(-1).text, "target-11");
   assert.equal([...result.messages[0].content].length, 4_000);
-  assert.equal([...result.messages.at(-1).content].length, 4_000);
+  assert.equal(result.messages.at(-1).content.split("\n\n").at(-1), "🙂".repeat(4_000));
   assert.equal(result.messages.at(-1).role, "user");
 });

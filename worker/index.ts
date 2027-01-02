@@ -1,6 +1,6 @@
 /** Cloudflare Worker entry point for Unmumble. */
 import { withLearningLanguage } from "@/lib/learning-context";
-import { isLearningLanguage } from "@/lib/learning-language";
+import { loginStudy } from "@/lib/learning-language";
 import { isAdminPage, isPlansPage, subscriptionRequest } from "./subscriptions";
 import { billingForRequest, mode, includesPlan, subscriptionsVisible } from "@/lib/subscriptions/plans";
 import { access } from "@/lib/subscriptions/access";
@@ -176,6 +176,8 @@ const routes = {
       const login = new URL("/login", requestUrl);
       const target = requestUrl.searchParams.get("returnTo");
       if (target && target.length <= 2000) login.searchParams.set("returnTo", target);
+      const study = loginStudy(requestUrl.searchParams);
+      if (study) login.searchParams.set("study", study);
       return new Response(null, { status: 303, headers: {
         "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", Location: login.href,
       } });
@@ -197,7 +199,8 @@ const routes = {
           const accessLogin = await verifyAccessIdentity(request, env);
           if (!accessLogin) return unauthorizedResponse();
           identity = accessLogin.identity;
-          const saved = await ensureUser(identity, browserNative(request.headers.get("Accept-Language") ?? ""));
+          const study = loginStudy(requestUrl.searchParams);
+          const saved = await ensureUser(identity, browserNative(request.headers.get("Accept-Language") ?? "", study));
           if (!saved && google) {
             // An account created during a pilot must still prove its Google sub.
             requestUrl.pathname = "/auth/google/start";
@@ -314,9 +317,8 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const requestUrl = new URL(request.url);
     if (!requestUrl.pathname.startsWith("/api/") && requestUrl.pathname !== "/mcp") return routes.fetch(request, env, ctx, requestUrl);
-    const requested = requestUrl.searchParams.getAll("study");
-    const language = requested[0] ?? "en";
-    if (requested.length > 1 || !isLearningLanguage(language)) {
+    const language = requestUrl.searchParams.has("study") ? loginStudy(requestUrl.searchParams) : "en";
+    if (!language) {
       return Response.json({ error: "Unsupported learning language." }, { status: 400 });
     }
     return withLearningLanguage(language, () => routes.fetch(request, env, ctx, requestUrl));

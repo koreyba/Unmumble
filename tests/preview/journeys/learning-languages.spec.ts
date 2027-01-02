@@ -239,7 +239,7 @@ test("guests can browse both courses and retain their choice without unlocking s
   await page.getByRole("button", { name: "Add to Learn" }).first().click();
   const main = page.getByRole("main");
   const login = main.getByRole("link", { name: "Sign in with Google" });
-  await expect(login).toHaveAttribute("href", /^\/sign-in\?returnTo=%2Fpractice%3Fsave%3D/);
+  await expect(login).toHaveAttribute("href", /^\/sign-in\?returnTo=%2Fpractice%3Fsave%3D.*&study=de$/);
   await expect(main).toContainText(GERMAN_CARDS[0].text);
   expect(personal).toEqual([]);
 
@@ -250,6 +250,9 @@ test("guests can browse both courses and retain their choice without unlocking s
   await expect(page.locator(".phrase-row__text")).toHaveText(GERMAN_CARDS[0].text);
   await expect(course(page)).toHaveAttribute("value", "de");
   expect(personal.every(url => new URL(url).searchParams.get("study") === "de")).toBe(true);
+  await page.goto("/library");
+  const saved = page.locator(".phrase-row").filter({ hasText: GERMAN_CARDS[0].text });
+  await expect(saved.getByRole("button", { name: "Remove from Practice" })).toBeVisible();
   await page.goto("/logout");
   await expect(page).toHaveURL("/");
   await expect(page.locator(".site-account-link")).toBeVisible();
@@ -264,7 +267,7 @@ test("signing in after a guest course switch returns to the chosen Review tab", 
   await page.getByRole("tab", { name: /^Review/ }).click();
   await changeCourse(page, "de");
   const login = page.getByRole("main").getByRole("link", { name: "Sign in with Google" });
-  await expect(login).toHaveAttribute("href", "/sign-in?returnTo=%2Fpractice%3Ftab%3Dreview");
+  await expect(login).toHaveAttribute("href", "/sign-in?returnTo=%2Fpractice%3Ftab%3Dreview&study=de");
   const back = new URL(await login.getAttribute("href") as string, page.url()).searchParams.get("returnTo");
   await context.addCookies(session);
   await page.goto(back + "&signedIn=1");

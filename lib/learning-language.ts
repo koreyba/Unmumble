@@ -1,3 +1,6 @@
+import { parseVideoTime } from "./video-time.ts";
+import { isYouTubeVideoId } from "./youtube-player.ts";
+
 // The keys are stable storage / API identifiers. UI and explanation languages
 // are independent. Adding a course does not require provisioning users.
 export const languages = {
@@ -25,6 +28,13 @@ export function isLearningLanguage(value: unknown): value is LearningLanguage {
   return typeof value === "string" && Object.hasOwn(languages, value);
 }
 
+// Optional hint for selecting a new account's native language. Ignore
+// ambiguous or unknown values and preserve the legacy default at login.
+export function loginStudy(params: URLSearchParams) {
+  const codes = params.getAll("study");
+  return codes.length === 1 && isLearningLanguage(codes[0]) ? codes[0] : undefined;
+}
+
 const preference = "unmumble.study";
 export function storedLanguage(): LearningLanguage {
   try {
@@ -40,15 +50,27 @@ function pinTab(code: LearningLanguage) {
   try { window.sessionStorage.setItem(preference, code); } catch { /* Optional tab storage. */ }
 }
 
+// Old full-video bookmarks stored the provider language before study existed.
+// A bare video ID on the list does not contain enough information to resume.
+function videoLinkLanguage(path: string, trainer: boolean, query: URLSearchParams) {
+  const fullVideo = trainer && query.get("fullVideo") === "1";
+  const restore = /^\/videos\/?$/.test(path) && parseVideoTime(query.get("restoreAnchorTime")) !== null;
+  if (!(fullVideo || restore) || !isYouTubeVideoId(query.get("video"))
+    || !query.get("query")?.trim() || !query.get("restoreQuery")?.trim()) return;
+  const provider = query.get("language") || languages.en.youglish;
+  return languageCodes.find(code => languages[code].youglish === provider);
+}
+
 function readLanguage(): LearningLanguage {
   if (typeof window === "undefined") return "en";
   const location = window.location;
   const query = new URLSearchParams(location?.search);
   const trainer = /^\/trainer(?:\.html|\/)?$/.test(location?.pathname);
   const chat = location?.pathname === "/chat" && query.has("chat");
-  // Legacy chat links predate the selector and always identify English chats.
-  const legacy = chat ? "en" : null;
-  const linked = trainer || chat ? query.get("study") ?? legacy : null;
+  const reminder = location?.pathname === "/practice" && query.get("tab") === "review" && query.get("from") === "reminder";
+  // Legacy chat links and reminders from older Android shells always refer to English.
+  const legacy = chat || reminder ? "en" : videoLinkLanguage(location?.pathname, trainer, query);
+  const linked = trainer || legacy ? query.get("study") ?? legacy : null;
   if (isLearningLanguage(linked)) {
     pinTab(linked);
     return linked;

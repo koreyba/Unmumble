@@ -1195,6 +1195,7 @@
   "chat.actionTimeout": "Sohbet işlemi zaman aşımına uğradı. Bazı değişiklikler kaydedilmiş olabilir. “Tekrar dene” düğmesine bas.",
   "chat.actionFailed": "Sohbet işlemi başarısız oldu. Bazı değişiklikler kaydedilmiş olabilir. “Tekrar dene” düğmesine bas.",
   "chat.splitRequest": "Bu istek tek bir yanıtta yapılabilecekten fazla kelime araması gerektiriyor. Hiçbir değişiklik yapılmadı. İsteğini daha küçük parçalara böl.",
+  "chat.accountLimit": "Hesabının sohbet sınırına ulaştın. Yeni bir sohbet başlatmak için herhangi bir dildeki bir sohbeti sil.",
   "chat.processing": "İsteğin zaten işleniyor. Sohbeti yeniden aç.",
   "practice.time.today": "Bugün",
   "practice.time.last7Days": "Son 7 gün",

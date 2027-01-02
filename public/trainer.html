@@ -680,7 +680,7 @@
     const MAX_OBSERVED_CAPTIONS = 200;
 
     const {
-      clientLanguage, languageKey, languages, studyFetch,
+      clientLanguage, languageKey, languages, signInHref, studyFetch,
       createGuestLibrary, GUEST_LIBRARY_STORAGE_KEY, LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
       guestPhraseKey, guestCards, loadGuestLibrary, parseVideoTime,
       createTranslationLookup, savePhrase, saveReturnTo, storePendingSave,
@@ -2692,7 +2692,7 @@
       const returnTo = selection?.id
         ? saveReturnTo(selection)
         : location.pathname + location.search;
-      continueSignIn.href = "/sign-in?returnTo=" + encodeURIComponent(returnTo);
+      continueSignIn.href = signInHref(returnTo);
       if (!signInDialog.open) signInDialog.showModal();
     }
 
@@ -4091,7 +4091,7 @@
       document.getElementById("trainerProgress").hidden = !isAuthenticated || tourMode;
       link.hidden = isAuthenticated;
       if (!isAuthenticated) {
-        link.href = "/sign-in?returnTo=" + encodeURIComponent(location.pathname + location.search);
+        link.href = signInHref(location.pathname + location.search);
       }
     }
 

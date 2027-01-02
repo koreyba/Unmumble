@@ -40,6 +40,9 @@ public final class UnmumblePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func openLogin(_ call: CAPPluginCall) {
         var url = URLComponents(string: DeviceApi.origin + "/mobile/connect")!
         url.queryItems = ["state", "challenge"].map { URLQueryItem(name: $0, value: call.getString($0)) }
+        if let study = call.getString("study") {
+            url.queryItems?.append(URLQueryItem(name: "study", value: study))
+        }
         guard let destination = url.url else { call.reject("Invalid sign-in request"); return }
         DispatchQueue.main.async {
             UIApplication.shared.open(destination) { success in

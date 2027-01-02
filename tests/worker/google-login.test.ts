@@ -49,8 +49,8 @@ async function start(path = "/sign-in", bindings: Env = primary) {
   return response;
 }
 
-function finish(flow: Response, browser = "", code = "one") {
-  const headers = { Cookie: [browser, cookie(flow)].filter(Boolean).join("; "), "Accept-Language": "ru" };
+function finish(flow: Response, browser = "", code = "one", language = "ru") {
+  const headers = { Cookie: [browser, cookie(flow)].filter(Boolean).join("; "), "Accept-Language": language };
   return send(callback + "?state=" + params.get("state") + "&code=" + code, { headers });
 }
 
@@ -153,6 +153,32 @@ it("uses OAuth code + S256, validates the Google identity, keeps credentials ser
   expect(again.headers.get("Location")).toBe(origin + "/library?signedIn=1");
   expect(await session(browser)).toBeNull();
   expect(await session(cookie(again, APP_SESSION_COOKIE))).toMatchObject({ id: user!.id, email: claims.email });
+});
+
+it("uses the course only when suggesting a new user's native language and preserves the mobile return path", async () => {
+  const next = "/mobile/connect?challenge=" + "a".repeat(43) + "&state=" + "b".repeat(43) + "&study=de";
+  const flow = await start("/sign-in?study=de&returnTo=" + encodeURIComponent(next));
+  expect(params.toString()).not.toContain("study");
+  const result = await finish(flow, "", "one", "en-US,en;q=0.9,de;q=0.8");
+  expect(result.headers.get("Location")).toBe(origin + next + "&signedIn=1");
+  const native = () => db.prepare("SELECT native_language FROM users WHERE email = ?").bind(email).first("native_language");
+  expect(await native()).toBe("en-US");
+  const again = await finish(await start("/sign-in"), cookie(result, APP_SESSION_COOKIE), "two", "uk");
+  expect(again.status).toBe(303);
+  expect(await native()).toBe("en-US");
+});
+
+it("keeps a valid course hint on the legacy login redirect without changing the destination", async () => {
+  const redirect = await send("/sign-in?study=de&returnTo=%2Flibrary", undefined, pilot);
+  const login = new URL(redirect.headers.get("Location")!);
+  expect(login.pathname).toBe("/login");
+  expect(login.searchParams.get("study")).toBe("de");
+  const result = await send(login.href, { headers: {
+    "Cf-Access-Jwt-Assertion": await assertion(), "Accept-Language": "de-DE,en;q=0.9",
+  } }, pilot);
+  expect(result.headers.get("Location")).toBe(origin + "/library?signedIn=1");
+  expect(await db.prepare("SELECT native_language FROM users WHERE id = ?").bind(account.subject)
+    .first("native_language")).toBe("en-US");
 });
 
 it("returns to the same Library draft after Google sign-in without forwarding the reference to Google", async () => {

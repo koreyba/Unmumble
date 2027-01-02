@@ -1195,6 +1195,7 @@
   "chat.actionTimeout": "Le délai de l’action a expiré. Certaines modifications sont peut-être déjà enregistrées. Appuyez sur « Réessayer ».",
   "chat.actionFailed": "L’action a échoué. Certaines modifications sont peut-être déjà enregistrées. Appuyez sur « Réessayer ».",
   "chat.splitRequest": "Cette demande nécessite trop de recherches dans le vocabulaire pour une seule réponse. Aucune modification n’a été effectuée. Divisez-la en plusieurs demandes plus courtes.",
+  "chat.accountLimit": "Vous avez atteint la limite de discussions de votre compte. Supprimez une discussion dans la langue de votre choix pour en commencer une autre.",
   "chat.processing": "Votre demande est déjà en cours de traitement. Rouvrez la discussion.",
   "practice.time.today": "Aujourd’hui",
   "practice.time.last7Days": "7 derniers jours",

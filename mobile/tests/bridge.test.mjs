@@ -6,6 +6,29 @@ import { nativeFetch } from "../src/transport.js";
 import { pageTextChunks, vocabularyLimitMessage } from "../src/selection-limits.js";
 import { createHash } from "node:crypto";
 
+test("a reminder pins the counted course in a warm WebView without changing the device default", async t => {
+  const key = "unmumble.study";
+  const local = new Map([[key, "de"]]);
+  const tab = new Map();
+  const storage = map => ({ getItem: name => map.get(name), setItem: (name, value) => map.set(name, value) });
+  globalThis.window = { localStorage: storage(local), sessionStorage: storage(tab) };
+  t.after(() => { delete globalThis.window; });
+  let document = 0;
+  const open = async path => {
+    window.location = new URL(path, "https://localhost");
+    const course = await import("../../lib/learning-language.ts?document=" + ++document);
+    return course.clientLanguage();
+  };
+  const reminder = "/practice?tab=review&from=reminder";
+  assert.equal(await open("/trainer.html?phrase=hello&study=en"), "en");
+  assert.equal(await open(reminder + "&study=de"), "de");
+  assert.equal(await open("/practice?tab=review"), "de");
+  // An older Android shell only counts English cards.
+  assert.equal(await open(reminder), "en");
+  assert.equal(await open("/practice?tab=review&study=de"), "en");
+  assert.equal(local.get(key), "de");
+});
+
 test("demo sign-in binds a one-use ticket to this device and does not forward the demo password", async () => {
   const exchanges = [];
   const code = "X".repeat(43);
@@ -34,6 +57,18 @@ test("demo sign-in binds a one-use ticket to this device and does not forward th
   const { verifier } = exchanges[0];
   assert.deepEqual(exchanges[0], { code, verifier });
   assert.equal(createHash("sha256").update(verifier).digest("base64url"), challenge);
+});
+
+test("native sign-in forwards a non-English course without changing legacy login parameters", async () => {
+  const calls = [];
+  const api = { openLogin: args => calls.push(args) };
+  const storage = { setItem() {} };
+  await beginLogin(api, storage);
+  await beginLogin(api, storage, null, "en");
+  await beginLogin(api, storage, null, "de");
+  assert.ok(!("study" in calls[0]));
+  assert.ok(!("study" in calls[1]));
+  assert.equal(calls[2].study, "de");
 });
 
 test("the callback must match the pending flow and is consumed just once", async () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslate } from "@/app/components/interface-language";
+import { useLearningCode } from "@/app/components/learning-language";
 import { useEffect, useState } from "react";
 import { accountSession, signInHref, type AccountSessionUser } from "@/lib/client-session";
 import { ButtonLink } from "@/app/components/ui";
@@ -35,11 +36,12 @@ export function DefaultAccountWidget({ active }: Readonly<{ active: SiteSection 
  */
 export function GuestSignInLink({ returnTo, abbreviate = true }: Readonly<{ returnTo: string; abbreviate?: boolean }>) {
   const t = useTranslate();
+  const study = useLearningCode();
   return (
     <ButtonLink
       aria-label={abbreviate ? t("auth.google") : undefined}
       className="site-account-link"
-      href={signInHref(returnTo)}
+      href={signInHref(returnTo, study)}
       native
       size="sm"
     >

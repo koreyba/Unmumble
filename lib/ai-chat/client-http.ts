@@ -51,6 +51,8 @@ export function aiChatApiError(
       return "This request needed more vocabulary lookups than one response can safely run. Nothing was changed. Split it into smaller requests.";
     case "conflict":
       return "This turn is already being processed. Reopen the chat.";
+    case "chat_limit_reached":
+      return "chat.accountLimit";
     default:
       return fallback;
   }

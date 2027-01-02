@@ -24,3 +24,27 @@ test("there is no course switch for individual items, pending actions or unrelat
   assert.equal(target("/practice?tour=1"), null);
   assert.equal(target("/practice"), null);
 });
+
+test("only complete legacy video links pin the provider's course in the current tab", async t => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "window");
+  t.after(() => descriptor ? Object.defineProperty(globalThis, "window", descriptor) : delete globalThis.window);
+  const video = "video=example0001&query=day&restoreQuery=day&restoreAnchorTime=0";
+  for (const [path, expected] of [
+    ["/videos?" + video, "en"],
+    ["/videos/?" + video + "&language=english", "en"],
+    ["/videos?video=example0001", "de"],
+    ["/videos?" + video.replace("&restoreAnchorTime=0", ""), "de"],
+    ["/videos?" + video + "&language=unknown", "de"],
+    ["/trainer?phrase=Gift", "de"],
+  ]) {
+    let tab = "de";
+    const window = {
+      location: new URL(path, "https://unmumble.test"),
+      sessionStorage: { getItem: () => tab, setItem: (_, code) => { tab = code; } },
+    };
+    Object.defineProperty(globalThis, "window", { value: window, configurable: true });
+    const { clientLanguage } = await import("../lib/learning-language.ts?" + encodeURIComponent(path));
+    assert.equal(clientLanguage(), expected, path);
+    assert.equal(tab, expected, path);
+  }
+});

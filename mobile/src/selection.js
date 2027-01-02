@@ -25,6 +25,9 @@ async function request(operation, data = {}) {
     send({ id, operation, data });
   });
   if (status === 401 || status === 403) throw new Error("account");
+  if (operation === "translate" && status === 422 && JSON.parse(body)?.code === "unsupported_language") {
+    throw new Error("language");
+  }
   if (status !== 200 && status !== 201) throw new Error("network");
   return JSON.parse(body);
 }
@@ -39,6 +42,8 @@ function display(status, label, next) {
 function failure(error, retry) {
   if (error.message === "account") {
     display("Sign in from the Unmumble app, then select the text again.", "Close", closePopup);
+  } else if (error.message === "language") {
+    display("Choose a different native language in Unmumble settings, then select the text again.", "Close", closePopup);
   } else display("Could not reach Unmumble. Check your connection.", "Try again", retry);
 }
 function closePopup() {

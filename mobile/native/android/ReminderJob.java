@@ -138,7 +138,8 @@ public final class ReminderJob extends JobService {
             AccountApi api = new AccountApi(this);
             String token = api.account();
             if (token.isEmpty()) return;
-            Call call = api.reviewCount(zone.getID(), token);
+            String study = api.study();
+            Call call = api.reviewCount(zone.getID(), token, study);
             synchronized (ReminderJob.class) {
                 if (running != params || revision != started) return;
                 request = call;
@@ -161,7 +162,7 @@ public final class ReminderJob extends JobService {
             synchronized (ReminderJob.class) {
                 if (running != params || started != revision || !eligible(slot, zone)) return;
                 int day = new ReminderSchedule(state.getInt("minute", 0), zone).day(slot);
-                if (state.edit().putInt("lastDay", day).commit()) notification.show(count);
+                if (state.edit().putInt("lastDay", day).commit()) notification.show(count, study);
             }
         } catch (Exception unavailable) {
             // No cached counts, retries or catch-up alerts. Tomorrow's check is already scheduled.

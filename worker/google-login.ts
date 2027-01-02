@@ -5,6 +5,7 @@ import {
 import { guestLoginRedirect } from "@/lib/guest-access";
 import type { AuthenticatedUser } from "@/lib/user-context";
 import { browserNative } from "@/lib/dictation/catalog";
+import { loginStudy } from "@/lib/learning-language";
 
 const headers = {
   "Cache-Control": "private, no-store",
@@ -60,7 +61,7 @@ export async function googleLogin(
   if (!legacy && pathname !== "/auth/google/callback") {
     const next = guestLoginRedirect(request);
     if (next.href.length > 2200) return notice(request, 400, "error");
-    const { url, cookie } = await googleAuthorization(config, next.href);
+    const { url, cookie } = await googleAuthorization(config, next.href, loginStudy(searchParams));
     return new Response(null, { status: 303, headers: { ...headers, Location: url.href, "Set-Cookie": cookie } });
   }
   const flow = await readFlow(config, request);
@@ -81,7 +82,7 @@ export async function googleLogin(
   }
   const profile = await googleIdentity(config, code, flow.verifier, flow.nonce).catch(() => null);
   if (!profile) return notice(request, 401, "error");
-  const language = browserNative(request.headers.get("Accept-Language") ?? "");
+  const language = browserNative(request.headers.get("Accept-Language") ?? "", flow.study);
   const result = await resolveGoogleAccount(db, request, profile, language);
   if ("user" in result) return { identity: result.user, location: flow.next };
   if (result.error === "conflict") return notice(request, 409, "conflict");

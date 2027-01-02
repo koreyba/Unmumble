@@ -231,6 +231,9 @@ test("a German guest can listen and adjust speed while search still prompts for 
   assert.equal(speed.getAttribute("aria-pressed"), "false");
   document.getElementById("openSearchBtn").click();
   assert.equal(document.getElementById("trainerSignIn").open, true);
+  for (const id of ["loginLink", "continueSignIn"]) {
+    assert.equal(new URL(document.getElementById(id).href).searchParams.get("study"), "de");
+  }
   const target = new URL(document.getElementById("continueSignIn").href).searchParams.get("returnTo");
   assert.equal(new URL(target, origin).searchParams.get("study"), "de");
 });
@@ -331,4 +334,20 @@ test("a speed tap before session discovery cannot overwrite a guest's saved pref
   assert.equal(saved.source, "tatoeba");
   assert.equal(saved.accent, "uk");
   assert.equal(saved.speed, 0.75);
+});
+
+test("pre-selector full-video bookmarks restore their course without changing the browser default", async t => {
+  for (const [language, study, linked] of [["english", "de", "en"], ["german", "en", "de"]]) {
+    const trainer = await createTrainer({
+      url: origin + "/trainer?fullVideo=1&video=" + clip + "&query=Gift&restoreQuery=Gift&restoreAnchorTime=4&language=" + language,
+      study,
+      fetchImpl: async () => Response.json({ user, videos: [], phrases: [], examples: [] }),
+    });
+    t.after(trainer.close);
+    assert.deepEqual(trainer.widgetCalls.fetch, [[`Gift #${clip}`, language]]);
+    const { localStorage, sessionStorage } = trainer.document.defaultView;
+    assert.equal(localStorage.getItem("unmumble.study"), study);
+    assert.equal(sessionStorage.getItem("unmumble.study"), linked);
+    assert.equal(new URL(trainer.location()).searchParams.get("study"), linked);
+  }
 });

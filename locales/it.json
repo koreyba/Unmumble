@@ -1195,6 +1195,7 @@
   "chat.actionTimeout": "Il tempo di attesa per l’azione in chat è scaduto. Alcune modifiche potrebbero essere già state salvate. Premi «Riprova».",
   "chat.actionFailed": "L’azione in chat non è riuscita. Alcune modifiche potrebbero essere già state salvate. Premi «Riprova».",
   "chat.splitRequest": "La richiesta comporta troppe ricerche nel vocabolario per una sola risposta. Non è stato modificato nulla. Dividila in richieste più brevi.",
+  "chat.accountLimit": "Hai raggiunto il limite di chat per il tuo account. Elimina una chat in qualsiasi lingua per avviarne una nuova.",
   "chat.processing": "Il messaggio è già in elaborazione. Riapri la chat.",
   "practice.time.today": "Oggi",
   "practice.time.last7Days": "Ultimi 7 giorni",

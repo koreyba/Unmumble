@@ -112,9 +112,11 @@ export function speechPlan(tag: string, mode: SpeechMode, target: LearningLangua
 
 // A static speech catalog keeps Native language usable without a DeepL key.
 // Keep regional DeepL choices (pt-BR, pt-PT etc.) and their original API codes.
-export function nativeOptions(targets: {code: string; name: string}[] = []) {
+const englishNative = { code: "en-US", name: "English (American)" };
+export function nativeOptions(targets: {code: string; name: string}[] = [], study: LearningLanguage = "en") {
   const names = new Intl.DisplayNames(["en"], { type: "language" });
   const result: { code: string; name: string; speechOnly?: boolean }[] = [...targets];
+  if (study !== "en" && !targets.some(item => /^en(?:-|$)/i.test(item.code))) result.push(englishNative);
   for (const code of nativeCodes) {
     if (targets.some(item => item.code.toLowerCase() === code.toLowerCase()
       || (code === "pt" && /^pt-/i.test(item.code)))) continue;
@@ -122,16 +124,19 @@ export function nativeOptions(targets: {code: string; name: string}[] = []) {
     // speech-only choices when a working translation catalog was returned.
     result.push({ code, name: names.of(code) || nativeName(code), ...(targets.length ? { speechOnly: true } : {}) });
   }
-  return result.sort((a, b) => a.name.localeCompare(b.name, "en"));
+  return result.filter(item => item.code.split("-")[0].toLowerCase() !== study)
+    .sort((a, b) => a.name.localeCompare(b.name, "en"));
 }
 
-export function browserNative(acceptLanguage: string) {
+export function browserNative(acceptLanguage: string, study: LearningLanguage = "en") {
   const tags = acceptLanguage.split(",").map(token => {
     const [tag, q = "1"] = token.trim().split(/;\s*q=/i);
     return { tag: tag.toLowerCase(), quality: Number(q) };
   }).filter(item => item.quality > 0).sort((a, b) => b.quality - a.quality);
   for (const { tag } of tags) {
     const decoder = speechLanguage(tag);
+    if (decoder === study) continue;
+    if (decoder === "en") return englishNative.code;
     const found = nativeCodes.find(code => code.toLowerCase() === tag)
       ?? nativeCodes.find(code => speechLanguage(code) === decoder)
       ?? nativeCodes.find(code => code === tag.split("-")[0]);

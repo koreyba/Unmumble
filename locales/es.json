@@ -1195,6 +1195,7 @@
   "chat.actionTimeout": "Se agotó el tiempo de espera de la acción del chat. Es posible que algunos cambios ya se hayan guardado. Pulsa «Reintentar».",
   "chat.actionFailed": "La acción del chat falló. Es posible que algunos cambios ya se hayan guardado. Pulsa «Reintentar».",
   "chat.splitRequest": "Esta solicitud requiere demasiadas consultas al vocabulario para una sola respuesta. No se hizo ningún cambio. Divídela en solicitudes más cortas.",
+  "chat.accountLimit": "Has alcanzado el límite de chats de tu cuenta. Elimina un chat en cualquier idioma para iniciar uno nuevo.",
   "chat.processing": "Ya se está procesando este mensaje. Vuelve a abrir el chat.",
   "practice.time.today": "Hoy",
   "practice.time.last7Days": "Últimos 7 días",

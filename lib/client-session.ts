@@ -43,8 +43,9 @@ export async function completeSignOut(
   return true;
 }
 
-export function signInHref(returnTo: string) {
-  return `/sign-in?returnTo=${encodeURIComponent(returnTo)}`;
+export function signInHref(returnTo: string, study = clientLanguage()) {
+  const path = `/sign-in?returnTo=${encodeURIComponent(returnTo)}`;
+  return study === "en" ? path : path + "&study=" + study;
 }
 
 export function youtubeProgressStorageKey(userId: string | null | undefined, language = clientLanguage()) {

@@ -65,10 +65,12 @@ public class UnmumblePlugin extends Plugin {
 
     @PluginMethod public void openLogin(PluginCall call) {
         try {
-            Uri url = Uri.parse(api.origin + "/mobile/connect").buildUpon()
+            Uri.Builder url = Uri.parse(api.origin + "/mobile/connect").buildUpon()
                 .appendQueryParameter("challenge", call.getString("challenge"))
-                .appendQueryParameter("state", call.getString("state")).build();
-            getActivity().startActivity(new Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE));
+                .appendQueryParameter("state", call.getString("state"));
+            String study = call.getString("study");
+            if (study != null) url.appendQueryParameter("study", study);
+            getActivity().startActivity(new Intent(Intent.ACTION_VIEW, url.build()).addCategory(Intent.CATEGORY_BROWSABLE));
             call.resolve();
         } catch (Exception error) { call.reject("Could not open browser"); }
     }

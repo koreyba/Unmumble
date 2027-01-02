@@ -37,12 +37,13 @@ final class DeviceSession {
     // A non-secret generation lets a pending permission dialog detect a change of account.
     int generation() { return storage.getInt("generation", 0); }
 
+    // The selection popup can translate for guests, so the course outlives a session.
     String study() { return storage.getString("study", "en"); }
 
     void setStudy(String code) {
         if (code == null || !code.matches("[a-z]{2}")) throw new IllegalArgumentException();
         synchronized (ReminderJob.class) {
-            if (!storage.contains("value") || code.equals(study())) return;
+            if (code.equals(study())) return;
             ReminderJob.invalidate(context);
             if (!storage.edit().putString("study", code).commit()) throw new IllegalStateException();
         }
@@ -69,7 +70,7 @@ final class DeviceSession {
             Base64.encodeToString(cipher.doFinal(value.getBytes(StandardCharsets.UTF_8)), Base64.NO_WRAP);
         synchronized (ReminderJob.class) {
             ReminderJob.disable(context);
-            if (!storage.edit().remove("study").putString("value", encoded).putInt("generation", generation() + 1).commit()) {
+            if (!storage.edit().putString("value", encoded).putInt("generation", generation() + 1).commit()) {
                 throw new IllegalStateException();
             }
         }
@@ -78,7 +79,7 @@ final class DeviceSession {
     void clear() {
         synchronized (ReminderJob.class) {
             ReminderJob.disable(context);
-            storage.edit().clear().putInt("generation", generation() + 1).apply();
+            storage.edit().remove("value").putInt("generation", generation() + 1).apply();
         }
     }
 }

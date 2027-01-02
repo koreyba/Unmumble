@@ -45,6 +45,7 @@ test("tapping Google sign-in in the packaged app opens native login and preserve
   const page = await packagedPhone(t);
   // Run the real mobile runtime. Only the native end of the Capacitor bridge is simulated.
   await page.addInitScript(() => {
+    sessionStorage.setItem("unmumble.study", "de");
     window.androidBridge = {};
     window.loginCalls = [];
     window.Capacitor = {
@@ -71,6 +72,7 @@ test("tapping Google sign-in in the packaged app opens native login and preserve
     const pending = await page.evaluate(() => JSON.parse(localStorage.getItem("unmumble.pendingLogin")));
     const call = await page.evaluate(() => window.loginCalls.at(-1));
     assert.match(call.challenge, /^[a-zA-Z0-9_-]{43}$/);
+    assert.equal(call.study, "de");
     assert.equal(call.state, pending.state);
     assert.equal(pending.savePath, savePath);
     assert.equal(page.url(), "https://localhost/");
@@ -586,6 +588,8 @@ for (const platform of ["android", "ios"]) {
     const calls = [];
     const selected = '  Hold   off <b> ';
     let study; // Older shells omit the fourth argument.
+    let guest = false;
+    let sameLanguage = false;
     await page.exposeFunction("nativeMessage", async message => {
       const { operation, id, data } = message;
       if (operation === "ready") return page.evaluate(args => window.showSelection(...args), [selected, preference, approved, study]);
@@ -596,8 +600,13 @@ for (const platform of ["android", "ios"]) {
         return;
       }
       calls.push({ operation, data });
+      if (operation === "translate" && sameLanguage) {
+        return page.evaluate(response => window.receiveSelectionResponse(response), {
+          id, status: 422, body: JSON.stringify({ code: "unsupported_language" }),
+        });
+      }
       const result = {
-        session: { user: { id: "owner" } },
+        session: { user: guest ? null : { id: "owner" } },
         translate: { translation: "подожди" },
         lookup: { match: data.translation === "подожди" ? "saved" : "none" },
         save: { id: "card", created: true, updated_at: "revision", translation: data.translation },
@@ -656,6 +665,16 @@ for (const platform of ["android", "ios"]) {
     await page.getByRole("button", { name: "Switch to " + system + " theme" }).click();
     await checkBrand(system);
     assert.equal(preference, system);
+    sameLanguage = true;
+    await page.setContent(html);
+    await page.getByText(/Choose a different native language/).waitFor();
+    assert.equal(await page.getByRole("button", { name: "Try again" }).count(), 0);
+    sameLanguage = false;
+    guest = true;
+    await page.setContent(html);
+    await page.getByText(/Sign in from the Unmumble app to save/).waitFor();
+    assert.equal(await page.locator("#study").textContent(), "DE");
+    assert.equal(await page.locator("#meaning").inputValue(), "подожди");
   });
 }
 

@@ -1,5 +1,6 @@
 // Exposed to the standalone Trainer as one synchronous classic script.
 export { createPhraseSpeaker } from "../phrase-speech.ts";
+export { signInHref } from "../client-session.ts";
 export { clientLanguage, languageKey, languages, studyFetch } from "../learning-language.ts";
 export { readMigratedStorage, writeMigratedStorage } from "../browser-storage.ts";
 export {

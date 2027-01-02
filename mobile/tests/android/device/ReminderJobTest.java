@@ -6,11 +6,14 @@ import static org.junit.Assume.assumeTrue;
 import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.job.JobInfo;
 import android.app.job.JobScheduler;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Build;
 import android.os.PersistableBundle;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -42,6 +45,7 @@ public class ReminderJobTest {
             instrumentation.getUiAutomation().grantRuntimePermission(context.getPackageName(), Manifest.permission.POST_NOTIFICATIONS);
         }
         session = new DeviceSession(context);
+        session.setStudy("en");
         session.save("localTestAccountNoExternalServiceIsCalled01");
         state = ReminderJob.prefs(context);
         state.edit().clear().commit();
@@ -95,12 +99,18 @@ public class ReminderJobTest {
         runCheck(0, () -> {});
         assertEquals(0, notifications.getActiveNotifications().length);
         assertEquals(1, jobs.getAllPendingJobs().size());
+        session.setStudy("de");
         runCheck(7, () -> {});
         for (int i = 0; i < 50 && notifications.getActiveNotifications().length == 0; i++) Thread.sleep(50);
         assertEquals(1, notifications.getActiveNotifications().length);
-        Notification posted = notifications.getActiveNotifications()[0].getNotification();
+        var active = notifications.getActiveNotifications()[0];
+        Notification posted = active.getNotification();
         assertTrue(posted.extras.getString(Notification.EXTRA_TEXT).contains("7"));
         assertNotNull(posted.contentIntent);
+        Uri review = Uri.parse("https://" + context.getString(R.string.app_link_host) + "/practice?tab=review&from=reminder&study=de");
+        Intent target = new Intent(Intent.ACTION_VIEW, review, context, MainActivity.class);
+        assertEquals(PendingIntent.getActivity(context, active.getId(), target,
+            PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE), posted.contentIntent);
         assertTrue(state.contains("lastDay"));
         session.clear();
         assertFalse(state.getBoolean("enabled", false));
@@ -154,12 +164,25 @@ public class ReminderJobTest {
         assertTrue(jobs.getAllPendingJobs().get(0).isPersisted());
     }
 
+    @Test public void guestCourseSurvivesSignInAndSignOut() throws Exception {
+        session.clear();
+        session.setStudy("de");
+        AccountApi popup = new AccountApi(context);
+        assertTrue(popup.account().isEmpty());
+        assertEquals("de", popup.study());
+        session.save("localTestAccountNoExternalServiceIsCalled01");
+        assertEquals("de", popup.study());
+        session.clear();
+        assertTrue(popup.account().isEmpty());
+        assertEquals("de", popup.study());
+    }
+
     @Test public void accountReplacementCancelsPendingWork() throws Exception {
         int generation = session.generation();
         ReminderJob.configure(context, 0, "en", generation);
         session.setStudy("de");
         session.save("localTestAccountNoExternalServiceIsCalled02");
-        assertEquals("en", session.study());
+        assertEquals("de", session.study());
         assertThrows(IllegalStateException.class, () -> ReminderJob.configure(context, 0, "en", generation));
         assertFalse(state.getBoolean("enabled", false));
         assertTrue(jobs.getAllPendingJobs().isEmpty());

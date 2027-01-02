@@ -1,5 +1,6 @@
 export type AiChatRepositoryErrorCode =
   | "not_found"
+  | "chat_limit_reached"
   | "conflict"
   | "turn_in_progress"
   | "invalid_target"

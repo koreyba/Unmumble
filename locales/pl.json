@@ -1195,6 +1195,7 @@
   "chat.actionTimeout": "Upłynął czas na wykonanie czynności w czacie. Część zmian mogła już zostać zapisana. Naciśnij „Ponów”.",
   "chat.actionFailed": "Nie udało się wykonać czynności w czacie. Część zmian mogła już zostać zapisana. Naciśnij „Ponów”.",
   "chat.splitRequest": "Ta prośba wymaga zbyt wielu wyszukiwań w słowniku na jedną odpowiedź. Nic się nie zmieniło. Podziel ją na kilka krótszych próśb.",
+  "chat.accountLimit": "Osiągnięto limit czatów na tym koncie. Aby rozpocząć nowy czat, usuń jeden z czatów w dowolnym języku.",
   "chat.processing": "Ta prośba jest już przetwarzana. Otwórz czat ponownie.",
   "practice.time.today": "Dzisiaj",
   "practice.time.last7Days": "Ostatnie 7 dni",

@@ -160,7 +160,7 @@ test("session lifecycle invokes migration before exposing a session, while AI ro
   assert.match(worker, /import \{ ensureUser, migrateLegacyOwnerData \} from "@\/lib\/auth"/u);
   assert.match(
     worker,
-    /await ensureUser\(identity, browserNative\(request.headers.get\("Accept-Language"\) \?\? ""\)\);[\s\S]*?await migrateLegacyOwnerData\(identity\);[\s\S]*?await issueAppSession/u,
+    /await ensureUser\(identity, browserNative\(request.headers.get\("Accept-Language"\) \?\? "", study\)\);[\s\S]*?await migrateLegacyOwnerData\(identity\);[\s\S]*?await issueAppSession/u,
   );
   assert.match(
     worker,

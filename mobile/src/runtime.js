@@ -4,7 +4,7 @@ import { LiveUpdate } from "@capawesome/capacitor-live-update";
 import { activateBundle, channel, scheme, stageUpdate } from "./updates.js";
 import { beginLogin, demoLogin, finishLogin } from "./auth.js";
 import { nativeFetch } from "./transport.js";
-import { storedLanguage } from "../../lib/learning-language.ts";
+import { clientLanguage, storedLanguage } from "../../lib/learning-language.ts";
 import { installPullToRefresh } from "./pull-to-refresh.js";
 
 window.addEventListener("DOMContentLoaded", installPullToRefresh, { once: true });
@@ -33,8 +33,8 @@ if (Capacitor.isNativePlatform()) {
       return change;
     },
   };
-  // Native sessions start with English on each exchange. Reapply the
-  // browser choice for reminders and the popup after a guest signs in.
+  // Sync the device default for reminders and the popup. A course pinned
+  // by a deep link applies only to the current WebView.
   const syncStudy = () => window.unmumbleStudy.select(storedLanguage()).catch(() => {
     console.warn("Could not sync learning language");
   });
@@ -53,7 +53,8 @@ if (Capacitor.isNativePlatform()) {
     const link = event.target.closest("a[href]");
     if (link?.host === location.host && link.protocol === location.protocol && ["/sign-in", "/login"].includes(link.pathname)) {
       event.preventDefault();
-      void beginLogin(api, localStorage, new URL(link.href).searchParams.get("returnTo")).catch(failed);
+      const returnTo = new URL(link.href).searchParams.get("returnTo");
+      void beginLogin(api, localStorage, returnTo, clientLanguage()).catch(failed);
     }
   }, true);
   const callback = async info => {

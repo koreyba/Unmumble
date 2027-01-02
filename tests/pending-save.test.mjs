@@ -49,6 +49,8 @@ test("a guest Library save survives sign-in in the original course, including af
   assert.deepEqual(posts, []);
 
   const login = new URL(signInHref(saveReturnTo(save)), location);
+  assert.equal(login.searchParams.get("study"), "de");
+  assert.equal(login.searchParams.get("returnTo"), saveReturnTo(save));
   localStorage.setItem("unmumble.study", "en"); // Shared device preference changed in another tab.
   location.assign(guestLoginRedirect(new Request(login)));
   const callback = await import("../lib/learning-language.ts?callback");

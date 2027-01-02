@@ -1195,6 +1195,7 @@
   "chat.actionTimeout": "The chat action timed out. Some changes may already be saved. Press Retry.",
   "chat.actionFailed": "The chat action failed. Some changes may already be saved. Press Retry.",
   "chat.splitRequest": "This request needed more vocabulary lookups than one response can safely run. Nothing was changed. Split it into smaller requests.",
+  "chat.accountLimit": "You've reached the chat limit for this account. Delete a chat in any language to start a new one.",
   "chat.processing": "This turn is already being processed. Reopen the chat.",
   "practice.time.today": "Today",
   "practice.time.last7Days": "Last 7 days",

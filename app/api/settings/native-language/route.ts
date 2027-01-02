@@ -31,16 +31,6 @@ async function readBoundedBody(request: Request) {
   return new TextDecoder().decode(bytes.subarray(0, length));
 }
 
-function options(targets: {code: string; name: string}[] = []) {
-  const course = learningLanguage();
-  const result = nativeOptions(targets);
-  if (course !== "en" && !result.some(item => /^en(?:-|$)/i.test(item.code))) {
-    result.push({ code: "en-US", name: "English (American)" });
-    result.sort((a, b) => a.name.localeCompare(b.name, "en"));
-  }
-  return result.filter(item => item.code.split("-")[0].toLowerCase() !== course);
-}
-
 export async function GET(request: Request) {
   const user = await getCurrentUser(request);
   if (!user) return unauthorizedResponse();
@@ -53,7 +43,7 @@ export async function GET(request: Request) {
       }
       throw error;
     });
-    return noStore({ nativeLanguage, languages: options(languages) });
+    return noStore({ nativeLanguage, languages: nativeOptions(languages, learningLanguage()) });
   } catch (error) {
     console.error("Native language GET failed:", error);
     return noStore({ error: "Could not load available languages." }, 502);
@@ -78,7 +68,8 @@ export async function PUT(request: Request) {
       return noStore({ error: "Choose a different native language." }, 400);
     }
     const matches = (language: { code: string }) => language.code.toLowerCase() === requestedLanguage;
-    const selected = options().find(matches) ?? (await listDeeplTargetLanguages(user.subject)).find(matches);
+    const selected = nativeOptions([], learningLanguage()).find(matches)
+      ?? (await listDeeplTargetLanguages(user.subject)).find(matches);
     if (!selected) return noStore({ error: "Choose a supported language." }, 400);
     await setNativeLanguage(user.subject, selected.code);
     return noStore({ nativeLanguage: selected.code });

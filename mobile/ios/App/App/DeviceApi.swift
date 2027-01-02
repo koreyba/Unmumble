@@ -1,15 +1,17 @@
 import Foundation
 import Security
 
-// Both targets use the same device-only keychain item. Never send the cookie to JavaScript.
+// Both targets use the same device-only keychain group. Never send the cookie to JavaScript.
 final class DeviceApi {
     static let origin = "https://unmumble.online"
     private static let service = "online.unmumble.app.session"
     private static let sessionEndingPaths: Set<String> = ["/api/logout", "/api/delete-account"]
-    private var item: [String: Any] {
+    // Keep the existing session identifier. Guest translation needs the course even after logout.
+    private enum Entry: String { case device, study }
+    private func item(_ entry: Entry) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
          kSecAttrService as String: Self.service,
-         kSecAttrAccount as String: "device",
+         kSecAttrAccount as String: entry.rawValue,
          kSecAttrAccessGroup as String: Bundle.main.object(forInfoDictionaryKey: "SessionGroup") as? String ?? ""]
     }
     private let client: URLSession = {
@@ -27,34 +29,36 @@ final class DeviceApi {
         }
     }
 
-    var token: String {
-        var query = item
+    private func read(_ entry: Entry) -> String? {
+        var query = item(entry)
         query[kSecReturnData as String] = true
         var value: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &value) == errSecSuccess,
-              let data = value as? Data else { return "" }
+              let data = value as? Data else { return nil }
         return String(decoding: data, as: UTF8.self)
     }
 
-    // Keep the popup's course on the same item so replacing or deleting a
-    // session also resets its language. A legacy session has no attribute.
-    var study: String {
-        var query = item
-        query[kSecReturnAttributes as String] = true
-        var value: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &value) == errSecSuccess,
-              let attributes = value as? [String: Any],
-              let data = attributes[kSecAttrGeneric as String] as? Data else { return "en" }
-        return String(decoding: data, as: UTF8.self)
+    private func write(_ value: String, to entry: Entry) throws {
+        let query = item(entry)
+        let attrs: [String: Any] = [
+            kSecValueData as String: Data(value.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        ]
+        let status = SecItemUpdate(query as CFDictionary, attrs as CFDictionary)
+        if status == errSecItemNotFound {
+            guard SecItemAdd(query.merging(attrs) { _, value in value } as CFDictionary, nil) == errSecSuccess
+            else { throw URLError(.cannotWriteToFile) }
+        } else if status != errSecSuccess { throw URLError(.cannotWriteToFile) }
     }
+
+    var token: String { read(.device) ?? "" }
+    var study: String { read(.study) ?? "en" }
 
     func setStudy(_ code: String) throws {
         guard code.utf8.count == 2, code.utf8.allSatisfy({ (97...122).contains($0) })
         else { throw URLError(.badURL) }
         guard code != study else { return }
-        let attributes = [kSecAttrGeneric as String: Data(code.utf8)]
-        let result = SecItemUpdate(item as CFDictionary, attributes as CFDictionary)
-        if result != errSecSuccess && result != errSecItemNotFound { throw URLError(.cannotWriteToFile) }
+        try write(code, to: .study)
     }
 
     func exchange(code: String, verifier: String) async throws {
@@ -69,16 +73,7 @@ final class DeviceApi {
               let secret = json["token"] as? String,
               secret.range(of: "^[A-Za-z0-9_-]{43}$", options: .regularExpression) != nil
         else { throw URLError(.userAuthenticationRequired) }
-        let attrs: [String: Any] = [
-            kSecValueData as String: Data(secret.utf8),
-            kSecAttrGeneric as String: Data("en".utf8),
-            kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        ]
-        let status = SecItemUpdate(item as CFDictionary, attrs as CFDictionary)
-        if status == errSecItemNotFound {
-            guard SecItemAdd(item.merging(attrs) { _, value in value } as CFDictionary, nil) == errSecSuccess
-            else { throw URLError(.cannotWriteToFile) }
-        } else if status != errSecSuccess { throw URLError(.cannotWriteToFile) }
+        try write(secret, to: .device)
     }
 
     func request(_ path: String, _ method: String, _ body: Data?, account: String,
@@ -116,7 +111,7 @@ final class DeviceApi {
         else { throw URLError(.badServerResponse) }
         if Self.sessionEndingPaths.contains(path),
            method == "POST", response.statusCode == 200, account == token {
-            SecItemDelete(item as CFDictionary)
+            SecItemDelete(item(.device) as CFDictionary)
         }
         return ["status": response.statusCode, "body": String(decoding: data, as: UTF8.self),
                 "contentType": response.value(forHTTPHeaderField: "Content-Type") ?? "application/json"]

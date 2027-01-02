@@ -111,7 +111,7 @@ export async function createChat(
     return recovered;
   }
   if (Number(results[0]?.meta.changes || 0) !== 1) {
-    repositoryError("conflict", "Chat account limit reached.");
+    repositoryError("chat_limit_reached", "Chat account limit reached.");
   }
   const chat = await getChatAfterRecovery(context, userId, chatId);
   if (!chat) repositoryError("conflict", "Chat could not be persisted.");

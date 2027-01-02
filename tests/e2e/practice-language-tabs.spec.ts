@@ -45,7 +45,7 @@ test("guest Practice keeps the visible sample across courses and respects ordina
   const signIn = page.getByRole("link", { name: "Sign in with Google" });
   await expect(signIn).toHaveCount(2);
   for (const link of await signIn.all()) {
-    await expect(link).toHaveAttribute("href", "/sign-in?returnTo=%2Fpractice%3Ftab%3Dto_learn");
+    await expect(link).toHaveAttribute("href", "/sign-in?returnTo=%2Fpractice%3Ftab%3Dto_learn&study=de");
   }
   await page.getByRole("tab", { name: /^Learning Now/ }).click();
   await changeCourse(page, "en", "learning_now");

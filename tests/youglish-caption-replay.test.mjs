@@ -101,7 +101,7 @@ test("Next from a timestamp-less Replay target plays only until the cached next 
   assert.equal(trainer.controls.next.disabled, true);
 });
 
-test("Replay requested while paused returns to the first caption without resuming playback", async t => {
+test("Replay after Pause starts the phrase and keeps playing past the first caption", async t => {
   const trainer = await createTrainer();
   t.after(trainer.close);
 
@@ -109,18 +109,50 @@ test("Replay requested while paused returns to the first caption without resumin
     caption("a1", 600, "first"),
     caption("a2", 603, "second"),
   ]);
+  trainer.controls.playPause.click();
+  trainer.events.onPlayerStateChange({ state: 2 });
+  const before = trainer.widgetCalls.commands.length;
+
+  trainer.controls.replay.click();
+  trainer.events.onVideoChange({ trackNumber: 0, video: "video-a" });
+  trainer.events.onCaptionChange(caption("a1", 600, "first"));
+  assert.match(trainer.controls.captionText.textContent, /first/);
+  trainer.events.onPlayerStateChange({ state: 3 });
+  trainer.events.onPlayerStateChange({ state: 1 });
+  trainer.events.onCaptionChange(caption("a2", 603, "second"));
+
+  assert.deepEqual(trainer.widgetCalls.commands.slice(before).map(c => c.command), ["replay", "play"]);
+  assert.match(trainer.controls.captionText.textContent, /second/);
+});
+
+test("Replay overrides a Pause that the player has not acknowledged yet", async t => {
+  const trainer = await createTrainer();
+  t.after(trainer.close);
+  observeVideo(trainer, "video-a", [caption("a1", 600, "first")]);
+  trainer.events.onPlayerStateChange({ state: 1 });
+
+  trainer.controls.playPause.click();
+  trainer.controls.replay.click();
+  trainer.events.onPlayerStateChange({ state: 2 });
+  trainer.events.onCaptionChange(caption("a1", 600, "first"));
+
+  assert.deepEqual(trainer.widgetCalls.commands.slice(-3).map(c => c.command), ["pause", "replay", "play"]);
+});
+
+test("Replay from a paused player continues even when the first caption callback is missing", async t => {
+  const trainer = await createTrainer({ virtualTimers: true });
+  t.after(trainer.close);
+  observeVideo(trainer, "video-a", [caption("a1", undefined, "first")]);
   trainer.events.onPlayerStateChange({ state: 2 });
 
   trainer.controls.replay.click();
-  trainer.events.onPlayerStateChange({ state: 1 });
-  trainer.events.onVideoChange({ trackNumber: 0, video: "video-a" });
-  trainer.events.onCaptionChange(caption("a1", 600, "first"));
+  trainer.tick(500);
 
-  assert.equal(trainer.widgetCalls.replay, 1);
-  assert.ok(trainer.widgetCalls.pause >= 1, "Replay must restore the paused state");
+  assert.equal(trainer.widgetCalls.play, 1);
+  assert.equal(trainer.widgetCalls.pause, 0);
 });
 
-test("a rejected Replay does not pause a later unrelated caption event", async t => {
+test("a rejected Replay does not start playback or pause a later caption", async t => {
   const trainer = await createTrainer({ replayError: new Error("replay rejected") });
   t.after(trainer.close);
 
@@ -133,6 +165,7 @@ test("a rejected Replay does not pause a later unrelated caption event", async t
   trainer.controls.replay.click();
   trainer.events.onCaptionChange(caption("a1", 600, "first"));
 
+  assert.equal(trainer.widgetCalls.play, 0);
   assert.equal(trainer.widgetCalls.pause, 0);
 });
 
@@ -149,4 +182,5 @@ test("a second Replay click is coalesced while the first Replay is unconfirmed",
   trainer.controls.replay.click();
 
   assert.equal(trainer.widgetCalls.replay, 1);
+  assert.equal(trainer.widgetCalls.play, 0, "an already playing video needs no extra play command");
 });

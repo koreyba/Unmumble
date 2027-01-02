@@ -738,7 +738,6 @@
     let captionNavigationBusy = false;
     let controlledCaptionTargetId = "";
     let controlledCaptionRestorePaused = false;
-    let replayRestorePaused = false;
     let repeatCaptionEnabled = false;
     let playerState = null;
     let requestedYouglishPlayback = null;
@@ -1471,22 +1470,7 @@
       renderCaptionNavigation();
     });
 
-    const replayWait = window.UnmumbleTrainer.createCaptionWait(() => {
-      const shouldRestorePause = replayRestorePaused;
-      replayRestorePaused = false;
-      if (shouldRestorePause && typeof widget?.pause === "function") widget.pause();
-      renderCaptionNavigation();
-    });
-
-    function clearReplayPending() {
-      replayWait.clear();
-      replayRestorePaused = false;
-    }
-
-    function startReplayPending(targetId, restorePaused) {
-      replayRestorePaused = restorePaused;
-      replayWait.start(targetId);
-    }
+    const replayWait = window.UnmumbleTrainer.createCaptionWait(renderCaptionNavigation);
 
     function cancelCaptionNavigation() {
       captionNavigationBusy = false;
@@ -1817,7 +1801,7 @@
       captionEntrySequence = 0;
       controlledCaptionTargetId = "";
       controlledCaptionRestorePaused = false;
-      clearReplayPending();
+      replayWait.clear();
       repeat.clear();
       requestedYouglishPlayback = null;
       renderCaptionNavigation();
@@ -2012,7 +1996,7 @@
         direction,
         target: captionTraceToken(captionTraceCaptionTokens, target.id, "caption")
       });
-      if (replayWait.targetId) clearReplayPending();
+      replayWait.clear();
       repeat.clear();
       captionNavigationBusy = true;
       navigationWait.start(target.id);
@@ -3308,12 +3292,7 @@
           controlledCaptionRestorePaused = false;
           if (restorePaused && typeof widget?.pause === "function") widget.pause();
         }
-        const replayTargetReached = replayWait.targetId === entry.id;
-        if (replayTargetReached) {
-          const restorePaused = replayRestorePaused;
-          clearReplayPending();
-          if (restorePaused && typeof widget?.pause === "function") widget.pause();
-        }
+        if (replayWait.targetId === entry.id) replayWait.clear();
         if (repeat.returning && repeat.returning.id === entry.id) {
           repeat.landed(finiteCaptionTime(currentTime));
           recordCaptionTrace("repeat.returned", { caption: tracedCaption, attempts: repeat.returning.attempts });
@@ -3420,7 +3399,7 @@
       if (fullVideoMode && nextState === 1) advanceFullVideoResume();
       if (playbackClip) {
         playbackClip.playing = nextState === 1 && requestedYouglishPlayback !== false
-          && !controlledCaptionRestorePaused && !replayRestorePaused;
+          && !controlledCaptionRestorePaused;
         if (playbackClip.playing) void reportPlayback("youglish");
         else playbackClip.attempted = false;
       }
@@ -3580,7 +3559,7 @@
         resetCurrentYouglishRestoreAnchor();
         controlledCaptionTargetId = "";
         controlledCaptionRestorePaused = false;
-        clearReplayPending();
+        replayWait.clear();
         repeat.clear();
       }
       currentCaptionRaw = "";
@@ -3947,10 +3926,15 @@
         repeat.clear();
         const replayTarget = [...captionHistory]
           .sort((left, right) => left.firstSeen - right.firstSeen)[0];
-        if (replayTarget) startReplayPending(replayTarget.id, !wantsYouglishPlayback());
+        if (replayTarget) replayWait.start(replayTarget.id);
         if (!callWidget("replay")) {
-          clearReplayPending();
-        } else if (replayTarget) {
+          replayWait.clear();
+          renderCaptionNavigation();
+          return;
+        }
+        // Replay starts the phrase even if a previous pause is still taking effect.
+        if (playerState !== 1 || requestedYouglishPlayback === false) setYouglishPlayback(true);
+        if (replayTarget) {
           const replayTargetIndex = captionHistory.findIndex(entry =>
             entry.videoId === replayTarget.videoId && entry.id === replayTarget.id
           );

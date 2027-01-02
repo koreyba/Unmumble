@@ -1,4 +1,5 @@
 /** Cloudflare Worker entry point for Unmumble. */
+import { studyUnavailable } from "@/lib/study-rollout";
 import { isAdminPage, isPlansPage, subscriptionRequest } from "./subscriptions";
 import { billingForRequest, mode, includesPlan, subscriptionsVisible } from "@/lib/subscriptions/plans";
 import { access } from "@/lib/subscriptions/access";
@@ -136,8 +137,7 @@ const worker = {
     if ((pathname.startsWith("/api/") || isMcpPath(pathname)) && requestUrl.searchParams.has("study")) {
       const studies = requestUrl.searchParams.getAll("study");
       if (studies.length !== 1 || studies[0] !== "en") {
-        return Response.json({ code: "STUDY_UNAVAILABLE", error: "Learning language unavailable." },
-          { status: 503, headers: { "Cache-Control": "no-store" } });
+        return studyUnavailable();
       }
     }
     const google = googleConfig(env as Env & GoogleBindings, requestUrl);

@@ -1,3 +1,4 @@
+import { isLearningLanguage, type LearningLanguage } from "../learning-language.ts";
 import {
   AI_CHAT_LIMITS,
   AI_CHAT_TITLE_MAX_CHARACTERS,
@@ -68,10 +69,11 @@ export function readRenameChatPayload(
 
 export function readGenerateMessagePayload(
   payload: ObjectValue,
-): AiChatValidationResult<{ clientMessageId: string; content: string; timeZone?: string; supportsChatAudio?: true }> {
-  if (!hasExactKeys(payload, ["clientMessageId", "content", "timeZone", "supportsChatAudio"])) return invalidRequest();
+): AiChatValidationResult<{ clientMessageId: string; content: string; timeZone?: string; supportsChatAudio?: true; study?: LearningLanguage }> {
+  if (!hasExactKeys(payload, ["clientMessageId", "content", "timeZone", "supportsChatAudio", "study"])) return invalidRequest();
   const clientMessageId = readBoundedText(payload.clientMessageId, 120, { singleLine: true });
   const content = readBoundedText(payload.content, AI_CHAT_LIMITS.messageCharacters);
+  if (payload.study !== undefined && !isLearningLanguage(payload.study)) return invalidRequest();
   if (payload.supportsChatAudio !== undefined && payload.supportsChatAudio !== true) return invalidRequest();
   const timeZone = parseTimeZone(payload.timeZone);
   if (!clientMessageId.ok || !content.ok || !timeZone.ok) return invalidRequest();
@@ -80,6 +82,7 @@ export function readGenerateMessagePayload(
     value: {
       clientMessageId: clientMessageId.value,
       content: content.value,
+      ...(payload.study ? { study: payload.study } : {}),
       ...(payload.supportsChatAudio ? { supportsChatAudio: true as const } : {}),
       ...(payload.timeZone === undefined ? {} : { timeZone: timeZone.value }),
     },

@@ -1,3 +1,4 @@
+import { studyUnavailable } from "@/lib/study-rollout";
 import { env } from "cloudflare:workers";
 import { billingForRequest } from "@/lib/subscriptions/plans";
 import { reserve } from "@/lib/subscriptions/meter";
@@ -33,6 +34,8 @@ export async function POST(request: Request, context: ChatRouteContext) {
   if (!chatId.ok) return aiChatErrorResponse({ code: "not_found", status: 404 });
   const payload = await readAiMutationPayload(request, readGenerateMessagePayload);
   if (!payload.ok) return aiChatErrorResponse(payload.error);
+  // The native streaming bridge sends the course only in the JSON body.
+  if (payload.value.study && payload.value.study !== "en") return studyUnavailable();
   const rateLimit = await enforceAiChatGenerationRateLimit({
     userId: user.subject,
     ...getAiChatRateLimitBindings(),

@@ -27,6 +27,9 @@ test("current language overrides history, mixing respects explicit requests and 
   const ordinary = system("uk-UA", true);
   assert.match(ordinary, /Use Ukrainian.*for explanations/);
   assert.match(ordinary, /English-only conversation/);
+  assert.match(ordinary, /write the response in Ukrainian/);
+  assert.doesNotMatch(ordinary, /match their language/);
+  assert.match(ordinary, /never adjacent English words/);
   assert.match(ordinary, /one word in ten \(about 10%\)/);
   assert.match(ordinary, /4 in 40, or 8 in 80/);
   assert.match(ordinary, /easy to infer from context/);

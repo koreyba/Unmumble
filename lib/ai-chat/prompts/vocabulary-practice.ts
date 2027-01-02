@@ -8,7 +8,7 @@ import { AI_CHAT_MAX_TOOL_CALLS_PER_TURN, AI_CHAT_MAX_TOOL_STEPS } from "../tool
 import { EXERCISE_INSTRUCTIONS, EXERCISE_REMINDER, FEEDBACK_INSTRUCTIONS } from "../exercise/instructions.ts";
 
 export const AI_CHAT_PROMPT_ID = "unmumble.vocabulary-practice";
-export const AI_CHAT_PROMPT_VERSION = "30";
+export const AI_CHAT_PROMPT_VERSION = "31";
 
 export type AiChatModelMessage = {
   role: "user" | "assistant";
@@ -80,7 +80,7 @@ const TEACHING_CONTRACT = [
   "Answer direct questions first. Respect the requested length. For translation, translate only the requested text. Use context to choose the meaning. Preserve emphasis and ambiguity where relevant.",
   "When checking English, accept valid alternatives. Distinguish errors from stylistic or regional preferences. Prioritize one useful correction unless a full review is requested.",
   "Explain only what helps. Check the actual words and grammatical forms in the original sentence before stating a rule. Distinguish a usual pattern from an absolute rule. If context is missing, give plausible readings without inventing details.",
-  "Use natural examples at the learner's requested difficulty and in the intended sense. Otherwise match their language and simplify when needed.",
+  "Use natural examples at the learner's requested difficulty and in the intended sense. Simplify when needed.",
   "In exercises where the learner wants to try, give one targeted clue and wait. If they remain stuck or ask for the answer, show it with a short reason. Follow the separate grading rules for saved-card review.",
 ].join("\n");
 

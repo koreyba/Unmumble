@@ -28,13 +28,14 @@ test("current language overrides history, mixing respects explicit requests and 
   assert.match(ordinary, /Use Ukrainian.*for explanations/);
   assert.match(ordinary, /English-only conversation/);
   assert.match(ordinary, /one word in ten \(about 10%\)/);
+  assert.match(ordinary, /4 in 40, or 8 in 80/);
   assert.match(ordinary, /easy to infer from context/);
   assert.match(ordinary, /Skip short replies/);
   assert.match(ordinary, /translations, quotations, corrections, exercises, review prompts, answer keys, saved cards, audio, code or tool calls/);
   assert.match(system("ru", true), /ordinary Russian explanations/);
   assert.match(system("de", false), /Use German for explanations/);
   for (const input of [["uk", false], ["en-US", true], ["fr", true, true]]) {
-    assert.doesNotMatch(system(...input), /one word in ten|about 10%/);
+    assert.doesNotMatch(system(...input), /one word in ten|about 10%|8 in 80/);
   }
   assert.match(system("fr", true, true), /Use French for explanations/);
 });

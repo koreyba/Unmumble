@@ -56,7 +56,7 @@ test("Settings searches DeepL languages and saves the native language", async ({
   const search = page.getByRole("combobox", { name: "Native Language" });
   await expect(search).toHaveValue("Russian");
   await search.click();
-  await page.getByRole("option", { name: /Amharic · Chat and dictation/ }).click();
+  await page.getByRole("option", { name: /Amharic · Dictation only/ }).click();
   const unavailable = page.getByText("Translation is unavailable for this language.");
   await expect(unavailable).toBeVisible();
   await page.reload();

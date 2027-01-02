@@ -38,7 +38,7 @@ const summaryQuery = `
   SELECT
     chats.id,
     chats.title,
-    users.native_language AS explanation_language,
+    chats.explanation_language,
     (SELECT COUNT(*) FROM ai_chat_practice_items AS items WHERE items.chat_id = chats.id) AS target_count,
     (SELECT COUNT(*) FROM ai_chat_messages AS messages WHERE messages.chat_id = chats.id) AS message_count,
     (
@@ -50,7 +50,7 @@ const summaryQuery = `
     ) AS preview_source,
     chats.created_at,
     chats.updated_at
-  FROM ai_chats AS chats JOIN users ON users.id = chats.user_id
+  FROM ai_chats AS chats
 `;
 
 export async function getChatSummary(db: D1Database, userId: string, chatId: string): Promise<AiChatSummary | null> {
@@ -76,12 +76,11 @@ export async function listChats(db: D1Database, userId: string) {
 export async function getGenerationSettings(db: D1Database, userId: string, chatId: string) {
   const row = await db.prepare(`
     SELECT users.display_name, users.given_name, users.preferred_name,
-           users.chat_voice, users.native_language, users.chat_customization
+           users.chat_voice, users.chat_customization
     FROM ai_chats AS chats JOIN users ON users.id = chats.user_id
     WHERE chats.id = ? AND chats.user_id = ?
   `).bind(chatId, userId).first<NameFields & {
     chat_voice: string | null;
-    native_language: string;
     chat_customization: string;
   }>();
   if (!row) return null;
@@ -89,7 +88,6 @@ export async function getGenerationSettings(db: D1Database, userId: string, chat
   const chatVoice = !demo && readVoice(row.chat_voice);
   const customization = readCustomization(demo ? null : row.chat_customization);
   return {
-    explanationLanguage: row.native_language,
     customization,
     ...(chatVoice ? { chatVoice } : {}),
     preferredName: demo ? "" : preferredName(row),

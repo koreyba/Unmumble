@@ -120,7 +120,7 @@ test("generation reads current preferences and keeps every ownership check on th
   const chat = await repository.createChat("user-a", { explanationLanguage: "de" });
   const input = { clientMessageId: "private", content: "Try.", practiceContext: [] };
   assert.deepEqual(await repository.getGenerationSettings("user-a", chat.id), {
-    explanationLanguage: "ru", preferredName: "A", customization: { mixEnglish: true, englishLevel: null },
+    preferredName: "A", customization: { mixEnglish: true, englishLevel: null },
   });
   sqlite.exec("UPDATE users SET preferred_name = 'Alex' WHERE id = 'user-a'");
   assert.equal((await repository.getGenerationSettings("user-a", chat.id)).preferredName, "Alex");

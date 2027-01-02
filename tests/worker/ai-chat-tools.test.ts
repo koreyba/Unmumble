@@ -153,9 +153,11 @@ it("keeps one base signal for quick calls and returns to it after a multi-batch 
   expect(body).not.toMatch(/add_phrases|example 1|пример/);
 });
 
-it("follows language, level and mixing changes on the very next turn of an existing chat", async () => {
-  for (const [language, name, mixEnglish, englishLevel] of [
-    ["uk", "Ukrainian", false, "A2"], ["uk", "Ukrainian", true, "C2"], ["de", "German", false, null],
+it("applies level and mixing on the next turn regardless of the account language", async () => {
+  for (const [language, mixEnglish, englishLevel, content] of [
+    ["uk", false, "A2", "How do I learn these words?"],
+    ["en", true, "C2", "Як їх запам’ятати?"],
+    ["de", true, null, "Explain it in English."],
   ] as const) {
     await db.prepare("UPDATE users SET native_language = ? WHERE id = ?").bind(language, user.subject).run();
     const saved = await saveChatSettings(new Request(origin + "/api/settings/chat", {
@@ -165,18 +167,16 @@ it("follows language, level and mixing changes on the very next turn of an exist
     }));
     expect(saved.status).toBe(200);
     const model = script(["OK"]);
-    const result = await send(language + "-" + mixEnglish);
+    const result = await send(language + "-" + mixEnglish, { content });
     const { prompt } = model.doStreamCalls[0];
-    expect(prompt[0].content).toContain("Use " + name + " for explanations");
-    expect(String(prompt[0].content).includes("replace about 10%")).toBe(mixEnglish);
+    expect(prompt[0].content).not.toMatch(/explanation language|native language|Use (German|English|Ukrainian) for explanations/i);
+    expect(String(prompt[0].content).includes("in any language other than English, replace about 10%")).toBe(mixEnglish);
     if (englishLevel) expect(prompt[0].content).toContain("CEFR " + englishLevel);
     else expect(prompt[0].content).not.toContain("CEFR");
     expect(JSON.stringify(prompt.slice(1))).not.toMatch(/mixEnglish|englishLevel|CEFR/);
     expect(result.body).not.toContain("CEFR");
-    if (prompt.length > 2) {
-      expect(JSON.stringify(prompt.at(-1))).toContain("write your reply in " + name);
-      expect(JSON.stringify(prompt.slice(1, -1))).not.toContain("Unmumble account preference");
-    }
+    expect(prompt.at(-1)).toMatchObject({ role: "user", content: [{ type: "text", text: content }] });
+    expect(JSON.stringify(prompt)).not.toContain("Unmumble account preference");
     expect(result.body).not.toContain("Unmumble account preference");
     expect(result.body).not.toContain("mixEnglish");
   }
@@ -197,11 +197,11 @@ it("keeps current preferences outside truncated history across tool calls and re
   expect(first.doStreamCalls).toHaveLength(2);
   for (const { prompt } of first.doStreamCalls) {
     expect(prompt[0].role).toBe("system");
-    expect(prompt[0].content).toContain("Use Ukrainian for explanations");
-    expect(prompt[0].content).toContain("replace about 10% (8 in 80) of the words with English words at CEFR level C1");
+    expect(prompt[0].content).not.toContain("Ukrainian");
+    expect(prompt[0].content).toContain("in any language other than English, replace about 10% (8 in 80)");
     expect(prompt[0].content).toContain("CEFR C1");
     expect(JSON.stringify(prompt[1])).toContain("Реплика №3.");
-    expect(JSON.stringify(prompt[historyMessages + 1])).toContain("write your reply in Ukrainian");
+    expect(prompt[historyMessages + 1]).toMatchObject({ role: "user", content: [{ type: "text", text: "Проверь меня." }] });
   }
 
   await db.prepare("UPDATE users SET native_language = 'de', chat_customization = ? WHERE id = ?")
@@ -209,11 +209,11 @@ it("keeps current preferences outside truncated history across tool calls and re
   const retry = script(["OK"]);
   expect((await send("long-thread")).answer?.status).toBe("complete");
   const { prompt } = retry.doStreamCalls[0];
-  expect(prompt[0].content).toContain("Use German for explanations");
+  expect(prompt[0].content).not.toContain("German");
   expect(prompt[0].content).toContain("CEFR C2");
   expect(JSON.stringify(prompt)).not.toContain("CEFR C1");
   expect(prompt[0].content).not.toContain("replace about 10%");
-  expect(JSON.stringify(prompt.at(-1))).toContain("write your reply in German");
+  expect(prompt.at(-1)).toMatchObject({ role: "user", content: [{ type: "text", text: "Проверь меня." }] });
   expect(JSON.stringify(prompt)).not.toContain("Ukrainian");
 });
 
@@ -274,7 +274,7 @@ it("persists a completed exercise and grades through a tool-free turn, including
   }
   const inputs = JSON.stringify(retry.doStreamCalls[0].prompt.slice(1));
   expect(inputs).toContain("EXERCISE_DATA");
-  expect(inputs).toContain("Give feedback on this submission in the configured explanation language");
+  expect(inputs).toContain("Give feedback on this submission.");
   expect(inputs).toContain("Choose a verb.");
   expect(inputs).not.toContain("function act");
   const normal = script(["OK"]);

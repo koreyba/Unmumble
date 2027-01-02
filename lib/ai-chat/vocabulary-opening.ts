@@ -4,8 +4,7 @@ function truncateCharacters(value: string, maximum: number) {
   return [...value].slice(0, maximum).join("");
 }
 
-// Without a matching catalog, show just the saved data. The tutor can still
-// respond in the account language without an extra model call on chat creation.
+// Without a matching catalog, show just the saved data.
 export function buildVocabularyOpeningMessage(entries: readonly VocabularyEntry[], catalog?: Record<string, string>) {
   if (!entries.length) return catalog?.["chatOpening.empty"] ?? "";
   const vocabulary = entries.map((entry, index) => {

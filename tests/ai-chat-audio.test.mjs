@@ -23,7 +23,7 @@ test("only capable clients opt into the audio contract and never choose the stor
   assert.equal(readGenerateMessagePayload({ ...request, supportsChatAudio: true }).value.supportsChatAudio, true);
   assert.equal(readGenerateMessagePayload({ ...request, supportsChatAudio: preference }).ok, false);
   assert.equal(readGenerateMessagePayload({ ...request, audio: preference }).ok, false);
-  const input = { explanationLanguage: "de", targets: [], history: [], currentUserMessage: "listen" };
+  const input = { targets: [], history: [], currentUserMessage: "listen" };
   assert.doesNotMatch(buildAiChatPrompt(input).system, /af_heart/);
   const prompt = buildAiChatPrompt({ ...input, audio: preference }).system;
   assert.equal(voices.length, 28);
@@ -38,7 +38,7 @@ test("only capable clients opt into the audio contract and never choose the stor
 
 test("voice discovery keeps samples at normal speed and pace changes learner-led", () => {
   const { system } = buildAiChatPrompt({
-    explanationLanguage: "en", targets: [], history: [], audio: preference,
+    targets: [], history: [], audio: preference,
     currentUserMessage: "Show me the British voices.",
   });
   assert.match(system, /Discuss pace only when the learner explicitly asks/);
@@ -48,7 +48,7 @@ test("voice discovery keeps samples at normal speed and pace changes learner-led
 
 test("remembering a voice requires a sample with a localized default action", () => {
   const { system } = buildAiChatPrompt({
-    explanationLanguage: "ru", targets: [], history: [], audio: preference,
+    targets: [], history: [], audio: preference,
     currentUserMessage: "Запомни голос Эммы и темп 0,9.",
   });
   const instruction = system.split("\n").find(line => line.includes("asked to remember"));

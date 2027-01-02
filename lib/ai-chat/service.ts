@@ -250,7 +250,6 @@ export async function prepareAiChatGeneration(
     const prompt = dependencies.buildPrompt({
       exerciseFeedback: feedback,
       omittedExercises,
-      explanationLanguage: chat.explanationLanguage,
       customization: chat.customization,
       preferredName: chat.preferredName,
       ...(audio ? { audio } : {}),

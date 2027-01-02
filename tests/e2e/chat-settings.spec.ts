@@ -20,6 +20,7 @@ test("chat customization persists the toggle, handles a failed save and fits nar
   await expect(page).toHaveURL(/\/settings\?section=chat$/);
   const toggle = page.getByRole("switch", { name: "Mix in English words" });
   await expect(toggle).toBeChecked();
+  await expect(page.getByText(/When replying in a language other than English/)).toBeVisible();
   await toggle.click();
   await expect(page.getByRole("alert")).toContainText("Could not save");
   await expect(toggle).toBeChecked();
@@ -35,6 +36,7 @@ test("chat customization persists the toggle, handles a failed save and fits nar
   expect(mixEnglish).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await page.locator("main").getByRole("link", { name: "Settings" }).click();
+  await expect(page.getByText("For chat greetings, dictation and new translations.")).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Native Language" })).toHaveValue("Ukrainian");
 });
 

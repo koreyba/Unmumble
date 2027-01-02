@@ -79,22 +79,27 @@ it("rejects foreign, demo, unauthenticated, stale, oversized and invalid changes
   }
 });
 
-it("opens a new chat in the native language, and follows changes without rewriting its history", async () => {
-  const response = await createChat(new Request(origin + "/api/ai/chats", {
+it("uses the account language only for the opening of each new chat", async () => {
+  const open = () => createChat(new Request(origin + "/api/ai/chats", {
     method: "POST",
     headers: { origin, "content-type": "application/json", [AUTHENTICATED_USER_HEADER]: encodeUserContext(profile(alice)) },
     body: JSON.stringify({ targets: [] }),
   }));
+  const response = await open();
   expect(response.status).toBe(201);
   const { chat } = await response.json<{ chat: { id: string; explanationLanguage: string; messages: { content: string }[] } }>();
   expect(chat.explanationLanguage).toBe("uk");
   expect(chat.messages[0].content).toContain("У словнику");
   const repository = createAiChatRepository(env.DB);
   await env.DB.prepare("UPDATE users SET native_language = 'fr' WHERE id = ?").bind(alice).run();
-  expect((await repository.listChats(alice))[0].explanationLanguage).toBe("fr");
+  expect((await repository.listChats(alice))[0].explanationLanguage).toBe("uk");
   const restored = await repository.getChat(alice, chat.id);
-  expect(restored?.explanationLanguage).toBe("fr");
+  expect(restored?.explanationLanguage).toBe("uk");
   expect(restored?.messages[0].content).toBe(chat.messages[0].content);
   expect(restored).not.toHaveProperty("customization");
+  expect(await repository.getGenerationSettings(alice, chat.id)).not.toHaveProperty("explanationLanguage");
+  const next = await (await open()).json<{ chat: typeof chat }>();
+  expect(next.chat.explanationLanguage).toBe("fr");
+  expect(next.chat.messages[0].content).toContain("Votre vocabulaire");
   expect(await repository.getGenerationSettings(bob, chat.id)).toBeNull();
 });

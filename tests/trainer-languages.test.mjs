@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { caption, createTrainer, nextTurn, observeVideo } from "./helpers/trainer-harness.mjs";
+import { languageCodes } from "../lib/learning-language.ts";
 import { buildFullVideoTrainerUrl } from "../lib/youglish-full-video.ts";
 
 const clip = "w66ecIT-Xkk";
@@ -32,6 +33,20 @@ async function germanTrainer(t, path, setup) {
   return { ...trainer, calls };
 }
 
+test("every signed-in trainer has a single Settings link in the header", async t => {
+  for (const study of languageCodes) {
+    const trainer = await createTrainer({
+      study, url: origin + "/trainer?phrase=Gift",
+      fetchImpl: async () => Response.json({ user, videos: [], phrases: [], examples: [] }),
+    });
+    t.after(trainer.close);
+    const header = trainer.document.querySelector("header");
+    assert.equal(header.querySelector("#trainerProgress").hidden, false);
+    assert.equal(header.querySelectorAll('a[href="/settings"]').length, 1);
+    assert.ok(header.querySelector('.site-primary-link[href="/settings"]'));
+  }
+});
+
 test("German trainer keeps accents, captions, translation, history, and examples in the active course", async t => {
   const trainer = await germanTrainer(t, "/trainer?phrase=Grüße&accent=uk");
   const { calls, controls, document, widgetCalls } = trainer;
@@ -39,8 +54,6 @@ test("German trainer keeps accents, captions, translation, history, and examples
   assert.equal(controls.captionText.lang, "de");
   assert.equal(new URL(trainer.location()).searchParams.get("study"), "de");
   assert.equal(document.querySelector('.site-primary-link[href="/library"]'), null);
-  assert.equal(document.getElementById("trainerStudy").textContent, "DE");
-  assert.equal(document.getElementById("trainerStudy").hidden, false);
   assert.equal(document.getElementById("accentControl").hidden, true);
   assert.equal(document.getElementById("speakTranslationBtn").hidden, true);
   const local = document.defaultView.localStorage;

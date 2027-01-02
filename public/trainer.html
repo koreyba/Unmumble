@@ -407,7 +407,6 @@
           <svg aria-hidden="true" class="theme-toggle-sun" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.9" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"></path></svg>
           <svg aria-hidden="true" class="theme-toggle-moon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"></path></svg>
         </button>
-        <a id="trainerStudy" class="ui-button ui-button--ghost ui-button--sm" href="/settings" aria-label="Learning language" hidden></a>
         <a id="trainerProgress" class="site-progress ui-button ui-button--ghost" href="/progress" aria-label="Progress" title="Progress" hidden>
           <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"><path d="M5 20v-5m7 5V10m7 10V4" /></svg>
           <span data-i18n>Progress</span>
@@ -694,11 +693,6 @@
     const course = languages[study];
     const hasAccents = course.accents;
     if (!course.catalog) document.querySelector('.site-primary-link[href="/library"]')?.remove();
-    const studyLink = document.getElementById("trainerStudy");
-    studyLink.textContent = study.toUpperCase();
-    studyLink.title = course.name;
-    studyLink.setAttribute("aria-label", course.name);
-    studyLink.lang = study;
     for (const id of ["viewerPhrase", "viewerQuery", "captionText", "translationSource", "signInSelection"]) {
       document.getElementById(id).lang = study;
     }
@@ -4094,7 +4088,6 @@
       const link = el.loginLink;
       if (!link) return;
       document.getElementById("trainerProgress").hidden = !isAuthenticated || tourMode;
-      studyLink.hidden = !isAuthenticated || study === "en";
       link.hidden = isAuthenticated;
       if (!isAuthenticated) {
         link.href = "/sign-in?returnTo=" + encodeURIComponent(location.pathname + location.search);

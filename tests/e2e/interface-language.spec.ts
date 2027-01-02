@@ -229,3 +229,25 @@ test("keyboard users can dismiss a language choice or commit it and return to th
   await expect(picker).toHaveAttribute("value", next);
   await expect(page.locator("html")).toHaveAttribute("lang", next);
 });
+
+test.describe("long automatic language labels", () => {
+  test.use({ locale: "ru-RU", viewport: { width: 320, height: 740 } });
+
+  test("the current language and its menu fit the settings card on narrow screens", async ({ page }) => {
+    await page.route("**/api/session", route => route.fulfill({ json: { user: null } }));
+    await page.goto("/settings");
+    const picker = interfaceLanguagePicker(page);
+    await expect(picker).toContainText("Автоматически");
+    const section = page.locator('section[aria-labelledby="interface-language-heading"]');
+    await picker.click();
+    await expect(interfaceLanguageOptions(page)).toBeVisible();
+    const fits = await section.evaluate(root => {
+      const area = root.getBoundingClientRect();
+      return [...root.querySelectorAll('[role="combobox"], [role="listbox"]')].every(el => {
+        const rect = el.getBoundingClientRect();
+        return rect.left >= area.left - 1 && rect.right <= area.right + 1 && el.scrollWidth <= el.clientWidth;
+      });
+    });
+    expect(fits).toBe(true);
+  });
+});

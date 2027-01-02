@@ -19,7 +19,7 @@
 .language-picker label { display: block; margin-bottom: 8px; color: var(--color-text-secondary); font-size: 13px; font-weight: 650; }
 .language-control { position: relative; }
 .language-control button { text-align: start; }
-.language-control button span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.language-control button span { display: block; line-height: 1.2; overflow-wrap: anywhere; }
 .language-control [aria-expanded="true"] + .language-chevron { transform: translateY(-50%) rotate(180deg); }
 .language-chevron { transition: transform var(--duration-base) var(--ease-out); }
 
@@ -190,9 +190,9 @@ body:has(.site-navigation[data-focus]) .page-shell.preferences {
   .reminder-settings input { min-height: 48px; font-size: 18px; }
 
   /* Languages */
-  .settings-line:not(.install-settings) { display: grid; gap: 10px; }
+  .settings-line:not(.install-settings) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .settings-line + .settings-line, h2 + .settings-line { margin-top: 20px; }
-  .native-language-field { max-width: none; margin: 0; gap: 7px; }
+  .native-language-field { grid-template-columns: minmax(0, 1fr); max-width: none; margin: 0; gap: 7px; }
   .language-picker label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .language-control [role="combobox"] { height: 48px; font-size: 16px; font-weight: 450; }
   .native-language-hint, .key-details p { font-size: 13px; }
@@ -341,6 +341,11 @@ body:has(.site-navigation[data-focus]) .page-shell.preferences {
     .settings-guide:hover, .legal-links a:hover, a:hover > svg:last-child { color: var(--accent-ink); }
     .legal-links a:hover, summary:hover { text-decoration: underline; text-underline-offset: 3px; }
     [aria-pressed=false]:hover .theme-sample { border-color: var(--quiet); }
+  }
+  @media (max-width: 370px) {
+    .language-control button[role="combobox"] { padding-inline: 36px 30px; font-size: 14px; }
+    .language-control-icon { left: 10px; }
+    .language-chevron { right: 9px; }
   }
   @media (max-width: 760px) {
     width: min(560px, 100% - 32px);

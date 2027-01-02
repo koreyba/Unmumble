@@ -1,6 +1,5 @@
 const publicAssetPaths = new Set([
   "/caption-navigation.js",
-  "/english-speech.js",
   "/selection-toolbar.js",
   "/trainer-core.js",
   "/trainer-labels.js",

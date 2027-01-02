@@ -132,13 +132,14 @@ test("the native study preference follows explicit switches and rolls back on a 
   await page.goto("https://localhost/settings");
   const field = page.getByRole("combobox", { name: "Learning language" }).last();
   await field.waitFor();
-  assert.equal(await field.inputValue(), "de");
+  assert.equal(await field.getAttribute("value"), "de");
   assert.deepEqual(await page.evaluate(() => window.studyChanges), ["de"]);
   await page.evaluate(() => { window.failStudy = true; });
-  await field.selectOption("en");
+  await field.tap();
+  await page.getByRole("option", { name: "English EN", exact: true }).tap();
   await page.waitForFunction(() => window.studyChanges.length === 2 && localStorage.getItem("unmumble.study") === "de");
   assert.deepEqual(await page.evaluate(() => window.studyChanges), ["de", "en"]);
-  assert.equal(await field.inputValue(), "de");
+  assert.equal(await field.getAttribute("value"), "de");
   await page.evaluate(async () => {
     window.failStudy = false;
     await window.unmumbleStudy.select("de");

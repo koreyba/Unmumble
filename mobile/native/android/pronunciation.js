@@ -14,12 +14,16 @@
   class Utterance {
     constructor(text) { this.text = text; }
   }
+  // OTA pages can test for the standard property before speaking a non-English phrase.
+  Utterance.prototype.lang = "";
   const synthesis = {
     getVoices: () => [],
     speak(utterance) {
-      plugin.speak({ text: utterance.text }).then(
+      plugin.speak({ text: utterance.text, lang: utterance.lang }).then(
         () => utterance.onend?.(new Event("end")),
-        () => utterance.onerror?.(new Event("error")),
+        error => utterance.onerror?.(Object.assign(new Event("error"), {
+          error: error?.code === "CANCELED" ? "canceled" : "synthesis-failed",
+        })),
       );
     },
     cancel() {

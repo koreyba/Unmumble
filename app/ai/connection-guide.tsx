@@ -1,6 +1,7 @@
 "use client";
 
-import { clientLanguage, languages, type LearningLanguage } from "@/lib/learning-language";
+import { useLearningCode } from "@/app/components/learning-language";
+import { languages, type LearningLanguage } from "@/lib/learning-language";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslate } from "@/app/components/interface-language";
 import { Button, CheckIcon, PlusIcon } from "@/app/components/ui";
@@ -106,7 +107,7 @@ function Examples({ study }: Readonly<{ study: LearningLanguage }>) {
 
 export function ConnectionGuide({ children }: { children: ReactNode }) {
   const t = useTranslate();
-  const study = useSyncExternalStore(subscribe, clientLanguage, () => "en" as const);
+  const study = useLearningCode();
   const serverUrl = study === "en" ? server : server + "?study=" + study;
   return (
     <main className="connection-guide">

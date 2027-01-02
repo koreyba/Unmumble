@@ -20,7 +20,7 @@ export function ExercisePicker({ hasExercise, draft, disabled, insert }: Readonl
   const speech = useSpeechModel();
   const choices = [
     ...(hasExercise ? ["revise" as const] : []), "suggest" as const,
-    ...(languages[clientLanguage()].speech && speech?.supported ? ["audio" as const] : []), ...templateIds,
+    ...(languages[clientLanguage()].chatAudio && speech?.supported ? ["audio" as const] : []), ...templateIds,
   ];
   return (
     <>

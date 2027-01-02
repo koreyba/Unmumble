@@ -92,7 +92,7 @@ export function prepareAiChatMessageRequest(
       // Existing native bridges recognize streamed replies only at the exact
       // /messages path. Carry the course in this POST body instead of a query.
       ...(study === "en" ? {} : { study }),
-      ...(languages[study].speech && supportsChatAudio ? { supportsChatAudio: true } : {}),
+      ...(languages[study].chatAudio && supportsChatAudio ? { supportsChatAudio: true } : {}),
       ...(timeZone ? { timeZone } : {}),
     },
   };

@@ -1,4 +1,4 @@
-import type { LearningLanguage } from "../learning-language.ts";
+import { languages, type LearningLanguage } from "../learning-language.ts";
 
 export const VOCABULARY_LIMITS = Object.freeze({
   entryTextCharacters: 240,
@@ -131,7 +131,7 @@ export function normalizeVocabularyMeaning(value: unknown): string {
 // existing English ASCII semantics and distinguish German ß from ss.
 export function normalizeVocabularyTarget(value: unknown, language: LearningLanguage = "en"): string {
   if (typeof value !== "string") return "";
-  const uppercase = language === "de" ? /[A-ZÄÖÜẞ]/gu : /[A-Z]/gu;
+  const { uppercase } = languages[language];
   return value.normalize("NFC").trim().replace(/\s+/gu, " ")
     .replace(uppercase, character => character.toLowerCase());
 }

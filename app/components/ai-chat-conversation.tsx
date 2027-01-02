@@ -181,7 +181,7 @@ export function ChatConversation({
           {messages.length === 0 ? (
             <EmptyState
               className="ai-chat-empty"
-              description={t("chat.suggestions") + (languages[clientLanguage()].speech && speech?.supported ? " " + t("speech.askTutor") : "")}
+              description={t("chat.suggestions") + (languages[clientLanguage()].chatAudio && speech?.supported ? " " + t("speech.askTutor") : "")}
               icon={<SparkleIcon />}
               title={t("chat.lead")}
             />
@@ -236,7 +236,7 @@ export function ChatConversation({
                 {message.role === "user" && isExerciseAnswer(message.id) && <strong>{t("exercise.response")}</strong>}
                 {body}
                 {showActivity && <ActivityIndicator key={previous.id} activity={activity} rotation={rotation} />}
-                {languages[clientLanguage()].speech && attachment?.audio && (
+                {languages[clientLanguage()].chatAudio && attachment?.audio && (
                   <ChatAudioCard
                     audio={attachment.audio}
                     autoGenerate={message.id === freshReplyId && !exercise?.inheritedAudio}

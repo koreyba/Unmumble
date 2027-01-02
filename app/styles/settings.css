@@ -1,4 +1,4 @@
-/* Settings: account-level cards and the native language picker. */
+/* Account settings and shared language pickers. */
 
 .settings-card-stack { display: grid; gap: 18px; }
 .settings-skeleton { height: 220px; border-radius: var(--radius-xl); }
@@ -13,13 +13,17 @@
 .settings-card > .settings-card__actions { margin-top: 22px; }
 .settings-card__note { margin: 22px 0 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.55; }
 
-/* Native language combobox (searchable listbox). */
+/* Shared language controls and listboxes. */
 .native-language-field { display: grid; gap: 10px; max-width: 440px; margin-top: 22px; }
-.native-language-combobox { position: relative; }
-.native-language-combobox label { display: block; margin-bottom: 8px; color: var(--color-text-secondary); font-size: 13px; font-weight: 650; }
-.native-language-control { position: relative; }
+.language-picker { position: relative; }
+.language-picker label { display: block; margin-bottom: 8px; color: var(--color-text-secondary); font-size: 13px; font-weight: 650; }
+.language-control { position: relative; }
+.language-control button { text-align: start; }
+.language-control button span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.language-control [aria-expanded="true"] + .language-chevron { transform: translateY(-50%) rotate(180deg); }
+.language-chevron { transition: transform var(--duration-base) var(--ease-out); }
 
-.native-language-control input {
+.language-control [role="combobox"] {
   width: 100%;
   height: 52px;
   padding: 0 44px;
@@ -32,12 +36,12 @@
   transition: border-color var(--duration-base) var(--ease-out), box-shadow var(--duration-base) var(--ease-out);
 }
 
-.native-language-control input:focus-visible { border-color: var(--color-interactive); box-shadow: 0 0 0 4px var(--color-interactive-soft-hover); }
-.native-language-control input:disabled { opacity: .6; cursor: not-allowed; }
-.native-language-control input::placeholder { color: var(--color-text-tertiary); font-weight: 500; }
+.language-control [role="combobox"]:is(:focus-visible, [aria-expanded="true"]) { border-color: var(--color-interactive); box-shadow: 0 0 0 4px var(--color-interactive-soft-hover); }
+.language-control [role="combobox"]:disabled { opacity: .6; cursor: not-allowed; }
+.language-control input::placeholder { color: var(--color-text-tertiary); font-weight: 500; }
 
-.native-language-control-icon,
-.native-language-chevron {
+.language-control-icon,
+.language-chevron {
   position: absolute;
   top: 50%;
   display: grid;
@@ -47,10 +51,10 @@
   transform: translateY(-50%);
 }
 
-.native-language-control-icon { left: 15px; }
-.native-language-chevron { right: 15px; }
+.language-control-icon { left: 15px; }
+.language-chevron { right: 15px; }
 
-.native-language-options {
+.language-options {
   position: absolute;
   z-index: 20;
   top: calc(100% + 8px);
@@ -59,6 +63,7 @@
   max-height: 280px;
   padding: 6px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--color-border-strong);
   border-radius: var(--radius-lg);
   background: var(--color-surface-raised);
@@ -66,34 +71,66 @@
   animation: ui-pop var(--duration-base) var(--ease-out) backwards;
 }
 
-.native-language-options button {
+.language-options button {
   display: flex;
   width: 100%;
   min-height: 44px;
   align-items: center;
-  justify-content: space-between;
+  gap: 10px;
   padding: 8px 12px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--color-text-primary);
-  font: inherit;
+  font: 450 15px / 1.35 var(--app-ui-font);
   text-align: left;
   cursor: pointer;
 }
 
-.native-language-options button:hover,
-.native-language-options button.active { background: var(--color-interactive-soft-hover); }
-.native-language-options button[aria-selected="true"] { color: var(--color-interactive-link); font-weight: 750; }
-.native-language-options small { color: var(--color-text-secondary); font-size: 11px; font-weight: 800; letter-spacing: .08em; }
+.language-options button > span { margin-right: auto; }
+.language-options button > svg { flex: none; }
+.language-options button:hover,
+.language-options button.active { background: var(--color-interactive-soft-hover); }
+.language-options button[aria-selected="true"] { color: var(--color-interactive-link); font-weight: 750; }
+.language-options small { flex: none; color: var(--color-text-secondary); font-size: 11px; font-weight: 800; letter-spacing: .08em; }
 
-.native-language-empty,
+/* Short course selector in the signed-in header. */
+.course-control { position: relative; flex: none; }
+.course-switch .language-control button[role="combobox"] {
+  width: 56px;
+  height: 38px;
+  padding: 0 0 0 11px;
+  border: 0;
+  color: var(--accent-ink);
+  background: var(--wash);
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 650;
+}
+.course-switch .language-chevron { right: 7px; color: var(--accent-ink); }
+.course-switch .language-options {
+  left: auto;
+  width: min(198px, 62vw);
+  max-height: 60dvh;
+  background: var(--paper);
+  border-color: var(--hairline);
+}
+.course-control [role="alert"] {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  width: 180px;
+  padding: 8px;
+  background: var(--paper);
+  color: var(--text);
+}
+
+.language-empty,
 .native-language-hint,
 .native-language-status { margin: 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.5; }
-.native-language-empty { padding: 10px 12px; }
+.language-empty { padding: 10px 12px; }
 .native-language-error { margin: 0; color: var(--color-danger); font-size: 13px; }
 
-.settings-line .ui-select { width: 100%; min-height: 48px; font-size: 16px; }
 .settings-line #interface-language-status:not(:empty) { display: block; margin-top: 8px; color: var(--quiet); font-size: 14px; line-height: 1.45; }
 .settings-email { overflow-wrap: anywhere; }
 .settings-name { display: grid; gap: 8px; justify-items: start; margin-top: 18px; }
@@ -130,7 +167,7 @@ body:has(.site-navigation[data-focus]) .page-shell.preferences {
   svg { flex: none; }
   .ui-button { max-width: 100%; white-space: normal; line-height: 1.2; }
   .ui-notice { margin-top: 12px; }
-  :is(a, button:not([role="option"]), summary, select, input, details, .native-language-options, .settings-key-result) { scroll-margin-block: 12px; }
+  :is(a, button:not([role="option"]), summary, select, input, details, .language-options, .settings-key-result) { scroll-margin-block: 12px; }
   :is(a, button, summary):focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 3px; }
 
   .reminder-link {
@@ -156,13 +193,11 @@ body:has(.site-navigation[data-focus]) .page-shell.preferences {
   .settings-line:not(.install-settings) { display: grid; gap: 10px; }
   .settings-line + .settings-line, h2 + .settings-line { margin-top: 20px; }
   .native-language-field { max-width: none; margin: 0; gap: 7px; }
-  .native-language-combobox label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .native-language-control input { height: 48px; font-size: 16px; font-weight: 450; }
+  .language-picker label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .language-control [role="combobox"] { height: 48px; font-size: 16px; font-weight: 450; }
   .native-language-hint, .key-details p { font-size: 13px; }
   .native-language-error { color: var(--color-danger); }
-  .native-language-options { max-height: min(280px, 34dvh); overflow-anchor: none; }
-  .native-language-options button { font-size: 15px; gap: 10px; }
-  .native-language-options small { flex: none; }
+  .language-options { max-height: min(280px, 34dvh); overflow-anchor: none; }
   .settings-translation, .settings-subscription, .legal-links, .settings-tours {
     border-top: 1px solid var(--hairline);
     margin-top: 20px;
@@ -318,6 +353,6 @@ body:has(.site-navigation[data-focus]) .page-shell.preferences {
     .settings-translation { margin-top: 16px; padding-top: 14px; }
     .theme-choices { margin-top: 14px; }
     .theme-choices button { font-size: 13px; }
-    :is(a, button:not([role="option"]), summary, select, input, details, .native-language-options, .settings-key-result) { scroll-margin-bottom: calc(80px + env(safe-area-inset-bottom)); }
+    :is(a, button:not([role="option"]), summary, select, input, details, .language-options, .settings-key-result) { scroll-margin-bottom: calc(80px + env(safe-area-inset-bottom)); }
   }
 }

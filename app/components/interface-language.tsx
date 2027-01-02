@@ -4,7 +4,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import englishCatalog from "@/locales/en.json";
 import { finishHomeStartup } from "@/lib/page-recovery";
 import { GlobeIcon } from "./ui/icons";
-import { SelectInput } from "./ui/field";
+import { LanguagePicker } from "./language-picker";
 
 type Catalog = Record<string, string>;
 
@@ -98,18 +98,18 @@ export function InterfaceLanguageSettings({ grouped = false }: Readonly<{ groupe
         <p id="interface-language-hint">{t("settings.interfaceHint")}</p>
       </div>
       <div>
-        <SelectInput
-          aria-labelledby="interface-language-heading"
-          aria-describedby="interface-language-hint interface-language-status"
+        <LanguagePicker
+          label={t("settings.interfaceLanguage")}
+          labelledBy="interface-language-heading"
+          describedBy="interface-language-hint interface-language-status"
           disabled={!state}
           value={state?.preference ?? "auto"}
-          onChange={event => window.unmumbleLanguage?.choose(event.target.value)}
-        >
-          <option value="auto">{t("settings.automatic")}{state && " · " + state.languages[state.detected]}</option>
-          {Object.entries(state?.languages ?? {}).map(([code, name]) => (
-            <option key={code} value={code} lang={code}>{name}</option>
-          ))}
-        </SelectInput>
+          onSelect={code => window.unmumbleLanguage?.choose(code)}
+          options={[
+            { code: "auto", label: t("settings.automatic") + (state ? " · " + state.languages[state.detected] : "") },
+            ...Object.entries(state?.languages ?? {}).map(([code, label]) => ({ code, label, lang: code })),
+          ]}
+        />
         <output id="interface-language-status">
           {state && state.requested !== state.lang && t("settings.pending")}
         </output>

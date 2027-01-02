@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { chooseInterfaceLanguage } from "../helpers/language-picker";
 import { stubAccount } from "./helpers/account";
 import { stubCatalog } from "./helpers/catalog";
 
@@ -663,12 +664,12 @@ test("changing the interface in another tab preserves playback and English capti
 
   const settings = await context.newPage();
   await settings.goto("/settings");
-  await settings.getByRole("combobox", { name: "Interface language" }).selectOption("ru");
+  await chooseInterfaceLanguage(settings, "ru");
   await expect(play).toHaveAccessibleName("Пауза");
   await expect(page.locator("#watchFullVideoBtn")).toHaveAccessibleName("Сохранить в «Видео»");
   await expect(page.locator("#practiceSettingsButton")).toHaveAccessibleName("Настройки тренажёра");
   await expect(caption).toHaveText(original);
-  await settings.getByRole("combobox", { name: "Язык интерфейса" }).selectOption("en");
+  await chooseInterfaceLanguage(settings, "en");
   await expect(play).toHaveAccessibleName("Pause playback");
   await expect(caption).toHaveText(original);
 });

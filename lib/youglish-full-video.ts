@@ -70,7 +70,7 @@ export function buildFullVideoTrainerUrl(
   url.searchParams.set("language", language);
   const study = languageCodes.find(code => languages[code].youglish === language);
   if (study) url.searchParams.set("study", study);
-  if (language === "english" && (accent === "us" || accent === "uk")) url.searchParams.set("accent", accent);
+  if (study && languages[study].accents && (accent === "us" || accent === "uk")) url.searchParams.set("accent", accent);
 
   if (resume) {
     const seconds = Number(resume.seconds);

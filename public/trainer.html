@@ -692,7 +692,7 @@
 
     const study = clientLanguage();
     const course = languages[study];
-    const hasAccents = study === "en";
+    const hasAccents = course.accents;
     if (!course.catalog) document.querySelector('.site-primary-link[href="/library"]')?.remove();
     const studyLink = document.getElementById("trainerStudy");
     studyLink.textContent = study.toUpperCase();
@@ -761,7 +761,7 @@
     let captionEntrySequence = 0;
     const REPEAT_LEAD_IN_SECONDS = 0.4;
     let activeTranslation = null;
-    let pronunciation = null;
+    const speaker = window.UnmumbleTrainer.createPhraseSpeaker(study);
     const translations = createTranslationLookup();
     let examplesRequest = 0;
     let youglishHasFetched = false;
@@ -2455,56 +2455,31 @@
       appendCaptionSegment(raw.slice(last), false);
     }
 
-    if (course.speech) import("/english-speech.js").then(({ getSynth, englishVoice, createEnglishUtterance }) => {
-      const synth = getSynth();
-      if (!synth) return;
-      // Start loading voices before the first tap. Keep speak() in the tap handler.
-      englishVoice(synth);
-      el.speakTranslationBtn.addEventListener("click", () => togglePronunciation(synth, createEnglishUtterance));
+    if (speaker) {
+      el.speakTranslationBtn.addEventListener("click", togglePronunciation);
       el.speakTranslationBtn.hidden = false;
-    }).catch(() => {
-      // Leave pronunciation hidden if the optional module is unavailable.
-    });
-
-    function stopPronunciation() {
-      if (!pronunciation) return;
-      const { synth } = pronunciation;
-      pronunciation = null;
-      el.speakTranslationBtn.setAttribute("aria-pressed", "false");
-      try { synth.cancel(); } catch { /* The voice service may have stopped. */ }
     }
 
-    function togglePronunciation(synth, createEnglishUtterance) {
-      if (pronunciation) return stopPronunciation();
-      const failed = () => {
-        activeTranslation.speechFailed = true;
-        renderTranslationSave();
-      };
-      activeTranslation.speechFailed = false;
+    function stopPronunciation() {
+      speaker?.stop();
+      el.speakTranslationBtn.setAttribute("aria-pressed", "false");
+    }
+
+    function togglePronunciation() {
+      if (!speaker || !activeTranslation) return;
+      if (speaker.playing) return stopPronunciation();
+      const selection = activeTranslation;
+      selection.speechFailed = false;
       renderTranslationSave();
-      try {
-        const utterance = createEnglishUtterance(synth, activeTranslation.source);
-        let reported = false;
-        const heard = () => {
-          if (reported || pronunciation?.utterance !== utterance) return;
-          reported = true;
-          void recordListening({ listened: true });
-        };
-        utterance.onstart = heard;
-        utterance.onend = utterance.onerror = event => {
-          if (pronunciation?.utterance !== utterance) return;
-          if (event.type === "end") heard();
-          pronunciation = null;
+      el.speakTranslationBtn.setAttribute("aria-pressed", "true");
+      speaker.play(selection.source, {
+        onHeard: () => void recordListening({ listened: true }),
+        onFinish: failed => {
           el.speakTranslationBtn.setAttribute("aria-pressed", "false");
-          if (event.type === "error") failed();
-        };
-        pronunciation = { synth, utterance };
-        el.speakTranslationBtn.setAttribute("aria-pressed", "true");
-        synth.speak(utterance);
-      } catch {
-        stopPronunciation();
-        failed();
-      }
+          selection.speechFailed = failed;
+          if (failed) renderTranslationSave();
+        },
+      });
     }
 
     function hideTranslation() {
@@ -3077,7 +3052,17 @@
     function decodeCaption(raw) {
       const encoded = String(raw || "").replace(/\+/g, " ");
       try { return decodeURIComponent(encoded); }
-      catch (_) { return encoded; }
+      catch {
+        // YouGlish can mix UTF-8 with legacy escape() codes like %FC and %u2019.
+        // Keep UTF-8 continuation bytes together and leave bare % signs untouched.
+        const escapes = /%u[\da-f]{4}|%[\da-f]{2}(?:%[89ab][\da-f]){0,3}/gi;
+        return encoded.replace(escapes, part => {
+          try { return decodeURIComponent(part); }
+          catch {
+            return part.replace(/%u?([\da-f]+)/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+          }
+        });
+      }
     }
 
     function resolveCaptionId(event, text, currentTime) {

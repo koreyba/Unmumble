@@ -7,12 +7,13 @@ const clip = "w66ecIT-Xkk";
 const origin = "https://listen-to-learn.test";
 const user = { id: "reader" };
 
-async function germanTrainer(t, path) {
+async function germanTrainer(t, path, setup) {
   const calls = [];
   const trainer = await createTrainer({
     url: origin + path,
     study: "de",
     beforeStart(window) {
+      setup?.(window);
       window.localStorage.setItem("unmumble-trainer-v1:reader", JSON.stringify({ accent: "uk", source: "tatoeba" }));
       window.localStorage.setItem("unmumble-youtube-progress-v1:reader", "English resume");
     },
@@ -99,4 +100,90 @@ test("searching again keeps the course from a shared link, including after a ref
   assert.equal(url.searchParams.get("study"), "de");
   assert.equal(document.defaultView.localStorage.getItem("unmumble.study"), "en");
   assert.deepEqual(trainer.widgetCalls.fetch.at(-1), ['"Tschüss"', "german"]);
+});
+
+test("German caption pronunciation works before voices load and refreshes the list on the next tap", async t => {
+  const voices = [{ name: "Samantha", lang: "en-US", default: true }];
+  const spoken = [];
+  const trainer = await germanTrainer(t, "/trainer?phrase=überraschen", window => {
+    window.SpeechSynthesisUtterance = class {
+      constructor(text) { this.text = text; }
+    };
+    window.speechSynthesis = { getVoices: () => voices, speak: item => spoken.push(item), cancel() {} };
+  });
+  const button = trainer.document.getElementById("speakTranslationBtn");
+  assert.equal(button.hidden, false);
+  observeVideo(trainer, clip, [caption("match", 15, "[[[überraschen]]]", clip)]);
+  trainer.controls.captionText.querySelector(".caption-word").click();
+  await nextTurn();
+  button.click();
+  assert.equal(spoken[0].text, "überraschen");
+  assert.equal(spoken[0].lang, "de-DE");
+  assert.equal(spoken[0].voice, undefined);
+  spoken[0].onend();
+  assert.equal(button.getAttribute("aria-pressed"), "false");
+  voices.push({ name: "Anna", lang: "de_DE", localService: true });
+  button.click();
+  assert.equal(spoken[1].voice, voices[1]);
+  assert.equal(spoken[1].lang, "de-DE");
+  spoken[1].onstart();
+  spoken[1].onend();
+  const writes = trainer.calls.filter(c => c.url.pathname === "/api/progress/playback");
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].url.searchParams.get("study"), "de");
+  assert.deepEqual(trainer.scriptErrors, []);
+});
+
+test("legacy YouGlish German captions keep their match through translation, saving and navigation", async t => {
+  const trainer = await germanTrainer(t, "/trainer?phrase=überraschen");
+  const { calls, controls, events } = trainer;
+  const match = {
+    id: "match", current_time: 15, video: clip,
+    caption: "dein%20partner%20oder%20einer%20partnerin%20vielleicht%20auch%20gerade%20%5B%5B%5B%FCberraschen%5D%5D%5D%20und",
+  };
+  const line = "dein partner oder einer partnerin vielleicht auch gerade überraschen und";
+  observeVideo(trainer, clip, [match]);
+  assert.equal(controls.captionText.textContent, line);
+  const word = controls.captionText.querySelector("mark .query-word");
+  assert.equal(word.textContent, "überraschen");
+  word.click();
+  await nextTurn();
+  const translation = calls.find(c => c.url.pathname === "/api/translate");
+  assert.deepEqual(translation.body, { text: "überraschen", context: line });
+  trainer.document.getElementById("translationAddBtn").click();
+  await nextTurn();
+  const card = calls.find(c => c.url.pathname === "/api/phrases" && c.body);
+  assert.equal(card.body.text, "überraschen");
+  assert.equal(card.body.context, line);
+  controls.watchFullVideo.click();
+  await nextTurn();
+  const saved = calls.find(c => c.url.pathname === "/api/videos" && c.body);
+  assert.equal(saved.body.restoreQuery, "überraschen");
+  assert.equal(saved.body.originCaption, line);
+  assert.equal(saved.body.progress.captionText, line);
+
+  events.onCaptionChange(caption("next", 18, "Später.", clip));
+  assert.equal(controls.previous.disabled, false);
+  controls.previous.click();
+  events.onCaptionChange(match);
+  assert.equal(controls.captionText.textContent, line);
+  assert.equal(controls.captionText.querySelector("mark").textContent, "überraschen");
+  assert.equal(controls.next.disabled, false);
+  assert.deepEqual(trainer.scriptErrors, []);
+});
+
+test("YouGlish decodes UTF-8 and legacy code units once, preserving literal percent signs", async t => {
+  const trainer = await createTrainer();
+  t.after(trainer.close);
+  const lines = [
+    ["It%27s+100%25+%5B%5B%5Bclear%5D%5D%5D", "It's 100% clear"],
+    ["100% sure %20%ZZ", "100% sure  %ZZ"],
+    ["%C3%BC%20%F0%9F%98%80", "ü 😀"],
+    ["%FC%20%C3%BC%20%u00FC%20%uD83D%uDE00%20%2520", "ü ü ü 😀 %20"],
+  ];
+  for (const [index, [raw, expected]] of lines.entries()) {
+    trainer.events.onCaptionChange({ id: String(index), current_time: 10 + index, caption: raw });
+    assert.equal(trainer.controls.captionText.textContent, expected);
+  }
+  assert.deepEqual(trainer.scriptErrors, []);
 });

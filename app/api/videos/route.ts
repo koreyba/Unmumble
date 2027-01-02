@@ -140,7 +140,7 @@ export async function POST(request: Request) {
     const accent = cleanText(payload.accent, 20).toLocaleLowerCase("en");
     const progressResult = readVideoProgressInput(payload.progress);
     const validLanguage = !requestedLanguage || requestedLanguage === language;
-    const validAccent = !accent || (study === "en" && (accent === "us" || accent === "uk"));
+    const validAccent = !accent || (languages[study].accents && (accent === "us" || accent === "uk"));
     if (!isYouTubeVideoId(videoId) || !originQuery || !restoreQuery || restoreAnchorTime === null) {
       return json({ error: "A valid YouTube video, display query, restore query, and restore anchor are required." }, { status: 400 });
     }

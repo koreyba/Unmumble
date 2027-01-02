@@ -93,7 +93,7 @@ export function RepeatRow({
           <p
             className={cx("repeat-row__context", !item.context && "is-empty")}
             id={contextId}
-            lang={item.context ? "en" : undefined}
+            lang={item.context ? clientLanguage() : undefined}
           >
             {item.context || t("repeat.noContext")}
           </p>

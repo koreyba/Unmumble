@@ -5,7 +5,7 @@ import { mobileTrainer, trainerAssets } from "./trainer-document.mjs";
 
 // These are lazy imports and CSS dependencies, absent from the initial HTML links.
 const supporting = [
-  "kokoro-licenses.html", "focus-theme.css", "english-speech.js", "selection-toolbar.js", "practice-tour.css", "trainer-tour.js",
+  "kokoro-licenses.html", "focus-theme.css", "selection-toolbar.js", "practice-tour.css", "trainer-tour.js",
   "tour-status.js", "brand/unmumble-logo-dark.png", "brand/unmumble-logo-light.png",
 ];
 const generated = new Set(["mobile-runtime.js", "trainer-core.js", "trainer-media.js"]);

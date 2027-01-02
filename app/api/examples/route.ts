@@ -1,3 +1,5 @@
+import { learningLanguage } from "@/lib/learning-context";
+import { languages } from "@/lib/learning-language";
 import { visiblePhraseSql } from "@/lib/vocabulary/visibility";
 import { practiceRequest } from "@/lib/vocabulary/review-request";
 import { cleanMetadata, cleanText, parseMetadata, validExampleId } from "@/lib/vocabulary/examples";
@@ -141,7 +143,7 @@ export async function POST(request: Request) {
     const externalId = cleanText(payload.externalId, 32);
     const query = cleanText(payload.query, 240);
     const caption = cleanText(payload.caption, 1_000);
-    const accent = cleanText(payload.accent, 12);
+    const accent = languages[learningLanguage()].accents ? cleanText(payload.accent, 12) : "";
     const metadata = cleanMetadata(payload.metadata);
     if (!phraseId || !query || !validProvider(provider) || !validExampleId(provider, externalId)) {
       return Response.json({ error: "Could not determine the current example." }, { status: 400 });

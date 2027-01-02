@@ -18,7 +18,7 @@ test("language keyboard navigation keeps the active option visible", async ({ pa
   await search.click();
   for (let index = 0; index < 15; index += 1) await search.press("ArrowDown");
   await expect(page.getByRole("option", { name: "Language 15 LANG-15", exact: true })).toHaveClass("active");
-  await expect.poll(() => page.locator(".native-language-options").evaluate((list) => {
+  await expect.poll(() => page.locator(".language-options").evaluate((list) => {
     const active = list.querySelector(".active")!.getBoundingClientRect();
     const bounds = list.getBoundingClientRect();
     return active.top >= bounds.top && active.bottom <= bounds.bottom;

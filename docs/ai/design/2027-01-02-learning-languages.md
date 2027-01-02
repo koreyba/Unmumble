@@ -23,6 +23,20 @@ goals, regular awards and league participation belong to a course.
   conflict targets change. The language branch uses a separate disposable D1.
   Remove that binding and database after the preview is retired.
 
+## Shared controls and pronunciation
+
+- The header and all three settings fields use `LanguagePicker`. The native
+  language field enables search. Course choices come from the registry.
+- Set `pronunciation.locale` and `pronunciation.preferredVoices` in the same
+  registry. Every course uses the player in `lib/phrase-speech.ts`. Practice,
+  Review and Library use `PhraseSpeakButton`. The standalone trainer bundles
+  the same player and keeps its caption controls. Pronunciation needs no
+  server synthesis or voice settings query. Existing progress writes stay
+  scoped to the current course.
+- Android forwards the same locale to its installed speech engine when Web
+  Speech is absent. Older Android bridges only support English. Availability
+  depends on device voices. The separate `chatAudio` option controls Kokoro.
+
 ## Another language
 
 Add its stable code and provider capabilities in `lib/learning-language.ts`.

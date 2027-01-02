@@ -1,3 +1,4 @@
+import { languages } from "../learning-language.ts";
 import { learningLanguage } from "../learning-context.ts";
 import { DICTATION_PREFIX, SPOKEN_PREFIX } from "../dictation/draft.ts";
 
@@ -6,10 +7,8 @@ export type ChatMessage = { content: string; clientMessageId: string };
 // Keep contractions and compounds intact. Include non-English letters, marks
 // and digits in a token so a partial English substring cannot score.
 const TOKEN = /[\p{L}\p{M}\p{N}_]+(?:['-][\p{L}\p{M}\p{N}_]+)*/gu;
-const ENGLISH_WORD = /^[a-z]+(?:['-][a-z]+)*$/;
-const GERMAN_WORD = /^[a-zäöüß]+(?:['-][a-zäöüß]+)*$/u;
 function wordPattern() {
-  return learningLanguage() === "de" ? GERMAN_WORD : ENGLISH_WORD;
+  return languages[learningLanguage()].word;
 }
 const PRINTABLE_ASCII = /^[\x20-\x7E]*$/u;
 const LINK_OR_EMAIL = /@|:\/\/|www\.|[\p{L}\d-]\.[a-z]{2,}\b/iu;

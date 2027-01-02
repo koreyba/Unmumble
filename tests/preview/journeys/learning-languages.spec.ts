@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { test, write, timeZone } from "./fixture";
 
-const course = (page: Page) => page.locator(".course-switch select");
+const course = (page: Page) => page.locator(".course-switch [role=combobox]");
 async function add(page: Page, word: string) {
   await page.getByRole("searchbox").fill(word);
   return write(page, "POST", "/api/phrases", () =>
@@ -10,13 +10,15 @@ async function add(page: Page, word: string) {
 
 test("English → German → English keeps identical spellings, reviews and translations independent", async ({ app, page }) => {
   await page.goto("/practice");
-  await expect(course(page)).toHaveValue("en");
+  await expect(course(page)).toHaveAttribute("value", "en");
   const english = await add(page, "Gift");
   const enTab = await page.context().newPage();
   await enTab.goto("/practice?tab=to_learn");
   await expect(enTab.locator(".phrase-row__text")).toHaveText("Gift");
-  await course(page).selectOption("de");
-  await expect(course(page)).toHaveValue("de");
+  await course(page).click();
+  await expect(page.getByRole("option", { name: "English EN" })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("option", { name: "Deutsch DE" }).click();
+  await expect(course(page)).toHaveAttribute("value", "de");
   await expect(page.getByRole("link", { name: "Library" })).toHaveCount(0);
   await expect(page.locator(".phrase-row")).toHaveCount(0);
   const german = await add(page, "Gift");
@@ -40,9 +42,13 @@ test("English → German → English keeps identical spellings, reviews and tran
   expect(await progress("de")).toMatchObject({ practice: 1, practicedToday: true });
   expect(await progress("en")).toMatchObject({ practice: 0, practicedToday: false });
   await page.reload();
-  await expect(course(page)).toHaveValue("de");
-  await course(page).selectOption("en");
-  await expect(course(page)).toHaveValue("en");
+  await expect(course(page)).toHaveAttribute("value", "de");
+  await page.goto("/settings");
+  const learning = page.getByRole("main").getByRole("combobox", { name: "Learning language" });
+  await expect(learning).toHaveText("Deutsch");
+  await learning.click();
+  await page.getByRole("option", { name: "English EN" }).click();
+  await expect(course(page)).toHaveAttribute("value", "en");
   await expect(page.locator(".phrase-row__text")).toHaveCount(2);
   await expect(page.getByRole("link", { name: "Library" })).toBeVisible();
   expect((await page.request.get("/api/phrases?study=fr")).status()).toBe(400);
@@ -74,18 +80,18 @@ test("deep links keep the right course when navigating back to practice without 
   const { chat } = await created.json();
   await page.goto(`/chat?chat=${chat.id}&study=de`);
   await expect(page.getByLabel(/^Conversation:/)).toBeVisible();
-  await expect(course(page)).toHaveValue("de");
+  await expect(course(page)).toHaveAttribute("value", "de");
   await expect(page).toHaveURL(new RegExp(`chat=${chat.id}&study=de`));
   await page.goto("/practice");
-  await expect(course(page)).toHaveValue("de");
+  await expect(course(page)).toHaveAttribute("value", "de");
   await page.goto("/trainer?phrase=hello&study=en");
   await page.locator(".site-primary-links a[href='/practice']").click();
-  await expect(course(page)).toHaveValue("en");
+  await expect(course(page)).toHaveAttribute("value", "en");
   await page.goto("/trainer?phrase=Hallo&study=de");
   await page.locator(".site-primary-links a[href='/practice']").click();
-  await expect(course(page)).toHaveValue("de");
+  await expect(course(page)).toHaveAttribute("value", "de");
   const other = await page.context().newPage();
   await other.goto("/practice");
-  await expect(course(other)).toHaveValue("en");
+  await expect(course(other)).toHaveAttribute("value", "en");
   await other.close();
 });

@@ -43,7 +43,7 @@ export function SettingsLayout({ session, children }: Readonly<{ session: Accoun
               {children}
             </Card>
             <AppearanceSettings />
-            {session && languages[clientLanguage()].speech && <SpeechSettings accountId={session.id} key={session.id} />}
+            {session && languages[clientLanguage()].chatAudio && <SpeechSettings accountId={session.id} key={session.id} />}
             {typeof window !== "undefined" && window.unmumbleReminders && !session?.id.startsWith("demo:") && (
               <Card interactive>
                 <a className="reminder-link" href="/settings?section=notifications">

@@ -3,11 +3,13 @@
 import { useState, useSyncExternalStore } from "react";
 import { clientLanguage, isLearningLanguage, languageCodes, languages, selectLanguage } from "@/lib/learning-language";
 import { useTranslate } from "./interface-language";
-import { SelectInput } from "./ui/field";
+import { LanguagePicker } from "./language-picker";
+
+const options = languageCodes.map(code => ({ code, label: languages[code].name, lang: code }));
 
 // Public SSR is always English. Read the device preference after hydration.
 const subscribe = () => () => {};
-function useLearningCode() {
+export function useLearningCode() {
   return useSyncExternalStore(subscribe, clientLanguage, () => "en" as const);
 }
 
@@ -22,14 +24,16 @@ export function LearningLanguage({ compact = false }: Readonly<{ compact?: boole
   const label = t("settings.learningLanguage");
   const code = useLearningCode();
   const field = (
-    <SelectInput
-      aria-label={label}
-      title={label + " · " + languages[code].name}
+    <LanguagePicker
+      options={options}
+      compact={compact}
+      label={label}
+      describedBy={compact ? undefined : "study-hint"}
       value={code}
       disabled={switching}
-      onChange={async event => {
-        const next = event.target.value;
+      onSelect={async next => {
         if (!isLearningLanguage(next) || code === next) return;
+        setFailed(false);
         setSwitching(true);
         try { await selectLanguage(next); }
         catch {
@@ -37,26 +41,15 @@ export function LearningLanguage({ compact = false }: Readonly<{ compact?: boole
           setFailed(true);
         }
       }}
-    >
-      {languageCodes.map(key => <option key={key} value={key} lang={key}>{languages[key].name}</option>)}
-    </SelectInput>
+    />
   );
   const error = failed && <span role="alert">{t("settings.studyError")}</span>;
-  if (compact) return (
-    <label className="course-switch">
-      <span aria-hidden="true">{code.toUpperCase()}</span>
-      <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
-        <path d="m2 4 4 4 4-4" fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="1.5" />
-      </svg>
-      {field}
-      {error}
-    </label>
-  );
+  if (compact) return <div className="course-control">{field}{error}</div>;
   return (
     <section className="settings-line" aria-labelledby="study-heading">
       <div>
         <h3 id="study-heading">{label}</h3>
-        <p>{t("settings.learningHint")}</p>
+        <p id="study-hint">{t("settings.learningHint")}</p>
       </div>
       <div>{field}{error}</div>
     </section>

@@ -1,3 +1,4 @@
+import { languages } from "../../learning-language.ts";
 import { languageFilter, learningLanguage } from "../../learning-context.ts";
 import { AI_CHAT_LIMITS, type AiChatTargetInput } from "../contracts.ts";
 import type { VocabularyPracticeTargetDraft as TargetDraft } from "../../vocabulary/practice-reader.ts";
@@ -15,7 +16,7 @@ function cleanContext(value: string) {
 }
 
 function deriveTitle(targets: readonly TargetDraft[]) {
-  if (!targets.length) return learningLanguage() === "de" ? "Neue Wortschatzübung" : "New vocabulary practice";
+  if (!targets.length) return languages[learningLanguage()].newChatTitle;
   const first = truncateCharacters(targets[0].text, 72);
   return targets.length === 1 ? first : `${first} +${targets.length - 1}`;
 }

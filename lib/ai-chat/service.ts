@@ -251,7 +251,7 @@ export async function prepareAiChatGeneration(
       sharedTools, executor, input.timeZone, omittedExercises ? latestExerciseSource(history) : undefined,
       activity?.onTool,
     );
-    const audio = input.supportsChatAudio && languages[course].speech && !feedback
+    const audio = input.supportsChatAudio && languages[course].chatAudio && !feedback
       ? chat.chatVoice ?? defaultVoice : undefined;
     const prompt = dependencies.buildPrompt({
       exerciseFeedback: feedback,

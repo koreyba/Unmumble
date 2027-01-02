@@ -1,3 +1,4 @@
+import { languages } from "@/lib/learning-language";
 import { visiblePhraseSql } from "@/lib/vocabulary/visibility";
 import { learningLanguage } from "@/lib/learning-context";
 import { z } from "zod";
@@ -77,7 +78,7 @@ async function listExamples(db: D1Database, user: string, input: z.infer<typeof 
 
 async function saveExample(db: D1Database, user: string, input: z.infer<typeof saveInput>) {
   const { phraseId, provider, externalId, accent, metadata } = input;
-  if (accent && accent !== "all" && learningLanguage() !== "en") return fail("Omit the accent for this language.");
+  if (accent && accent !== "all" && !languages[learningLanguage()].accents) return fail("Omit the accent for this language.");
   if (!validExampleId(provider, externalId)) return fail("Supply a YouGlish video ID or a numeric Tatoeba audio ID.");
   if (provider === "tatoeba" && (accent || !Number.isSafeInteger(Number(externalId)) || externalId.startsWith("0"))) {
     return fail("Use a positive Tatoeba audio ID and omit accent.");
@@ -107,7 +108,7 @@ export function exampleTools({ db, user: { subject } }: Pick<ToolContext, "db" |
     name: "save_example",
     description: "Save a known YouGlish video ID or Tatoeba audio ID on an already saved phrase. Include the original query and attribution when known. Repeat saves keep existing captions and metadata.",
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-    inputSchema: learningLanguage() === "en" ? saveInput : noAccentInput,
+    inputSchema: languages[learningLanguage()].accents ? saveInput : noAccentInput,
     run: input => saveExample(db, subject, input),
   }), defineTool({
     name: "delete_example",

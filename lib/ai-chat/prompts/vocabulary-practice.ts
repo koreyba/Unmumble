@@ -316,7 +316,7 @@ export function buildAiChatPrompt(input: AiChatPromptInput): AiChatPrompt {
   const targetData = boundedTargetData(input.targets);
   const code = learningLanguage();
   const tutor = tutorLanguages[code];
-  const { catalog, speech } = languages[code];
+  const { catalog, chatAudio } = languages[code];
   return {
     id: AI_CHAT_PROMPT_ID,
     version: AI_CHAT_PROMPT_VERSION,
@@ -328,8 +328,8 @@ export function buildAiChatPrompt(input: AiChatPromptInput): AiChatPrompt {
         : [
             teachingContract(tutor),
             tutor.exercises,
-            ...(speech && input.audio ? [audioInstructions(input.audio)] : []),
-            ...(!speech ? ["Never generate audio blocks or voice samples. Use start_listening_practice for recordings, without an accent filter."] : []),
+            ...(chatAudio && input.audio ? [audioInstructions(input.audio)] : []),
+            ...(!chatAudio ? ["Never generate audio blocks or voice samples. Use start_listening_practice for recordings, without an accent filter."] : []),
             toolContract(catalog),
             changeContract(catalog),
             reviewContract(tutor),

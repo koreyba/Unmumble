@@ -1,5 +1,6 @@
 import { readFile, readdir } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { chooseInterfaceLanguage, interfaceLanguageOptions, interfaceLanguagePicker } from "../helpers/language-picker";
 import { stubCatalog } from "./helpers/catalog";
 
 test.use({ locale: "es-MX" });
@@ -13,24 +14,22 @@ test("guests can override browser language and return to automatic across pages"
     "feedback.open": "[feedback]", "did you": "[never translate a phrase]",
   } }));
   await page.goto("/settings");
-  const picker = page.locator('select[aria-labelledby="interface-language-heading"]');
+  const picker = interfaceLanguagePicker(page);
   await expect(page.locator("h1")).toHaveText("Ajustes");
   // Initial SSR uses the shipped catalog. Only a live switch needs the mock.
-  await picker.selectOption("en");
-  await picker.selectOption("auto");
-  await expect(picker).toHaveValue("auto");
-  await expect(picker.locator("option:checked")).toContainText("Español");
-  expect(await picker.locator("option").evaluateAll(items => items.map(item => (item as HTMLOptionElement).value)))
-    .toEqual(expect.arrayContaining(["auto", "de", "en", "es", "fr", "it", "pl", "pt-BR", "ru", "tr", "uk"]));
+  await chooseInterfaceLanguage(page, "en");
+  await chooseInterfaceLanguage(page, "auto");
+  await expect(picker).toHaveAttribute("value", "auto");
+  await expect(picker).toContainText("Español");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByText(/English is shown/)).toBeVisible();
-  await picker.selectOption("de");
+  await chooseInterfaceLanguage(page, "de");
   await expect(page.locator("h1")).toHaveText("[settings]");
   await expect(page.locator(".site-primary-link[href='/library']")).toHaveText("[library]");
   await expect(page.locator("html")).toHaveAttribute("lang", "de");
   await expect(page.getByRole("button", { name: "[feedback]" })).toBeVisible();
   await page.reload();
-  await expect(picker).toHaveValue("de");
+  await expect(picker).toHaveAttribute("value", "de");
   await page.goto("/");
   await expect(page.locator("#home-try")).toHaveText("Probier einen Ausdruck aus");
   await expect(page.locator(".home-example strong").first()).toHaveText("did you");
@@ -41,10 +40,10 @@ test("guests can override browser language and return to automatic across pages"
   await expect(page.locator("#playPauseBtn")).toHaveAccessibleName(/Abspielen|Wiedergabe pausieren/);
   await expect(page.locator(".site-primary-link[href='/library']")).toHaveText("Bibliothek");
   await page.goto("/settings");
-  await picker.selectOption("auto");
+  await chooseInterfaceLanguage(page, "auto");
   await page.reload();
-  await expect(picker).toHaveValue("auto");
-  await expect(picker.locator("option:checked")).toContainText("Español");
+  await expect(picker).toHaveAttribute("value", "auto");
+  await expect(picker).toContainText("Español");
   await expect(page.locator("h1")).toHaveText("Ajustes");
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
 });
@@ -60,11 +59,11 @@ test("signed-in interface language never writes the native translation target", 
     return route.fulfill({ json: { nativeLanguage: "uk", languages: [{ code: "uk", name: "Ukrainian" }] } });
   });
   await page.goto("/settings");
-  const picker = page.locator('select[aria-labelledby="interface-language-heading"]');
+  const picker = interfaceLanguagePicker(page);
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
-  await picker.selectOption("en");
+  await chooseInterfaceLanguage(page, "en");
   await page.reload();
-  await expect(picker).toHaveValue("en");
+  await expect(picker).toHaveAttribute("value", "en");
   await expect(page.getByRole("combobox", { name: "Native Language" })).toHaveValue("Ukrainian");
   expect(writes).toBe(0);
 });
@@ -108,16 +107,16 @@ test("Russian can be selected independently of the learner's translation languag
   } }));
   await page.goto("/settings");
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
-  await page.locator('select[aria-labelledby="interface-language-heading"]').selectOption("ru");
+  await chooseInterfaceLanguage(page, "ru");
   await expect(page.getByRole("heading", { name: "Настройки", exact: true })).toBeVisible();
   await page.reload();
   const picker = page.getByRole("combobox", { name: "Язык интерфейса" });
-  await expect(picker).toHaveValue("ru");
+  await expect(picker).toHaveAttribute("value", "ru");
   await expect(page.getByRole("combobox", { name: "Родной язык" })).toHaveValue("Украинский");
   await expect(page.locator("#interface-language-status")).toBeEmpty();
-  await picker.selectOption("auto");
+  await chooseInterfaceLanguage(page, "auto");
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
-  await expect(page.locator('select[aria-labelledby="interface-language-heading"]')).toHaveValue("auto");
+  await expect(interfaceLanguagePicker(page)).toHaveAttribute("value", "auto");
 });
 
 test.describe("Russian browser", () => {
@@ -163,24 +162,29 @@ test.describe("Russian browser", () => {
     await expect(page.getByRole("heading", { name: "Видео", exact: true })).toBeVisible();
     await page.goto("/settings");
     const picker = page.getByRole("combobox", { name: "Язык интерфейса" });
-    await expect(picker.locator("option:checked")).toHaveText("Автоматически · Русский");
-    await picker.selectOption("en");
-    await expect(page.getByRole("combobox", { name: "Interface language" })).toHaveValue("en");
+    await expect(picker).toHaveText("Автоматически · Русский");
+    await chooseInterfaceLanguage(page, "en");
+    await expect(page.getByRole("combobox", { name: "Interface language" })).toHaveAttribute("value", "en");
   });
 });
 
 test("each language in Settings renders its own menus and keeps the selected language across a real click", async ({ page }) => {
   await page.goto("/settings");
-  const picker = page.locator('select[aria-labelledby="interface-language-heading"]');
+  const picker = interfaceLanguagePicker(page);
   await expect(picker).toBeEnabled();
-  const choices = await picker.locator("option").evaluateAll(items =>
-    items.map(item => (item as HTMLOptionElement).value).filter(value => value !== "auto"));
+  await picker.click();
+  const list = interfaceLanguageOptions(page);
+  await expect(list.getByRole("option", { selected: true })).toHaveAttribute("value", "auto");
+  const choices = await list.getByRole("option").evaluateAll(items =>
+    items.map(item => (item as HTMLButtonElement).value).filter(value => value !== "auto"));
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
   const codes = (await readdir("locales")).filter(name => name.endsWith(".json")).map(name => name.slice(0, -5));
-  expect(codes.length).toBeGreaterThanOrEqual(10);
+  expect(choices).toEqual(expect.arrayContaining(["de", "en", "es", "fr", "it", "pl", "pt-BR", "ru", "tr", "uk"]));
   expect(choices.toSorted()).toEqual(codes.toSorted());
   for (const code of codes) {
     const labels = JSON.parse(await readFile(`locales/${code}.json`, "utf8"));
-    await picker.selectOption(code);
+    await chooseInterfaceLanguage(page, code);
     await expect(page.locator("html")).toHaveAttribute("lang", code);
     await expect(page.locator("#interface-language-heading")).toHaveText(labels["settings.interfaceLanguage"]);
     await expect(page.locator("#interface-language-status")).toBeEmpty();
@@ -189,9 +193,39 @@ test("each language in Settings renders its own menus and keeps the selected lan
     ]);
     await expect(page.getByRole("button", { name: labels["feedback.open"], exact: true })).toBeVisible();
   }
-  await picker.selectOption("uk");
+  await chooseInterfaceLanguage(page, "uk");
   await page.locator(".site-brand").click();
   await expect(page.locator("html")).toHaveAttribute("lang", "uk");
   await expect(page.locator("#home-try")).toBeVisible();
   await expect(page.locator(".home-example strong").first()).toHaveText("did you");
+});
+
+test("keyboard users can dismiss a language choice or commit it and return to the picker", async ({ page }) => {
+  await page.goto("/settings");
+  const picker = interfaceLanguagePicker(page);
+  const list = interfaceLanguageOptions(page);
+  await expect(picker).toBeEnabled();
+  await expect(picker).toHaveAccessibleName("Idioma de la interfaz");
+  await picker.press("Enter");
+  await expect(picker).toHaveAttribute("aria-expanded", "true");
+  await expect(list).toBeVisible();
+  const german = list.locator('button[value="de"]');
+  await expect(german).toHaveAttribute("lang", "de");
+  await expect(german).toContainText("Deutsch");
+  await expect(german.locator("small")).toHaveText(/^de$/i);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Escape");
+  await expect(list).toBeHidden();
+  await expect(picker).toBeFocused();
+  await expect(picker).toHaveAttribute("value", "auto");
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await picker.press("Enter");
+  await expect(list).toBeVisible();
+  const next = await list.getByRole("option").nth(1).evaluate(item => (item as HTMLButtonElement).value);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(list).toBeHidden();
+  await expect(picker).toBeFocused();
+  await expect(picker).toHaveAttribute("value", next);
+  await expect(page.locator("html")).toHaveAttribute("lang", next);
 });

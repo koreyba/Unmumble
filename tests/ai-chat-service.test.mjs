@@ -21,6 +21,7 @@ function createHarness(overrides = {}) {
       return overrides.settings === undefined
         ? {
             explanationLanguage: "ru",
+            customization: { mixEnglish: true },
             preferredName: "Леся",
           }
         : overrides.settings;
@@ -172,6 +173,7 @@ test("turn preparation uses stored targets and canonical history only", async ()
     exerciseFeedback: false,
     omittedExercises: false,
     explanationLanguage: "ru",
+    customization: { mixEnglish: true },
     preferredName: "Леся",
     targets: harness.calls.begin.input.practiceContext,
     history: [{ role: "assistant", content: "Canonical earlier answer" }],

@@ -78,11 +78,11 @@ export function NotificationSettings({ bridge }: Readonly<{ bridge: ReminderBrid
     <SiteNavigation active="settings" focus />
     <main className="page-shell preferences">
       <header className="page-header">
-        <a className="reminder-back" href="/settings"><span aria-hidden="true">←</span> {t("nav.settings")}</a>
+        <a className="settings-back" href="/settings"><span aria-hidden="true">←</span> {t("nav.settings")}</a>
         <h1>{t("reminder.title")}</h1>
       </header>
       {!settings && !error && <Skeleton className="settings-skeleton" />}
-      {settings && <Card className="reminder-settings">
+      {settings && <Card className="settings-section">
         <div>
           <Switch checked={settings.enabled} disabled={saving || (!settings.enabled && (!settings.signedIn || settings.blocked))}
             aria-describedby="reminder-hint" onCheckedChange={enabled => void save(enabled, settings.minute)}>

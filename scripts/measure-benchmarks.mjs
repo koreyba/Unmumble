@@ -321,6 +321,8 @@ export async function runBenchmarks() {
 
     const start = performance.now();
     const chat = await createChatWithVocabularyOpening({
+      nativeLanguage: "ru",
+      catalog: undefined,
       chatRepository: chatRepo,
       vocabularyRepository: vocabRepo,
       userId: "user-bench",

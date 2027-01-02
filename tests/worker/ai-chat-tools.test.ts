@@ -6,6 +6,7 @@ import { setupD1 } from "./d1-fixture";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "../../app/api/ai/chats/[chatId]/messages/route";
 import { PUT as saveName } from "../../app/api/settings/name/route";
+import { PATCH as saveChatSettings } from "../../app/api/settings/chat/route";
 import { agentTools } from "../../lib/agent-tools";
 import { TRANSLATION_BUDGET_MS } from "../../lib/agent-tools/import";
 import { AI_CHAT_GENERATION_TIMEOUT } from "../../lib/ai-chat/contracts";
@@ -148,6 +149,27 @@ it("keeps one base signal for quick calls and returns to it after a multi-batch 
   expect(calls.map(call => call.status)).toEqual(Array(4).fill("succeeded"));
   expectActivities(body, ["waiting", "tool", "waiting", "writing"]);
   expect(body).not.toMatch(/add_phrases|example 1|пример/);
+});
+
+it("follows native language and mixing changes on the very next turn of an existing chat", async () => {
+  for (const [language, name, mixEnglish] of [
+    ["uk", "Ukrainian", false], ["uk", "Ukrainian", true], ["de", "German", false],
+  ] as const) {
+    await db.prepare("UPDATE users SET native_language = ? WHERE id = ?").bind(language, user.subject).run();
+    const saved = await saveChatSettings(new Request(origin + "/api/settings/chat", {
+      method: "PATCH",
+      headers: { [AUTHENTICATED_USER_HEADER]: encodeUserContext(user), origin, "content-type": "application/json" },
+      body: JSON.stringify({ accountId: user.subject, patch: { mixEnglish } }),
+    }));
+    expect(saved.status).toBe(200);
+    const model = script(["OK"]);
+    const result = await send(language + "-" + mixEnglish);
+    const { prompt } = model.doStreamCalls[0];
+    expect(prompt[0].content).toContain("Use " + name + " for explanations");
+    expect(String(prompt[0].content).includes("one word in ten")).toBe(mixEnglish);
+    expect(JSON.stringify(prompt.slice(1))).not.toContain("mixEnglish");
+    expect(result.body).not.toContain("mixEnglish");
+  }
 });
 
 it("uses the current account's name on every turn without adding it to messages or tools", async () => {

@@ -3,10 +3,11 @@ import test from "node:test";
 import { applyMigrations } from "./helpers/migrations.mjs";
 import { migratedSqlite } from "./helpers/sqlite-d1.mjs";
 
-test("0049 keeps existing learning data in English, with independent keys and cascades", t => {
-  const db = migratedSqlite(t, { through: 48 });
+test("0050 keeps existing learning data in English, with independent keys and cascades", t => {
+  const db = migratedSqlite(t, { through: 49 });
   db.exec(`
-    INSERT INTO users (id,created_at,updated_at) VALUES ('learner','x','x');
+    INSERT INTO users (id,created_at,updated_at,chat_customization)
+      VALUES ('learner','x','x','{"englishLevel":"B1"}');
     INSERT INTO phrases (id,text,pattern,source_type,owner_id,created_at,updated_at)
       VALUES ('p','Gift','','custom','learner','x','x');
     INSERT INTO ai_chats (id,user_id,created_at,updated_at) VALUES ('c','learner','x','x');
@@ -17,11 +18,12 @@ test("0049 keeps existing learning data in English, with independent keys and ca
     INSERT INTO progress_chat_start (user_id,prior_uses) VALUES ('learner',7);
     INSERT INTO progress_chat_words (user_id,day,fingerprint) VALUES ('learner','2026-03-03','example');
   `);
-  applyMigrations(db, { after: 48, through: 49 });
+  applyMigrations(db, { after: 49, through: 50 });
   for (const table of ["phrases", "ai_chats", "progress_settings", "progress_awards",
     "progress_playback_days", "progress_chat_start", "progress_chat_words"]) {
     assert.equal(db.prepare(`SELECT learning_language FROM ${table} WHERE learning_language <> 'en'`).get(), undefined);
   }
+  assert.equal(db.prepare("SELECT chat_customization FROM users WHERE id='learner'").get().chat_customization, '{"englishLevel":"B1"}');
   assert.equal(db.prepare("SELECT text_key FROM phrases WHERE id='p'").get().text_key, "gift");
   assert.equal(db.prepare("SELECT user_id FROM ai_chats WHERE id='c'").get().user_id, "learner");
   assert.deepEqual({ ...db.prepare("SELECT * FROM progress_settings").get() },

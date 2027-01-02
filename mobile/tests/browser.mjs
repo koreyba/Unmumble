@@ -8,6 +8,7 @@ import { catalogFixture } from "../../tests/e2e/helpers/catalog.ts";
 import { buildProgress, DEFAULT_GOAL } from "../../lib/progress/model.ts";
 import { chatDetail, chatMessage, mockAuthenticatedChat } from "../../tests/e2e/helpers/chat.ts";
 import { monitor, testMedia } from "./media.mjs";
+import { scheme } from "../scripts/target.mjs";
 
 const www = fileURLToPath(new URL("../www/", import.meta.url));
 // Library starts on single sounds and offers whole phrases on the next tab.
@@ -45,15 +46,18 @@ test("tapping Google sign-in in the packaged app opens native login and preserve
   const page = await packagedPhone(t);
   // Run the real mobile runtime. Only the native end of the Capacitor bridge is simulated.
   await page.addInitScript(() => {
-    sessionStorage.setItem("unmumble.study", "de");
+    if (location.pathname === "/") sessionStorage.setItem("unmumble.study", "de");
     window.androidBridge = {};
     window.loginCalls = [];
     window.Capacitor = {
       PluginHeaders: [
         { name: "App", methods: [{ name: "addListener", rtype: "callback" }, { name: "getLaunchUrl", rtype: "promise" }] },
-        { name: "Unmumble", methods: ["request", "openLogin"].map(name => ({ name, rtype: "promise" })) },
+        { name: "Unmumble", methods: ["request", "openLogin", "exchange"].map(name => ({ name, rtype: "promise" })) },
       ],
-      nativeCallback: () => "1",
+      nativeCallback: (plugin, method, args, callback) => {
+        if (args.eventName === "appUrlOpen") window.loginCallback = callback;
+        return "1";
+      },
       nativePromise: async (plugin, method, args) => {
         if (method === "request") return { status: 200, body: JSON.stringify({ user: null }) };
         if (plugin === "Unmumble" && method === "openLogin") window.loginCalls.push(args);
@@ -77,6 +81,15 @@ test("tapping Google sign-in in the packaged app opens native login and preserve
     assert.equal(pending.savePath, savePath);
     assert.equal(page.url(), "https://localhost/");
   }
+  // An English link opened in the same WebView while the browser handled Google login.
+  await page.evaluate(scheme => {
+    sessionStorage.setItem("unmumble.study", "en");
+    const { state } = window.loginCalls.at(-1);
+    window.loginCallback({ url: scheme + "://login?code=" + "a".repeat(43) + "&state=" + state });
+  }, scheme);
+  await page.waitForURL("https://localhost" + draft);
+  assert.equal(await page.evaluate(() => sessionStorage.getItem("unmumble.study")), "de");
+  assert.equal(await page.evaluate(() => localStorage.getItem("unmumble.study")), null);
 });
 
 async function reminderPhone(t, { supported = true, blocked = false } = {}) {

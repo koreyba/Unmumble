@@ -127,7 +127,7 @@ export function normalizeVocabularyMeaning(value: unknown): string {
     : "";
 }
 
-// Match the indexed virtual phrases.text_key in migration 0049. Preserve
+// Match the indexed virtual phrases.text_key in migration 0050. Preserve
 // existing English ASCII semantics and distinguish German ß from ss.
 export function normalizeVocabularyTarget(value: unknown, language: LearningLanguage = "en"): string {
   if (typeof value !== "string") return "";

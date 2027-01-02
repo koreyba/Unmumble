@@ -9,6 +9,7 @@ test("switches keep the current page and only carry shared navigation state", ()
     assert.equal(target(path + "?signedIn=1&study=en"), path);
   }
   assert.equal(target("/settings/?section=notifications"), "/settings?section=notifications");
+  assert.equal(target("/settings?section=chat&signedIn=1"), "/settings?section=chat");
   assert.equal(target("/settings#subscription"), "/settings#subscription");
   assert.equal(target("/chat?chat=previous&study=de"), "/chat");
   assert.equal(target("/practice?tab=learnt&from=reminder", "review"), "/practice?tab=review");

@@ -156,9 +156,10 @@ test("a native trainer login resumes only local Practice or Videos saves", async
     };
     let state;
     const api = { openLogin: args => { state = args.state; }, exchange: async () => {} };
-    await beginLogin(api, storage, returnTo);
+    await beginLogin(api, storage, returnTo, "de");
     const callback = scheme + "://login?code=" + "a".repeat(43) + "&state=" + state;
-    assert.deepEqual(await finishLogin(api, storage, callback, scheme), { savePath: allowed ? returnTo : null });
+    assert.deepEqual(await finishLogin(api, storage, callback, scheme),
+      allowed ? { savePath: returnTo, study: "de" } : { savePath: null });
   }
 });
 

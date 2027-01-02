@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import uk from "../locales/uk.json" with { type: "json" };
 
 const creationModule = await import("../lib/ai-chat/chat-creation.ts").catch(() => ({}));
 
@@ -38,6 +39,8 @@ test("new chat persists a deterministic opening from the owner's latest five ent
     chatRepository,
     vocabularyRepository,
     userId: "user-a",
+    nativeLanguage: "uk",
+    catalog: uk,
     targets: [],
   });
 
@@ -47,5 +50,6 @@ test("new chat persists a deterministic opening from the owner's latest five ent
   assert.equal(calls[1].userId, "user-a");
   assert.deepEqual(calls[1].input.targets, []);
   assert.match(calls[1].input.openingMessage, /run — бежать/u);
-  assert.match(calls[1].input.openingMessage, /Хочешь потренировать/u);
+  assert.equal(calls[1].input.explanationLanguage, "uk");
+  assert.match(calls[1].input.openingMessage, /Хочеш потренувати/u);
 });

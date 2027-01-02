@@ -9,6 +9,7 @@ export const users = sqliteTable("users", {
   givenName: text("given_name"),
   preferredName: text("preferred_name"),
   chatVoice: text("chat_voice"),
+  chatCustomization: text("chat_customization").notNull().default("{}"),
   nativeLanguage: text("native_language").notNull().default("ru"),
   autoMoveToLearned: integer("auto_move_to_learned", { mode: "boolean" }).notNull().default(true),
   practiceTour: text("practice_tour", { enum: ["pending", "skipped", "completed"] }).notNull().default("pending"),

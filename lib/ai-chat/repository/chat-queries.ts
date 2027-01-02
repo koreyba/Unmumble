@@ -1,5 +1,6 @@
-import { languageFilter } from "../../learning-context.ts";
+import { languageFilter, learningLanguage } from "../../learning-context.ts";
 import { readVoice } from "../../chat-audio/contract.ts";
+import { readCustomization } from "../customization/settings.ts";
 import { preferredName, type NameFields } from "../../preferred-name.ts";
 import { AI_CHAT_PREVIEW_SOURCE_CHARACTERS, toChatPreview } from "../preview.ts";
 import type { AiChatSummary, AiChatDetail } from "./models.ts";
@@ -75,15 +76,22 @@ export async function listChats(db: D1Database, userId: string) {
 // Read current preferences without copying personal data into chat summaries or saved turns.
 export async function getGenerationSettings(db: D1Database, userId: string, chatId: string) {
   const row = await db.prepare(`
-    SELECT chats.explanation_language, users.display_name, users.given_name, users.preferred_name, users.chat_voice
+    SELECT users.display_name, users.given_name, users.preferred_name,
+           users.chat_voice, users.chat_customization
     FROM ai_chats AS chats JOIN users ON users.id = chats.user_id
     WHERE chats.id = ? AND chats.user_id = ? AND ${languageFilter("chats")}
-  `).bind(chatId, userId).first<NameFields & { explanation_language: string; chat_voice: string | null }>();
-  const chatVoice = row && !userId.startsWith("demo:") && readVoice(row.chat_voice);
-  return row && {
-    explanationLanguage: row.explanation_language,
+  `).bind(chatId, userId).first<NameFields & {
+    chat_voice: string | null;
+    chat_customization: string;
+  }>();
+  if (!row) return null;
+  const demo = userId.startsWith("demo:");
+  const chatVoice = !demo && readVoice(row.chat_voice);
+  const customization = readCustomization(demo ? null : row.chat_customization, learningLanguage());
+  return {
+    customization,
     ...(chatVoice ? { chatVoice } : {}),
-    preferredName: userId.startsWith("demo:") ? "" : preferredName(row),
+    preferredName: demo ? "" : preferredName(row),
   };
 }
 

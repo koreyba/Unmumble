@@ -67,7 +67,7 @@ function submittedItems(answer: string) {
 export function feedbackRequest(answer: string, exercise?: ReturnType<typeof readExercise>, language = "English") {
   const task = exercise?.intro.slice(0, 600);
   const items = exercise?.source?.startsWith("{") ? submittedItems(answer) : undefined;
-  return `Give feedback on this submission in the configured explanation language. Keep ${language} examples in ${language}.\n`
+  return `Give feedback on this submission. Keep ${language} examples in ${language}.\n`
     + data(items ? { task, items } : { task, answer });
 }
 

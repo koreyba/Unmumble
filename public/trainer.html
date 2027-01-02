@@ -680,7 +680,7 @@
     const MAX_OBSERVED_CAPTIONS = 200;
 
     const {
-      clientLanguage, languageKey, languages, signInHref, studyFetch,
+      clientLanguage, languageKey, languages, phraseSearchKey, signInHref, studyFetch,
       createGuestLibrary, GUEST_LIBRARY_STORAGE_KEY, LEGACY_GUEST_LIBRARY_STORAGE_KEYS,
       guestPhraseKey, guestCards, loadGuestLibrary, parseVideoTime,
       createTranslationLookup, savePhrase, saveReturnTo, storePendingSave,
@@ -1260,12 +1260,12 @@
           if (!response.ok) throw new Error(data && data.error ? data.error : `HTTP ${response.status}`);
         }
         if (phraseAtRequest !== VIEWER_PHRASE) return;
-        const normalized = phraseAtRequest.toLocaleLowerCase(study);
+        const normalized = phraseSearchKey(phraseAtRequest);
         function resolveCard(payload) {
           const phrases = Array.isArray(payload?.phrases) ? payload.phrases : [];
           const requested = phrases.find(item => item.id === VIEWER_PHRASE_ID);
           if (requested) return requested;
-          const matches = phrases.filter(item => String(item.text || "").toLocaleLowerCase(study) === normalized);
+          const matches = phrases.filter(item => phraseSearchKey(String(item.text || "")) === normalized);
           return matches.find(item => item.status !== "pick") || matches[0];
         }
         let phrase = resolveCard(data);
@@ -1356,8 +1356,9 @@
     }
 
     function markQueryInSentence(sentence, query) {
-      const cleanQuery = String(query || "").trim();
+      const cleanQuery = String(query || "").normalize("NFC").trim();
       if (!cleanQuery) return sentence;
+      sentence = sentence.normalize("NFC");
       const index = sentence.toLocaleLowerCase(study).indexOf(cleanQuery.toLocaleLowerCase(study));
       if (index < 0) return sentence;
       return `${sentence.slice(0, index)}[[[${sentence.slice(index, index + cleanQuery.length)}]]]${sentence.slice(index + cleanQuery.length)}`;
@@ -2373,9 +2374,7 @@
     }
 
     function captionContainsExactPhrase(caption, query) {
-      const normalize = (text) => cleanCaptionText(text)
-        .toLocaleLowerCase(study)
-        .replaceAll("’", "'");
+      const normalize = text => phraseSearchKey(cleanCaptionText(text)).replaceAll("’", "'");
       const expected = normalize(query);
       const actual = normalize(caption);
       if (!expected) return false;
@@ -2748,7 +2747,7 @@
       try {
         const data = await savePhrase(phrase, sourceContext, availableTranslation);
         notify(phraseSaveMessage(data), "ok");
-        if (phrase.toLocaleLowerCase(study) === VIEWER_PHRASE.toLocaleLowerCase(study)) {
+        if (phraseSearchKey(phrase) === phraseSearchKey(VIEWER_PHRASE)) {
           VIEWER_PHRASE_ID = data.id || VIEWER_PHRASE_ID;
           VIEWER_PHRASE_STATUS = data.status || "to_learn";
           const url = new URL(window.location.href);

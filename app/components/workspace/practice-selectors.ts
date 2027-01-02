@@ -1,4 +1,4 @@
-import { clientLanguage } from "../../../lib/learning-language.ts";
+import { phraseSearchKey } from "../../../lib/learning-language.ts";
 import type { Translate } from "@/app/components/interface-language";
 import {
   comparePhrases,
@@ -68,6 +68,7 @@ export function countSources(phrases: Phrase[], activeTab: PhraseStatus) {
 export function sortedList(phrases: Phrase[], {
   surface, activeTab, activeFormat, catalogSearch, phraseSort, practiceSources, selectedMechanisms,
 }: ListFilters) {
+  const query = surface === "library" ? phraseSearchKey(catalogSearch) : "";
   return phrases
     .filter((phrase) => {
       if (surface === "library") {
@@ -75,10 +76,9 @@ export function sortedList(phrases: Phrase[], {
           if (selectedMechanisms.size > 0 && !phrase.analysis.mechanisms.some((m) => selectedMechanisms.has(m))) {
             return false;
           }
-          if (catalogSearch.trim()) {
-            const query = catalogSearch.trim().toLocaleLowerCase(clientLanguage());
-            const haystack = `${phrase.text} ${phrase.analysis.pattern} ${phrase.analysis.ipa}`.toLocaleLowerCase(clientLanguage());
-            return haystack.includes(query);
+          if (query) {
+            const haystack = `${phrase.text} ${phrase.analysis.pattern} ${phrase.analysis.ipa}`;
+            return phraseSearchKey(haystack).includes(query);
           }
           return true;
         }

@@ -20,9 +20,11 @@ export function courseSwitchTarget(
     case "/videos":
       return query.has("video") || query.has("save") ? null : path;
     case "/settings":
-    case "/integrations":
-      if (query.get("section") === "notifications") return path + "?section=notifications";
+    case "/integrations": {
+      const section = query.get("section");
+      if (section === "notifications" || section === "chat") return path + "?section=" + section;
       return hash === "#subscription" ? path + hash : path;
+    }
     case "/chat":
       // Chat automatically opens the current course's most recent thread.
       // Its thread ID and study parameter must not follow the user.

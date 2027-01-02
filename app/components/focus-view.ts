@@ -1,6 +1,6 @@
 import type { LearningLanguage } from "../../lib/learning-language.ts";
 export type ViewPageProps = {
-  searchParams: Promise<{ view?: string }>;
+  searchParams: Promise<{ view?: string; section?: string }>;
 };
 
 /** Only local development keeps the old layout for side-by-side checks. */

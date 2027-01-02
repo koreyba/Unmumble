@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { getNativeLanguage } from "@/lib/native-language";
+import { catalogForLanguage } from "@/lib/interface-locale";
 import { getDictationProvider, usesTinyAsr } from "@/lib/dictation/provider";
 import { getD1 } from "@/db";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
@@ -49,7 +50,10 @@ export async function POST(request: Request) {
   if (!payload.ok) return aiChatErrorResponse(payload.error);
   try {
     const db = getD1();
+    const nativeLanguage = await getNativeLanguage(user.subject);
     const chat = await createChatWithVocabularyOpening({
+      nativeLanguage,
+      catalog: catalogForLanguage(nativeLanguage),
       chatRepository: createAiChatRepository(db),
       vocabularyRepository: createVocabularyRepository(db),
       userId: user.subject,

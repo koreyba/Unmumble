@@ -2,29 +2,40 @@
 
 One account can study multiple languages. The interface locale, native language,
 account settings, subscription, quotas and special badge journal remain shared.
-Words, meanings, review schedules, chat history, saved clips and videos, daily
-goals, regular awards and league participation belong to a course.
+Words, meanings, review schedules, chat history, level, tutor word mixing,
+saved clips and videos, daily goals, regular awards and league participation
+belong to a course.
 
 ## Request and storage model
 
 - The language switch remembers a device default in local storage and an active
-  course per tab. Trainer and chat links pin that tab. Switching reloads the
+  course per tab. Trainer and chat links pin that tab. Android reminders
+  open the course used to count due cards. Switching reloads the
   workspace so active forms and requests cannot be moved to another course.
 - The Worker validates one optional `study` code on the API and MCP endpoints.
   Legacy requests default to English. Streaming chat messages also accept the
   code in their POST body to preserve the native bridge's exact path.
   AsyncLocalStorage keeps the validated context through tool calls and writes.
   User identity always comes from authentication. No profile lookup is needed.
-- Migration 0049 defaults old data to English. Phrases and chats carry the code.
+- On sign-in, a validated study hint excludes the course from native language
+  detection for new accounts. Existing accounts keep their saved preference.
+  A guest save returns to the original course, including on mobile.
+- Chat preferences use the JSON column introduced in migration 0049. Legacy
+  English keys stay at the root. Other courses use their own key in that
+  document. A single JSON patch preserves concurrent updates to other fields
+  and courses. Generation reads the preference in the existing user join.
+- Migration 0050 defaults old data to English. Phrases and chats carry the code.
   Dependents inherit it through their parent. Videos use the existing provider
   language. Small progress aggregates have composite primary keys. Phrase
   matching indexes a virtual folded key. Avoid duplicating users or histories.
-- Migration 0050 adds twelve shared German presets. The partial index on
+- Migration 0051 adds twelve shared German presets. The partial index on
   language and folded text supports listing and lookup without indexing
   private cards twice. Only saved cards require per-learner state.
 - Migration and Worker rollout must be coordinated because the old write
   conflict targets change. The language branch uses a separate disposable D1.
-  Remove that binding and database after the preview is retired.
+  Remove that binding and database after the preview is retired. Follow the
+  [cutover and recovery plan](../deployment/2027-01-02-learning-languages.md)
+  before upgrading production or shared preview.
 
 ## Shared controls and pronunciation
 

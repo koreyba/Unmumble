@@ -4,7 +4,7 @@ import { LiveUpdate } from "@capawesome/capacitor-live-update";
 import { activateBundle, channel, scheme, stageUpdate } from "./updates.js";
 import { beginLogin, demoLogin, finishLogin } from "./auth.js";
 import { nativeFetch } from "./transport.js";
-import { clientLanguage, storedLanguage } from "../../lib/learning-language.ts";
+import { clientLanguage, isLearningLanguage, pinTab, storedLanguage } from "../../lib/learning-language.ts";
 import { installPullToRefresh } from "./pull-to-refresh.js";
 
 window.addEventListener("DOMContentLoaded", installPullToRefresh, { once: true });
@@ -62,8 +62,12 @@ if (Capacitor.isNativePlatform()) {
       const connected = await finishLogin(api, localStorage, info?.url, scheme);
       if (!connected) return;
       await syncStudy();
-      if (connected.savePath) location.replace(connected.savePath);
-      else location.reload();
+      if (connected.savePath) {
+        // A deep link may have changed the WebView's course during sign-in.
+        // Resume the course that owns the draft without changing the device default.
+        if (isLearningLanguage(connected.study)) pinTab(connected.study);
+        location.replace(connected.savePath);
+      } else location.reload();
     } catch { failed(); }
   };
   void App.addListener("appUrlOpen", callback);

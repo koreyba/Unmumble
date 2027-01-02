@@ -64,10 +64,12 @@ export function SiteNavigation({
   account,
   focus,
   practiceTab,
+  disableCourseSwitch,
 }: Readonly<{
   focus?: boolean;
   active: SiteSection;
   practiceTab?: PracticeTabId;
+  disableCourseSwitch?: boolean;
   account?: ReactNode;
 }>) {
   const t = useTranslate();
@@ -112,7 +114,7 @@ export function SiteNavigation({
               <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />
             </svg>
           </button>
-          <LearningLanguage compact practiceTab={practiceTab} />
+          <LearningLanguage compact practiceTab={practiceTab} disabled={disableCourseSwitch} />
           {account !== undefined ? account : <DefaultAccountWidget active={active} />}
         </div>
       </div>

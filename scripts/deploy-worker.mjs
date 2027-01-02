@@ -76,7 +76,7 @@ for (const artifact of ["dist/server/index.js", "dist/client/trainer.html"]) {
 const wranglerBinary =
   process.env.WRANGLER_BIN ?? path.join(repositoryRoot, "node_modules/.bin/wrangler");
 
-// Older preview versions still use the pre-0049 conflict targets. Migrate
+// Older preview versions still use the pre-0050 conflict targets. Migrate
 // and upload this branch against the same isolated D1, without touching them.
 if (target === "branch-preview") {
   const branch = process.env.WORKERS_CI_BRANCH

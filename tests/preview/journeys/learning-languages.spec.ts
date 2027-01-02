@@ -120,6 +120,26 @@ test("both learning language pickers stay in sync without leaving Settings", asy
   await expect(learning).toHaveText("English");
 });
 
+test("chat preferences stay in their course and keep the settings section open", async ({ page }) => {
+  await page.goto("/settings?section=chat");
+  const level = page.getByRole("combobox", { name: "Language level" });
+  const mix = page.getByRole("switch", { name: "Mix in the language I’m learning" });
+  await expect(level).toHaveValue("");
+  await changeCourse(page, "de");
+  await expect(page).toHaveURL("/settings?section=chat");
+  await level.selectOption("B1");
+  await expect(course(page)).toBeEnabled();
+  await mix.click();
+  await expect(page.locator("output.settings-saved")).toBeVisible();
+
+  await changeCourse(page, "en");
+  await expect(level).toHaveValue("");
+  await expect(mix).toBeChecked();
+  await changeCourse(page, "de");
+  await expect(level).toHaveValue("B1");
+  await expect(mix).not.toBeChecked();
+});
+
 test("German settings keep native language options usable while the translation catalog is offline", async ({ page }) => {
   const url = "/api/settings/native-language?study=de";
   await page.addInitScript(() => localStorage.setItem("unmumble.study", "de"));

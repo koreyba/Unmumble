@@ -46,7 +46,7 @@ export function storedLanguage(): LearningLanguage {
 
 // A deep link pins its course in this tab, including subsequent navigation.
 // Only the explicit switch changes the device default for newly opened tabs.
-function pinTab(code: LearningLanguage) {
+export function pinTab(code: LearningLanguage) {
   try { window.sessionStorage.setItem(preference, code); } catch { /* Optional tab storage. */ }
 }
 
@@ -87,6 +87,11 @@ function readLanguage(): LearningLanguage {
 const selected = readLanguage();
 export function clientLanguage(): LearningLanguage {
   return selected;
+}
+
+// Human-facing search also folds IPA and letters outside the indexed vocabulary alphabet.
+export function phraseSearchKey(text: string) {
+  return text.normalize("NFC").trim().replace(/\s+/gu, " ").toLocaleLowerCase(clientLanguage());
 }
 
 declare global {

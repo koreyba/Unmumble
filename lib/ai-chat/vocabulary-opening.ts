@@ -1,30 +1,17 @@
-import { learningLanguage } from "../learning-context.ts";
 import type { VocabularyEntry } from "../vocabulary/repository.ts";
-
-const openings = {
-  en: {
-    empty: "В словаре пока нет слов. Можешь назвать слово или фразу для практики — сохранять их буду только по твоей прямой команде.",
-    heading: (count: number) => `Последние ${count} добавленных слов и фраз:`,
-    more: (count: number) => `ещё ${count}`,
-    missing: "перевод пока не сохранён",
-    question: "Хочешь потренировать все или выберешь несколько? Можешь также попросить, например, последние 10.",
-  },
-  de: {
-    empty: "Deine Wortliste ist noch leer. Was möchtest du üben? Ich speichere Wörter nur, wenn du mich darum bittest.",
-    heading: () => "Zuletzt hinzugefügt",
-    more: (count: number) => `+${count}`,
-    missing: "noch ohne Übersetzung",
-    question: "Möchtest du alle üben oder nur einige davon?",
-  },
-};
+import { openingQuestion } from "./opening-questions.ts";
 
 function truncateCharacters(value: string, maximum: number) {
   return [...value].slice(0, maximum).join("");
 }
 
-export function buildVocabularyOpeningMessage(entries: readonly VocabularyEntry[]) {
-  const opening = openings[learningLanguage()];
-  if (!entries.length) return opening.empty;
+export function buildVocabularyOpeningMessage(
+  entries: readonly VocabularyEntry[],
+  catalog?: Record<string, string>,
+  nativeLanguage?: string,
+) {
+  const question = catalog?.["chatOpening.ask"] ?? (nativeLanguage && openingQuestion(nativeLanguage));
+  if (!entries.length) return catalog?.["chatOpening.empty"] ?? question ?? "";
   const vocabulary = entries.map((entry, index) => {
     const allTranslations = [...new Set(
       entry.meanings.map((meaning) => meaning.translation.trim()).filter(Boolean),
@@ -33,9 +20,15 @@ export function buildVocabularyOpeningMessage(entries: readonly VocabularyEntry[
       .slice(0, 3)
       .map((translation) => truncateCharacters(translation, 120));
     const hiddenMeaningCount = Math.max(0, entry.meaningCount - translations.length);
-    if (translations.length && hiddenMeaningCount > 0) translations.push(opening.more(hiddenMeaningCount));
-    const meaningText = translations.join("; ") || opening.missing;
-    return `${index + 1}. ${truncateCharacters(entry.text, 160)} — ${meaningText}`;
+    if (translations.length && hiddenMeaningCount > 0) {
+      translations.push(catalog?.["chatOpening.more"].replace("{count}", String(hiddenMeaningCount)) ?? `+${hiddenMeaningCount}`);
+    }
+    const meaningText = translations.join("; ") || catalog?.["chatOpening.missing"];
+    return `${index + 1}. ${truncateCharacters(entry.text, 160)}${meaningText ? " — " + meaningText : ""}`;
   }).join("\n");
-  return [opening.heading(entries.length), vocabulary, opening.question].join("\n\n");
+  return [
+    catalog?.["chatOpening.recent"].replace("{count}", String(entries.length)),
+    vocabulary,
+    question,
+  ].filter(Boolean).join("\n\n");
 }

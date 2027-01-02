@@ -68,6 +68,7 @@ test("chat creation recovers its exact committed payload after an ambiguous D1 r
   const { database, repository, sqlite } = createFixture(t);
   const fault = database.faults.loseResponseWhen("SELECT 1 FROM ai_chats WHERE user_id = 'user-a'");
 
+  sqlite.exec("UPDATE users SET native_language = 'uk' WHERE id = 'user-a'");
   const chat = await repository.createChat("user-a", {
     targets: [
       { source: "saved", phraseId: "phrase-shared", meaningMode: "all_saved" },

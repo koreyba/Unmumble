@@ -351,3 +351,18 @@ test("pre-selector full-video bookmarks restore their course without changing th
     assert.equal(new URL(trainer.location()).searchParams.get("study"), linked);
   }
 });
+
+test("a decomposed German search finds the existing card returned in NFC", async t => {
+  const text = "überraschen";
+  const trainer = await createTrainer({
+    url: origin + "/trainer?phrase=" + encodeURIComponent(text.normalize("NFD")) + "&study=de",
+    study: "de",
+    fetchImpl: async path => Response.json({
+      user, videos: [], examples: [],
+      phrases: path.startsWith("/api/phrases?") ? [{ id: "word1", text, status: "to_learn" }] : [],
+    }),
+  });
+  t.after(trainer.close);
+  assert.equal(new URL(trainer.location()).searchParams.get("phraseId"), "word1");
+  assert.equal(trainer.document.getElementById("addViewerPhraseBtn").disabled, true);
+});

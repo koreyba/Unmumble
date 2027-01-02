@@ -1,3 +1,4 @@
+import de from "../locales/de.json" with { type: "json" };
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createTraceRepositoryFixture } from "./helpers/tool-trace.mjs";
@@ -62,14 +63,14 @@ test("wrong-language detail, cancellation and recovery cannot alter an expired l
 
 test("German tutor uses valid German activities, separate feedback and no synthetic voice", () => {
   const input = {
-    explanationLanguage: "ru", targets: [], history: [], currentUserMessage: "English stays in user data",
+    targets: [], history: [], currentUserMessage: "English stays in user data",
     audio: { voice: "af_heart", speed: 1 }, preferredName: "English",
   };
   withLearningLanguage("de", () => {
     const { system, messages } = buildAiChatPrompt(input);
     assert.match(system, /German vocabulary practice partner/);
-    assert.match(system, /Keep German examples and learner answers in German/);
-    assert.match(system, /Use Russian for explanations/);
+    assert.match(system, /in any language other than German, replace about 10%/);
+    assert.doesNotMatch(system, /configured explanation language|with English words/);
     assert.match(system, /"English"/);
     assert.equal(messages.at(-1).content, input.currentUserMessage);
     assert.match(system, /shared catalog/);
@@ -126,12 +127,13 @@ test("tool replays in a different course cannot read or finish an invocation", a
 
 test("German openings present recent entries without a model call", () => {
   withLearningLanguage("de", () => {
-    assert.match(buildVocabularyOpeningMessage([]), /Wortliste/);
+    assert.match(buildVocabularyOpeningMessage([], de), /Wortliste/);
+    assert.equal(buildVocabularyOpeningMessage([], undefined, "hr"), "Koje riječi želiš vježbati?");
     const message = buildVocabularyOpeningMessage([
       { text: "der Apfel", meanings: [{ translation: "apple" }], meaningCount: 1 },
       { text: "das Buch", meanings: [], meaningCount: 0 },
-    ]);
+    ], de);
     assert.match(message, /der Apfel — apple/);
-    assert.match(message, /das Buch — noch ohne Übersetzung/);
+    assert.match(message, /das Buch — Noch keine Übersetzung gespeichert/);
   });
 });

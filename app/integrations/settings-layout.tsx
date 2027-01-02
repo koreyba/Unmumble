@@ -42,11 +42,18 @@ export function SettingsLayout({ session, children }: Readonly<{ session: Accoun
               <InterfaceLanguageSettings grouped={Boolean(session)} />
               {children}
             </Card>
+            {session && !session.id.startsWith("demo:") && (
+              <Card interactive>
+                <a className="settings-section-link" href="/settings?section=chat">
+                  {t("chatSettings.title")} <ChevronRightIcon />
+                </a>
+              </Card>
+            )}
             <AppearanceSettings />
             {session && languages[clientLanguage()].chatAudio && <SpeechSettings accountId={session.id} key={session.id} />}
             {typeof window !== "undefined" && window.unmumbleReminders && !session?.id.startsWith("demo:") && (
               <Card interactive>
-                <a className="reminder-link" href="/settings?section=notifications">
+                <a className="settings-section-link" href="/settings?section=notifications">
                   {t("reminder.title")} <ChevronRightIcon />
                 </a>
               </Card>

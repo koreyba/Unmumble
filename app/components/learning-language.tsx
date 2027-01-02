@@ -23,9 +23,10 @@ export function useCourse() {
   return languages[useLearningCode()];
 }
 
-export function LearningLanguage({ compact = false, practiceTab }: Readonly<{
+export function LearningLanguage({ compact = false, practiceTab, disabled }: Readonly<{
   compact?: boolean;
   practiceTab?: PracticeTabId;
+  disabled?: boolean;
 }>) {
   const t = useTranslate();
   const [switching, setSwitching] = useState(false);
@@ -44,9 +45,9 @@ export function LearningLanguage({ compact = false, practiceTab }: Readonly<{
       label={label}
       describedBy={compact ? undefined : "study-hint"}
       value={code}
-      disabled={switching}
+      disabled={switching || disabled}
       onSelect={async next => {
-        if (!isLearningLanguage(next) || code === next) return;
+        if (disabled || switching || !isLearningLanguage(next) || code === next) return;
         setFailed(false);
         setSwitching(true);
         try { await selectLanguage(next, target); }

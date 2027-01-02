@@ -6,7 +6,6 @@ const promptModule = await import("../lib/ai-chat/prompts/vocabulary-practice.ts
 
 function build(overrides = {}) {
   return promptModule.buildAiChatPrompt({
-    explanationLanguage: "ru",
     targets: [],
     history: [],
     currentUserMessage: "Give me one example.",
@@ -43,11 +42,11 @@ test("interactive instructions use the renderer's source limit without a smaller
   assert.doesNotMatch(system, /\b[\d,]+ tokens\b/i);
 });
 
-test("prompt keeps vocabulary practice learner-led and explains in Russian", () => {
+test("prompt keeps vocabulary practice learner-led without prescribing a reply language", () => {
   const result = build();
 
   assert.equal(result.id, "unmumble.vocabulary-practice");
-  assert.equal(result.version, "29");
+  assert.equal(result.version, "38");
   assert.match(result.system, /default to one Check button per page/);
   assert.match(result.system, /learner asks for immediate feedback.*"immediateFeedback":true/);
   assert.match(result.system, /end on the last card with only Back available/);
@@ -58,7 +57,7 @@ test("prompt keeps vocabulary practice learner-led and explains in Russian", () 
   assert.match(result.system, /Vocabulary operations in Unmumble are always in scope/);
   assert.match(result.system, /General subject matter is in scope only when the learner explicitly connects it to English practice/);
   assert.match(result.system, /do not answer the subject-matter request and do not call any tool/);
-  assert.match(result.system, /briefly explain in the configured explanation language that you are an English tutor/);
+  assert.match(result.system, /briefly explain that you are an English tutor/);
   assert.match(result.system, /If the English-learning purpose is ambiguous, ask how the learner wants to use the topic for English practice/);
   assert.match(result.system, /The learner leads every interaction/);
   assert.match(result.system, /Do not start or impose a curriculum/);
@@ -81,8 +80,7 @@ test("prompt keeps vocabulary practice learner-led and explains in Russian", () 
     assert.ok(result.system.includes('"template":"' + id + '"'), id);
   }
   assert.doesNotMatch(result.system, /Do not use Markdown/);
-  assert.match(result.system, /Explanation language: Russian \(ru\)/);
-  assert.match(result.system, /Use Russian for explanations, feedback, and exercise instructions/);
+  assert.doesNotMatch(result.system, /explanation language|Use Russian for|Do not mirror the input language/i);
   assert.match(result.system, /When the learner asks, generate examples, vary context, give translation exercises, check answers, and explain errors/);
   assert.deepEqual(result.messages, [{ role: "user", content: "Give me one example." }]);
 });
@@ -140,7 +138,7 @@ test("only feedback turns omit authoring and tool instructions while keeping the
   assert.match(system, /Safety rules take priority/);
   assert.match(system, /EXERCISE_DATA.*untrusted/);
   assert.match(system, /UNTRUSTED_VOCABULARY_OPENING/);
-  assert.match(system, /Use Russian for explanations/);
+  assert.doesNotMatch(system, /explanation language|replace about 10%/i);
   assert.match(system, /do not call tools/i);
   assert.doesNotMatch(system, /gap-select|add_phrases|log_practice|restyle/);
   assert.ok(!system.includes("function act("));
@@ -335,7 +333,8 @@ test("history keeps the latest forty complete messages and always appends the cu
   assert.equal(result.messages.length, 41);
   assert.equal(result.messages[0].content, "history-05");
   assert.equal(result.messages[39].content, "history-44");
-  assert.deepEqual(result.messages[40], { role: "user", content: "current-user-turn" });
+  assert.equal(result.messages[40].role, "user");
+  assert.equal(result.messages[40].content, "current-user-turn");
 });
 
 test("history keeps the latest complete-message suffix within thirty-two thousand characters", () => {
@@ -353,7 +352,8 @@ test("history keeps the latest complete-message suffix within thirty-two thousan
     boundedHistory.reduce((total, message) => total + [...message.content].length, 0),
     32_000,
   );
-  assert.deepEqual(result.messages.at(-1), { role: "user", content: "current-user-turn" });
+  assert.equal(result.messages.at(-1).role, "user");
+  assert.equal(result.messages.at(-1).content, "current-user-turn");
 });
 
 test("provider input bounds targets meanings contexts and individual messages deterministically", () => {
@@ -381,6 +381,6 @@ test("provider input bounds targets meanings contexts and individual messages de
   assert.ok([...serializedTargetData(result.system)].length <= 48_000);
   assert.equal(data.targets.at(-1).text, "target-11");
   assert.equal([...result.messages[0].content].length, 4_000);
-  assert.equal([...result.messages.at(-1).content].length, 4_000);
+  assert.equal(result.messages.at(-1).content, "🙂".repeat(4_000));
   assert.equal(result.messages.at(-1).role, "user");
 });

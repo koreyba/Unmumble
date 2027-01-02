@@ -17,11 +17,14 @@ export async function createChatWithVocabularyOpening(input: {
   chatRepository: ChatCreationRepository;
   vocabularyRepository: VocabularyRepository;
   userId: string;
+  nativeLanguage: string;
+  catalog: Record<string, string> | undefined;
   targets: readonly AiChatTargetInput[];
 }) {
   const recentVocabulary = await input.vocabularyRepository.listRecent(input.userId, 5);
   return input.chatRepository.createChat(input.userId, {
     targets: input.targets,
-    openingMessage: buildVocabularyOpeningMessage(recentVocabulary),
+    explanationLanguage: input.nativeLanguage,
+    openingMessage: buildVocabularyOpeningMessage(recentVocabulary, input.catalog, input.nativeLanguage),
   });
 }

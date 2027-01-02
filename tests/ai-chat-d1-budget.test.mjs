@@ -298,6 +298,8 @@ test("ambiguous max-target chat creation recovers within D1 Free's query limit",
   );
 
   const chat = await createChatWithVocabularyOpening({
+    nativeLanguage: "ru",
+    catalog: undefined,
     chatRepository: fixture.chatRepository,
     vocabularyRepository: fixture.vocabularyRepository,
     userId: USER.subject,

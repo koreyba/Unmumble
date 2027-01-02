@@ -1,3 +1,4 @@
+import { visiblePhraseSql } from "../visibility.ts";
 import type { VocabularyMutationReceiptGuard } from "./contracts.ts";
 import { type MeaningChange, ACTIVE_STATUS_SQL } from "./input.ts";
 
@@ -31,7 +32,7 @@ export function planPersonalMeaning(db: D1Database, input: MeaningChange) {
         JOIN phrase_progress AS progress
           ON progress.phrase_id = phrases.id
         WHERE phrases.id = phrase_meanings.phrase_id
-          AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+          AND ${visiblePhraseSql("phrases")}
           AND progress.user_id = ?
           AND progress.status IN (${ACTIVE_STATUS_SQL})
       )
@@ -76,7 +77,7 @@ export function planPersonalMeaning(db: D1Database, input: MeaningChange) {
         AND meanings.phrase_id = ?
         AND meanings.translation = ?
         AND meanings.normalized_translation = ?
-        AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+        AND ${visiblePhraseSql("phrases")}
         AND progress.user_id = ?
         AND progress.status IN (${ACTIVE_STATUS_SQL})
         AND (? = 0 OR meanings.context = ?)
@@ -105,7 +106,7 @@ export function planPersonalMeaning(db: D1Database, input: MeaningChange) {
         AND meanings.phrase_id = ?
         AND meanings.translation = ?
         AND meanings.context = ?
-        AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+        AND ${visiblePhraseSql("phrases")}
         AND progress.user_id = ?
         AND progress.status IN (${ACTIVE_STATUS_SQL})
         AND NOT EXISTS (

@@ -3,7 +3,7 @@ import { applyD1Migrations, createExecutionContext, waitOnExecutionContext, type
 import { env } from "cloudflare:workers";
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/phrases/route";
-import { DeepLError, translateEnglishToNativeLanguage } from "@/lib/deepl";
+import { DeepLError, translateToNativeLanguage } from "@/lib/deepl";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context";
 import { createBackfillHistory } from "@/lib/vocabulary/backfill-history";
 import { fillMissingTranslations } from "@/lib/vocabulary/backfill-translations";
@@ -13,10 +13,10 @@ vi.mock("@/lib/deepl", () => ({
   DeepLError: class extends Error {
     constructor(message: string, readonly code: string) { super(message); }
   },
-  translateEnglishToNativeLanguage: vi.fn(),
+  translateToNativeLanguage: vi.fn(),
 }));
 
-const translate = vi.mocked(translateEnglishToNativeLanguage);
+const translate = vi.mocked(translateToNativeLanguage);
 const db = env.DB;
 beforeAll(async () => {
   await applyD1Migrations(db, (env as Env & { TEST_MIGRATIONS: D1Migration[] }).TEST_MIGRATIONS);

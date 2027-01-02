@@ -1,3 +1,4 @@
+import { languageFilter } from "../learning-context.ts";
 import { hasSameOrigin, readBoundedJsonObject } from "./contracts.ts";
 
 const headers = { "Cache-Control": "no-store" };
@@ -18,7 +19,7 @@ export async function reportReply(request: Request, db: D1Database, userId: stri
     INSERT INTO feedback_submissions (id, category, message, page_url, user_agent, telegram_status, created_at)
     SELECT 'ai-report:' || m.id, 'other', 'Flagged AI response', '/chat', '', 'not_configured', ?
     FROM ai_chat_messages m JOIN ai_chats c ON c.id = m.chat_id
-    WHERE c.user_id = ? AND m.chat_id = ? AND m.id = ?
+    WHERE c.user_id = ? AND ${languageFilter("c")} AND m.chat_id = ? AND m.id = ?
       AND m.role = 'assistant' AND length(trim(m.content)) > 0
     ON CONFLICT(id) DO UPDATE SET message = excluded.message
   `).bind(new Date().toISOString(), userId, chatId, messageId).run();

@@ -16,7 +16,7 @@ test("D1 migration numbers are unique, contiguous and sortable from 0000", () =>
 });
 
 function compareColumns(db, { name, columns, primaryKeys }) {
-  const actual = db.prepare("SELECT * FROM pragma_table_info(?)").all(name);
+  const actual = db.prepare("SELECT * FROM pragma_table_xinfo(?)").all(name);
   const primary = primaryKeys.flatMap(key => key.columns).concat(columns.filter(col => col.primary));
   const names = list => list.map(col => col.name);
   assert.deepEqual(names(actual.filter(col => col.pk).sort((a, b) => a.pk - b.pk)), names(primary), name);
@@ -25,6 +25,7 @@ function compareColumns(db, { name, columns, primaryKeys }) {
     const physical = actual.find(col => col.name === column.name);
     const label = `${name}.${column.name}`;
     assert.equal(physical.type.toLowerCase(), column.getSQLType().toLowerCase(), label);
+    assert.equal(physical.hidden, column.generated ? (column.generated.mode === "stored" ? 3 : 2) : 0, label);
     // SQLite reports notnull=0 for an INTEGER PRIMARY KEY without an explicit NOT NULL.
     // 0035 also declared the gift key without NOT NULL. Do not silently extend that exception.
     if (label === "access_gifts.user_id") {

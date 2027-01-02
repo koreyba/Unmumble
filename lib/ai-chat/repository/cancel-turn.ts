@@ -1,3 +1,4 @@
+import { languageFilter } from "../../learning-context.ts";
 import type { RepositoryContext } from "./context.ts";
 import { requireTurn } from "./find-turn.ts";
 import type { AiChatTurn } from "./models.ts";
@@ -51,7 +52,7 @@ export async function cancelTurn(
             )
         )
         AND EXISTS (
-          SELECT 1 FROM ai_chats WHERE ai_chats.id = ? AND ai_chats.user_id = ?
+          SELECT 1 FROM ai_chats WHERE ai_chats.id = ? AND ai_chats.user_id = ? AND ${languageFilter("ai_chats")}
         )
     `).bind(
       timestamp,
@@ -85,7 +86,7 @@ export async function cancelTurn(
     `).bind(timestamp, timestamp, attemptId, userId, chatId, timestamp),
     db.prepare(`
       UPDATE ai_chats SET updated_at = ?
-      WHERE id = ? AND user_id = ?
+      WHERE id = ? AND user_id = ? AND ${languageFilter("ai_chats")}
         AND EXISTS (
           SELECT 1 FROM ai_chat_assistant_attempts
           WHERE id = ? AND status = 'failed'

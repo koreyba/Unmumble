@@ -1,3 +1,4 @@
+import { languageFilter } from "../../learning-context.ts";
 import type { ChangeVocabularyStateMutationEntry } from "./contracts.ts";
 import { ACTIVE_STATUS_SQL } from "./input.ts";
 
@@ -19,7 +20,7 @@ export function planRemoval(
         JOIN phrase_progress AS progress ON progress.phrase_id = phrases.id
         WHERE phrases.id = expected.phrase_id
           AND phrases.text = expected.text
-          AND phrases.source_type = 'preset'
+          AND ${languageFilter("phrases")} AND phrases.source_type = 'preset'
           AND progress.user_id = ?
           AND progress.status = 'pick'
       )
@@ -40,7 +41,7 @@ export function planRemoval(
           FROM expected
           JOIN phrases ON phrases.id = expected.phrase_id
           WHERE expected.source_type = 'preset'
-            AND phrases.source_type = 'preset'
+            AND ${languageFilter("phrases")} AND phrases.source_type = 'preset'
             AND expected.phrase_id = phrase_progress.phrase_id
             AND expected.expected_status = phrase_progress.status
             AND expected.text = phrases.text
@@ -49,7 +50,7 @@ export function planRemoval(
     db.prepare(`
       WITH ${expectedCte}
       DELETE FROM phrases
-      WHERE phrases.source_type = 'custom'
+      WHERE ${languageFilter("phrases")} AND phrases.source_type = 'custom'
         AND phrases.owner_id = ?
         AND changes() = ?
         AND EXISTS (

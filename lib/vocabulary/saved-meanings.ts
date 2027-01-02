@@ -1,3 +1,4 @@
+import { visiblePhraseSql } from "./visibility.ts";
 import {
   VOCABULARY_LEGACY_MEANING_ID, VOCABULARY_LIMITS,
   type VocabularyEntry, type VocabularyMeaning, type VocabularyMeaningList,
@@ -55,7 +56,7 @@ export async function visiblePhrase(db: D1Database, userId: string, phraseId: st
   return db.prepare(`
     SELECT id, text, translation, context
     FROM phrases
-    WHERE id = ? AND (source_type = 'preset' OR owner_id = ?)
+    WHERE id = ? AND ${visiblePhraseSql("phrases")}
     LIMIT 1
   `).bind(phraseId, userId).first<PhraseRow>();
 }

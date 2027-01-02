@@ -1,5 +1,7 @@
+import { vocabularyKey } from "./visibility.ts";
+import { learningLanguage } from "../learning-context.ts";
 import {
-  normalizeVocabularyMeaning, normalizeVocabularyTarget, vocabularyStatusForCategory,
+  normalizeVocabularyMeaning, vocabularyStatusForCategory,
   VOCABULARY_LIMITS, type VocabularyCategory,
 } from "./contracts.ts";
 import { findCard, storageKey, translationKey, translationMatch, type TranslationMatch } from "./card-match.ts";
@@ -78,10 +80,10 @@ export function planCard(
 
   if (!target) {
     statements.push(db.prepare(`
-      INSERT INTO phrases (id, text, pattern, context, source_type, owner_id, created_at, updated_at, card_key)
-      SELECT ?, ?, ?, ?, 'custom', ?, ?, ?, ? WHERE ${guard.sql}
+      INSERT INTO phrases (id, text, pattern, context, source_type, owner_id, created_at, updated_at, card_key, learning_language)
+      SELECT ?, ?, ?, ?, 'custom', ?, ?, ?, ?, ? WHERE ${guard.sql}
     `).bind(id, input.text, input.text, translation ? "" : context, userId, now, now,
-      storageKey(translation), ...guard.bindings));
+      storageKey(translation), learningLanguage(), ...guard.bindings));
   }
 
   if (created) {
@@ -139,13 +141,14 @@ export async function savePracticeCards(
   db: D1Database, userId: string, inputs: CardInput[], retries = 2,
 ): Promise<SavedCard[]> {
   const clean = inputs.map(prepareCardInput).filter(item => item !== null);
-  const keys = clean.map(item => normalizeVocabularyTarget(item.text));
+  const keys = clean.map(item => vocabularyKey(item.text));
   if (!userId || clean.length !== inputs.length || new Set(keys).size !== clean.length || inputs.length > 10) {
     throw new VocabularyRepositoryError("invalid_target", "Invalid practice card.");
   }
   const cards = await readPracticeCards(db, userId, keys);
+  const groups = Map.groupBy(cards, card => vocabularyKey(card.text));
   const plans = clean.map((input, index) =>
-    planCard(db, userId, input, cards.filter(card => normalizeVocabularyTarget(card.text) === keys[index])));
+    planCard(db, userId, input, groups.get(keys[index]) ?? []));
   const statements = plans.flatMap(plan => plan.statements);
   const writes = statements.length ? await db.batch(statements) : [];
   const results: SavedCard[] = [];

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { migratedSqlite } from "./helpers/sqlite-d1.mjs";
+import { applyMigrations } from "./helpers/migrations.mjs";
 
 const sourceConfig = JSON.parse(
   await readFile(new URL("../wrangler.jsonc", import.meta.url), "utf8"),
@@ -119,6 +121,26 @@ test("named preview deploys apply preview D1 migrations before promotion", () =>
     "unmumble-preview-db",
   ]);
   assert.deepEqual(invocations[1].slice(0, 1), ["deploy"]);
+});
+
+test("a missing course migration blocks deployment before any write", t => {
+  const target = "production";
+  const result = spawnSync(process.execPath, ["scripts/deploy-worker.mjs", target], {
+    cwd: new URL("..", import.meta.url), encoding: "utf8",
+    env: {
+      ...process.env, ALLOW_PRODUCTION_DEPLOY: "1", MISSING_STUDY_SCHEMA: "1",
+      WRANGLER_BIN: new URL("fixtures/fail-preview-migration.mjs", import.meta.url).pathname,
+    },
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /cannot verify migration 0051/);
+  const args = JSON.parse(result.stdout.trim()); // Only the read-only check ran.
+  assert.deepEqual(args.slice(0, 4), ["d1", "execute", "unmumble-prod-db", "--remote"]);
+  const probe = args[args.indexOf("--command") + 1];
+  const db = migratedSqlite(t, { through: 50 });
+  assert.throws(() => db.prepare(probe), /no such column: learning_language/);
+  applyMigrations(db, { after: 50, through: 51 });
+  assert.deepEqual(db.prepare(probe).all(), []);
 });
 
 test("a failed preview migration blocks the version upload", () => {

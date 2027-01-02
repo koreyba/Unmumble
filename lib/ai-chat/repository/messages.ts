@@ -1,3 +1,4 @@
+import { languageFilter } from "../../learning-context.ts";
 import { parseAiChatTerminalTelemetry } from "../terminal-telemetry.ts";
 import type { AiChatMessage } from "./models.ts";
 
@@ -79,7 +80,7 @@ export async function listMessages(db: D1Database, userId: string, chatId: strin
         ) ELSE NULL END AS terminal_json
       FROM ai_chat_messages AS messages
       JOIN ai_chats AS chats ON chats.id = messages.chat_id
-      WHERE messages.chat_id = ? AND chats.user_id = ?
+      WHERE messages.chat_id = ? AND chats.user_id = ? AND ${languageFilter("chats")}
       ORDER BY messages.sequence DESC
       LIMIT ?
     ) AS bounded

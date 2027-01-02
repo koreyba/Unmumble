@@ -1,3 +1,5 @@
+import { learningLanguage } from "@/lib/learning-context";
+import { languages } from "@/lib/learning-language";
 import { z } from "zod";
 import { CONNECTED_SPEECH_MECHANISMS, type ConnectedSpeechMechanism } from "@/lib/catalog/connected-speech-catalog";
 import { PRACTICE_TIME_BUCKETS } from "@/lib/practice-time-groups";
@@ -75,7 +77,19 @@ const editSchema = z.strictObject({
   context: z.string().trim().max(VOCABULARY_LIMITS.contextCharacters).optional().describe(`Replacement example sentence (up to ${VOCABULARY_LIMITS.contextCharacters} chars; empty string clears it).`),
 });
 
+// Only advertise filters and edits available for this course. Reuse schemas
+// across requests so a tool call never rebuilds the validators.
+const plainListInput = listInput.omit({ mechanism: true }).extend({
+  query: searchQuery.optional().describe("Literal text to search in phrase text, translation or context (1–240 chars). Omit to list cards newest first."),
+});
+const personalListInput = plainListInput.omit({ sourceType: true });
+const personalEditInput = editSchema.extend({
+  activeVersion: version.optional().describe("Current activeVersion from get_phrase. Required when renaming and changing translation or context together."),
+});
+
 export function vocabularyTools({ db, user, origin }: Pick<ToolContext, "db" | "user"> & { origin?: string }) {
+  const { catalog, connectedSpeech } = languages[learningLanguage()];
+  const searchFields = connectedSpeech ? "text, translation, context, pattern or IPA" : "text, translation or context";
   const subject = user.subject;
   const repo = createVocabularyRepository(db);
   const planner = createVocabularyMutationPlanner(db);
@@ -184,23 +198,23 @@ export function vocabularyTools({ db, user, origin }: Pick<ToolContext, "db" | "
 
   return [defineTool({
     name: "list_phrases",
-    description: "List or search saved cards (one translation and context per card). Omit query to list newest first; pass query to search text, translation, context, pattern or IPA with exact matches ranked first. Hidden/cleared translations do not match. The same text can have multiple phraseIds.",
-    annotations: read, inputSchema: listInput,
+    description: `List or search saved cards (one translation and context per card). Omit query to list newest first; pass query to search ${searchFields} with exact matches ranked first. Hidden/cleared translations do not match. The same text can have multiple phraseIds.`,
+    annotations: read, inputSchema: connectedSpeech ? listInput : catalog ? plainListInput : personalListInput,
     run: pageResult,
   }), defineTool({
     name: "get_phrase",
-    description: "Read one saved card's translation, context, catalog analysis, example count and compact FSRS practice summary (or null if never practiced; retrievability is placeholder 0.9 until the second session starts FSRS-6). Returns activeVersion for update_phrase and meaningTarget for delete_meaning.",
+    description: `Read one saved card's translation, context,${connectedSpeech ? " catalog analysis," : ""} example count and compact FSRS practice summary (or null if never practiced; retrievability is placeholder 0.9 until the second session starts FSRS-6). Returns activeVersion for update_phrase and meaningTarget for delete_meaning.`,
     annotations: read,
     inputSchema: getPhraseInput,
     run: ({ phraseId }) => phraseResult(phraseId),
   }), defineTool({
     name: "get_vocabulary_stats",
-    description: "Count your saved cards by category (to_learn, learning, learned) and source (catalog, custom), including source counts within each category.",
+    description: `Count your saved cards by category (to_learn, learning, learned)${catalog ? " and source (catalog, custom), including source counts within each category" : ""}.`,
     annotations: read, inputSchema: z.object({}),
     run: async () => result(await repo.getStats(subject)),
   }), defineTool({
     name: "delete_meaning",
-    description: "Permanently delete a card's personal translation and context, leaving the card blank and blocking automatic re-translation. Pass phraseId and meaningTarget from a fresh get_phrase result. Shared catalog translations cannot be deleted.",
+    description: `Permanently delete a card's personal translation and context, leaving the card blank and blocking automatic re-translation. Pass phraseId and meaningTarget from a fresh get_phrase result.${catalog ? " Shared catalog translations cannot be deleted." : ""}`,
     annotations: destructiveWrite, inputSchema: deleteMeaningInput,
     async run({ phraseId, meaningId, version }) {
       if (!await changePracticeMeaning(db, subject, phraseId, { action: "delete", meaningId, version })) {
@@ -221,13 +235,13 @@ export function vocabularyTools({ db, user, origin }: Pick<ToolContext, "db" | "
     run: ({ phraseIds, category }) => change(phraseIds, category),
   }), defineTool({
     name: "delete_phrases",
-    description: "Permanently delete up to 10 personal cards, or remove catalog cards from your list (the shared catalog entry remains).",
+    description: `Permanently delete up to 10 personal cards${catalog ? ", or remove catalog cards from your list (the shared catalog entry remains)" : ""}.`,
     annotations: destructiveWrite, inputSchema: deletePhrasesInput,
     run: ({ phraseIds }) => change(phraseIds, "removed"),
   }), defineTool({
     name: "update_phrase",
-    description: "Edit one saved card. Pass text (plus activeVersion from get_phrase) to rename the phrase and optionally update its displayed translation and context; renaming a catalog card moves your progress, meanings and links to a personal copy and returns the new phraseId. Or omit text and pass meaningId (from get_phrase) with translation and/or context to edit that translation in place. Use add_phrases to create a separate card for another translation.",
-    annotations: destructiveWrite, inputSchema: editSchema,
+    description: `Edit one saved card. Pass text (plus activeVersion from get_phrase) to rename the phrase and optionally update its displayed translation and context.${catalog ? " Renaming a catalog card moves your progress, meanings and links to a personal copy and returns the new phraseId." : ""} Or omit text and pass meaningId (from get_phrase) with translation and/or context to edit that translation in place. Use add_phrases to create a separate card for another translation.`,
+    annotations: destructiveWrite, inputSchema: catalog ? editSchema : personalEditInput,
     run: updatePhrase,
   })];
 }

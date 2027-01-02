@@ -1,3 +1,4 @@
+import { visiblePhraseSql, vocabularyKey } from "./visibility.ts";
 import {
   normalizeVocabularyMeaning, VOCABULARY_LIMITS, type VocabularyEntry, type VocabularyMeaning, type VocabularyStatus,
 } from "./contracts.ts";
@@ -96,11 +97,11 @@ export function createVocabularyCommands(
       FROM phrases
       LEFT JOIN phrase_progress AS progress
         ON progress.phrase_id = phrases.id AND progress.user_id = ?
-      WHERE phrases.text = ? COLLATE NOCASE
-        AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+      WHERE phrases.text_key = ?
+        AND ${visiblePhraseSql("phrases")}
       ORDER BY CASE WHEN phrases.owner_id = ? THEN 0 ELSE 1 END, phrases.id
       LIMIT 1
-    `).bind(userId, text, userId, userId).first<VisibleVocabularyRow>();
+    `).bind(userId, vocabularyKey(text), userId, userId).first<VisibleVocabularyRow>();
   }
 
   async function addEntry(
@@ -197,7 +198,7 @@ export function createVocabularyCommands(
           JOIN phrase_progress AS progress
             ON progress.phrase_id = phrases.id
           WHERE phrases.id = phrase_meanings.phrase_id
-            AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+            AND ${visiblePhraseSql("phrases")}
             AND progress.user_id = ?
             AND progress.status IN ('to_learn', 'learning_now', 'learnt', 'learned')
         )

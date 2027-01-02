@@ -538,3 +538,21 @@ it("reads the resolved last exercise only for a revision and ends tool access be
   expect(after.tools ?? []).toHaveLength(0);
   expect(result.body).not.toContain("read_last_exercise");
 });
+
+it("rejects a disabled course in a body-only streaming turn before model or storage access", async () => {
+  const model = script(["Not expected."]);
+  const previous = Reflect.get(env, "STUDY_DE");
+  try {
+    Object.assign(env, { STUDY_DE: "off" });
+    const response = await POST(new Request(origin + "/api/ai/chats/" + chatId + "/messages", {
+      method: "POST",
+      headers: { [AUTHENTICATED_USER_HEADER]: encodeUserContext(user), origin, "content-type": "application/json" },
+      body: JSON.stringify({ clientMessageId: "late", study: "de", content: "Try." }),
+    }), { params: Promise.resolve({ chatId }) });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({ code: "STUDY_UNAVAILABLE" });
+    expect(model.doStreamCalls).toHaveLength(0);
+  } finally {
+    Object.assign(env, { STUDY_DE: previous });
+  }
+});

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as repositoryModule from "../lib/ai-chat/repository.ts";
+import { aiChatRouteErrorResponse } from "../lib/ai-chat/http.ts";
+import { withLearningLanguage } from "../lib/learning-context.ts";
 import { createFixture, hasCode } from "./helpers/learner-repositories.mjs";
 
 test("chat aggregate limits are explicit and server enforced", async (t) => {
@@ -28,8 +30,15 @@ test("chat aggregate limits are explicit and server enforced", async (t) => {
       targets: [{ source: "ad_hoc", text: "overflow", meaningMode: "explore" }],
       openingMessage: "This must not be persisted.",
     }),
-    hasCode("conflict"),
+    hasCode("chat_limit_reached"),
   );
+  await withLearningLanguage("de", async () => {
+    assert.deepEqual(await repository.listChats("user-a"), []);
+    const response = await repository.createChat("user-a").catch(aiChatRouteErrorResponse);
+    assert.equal(response.status, 409);
+    const payload = await response.json();
+    assert.equal(payload.error.code, "chat_limit_reached");
+  });
   assert.equal(
     sqlite.prepare("SELECT count(*) AS count FROM ai_chats WHERE user_id = 'user-a'").get().count,
     repositoryModule.AI_CHAT_ACCOUNT_LIMIT,
@@ -77,7 +86,7 @@ test("concurrent chat creation cannot race past the per-account cap", async (t) 
   );
   assert.equal(
     attempts.find((attempt) => attempt.status === "rejected").reason.code,
-    "conflict",
+    "chat_limit_reached",
   );
   assert.equal(
     sqlite.prepare("SELECT count(*) AS count FROM ai_chats WHERE user_id = 'user-a'").get().count,

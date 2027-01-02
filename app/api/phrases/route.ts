@@ -41,9 +41,14 @@ export async function GET(request: Request) {
 
   try {
     const db = getD1();
-    const phraseId = cleanText(new URL(request.url).searchParams.get("id")).slice(0, 120);
-    if (phraseId) {
-      const { rows, examples } = await readPhraseDetail(db, user.subject, phraseId);
+    const params = new URL(request.url).searchParams;
+    if (params.has("id") || params.has("text")) {
+      const id = cleanText(params.get("id"));
+      const text = cleanText(params.get("text")).normalize("NFC");
+      if (params.has("id") ? !id || id.length > 120 : !text || [...text].length > VOCABULARY_LIMITS.entryTextCharacters) {
+        return detailResponse(user, [], []);
+      }
+      const { rows, examples } = await readPhraseDetail(db, user.subject, id ? { id } : { text });
       return detailResponse(user, rows, examples);
     }
     const rows = await readPhraseList(db, user.subject);

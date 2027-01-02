@@ -1,3 +1,4 @@
+import { visiblePhraseSql } from "./visibility.ts";
 import type { VocabularyStatus } from "./contracts.ts";
 import { personalMeaningJoin, practiceTranslation } from "./card-projection.ts";
 import type { PracticeRating } from "./fsrs-engine.ts";
@@ -18,11 +19,11 @@ type UpcomingRow = UpcomingReviewCursor & {
   lastRating: PracticeRating;
 };
 
-const visible = `
+const visible = () => `
   JOIN phrase_progress AS progress
     ON progress.user_id = state.user_id AND progress.phrase_id = state.phrase_id
   JOIN phrases AS p ON p.id = state.phrase_id
-    AND (p.source_type = 'preset' OR p.owner_id = state.user_id)`;
+    AND ${visiblePhraseSql("p", "state.user_id")}`;
 
 export async function readUpcoming(
   db: D1Database, userId: string, category: PracticeReviewCategory,
@@ -39,7 +40,7 @@ export async function readUpcoming(
       MAX(length(state.phrase_id) <> length(CAST(state.phrase_id AS BLOB))) AS wideIds
     FROM json_each(?) AS dates
     CROSS JOIN phrase_practice_state AS state
-    ${visible}
+    ${visible()}
     WHERE state.user_id = ? AND ${status}
       AND state.next_review_at >= json_extract(dates.value, '$[0]')
       AND state.next_review_at < json_extract(dates.value, '$[1]')
@@ -58,7 +59,7 @@ export async function readUpcoming(
       SELECT state.phrase_id AS phraseId, p.text, ${practiceTranslation} AS translation,
              state.next_review_at AS nextReviewAt, state.last_rating AS lastRating
       FROM phrase_practice_state AS state
-      ${visible}
+      ${visible()}
       ${personalMeaningJoin}
       WHERE state.user_id = ? AND ${status}
         AND state.next_review_at < ? AND ${start.sql}

@@ -1,4 +1,6 @@
-import { normalizeVocabularyMeaning, normalizeVocabularyTarget, VOCABULARY_LIMITS } from "../contracts.ts";
+import { learningLanguage } from "../../learning-context.ts";
+import { visiblePhraseSql, vocabularyKey } from "../visibility.ts";
+import { normalizeVocabularyMeaning, VOCABULARY_LIMITS } from "../contracts.ts";
 import {
   VOCABULARY_MUTATION_OPERATIONS, type AddVocabularyEntryMutationArgs, type AddVocabularyEntryMutationResult,
   type VocabularyMutationPlan, type VocabularyMutationReceiptGuard,
@@ -16,15 +18,15 @@ type VisiblePhraseRow = {
 };
 
 export function addEntry({ db, createId, now }: Planner) {
-  async function findVisibleByText(userId: string, text: string) {
+  async function findVisibleByText(userId: string, textKey: string) {
     return db.prepare(`
       SELECT id, translation, context, source_type, owner_id
       FROM phrases
-      WHERE text = ? COLLATE NOCASE
-        AND (source_type = 'preset' OR owner_id = ?)
+      WHERE text_key = ?
+        AND ${visiblePhraseSql("phrases")}
       ORDER BY CASE WHEN owner_id = ? THEN 0 ELSE 1 END, id
       LIMIT 1
-    `).bind(text, userId, userId).first<VisiblePhraseRow>();
+    `).bind(textKey, userId, userId).first<VisiblePhraseRow>();
   }
 
   return async function planAddEntry(
@@ -47,10 +49,10 @@ export function addEntry({ db, createId, now }: Planner) {
       "Vocabulary translation",
     );
     const context = cleanOptionalContext(input.context);
-    const normalizedText = normalizeVocabularyTarget(text);
+    const normalizedText = vocabularyKey(text);
     const normalizedTranslation = normalizeVocabularyMeaning(translation);
     const timestamp = now();
-    const existing = await findVisibleByText(userId, text);
+    const existing = await findVisibleByText(userId, normalizedText);
     const contextSupplied = context === undefined ? 0 : 1;
     const personalContext = context === undefined
       ? existing?.source_type === "custom" && !existing.translation.trim()
@@ -63,14 +65,14 @@ export function addEntry({ db, createId, now }: Planner) {
     statements.push(db.prepare(`
       INSERT OR IGNORE INTO phrases (
         id, text, pattern, ipa, translation, context, source_type, catalog_order,
-        owner_id, status, created_at, updated_at
+        owner_id, status, created_at, updated_at, learning_language
       )
-      SELECT ?, ?, ?, '', '', ?, 'custom', NULL, ?, 'pick', ?, ?
+      SELECT ?, ?, ?, '', '', ?, 'custom', NULL, ?, 'pick', ?, ?, ?
       WHERE NOT EXISTS (
         SELECT 1
         FROM phrases
-        WHERE text = ? COLLATE NOCASE
-          AND (source_type = 'preset' OR owner_id = ?)
+        WHERE text_key = ?
+          AND ${visiblePhraseSql("phrases")}
       )
     `).bind(
       candidatePhraseId,
@@ -80,7 +82,8 @@ export function addEntry({ db, createId, now }: Planner) {
       userId,
       timestamp,
       timestamp,
-      text,
+      learningLanguage(),
+      normalizedText,
       userId,
     ));
 
@@ -88,8 +91,8 @@ export function addEntry({ db, createId, now }: Planner) {
       INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
       SELECT ?, phrases.id, 'to_learn', ?, ?
       FROM phrases
-      WHERE phrases.text = ? COLLATE NOCASE
-        AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+      WHERE phrases.text_key = ?
+        AND ${visiblePhraseSql("phrases")}
       ORDER BY CASE WHEN phrases.owner_id = ? THEN 0 ELSE 1 END, phrases.id
       LIMIT 1
       ON CONFLICT(user_id, phrase_id) DO UPDATE SET
@@ -105,7 +108,7 @@ export function addEntry({ db, createId, now }: Planner) {
           WHEN phrase_progress.status = 'pick' THEN excluded.updated_at
           ELSE phrase_progress.updated_at
         END
-    `).bind(userId, timestamp, timestamp, text, userId, userId));
+    `).bind(userId, timestamp, timestamp, normalizedText, userId, userId));
 
     if (translation) {
       statements.push(db.prepare(`
@@ -117,8 +120,8 @@ export function addEntry({ db, createId, now }: Planner) {
         FROM phrases
         JOIN phrase_progress AS progress
           ON progress.phrase_id = phrases.id AND progress.user_id = ?
-        WHERE phrases.text = ? COLLATE NOCASE
-          AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+        WHERE phrases.text_key = ?
+          AND ${visiblePhraseSql("phrases")}
           AND progress.status IN (${ACTIVE_STATUS_SQL})
         ORDER BY CASE WHEN phrases.owner_id = ? THEN 0 ELSE 1 END, phrases.id
         LIMIT 1
@@ -143,7 +146,7 @@ export function addEntry({ db, createId, now }: Planner) {
         timestamp,
         timestamp,
         userId,
-        text,
+        normalizedText,
         userId,
         userId,
         contextSupplied,
@@ -159,8 +162,8 @@ export function addEntry({ db, createId, now }: Planner) {
         WHERE phrases.id = (
           SELECT candidate.id
           FROM phrases AS candidate
-          WHERE candidate.text = ? COLLATE NOCASE
-            AND (candidate.source_type = 'preset' OR candidate.owner_id = ?)
+          WHERE candidate.text_key = ?
+            AND ${visiblePhraseSql("candidate")}
           ORDER BY CASE WHEN candidate.owner_id = ? THEN 0 ELSE 1 END, candidate.id
           LIMIT 1
         )
@@ -181,7 +184,7 @@ export function addEntry({ db, createId, now }: Planner) {
           )
       )`,
       bindings: [
-        text,
+        normalizedText,
         userId,
         userId,
         userId,

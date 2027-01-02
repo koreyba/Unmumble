@@ -1,8 +1,11 @@
+import { languageFilter } from "../learning-context.ts";
+import { visiblePhraseSql } from "./visibility.ts";
+
 export function removalTarget(db: D1Database, userId: string, id: string) {
   return db.prepare(`
     SELECT source_type
     FROM phrases
-    WHERE id = ? AND (source_type = 'preset' OR owner_id = ?)
+    WHERE id = ? AND ${visiblePhraseSql("phrases")}
   `).bind(id, userId).first<{ source_type: "preset" | "custom" }>();
 }
 
@@ -12,10 +15,10 @@ export async function removeCard(db: D1Database, userId: string, id: string, sou
     const now = new Date().toISOString();
     await db.prepare(`
       INSERT INTO phrase_progress (user_id, phrase_id, status, created_at, updated_at)
-      VALUES (?, ?, 'pick', ?, ?)
+      SELECT ?, id, 'pick', ?, ? FROM phrases WHERE id = ? AND source_type = 'preset' AND ${languageFilter()}
       ON CONFLICT(user_id, phrase_id) DO UPDATE SET status = 'pick', updated_at = excluded.updated_at
-    `).bind(userId, id, now, now).run();
+    `).bind(userId, now, now, id).run();
   } else {
-    await db.prepare("DELETE FROM phrases WHERE id = ? AND owner_id = ?").bind(id, userId).run();
+    await db.prepare(`DELETE FROM phrases WHERE id = ? AND owner_id = ? AND ${languageFilter()}`).bind(id, userId).run();
   }
 }

@@ -1,3 +1,4 @@
+import { visiblePhraseSql } from "../visibility.ts";
 import { isVocabularyStateDestination, vocabularyStatusForCategory, VOCABULARY_LIMITS } from "../contracts.ts";
 import {
   VOCABULARY_BULK_ENTRY_LIMIT, VOCABULARY_MUTATION_OPERATIONS,
@@ -77,7 +78,7 @@ export function changeState({ db, now }: Pick<Planner, "db" | "now">) {
             AND progress.status IN (${ACTIVE_STATUS_SQL})
             AND phrases.text = expected.text
             AND phrases.source_type = expected.source_type
-            AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+            AND ${visiblePhraseSql("phrases")}
         )
       )`,
       bindings: [...expectedBindings, userId, userId],
@@ -122,7 +123,7 @@ export function changeState({ db, now }: Pick<Planner, "db" | "now">) {
               AND expected.expected_status = phrase_progress.status
               AND expected.text = phrases.text
               AND expected.source_type = phrases.source_type
-              AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+              AND ${visiblePhraseSql("phrases")}
           )
       `).bind(
         ...expectedBindings,
@@ -147,7 +148,7 @@ export function changeState({ db, now }: Pick<Planner, "db" | "now">) {
             AND progress.status = ?
             AND phrases.text = expected.text
             AND phrases.source_type = expected.source_type
-            AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+            AND ${visiblePhraseSql("phrases")}
         )
       )`,
       bindings: [entries.length, ...expectedBindings, userId, storedStatus, userId],

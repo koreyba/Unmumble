@@ -146,6 +146,7 @@ test("chat failures use a stable public error-code vocabulary", () => {
     invalidTarget: "invalid_target",
     targetLimit: "target_limit",
     notFound: "not_found",
+    chatLimitReached: "chat_limit_reached",
     conflict: "conflict",
     turnInProgress: "turn_in_progress",
     notConfigured: "not_configured",

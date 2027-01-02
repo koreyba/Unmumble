@@ -4,11 +4,11 @@ import { env } from "cloudflare:workers";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { DELETE, GET, PATCH, POST, PUT } from "@/app/api/phrases/route";
 import { AUTHENTICATED_USER_HEADER, encodeUserContext } from "@/lib/user-context";
-import { DeepLError, translateEnglishToNativeLanguage } from "@/lib/deepl";
+import { DeepLError, translateToNativeLanguage } from "@/lib/deepl";
 
 vi.mock("@/lib/deepl", () => ({
   DeepLError: class extends Error {},
-  translateEnglishToNativeLanguage: vi.fn(),
+  translateToNativeLanguage: vi.fn(),
 }));
 
 const url = "https://local.test/api/phrases";
@@ -68,14 +68,14 @@ it("revalidates only the private list and exports only the current learner's act
   expect(download.headers.get("cache-control")).toBe("private, no-store");
   expect(download.headers.get("content-disposition")).toBe('attachment; filename="unmumble-words.json"');
   expect(await download.json()).toEqual({ words: [{ ...values, status: "learnt" }] });
-  expect(translateEnglishToNativeLanguage).not.toHaveBeenCalled();
+  expect(translateToNativeLanguage).not.toHaveBeenCalled();
 });
 
 it("removing a catalog phrase and undoing it keeps its queue position and personal translation", async () => {
   const id = "library-toggle";
   await db.prepare(`INSERT INTO phrases (id, text, pattern, source_type, created_at, updated_at)
     VALUES (?, 'tell me more', 'tell me more', 'preset', 'now', 'now')`).bind(id).run();
-  vi.mocked(translateEnglishToNativeLanguage).mockResolvedValue(["расскажи подробнее"]);
+  vi.mocked(translateToNativeLanguage).mockResolvedValue(["расскажи подробнее"]);
   const original = { id, status: "learnt", updated_at: "2025-01-03T17:14:32.000Z" };
   expect((await PATCH(request("PATCH", original))).status).toBe(200);
   const previous = { ...original, text: "tell me more", translation: "расскажи подробнее", context: "" };
@@ -88,7 +88,7 @@ it("removing a catalog phrase and undoing it keeps its queue position and person
   expect(await detail.json()).toMatchObject({
     phrases: [{ ...original, translation: "расскажи подробнее" }],
   });
-  expect(translateEnglishToNativeLanguage).toHaveBeenCalledTimes(1);
+  expect(translateToNativeLanguage).toHaveBeenCalledTimes(1);
 });
 
 it("sanitizes example metadata, orders it and excludes other learners on detail reads", async () => {
@@ -115,7 +115,7 @@ it("sanitizes example metadata, orders it and excludes other learners on detail 
 
 it("rejects supplied catalog metadata and preserves a pending phrase on provider failure", async () => {
   expect((await POST(request("POST", { text: "Run", analysis: {} }))).status).toBe(400);
-  vi.mocked(translateEnglishToNativeLanguage).mockRejectedValue(new DeepLError("Offline", "upstream"));
+  vi.mocked(translateToNativeLanguage).mockRejectedValue(new DeepLError("Offline", "upstream"));
   const created = await POST(request("POST", { text: "Try again", context: "Later" }));
   expect(created.status).toBe(201);
   expect(await created.json()).toMatchObject({ translation: "", translationPending: true, context: "Later" });
@@ -123,7 +123,7 @@ it("rejects supplied catalog metadata and preserves a pending phrase on provider
   const matched = await GET(request("GET", undefined, "", { "if-none-match": list.headers.get("etag")! }));
   expect(matched.status).toBe(200);
   expect(matched.headers.get("x-unmumble-backfill")).toBe("1");
-  expect(translateEnglishToNativeLanguage).toHaveBeenCalledTimes(1);
+  expect(translateToNativeLanguage).toHaveBeenCalledTimes(1);
 });
 
 it("checks the Practice account before reading or changing the phrase, including shared catalog cards", async () => {

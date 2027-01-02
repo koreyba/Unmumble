@@ -98,6 +98,7 @@ export async function migrateLegacyOwnerData(user: AuthenticatedUser) {
           FROM saved_videos AS current
           WHERE current.user_id = ?
             AND current.youtube_video_id = legacy.youtube_video_id
+            AND current.language = legacy.language
         )
     `).bind(user.subject, LEGACY_OWNER_ID, user.subject),
     db.prepare(`

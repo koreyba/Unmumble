@@ -274,7 +274,7 @@ test("learning phrases persist and render their translation", async () => {
   );
   const page = await readWorkspaceSource();
   assert.match(route, /savePracticeCards\(db, user.subject/);
-  assert.match(route, /translateEnglishToNativeLanguage/);
+  assert.match(route, /translateToNativeLanguage/);
   assert.match(route, /optionalTranslationForPhrase/);
   assert.match(route, /translationPending/);
   const backfill = await readFile(new URL("../lib/vocabulary/backfill-translations.ts", import.meta.url), "utf8");

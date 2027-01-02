@@ -75,15 +75,25 @@ for (const artifact of ["dist/server/index.js", "dist/client/trainer.html"]) {
 const wranglerBinary =
   process.env.WRANGLER_BIN ?? path.join(repositoryRoot, "node_modules/.bin/wrangler");
 
-if (deployment.applyMigrations) {
-  const databaseName = config.d1_databases?.find(({ binding }) => binding === "DB")?.database_name;
-  if (!databaseName) {
-    fail(`${deployment.configFile} must define the DB migration target`);
-  }
+const databaseName = config.d1_databases?.find(({ binding }) => binding === "DB")?.database_name;
+if (!databaseName) fail(`${deployment.configFile} must define the DB migration target`);
+const database = [databaseName, "--remote", "--config", configPath];
 
+// Only the additive release can deploy against the intermediate schema.
+// Production migrations are always manual. No learner rows are returned.
+if (target === "production") {
+  const probe = "SELECT learning_language FROM progress_settings LIMIT 0";
+  const check = spawnSync(wranglerBinary, ["d1", "execute", ...database, "--command", probe],
+    { cwd: repositoryRoot, stdio: "inherit" });
+  if (check.status !== 0) {
+    fail(`cannot verify migration 0051 on ${databaseName}. See docs/ai/deployment/2027-01-02-learning-languages.md`);
+  }
+}
+
+if (deployment.applyMigrations) {
   const migrationResult = spawnSync(
     wranglerBinary,
-    ["d1", "migrations", "apply", databaseName, "--remote", "--config", configPath],
+    ["d1", "migrations", "apply", ...database],
     {
       cwd: repositoryRoot,
       env: process.env,

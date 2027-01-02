@@ -44,6 +44,7 @@ export const AI_CHAT_ERROR_CODES = /* @__PURE__ */ Object.freeze({
   invalidTarget: "invalid_target",
   targetLimit: "target_limit",
   notFound: "not_found",
+  chatLimitReached: "chat_limit_reached",
   conflict: "conflict",
   turnInProgress: "turn_in_progress",
   notConfigured: "not_configured",

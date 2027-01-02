@@ -1,3 +1,4 @@
+import { learningLanguage } from "./learning-context.ts";
 import { env } from "cloudflare:workers";
 import { reserve } from "@/lib/subscriptions/meter";
 import { billingForRequest, mode } from "@/lib/subscriptions/plans";
@@ -109,12 +110,12 @@ export async function listDeeplTargetLanguages(userId: string) {
   return data.filter((item: DeepLLanguage) =>
     item?.usable_as_target === true && item.status === "stable"
     && typeof item.lang === "string" && typeof item.name === "string"
-    && !/^en(?:-|$)/i.test(item.lang)
+    && item.lang.split("-")[0].toLowerCase() !== learningLanguage()
   ).map((item: DeepLLanguage) => ({ code: item.lang as string, name: item.name as string }))
     .sort((a, b) => a.name.localeCompare(b.name, "en"));
 }
 
-export async function translateEnglishToNativeLanguage(
+export async function translateToNativeLanguage(
   texts: string[],
   context = "",
   options: { request?: Request; targetLanguage?: string; preferQuality?: boolean; extension?: boolean; signal?: AbortSignal } = {},
@@ -127,6 +128,9 @@ export async function translateEnglishToNativeLanguage(
   const targetLanguage =
     options.targetLanguage || (user ? await getNativeLanguage(user.subject) : DEFAULT_NATIVE_LANGUAGE);
 
+  if (targetLanguage.split("-")[0].toLowerCase() === learningLanguage()) {
+    throw new DeepLError("Choose a different native language for translation.", "unsupported_language");
+  }
   const translate = () => translateBatch(apiKey, targetLanguage, cleaned, context, options.preferQuality, options.signal);
   if (personal || mode(env) === "off") return translate();
   if (!user || !options.request) {
@@ -159,7 +163,7 @@ async function translateBatch(
     },
     body: JSON.stringify({
       text: cleaned,
-      source_lang: "EN",
+      source_lang: learningLanguage().toUpperCase(),
       target_lang: targetLanguage,
       ...(preferQuality ? { model_type: "prefer_quality_optimized" } : {}),
       ...(cleanTranslationText(context) ? { context: cleanTranslationText(context) } : {}),

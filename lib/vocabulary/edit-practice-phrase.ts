@@ -1,3 +1,5 @@
+import { languageFilter, learningLanguage } from "../learning-context.ts";
+import { visiblePhraseSql, vocabularyKey } from "./visibility.ts";
 import { normalizeVocabularyMeaning } from "./contracts.ts";
 import { storageKey, translationKey } from "./card-match.ts";
 import {
@@ -23,23 +25,26 @@ type CardRow = {
 
 export type PracticeCard = CardRow & { cleared: boolean };
 
-const cardProjection = `
+// Drive batch reads from the supplied keys. IN (SELECT ...) can make SQLite
+// scan every preset and the entire personal library for a single word.
+const cardProjection = (mode: "batch" | "guard") => `
   SELECT p.id, p.text, p.source_type AS sourceType, coalesce(progress.status, 'pick') AS status,
          ${practiceFields},
          ${practiceMeaningId} AS meaningId, progress.practice_meaning_id AS selection,
          ${selectionSnapshot} AS snapshot
-  FROM phrases p
+  FROM ${mode === "batch" ? "json_each(?) keys CROSS JOIN" : ""} phrases p
   LEFT JOIN phrase_progress progress ON progress.phrase_id = p.id AND progress.user_id = ?
   ${personalMeaningJoin}
-  WHERE (p.source_type = 'preset' OR p.owner_id = ?)
+  WHERE ${visiblePhraseSql()}
 `;
 
 export async function readPracticeCards(db: D1Database, userId: string, texts: string[]): Promise<PracticeCard[]> {
   if (!texts.length) return [];
-  const { results } = await db.prepare(`${cardProjection}
-    AND p.text COLLATE NOCASE IN (SELECT value FROM json_each(?))
+  const keys = [...new Set(texts.map(vocabularyKey))];
+  const { results } = await db.prepare(`${cardProjection("batch")}
+    AND p.text_key = keys.value
     ORDER BY coalesce(progress.status, 'pick') = 'pick', p.source_type = 'preset', p.id
-  `).bind(userId, userId, userId, JSON.stringify(texts)).all<CardRow>();
+  `).bind(JSON.stringify(keys), userId, userId, userId).all<CardRow>();
   return results.map(row => ({ ...row, cleared: row.selection === "" }));
 }
 
@@ -48,8 +53,8 @@ export async function readPracticeCards(db: D1Database, userId: string, texts: s
 export function cardGroupGuard(userId: string, text: string, cards: PracticeCard[]) {
   return {
     sql: `(SELECT count(*) = ? AND count(*) FILTER (WHERE snapshot IN (SELECT value FROM json_each(?))) = ?
-      FROM (${cardProjection} AND p.text = ? COLLATE NOCASE))`,
-    bindings: [cards.length, JSON.stringify(cards.map(row => row.snapshot)), cards.length, userId, userId, userId, text],
+      FROM (${cardProjection("guard")} AND p.text_key = ?))`,
+    bindings: [cards.length, JSON.stringify(cards.map(row => row.snapshot)), cards.length, userId, userId, userId, vocabularyKey(text)],
   };
 }
 
@@ -76,7 +81,7 @@ export function readPracticePhrase(db: D1Database, userId: string, id: string) {
     FROM phrases AS p
     LEFT JOIN phrase_progress AS progress ON progress.phrase_id = p.id AND progress.user_id = ?
     ${personalMeaningJoin}
-    WHERE p.id = ? AND (p.source_type = 'preset' OR p.owner_id = ?)
+    WHERE p.id = ? AND ${visiblePhraseSql()}
   `).bind(userId, userId, id, userId).first<PracticeEntry>();
 }
 
@@ -120,7 +125,7 @@ export async function editPracticePhrase(
         SELECT 1 FROM phrases AS p
         JOIN phrase_progress AS progress ON progress.phrase_id = p.id AND progress.user_id = ?
         ${personalMeaningJoin}
-        WHERE p.id = ? AND (p.source_type = 'preset' OR p.owner_id = ?)
+        WHERE p.id = ? AND ${visiblePhraseSql()}
           AND ${selectionSnapshot} = ?
           AND ${guard.sql}
           AND NOT EXISTS (
@@ -135,9 +140,9 @@ export async function editPracticePhrase(
   // Each dependent write runs only if the previous one matched this learner's row.
   if (fork) {
     statements.push(db.prepare(`
-      INSERT INTO phrases (id, text, pattern, source_type, owner_id, created_at, updated_at, card_key)
-      SELECT ?, ?, ?, 'custom', ?, ?, ?, ? WHERE changes() = 1
-    `).bind(target, edit.text, edit.text, userId, timestamp, timestamp, cardKey));
+      INSERT INTO phrases (id, text, pattern, source_type, owner_id, created_at, updated_at, card_key, learning_language)
+      SELECT ?, ?, ?, 'custom', ?, ?, ?, ?, ? WHERE changes() = 1
+    `).bind(target, edit.text, edit.text, userId, timestamp, timestamp, cardKey, learningLanguage()));
   } else if (entry.source_type === "custom") {
     statements.push(db.prepare(`
       UPDATE phrases SET text = ?, pattern = ?, updated_at = ?, card_key = ?,
@@ -175,7 +180,7 @@ export async function editPracticePhrase(
     }
     statements.push(db.prepare(`
       UPDATE ai_chat_practice_items SET phrase_id = ?
-      WHERE phrase_id = ? AND chat_id IN (SELECT id FROM ai_chats WHERE user_id = ?) AND ${created}
+      WHERE phrase_id = ? AND chat_id IN (SELECT id FROM ai_chats WHERE user_id = ? AND ${languageFilter("ai_chats")}) AND ${created}
     `).bind(target, id, userId, target, userId));
     // A hidden or unselected catalog translation lives on the shared row,
     // outside the personal meanings that just moved to the copy.

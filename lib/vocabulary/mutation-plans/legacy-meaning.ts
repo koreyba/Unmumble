@@ -1,3 +1,4 @@
+import { languageFilter } from "../../learning-context.ts";
 import type { VocabularyMutationReceiptGuard } from "./contracts.ts";
 import { type MeaningChange, ACTIVE_STATUS_SQL, type Planner } from "./input.ts";
 
@@ -32,7 +33,7 @@ export async function planLegacyMeaning(
         ON progress.phrase_id = phrases.id AND progress.user_id = ?
       WHERE phrases.id = ?
         AND phrases.id = ?
-        AND phrases.source_type = 'custom'
+        AND ${languageFilter("phrases")} AND phrases.source_type = 'custom'
         AND phrases.owner_id = ?
         AND phrases.translation = ?
         AND phrases.context = ?
@@ -66,7 +67,7 @@ export async function planLegacyMeaning(
       SET translation = '', context = '', updated_at = ?
       WHERE id = ?
         AND id = ?
-        AND source_type = 'custom'
+        AND ${languageFilter("phrases")} AND source_type = 'custom'
         AND owner_id = ?
         AND translation = ?
         AND context = ?
@@ -111,7 +112,7 @@ export async function planLegacyMeaning(
       JOIN phrase_meanings AS meanings
         ON meanings.phrase_id = phrases.id
       WHERE phrases.id = ?
-        AND phrases.source_type = 'custom'
+        AND ${languageFilter("phrases")} AND phrases.source_type = 'custom'
         AND phrases.owner_id = ?
         AND phrases.translation = ''
         AND phrases.context = ''
@@ -142,7 +143,7 @@ export async function planLegacyMeaning(
         ON progress.phrase_id = phrases.id
       WHERE phrases.id = ?
         AND phrases.id = ?
-        AND phrases.source_type = 'custom'
+        AND ${languageFilter("phrases")} AND phrases.source_type = 'custom'
         AND phrases.owner_id = ?
         AND phrases.translation = ?
         AND phrases.context = ?

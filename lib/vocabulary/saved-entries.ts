@@ -1,3 +1,5 @@
+import { languageFilter } from "../learning-context.ts";
+import { visiblePhraseSql } from "./visibility.ts";
 import {
   readScopedLegacyMeaningId, scopedLegacyMeaningId, vocabularyCategoryFromStatus,
   VOCABULARY_LEGACY_MEANING_ID, type VocabularyEntry, type VocabularyMeaning, type VocabularyStatus,
@@ -24,7 +26,7 @@ export async function getEntry(
     WHERE progress.user_id = ?
       AND progress.status IN ('to_learn', 'learning_now', 'learnt', 'learned')
       AND phrases.id = ?
-      AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+      AND ${visiblePhraseSql("phrases")}
     LIMIT 1
   `).bind(userId, phraseId, userId).first<VocabularyEntryRow>();
   if (!row) return null;
@@ -43,7 +45,7 @@ export async function getEntryForMeaning(
       SELECT phrases.translation, phrases.context
       FROM phrases
       JOIN phrase_progress AS progress ON progress.phrase_id = phrases.id
-      WHERE phrases.id = ? AND phrases.source_type = 'custom'
+      WHERE phrases.id = ? AND ${languageFilter("phrases")} AND phrases.source_type = 'custom'
         AND phrases.owner_id = ? AND TRIM(phrases.translation) <> ''
         AND progress.user_id = ?
         AND progress.status IN ('to_learn', 'learning_now', 'learnt', 'learned')
@@ -75,7 +77,7 @@ export async function getEntryForMeaning(
     WHERE meanings.id = ?
       AND meanings.user_id = ?
       AND progress.status IN ('to_learn', 'learning_now', 'learnt', 'learned')
-      AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+      AND ${visiblePhraseSql("phrases")}
     LIMIT 1
   `).bind(meaningId, userId, userId).first<MeaningRow & { phrase_id: string }>();
   if (!row) return null;
@@ -101,7 +103,7 @@ export async function getStats(db: D1Database, userId: string) {
     JOIN phrases ON phrases.id = progress.phrase_id
     WHERE progress.user_id = ?
       AND progress.status IN ('to_learn', 'learning_now', 'learnt', 'learned')
-      AND (phrases.source_type = 'preset' OR phrases.owner_id = ?)
+      AND ${visiblePhraseSql("phrases")}
     GROUP BY progress.status, phrases.source_type
   `).bind(userId, userId).all<{ status: VocabularyStatus; source_type: VocabularyEntry["sourceType"]; count: number }>();
   const byCategory = { to_learn: 0, learning: 0, learned: 0 };

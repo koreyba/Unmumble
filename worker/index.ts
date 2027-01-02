@@ -1,4 +1,5 @@
 /** Cloudflare Worker entry point for Unmumble. */
+import { studyUnavailable } from "@/lib/study-rollout";
 import { isAdminPage, isPlansPage, subscriptionRequest } from "./subscriptions";
 import { billingForRequest, mode, includesPlan, subscriptionsVisible } from "@/lib/subscriptions/plans";
 import { access } from "@/lib/subscriptions/access";
@@ -131,6 +132,14 @@ const worker = {
     const requestUrl = new URL(request.url);
     env = billingForRequest(env, requestUrl);
     const pathname = requestUrl.pathname;
+    // A newer mobile build, saved tab or queued write can outlive a rollback.
+    // Never interpret an explicit non-English request as an English mutation.
+    if ((pathname.startsWith("/api/") || isMcpPath(pathname)) && requestUrl.searchParams.has("study")) {
+      const studies = requestUrl.searchParams.getAll("study");
+      if (studies.length !== 1 || studies[0] !== "en") {
+        return studyUnavailable();
+      }
+    }
     const google = googleConfig(env as Env & GoogleBindings, requestUrl);
     if (pathname.startsWith(assetPath) || pathname.startsWith(kokoroPath)) return speechModel(request, env, ctx);
     if (pathname === "/api/demo-access") {

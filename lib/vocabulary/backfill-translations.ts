@@ -1,5 +1,6 @@
+import { visiblePhraseSql, vocabularyKey } from "./visibility.ts";
 import { backfillKey, type BackfillHistory } from "./backfill-history.ts";
-import { normalizeVocabularyTarget, VOCABULARY_LIMITS } from "./contracts.ts";
+import { VOCABULARY_LIMITS } from "./contracts.ts";
 import type { PracticeCard } from "./edit-practice-phrase.ts";
 import { planCard, prepareCardInput, readPracticeCards } from "./practice-cards.ts";
 
@@ -19,8 +20,8 @@ async function nextPage(db: D1Database, userId: string, history: BackfillHistory
     WHERE progress.user_id = ? AND progress.phrase_id > coalesce((
       SELECT phrase_id FROM phrase_progress WHERE user_id = ? AND rowid = ?
     ), '')
+      AND ${visiblePhraseSql("p", "progress.user_id")}
       AND progress.status != 'pick'
-      AND (p.source_type = 'preset' OR p.owner_id = progress.user_id)
       AND progress.practice_meaning_id IS NULL
       AND p.translation = ''
       AND NOT EXISTS (
@@ -49,9 +50,9 @@ export async function fillMissingTranslations(
   const { page, next, isolateFailure } = await nextPage(db, userId, history);
   if (!page.length) return history.advance(0, false);
   const cards = await readPracticeCards(db, userId, page.map(row => row.text));
-  const groups = Map.groupBy(cards, card => normalizeVocabularyTarget(card.text));
+  const groups = Map.groupBy(cards, card => vocabularyKey(card.text));
   const candidates = await Promise.all(page.map(async row => {
-    const key = normalizeVocabularyTarget(row.text);
+    const key = vocabularyKey(row.text);
     const group = groups.get(key);
     if (!key || !group || row.text.length > VOCABULARY_LIMITS.entryTextCharacters) return;
     if (!group.some(card => card.id === row.id && card.status !== "pick" && !card.translation

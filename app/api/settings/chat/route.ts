@@ -2,7 +2,8 @@ import { z } from "zod";
 import { getD1 } from "@/db";
 import { getCurrentUser, unauthorizedResponse } from "@/lib/auth";
 import { readBoundedJsonObject } from "@/lib/http/request";
-import { customizationPatch, readCustomization } from "@/lib/ai-chat/customization/settings";
+import { customizationPatch, readCustomization, storedCustomizationPatch } from "@/lib/ai-chat/customization/settings";
+import { learningLanguage } from "@/lib/learning-context";
 import { privateJson, requireSameOrigin } from "../../practice-memory/shared";
 
 export const dynamic = "force-dynamic";
@@ -11,7 +12,7 @@ type SettingsRow = { chat_customization: string };
 
 function settingsResponse(accountId: string, row: SettingsRow | null) {
   if (!row) return unauthorizedResponse();
-  return privateJson({ accountId, settings: readCustomization(row.chat_customization) });
+  return privateJson({ accountId, settings: readCustomization(row.chat_customization, learningLanguage()) });
 }
 
 export async function GET(request: Request) {
@@ -40,6 +41,6 @@ export async function PATCH(request: Request) {
   const row = await getD1().prepare(`
     UPDATE users SET chat_customization = json_patch(chat_customization, ?), updated_at = ?
     WHERE id = ? RETURNING chat_customization
-  `).bind(JSON.stringify(patch), new Date().toISOString(), accountId).first<SettingsRow>();
+  `).bind(storedCustomizationPatch(patch, learningLanguage()), new Date().toISOString(), accountId).first<SettingsRow>();
   return settingsResponse(accountId, row);
 }

@@ -1,3 +1,4 @@
+import { languageFilter } from "../learning-context.ts";
 import { preferredName, type NameFields } from "../preferred-name.ts";
 import type { League } from "./model.ts";
 
@@ -16,11 +17,12 @@ export function leagueQuery(db: D1Database, userId: string, now: Date) {
     WITH scores AS MATERIALIZED (
       SELECT member.league_alias AS alias, member.user_id = viewer.user_id AS me,
         (SELECT count(DISTINCT substr(event.practiced_at, 1, 10) || event.phrase_id)
-         FROM phrase_practice_events AS event
+         FROM phrase_practice_events AS event JOIN phrases p ON p.id = event.phrase_id AND ${languageFilter("p")}
          WHERE event.user_id = member.user_id AND event.practiced_at BETWEEN ?2 AND ?3) AS points
       FROM progress_settings AS viewer
       CROSS JOIN progress_settings AS member
-      WHERE viewer.user_id = ?1 AND viewer.league_alias IS NOT NULL AND member.league_alias IS NOT NULL
+      WHERE viewer.user_id = ?1 AND ${languageFilter("viewer")} AND ${languageFilter("member")}
+        AND viewer.league_alias IS NOT NULL AND member.league_alias IS NOT NULL
     ), stats AS (
       SELECT count(*) AS participants, max(CASE WHEN me THEN points END) AS my_points
       FROM scores

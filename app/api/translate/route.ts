@@ -1,5 +1,5 @@
 import { getAuthenticatedUser, unauthorizedResponse } from "@/lib/auth";
-import { cleanTranslationText, DeepLError, translateEnglishToNativeLanguage } from "@/lib/deepl";
+import { cleanTranslationText, DeepLError, translateToNativeLanguage } from "@/lib/deepl";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
       return Response.json({ error: "Invalid target language." }, { status: 400 });
     }
 
-    const [translation] = await translateEnglishToNativeLanguage(
+    const [translation] = await translateToNativeLanguage(
       [text],
       context && context !== text ? context : "",
       { request, targetLanguage, preferQuality: access === "extension", extension: access === "extension" },

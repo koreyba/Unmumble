@@ -1,3 +1,4 @@
+import { visiblePhraseSql } from "./visibility.ts";
 import { cleanText, parseClientUpdatedAt, practiceStatuses } from "./practice-input.ts";
 
 const maxMoves = 5000;
@@ -32,7 +33,7 @@ export async function reorderPracticeCards(db: D1Database, userId: string, moves
       CROSS JOIN phrase_progress AS current
       CROSS JOIN phrases AS p
       WHERE current.user_id = ? AND current.phrase_id = json_extract(move.value, '$.id')
-        AND p.id = current.phrase_id AND (p.source_type = 'preset' OR p.owner_id = current.user_id)
+        AND p.id = current.phrase_id AND ${visiblePhraseSql("p", "current.user_id")}
         AND CASE current.status WHEN 'learned' THEN 'learnt' ELSE current.status END = json_extract(move.value, '$.status')
         AND current.updated_at = coalesce(json_extract(move.value, '$.previous_updated_at'), current.updated_at)
     ) AS eligible

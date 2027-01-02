@@ -79,7 +79,8 @@ it("searches words, patterns and IPA literally without saving a card", async () 
 
 it("continues across format boundaries and returns each active catalog ID once", async () => {
   const { results } = await db.prepare(`
-    SELECT phrase_id FROM catalog_phrase_analysis WHERE active = 1
+    SELECT a.phrase_id FROM catalog_phrase_analysis a JOIN phrases p ON p.id = a.phrase_id
+    WHERE a.active = 1 AND p.learning_language = 'en'
     ORDER BY CASE kind WHEN 'atom' THEN 1 WHEN 'lexicon' THEN 2 ELSE 3 END, rank, phrase_id
   `).all<{ phrase_id: string }>();
   const ids: string[] = [];

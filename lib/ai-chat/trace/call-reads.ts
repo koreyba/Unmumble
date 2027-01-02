@@ -1,3 +1,4 @@
+import { languageFilter } from "../../learning-context.ts";
 import { parseJson } from "./codec.ts";
 import type { AiChatToolCall, AiChatToolTraceContext } from "./model.ts";
 
@@ -30,12 +31,21 @@ const CALL_FIELDS = `
   result_json, error_code, receipt_id
 `;
 
+// A duplicate tool callback may outlive its request. Check the owning chat
+// before exposing a stored result or changing the status of an invocation.
+export function currentCourseCall() {
+  return `EXISTS (
+    SELECT 1 FROM ai_chats WHERE id = ai_chat_tool_calls.chat_id AND ${languageFilter("ai_chats")}
+  )`;
+}
+
 export function createCallReads(db: D1Database) {
   async function readCall(attemptId: string, providerToolCallId: string) {
     const row = await db.prepare(`
       SELECT ${CALL_FIELDS}
       FROM ai_chat_tool_calls
       WHERE assistant_attempt_id = ? AND provider_tool_call_id = ?
+        AND ${currentCourseCall()}
       LIMIT 1
     `).bind(attemptId, providerToolCallId).first<ToolCallRow>();
     return row ? mapToolCall(row) : null;
@@ -50,6 +60,7 @@ export function createCallReads(db: D1Database) {
       FROM ai_chat_tool_calls
       WHERE id = ? AND user_id = ? AND chat_id = ? AND user_message_id = ?
         AND assistant_attempt_id = ?
+        AND ${currentCourseCall()}
       LIMIT 1
     `).bind(
       callId,
@@ -77,6 +88,7 @@ export function createCallReads(db: D1Database) {
       WHERE id = ? AND user_id = ? AND chat_id = ? AND user_message_id = ?
         AND assistant_attempt_id = ? AND provider_tool_call_id = ?
         AND tool_name = ? AND args_json = ? AND args_sha256 = ?
+        AND ${currentCourseCall()}
       LIMIT 1
     `).bind(
       input.callId,
@@ -111,7 +123,7 @@ export function createCallReads(db: D1Database) {
         AND attempts.assistant_message_id = ?
         AND attempts.status = 'pending'
         AND attempts.lease_expires_at > ?
-        AND chats.user_id = ?
+        AND chats.user_id = ? AND ${languageFilter("chats")}
         AND user_messages.chat_id = ?
         AND user_messages.role = 'user'
         AND user_messages.status = 'complete'

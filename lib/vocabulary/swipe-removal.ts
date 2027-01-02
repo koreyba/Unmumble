@@ -1,3 +1,4 @@
+import { languageFilter } from "../learning-context.ts";
 import { personalMeaningJoin, practiceContext, practiceTranslation } from "./edit-practice-phrase.ts";
 import { practiceStatuses } from "./practice-input.ts";
 
@@ -24,7 +25,7 @@ export async function removeSwipedCard(
     SELECT 1 FROM phrases AS p
     JOIN phrase_progress AS progress ON progress.phrase_id = p.id AND progress.user_id = ?
     ${personalMeaningJoin}
-    WHERE p.id = ? AND p.source_type = ? AND p.text = ?
+    WHERE p.id = ? AND ${languageFilter("p")} AND p.source_type = ? AND p.text = ?
       AND ${practiceTranslation} = ? AND ${practiceContext} = ?
       AND CASE progress.status WHEN 'learned' THEN 'learnt' ELSE progress.status END = ?
       AND progress.updated_at = ?

@@ -725,18 +725,17 @@
   }
 }
 
-/* A quoted sentence with a side bar: the saved context, or the last mistake.
-   Outside .library-focus, because the history sheet is rendered at the end of the page. */
-.phrase-row__context, .repeat-row__context, .repeat-row__note {
+/* Saved context appears as a quote with a side bar. */
+.phrase-row__context, .repeat-row__context {
   position: relative;
   margin: 3px 0 0 10px;
   color: var(--color-text-secondary);
   font-size: 14px;
+  font-style: italic;
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.phrase-row__context, .repeat-row__context { font-style: italic; }
-.phrase-row__context::before, .repeat-row__context::before, .repeat-row__note::before {
+.phrase-row__context::before, .repeat-row__context::before {
   content: "";
   position: absolute;
   inset: 3px auto 3px -10px;

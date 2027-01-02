@@ -33,6 +33,8 @@ test("Review searches closed sections and hidden pages without losing the open g
   await expect(upcoming.locator(".repeat-row")).toContainText("Future 999");
   await next.click();
   await search.fill("forgot preposition");
+  await expect(page.getByText("Nothing to review yet")).toBeVisible();
+  await search.fill("put off");
   await page.getByRole("button", { name: /^Struggling/ }).click();
   await expect(upcoming.locator(".repeat-row")).toContainText("put off");
   await page.getByRole("button", { name: "All", exact: true }).click();

@@ -80,7 +80,8 @@ test("ratingLabel, matchesSearch, and findBoardItem handle lookup cleanly", () =
 
   const item = makeItem();
   assert.equal(matchesSearch(item, ""), true);
-  assert.equal(matchesSearch(item, "run across"), true);
+  assert.equal(matchesSearch(item, "run into"), true);
+  assert.equal(matchesSearch(item, "run across"), false);
   assert.equal(matchesSearch(item, "встретить"), true);
   assert.equal(matchesSearch(item, "alex"), true);
   assert.equal(matchesSearch(item, "missing"), false);

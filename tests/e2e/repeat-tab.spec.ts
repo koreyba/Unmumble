@@ -110,17 +110,19 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await expect(page.getByRole("heading", { name: "Struggling" })).toBeHidden();
   await expect(page.getByRole("button", { name: "Open filters" })).toBeHidden();
   await expect(page.getByRole("button", { name: /Added/ })).toBeHidden();
-  await expect(page.getByText("confused with run across")).toBeVisible();
+  const dueCard = page.locator(".repeat-row[data-phrase-id='p-due']");
+  await expect(dueCard.getByText("run into", { exact: true })).toBeVisible();
+  await expect(dueCard).not.toContainText(defaultDueItem.practice.lastErrorContext);
   await expect(page.getByText("случайно встретить")).toBeHidden();
-  await expect(page.locator(".repeat-row[data-phrase-id='p-due']").getByText("Struggling")).toBeVisible();
+  await expect(dueCard.getByText("Struggling")).toBeVisible();
 
   // Review today is open by default and collapses like the other groups.
   await dueToggle.click();
   await expect(dueToggle).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByText("confused with run across")).toBeHidden();
+  await expect(dueCard).toBeHidden();
   await dueToggle.click();
   await expect(dueToggle).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByText("confused with run across")).toBeVisible();
+  await expect(dueCard).toBeVisible();
 
   // Upcoming is collapsed by default; Struggling filter switches it to an open section and hides non-struggling items.
   const upcomingToggle = page.locator(".repeat-upcoming").getByRole("button", { name: /^Upcoming/ });
@@ -153,11 +155,13 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await expect(page.getByText("figure out")).toBeVisible();
 
   // History dialog: deleting 1 of 2 entries keeps sheet open and refreshes header stats from board.
-  const dueCard = page.locator(".repeat-row[data-phrase-id='p-due']");
   await dueCard.getByRole("button", { name: "History" }).click();
   const dialog = page.getByRole("dialog", { name: "Practice history" });
   await expect(dialog.getByText("3 total · 1 ok · 2 missed")).toBeVisible();
-  await expect(dialog.getByText("confused with run across")).toBeVisible();
+  const entries = dialog.getByRole("listitem");
+  await expect(entries).toHaveCount(2);
+  await expect(entries.first()).toContainText(/Again.*2026/);
+  await expect(dialog).not.toContainText(defaultDueItem.practice.lastErrorContext);
   await dialog.getByRole("button", { name: "Delete entry" }).first().click();
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("1 total · 1 ok · 0 missed")).toBeVisible();
@@ -186,7 +190,8 @@ test("signed-in Review tab shows sections, hides translations until revealed, ra
   await expect(progress).toHaveAttribute("href", "/progress");
   // Undo stays available even on a debounced session overwrite and restores the previous card.
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.locator(".repeat-row[data-phrase-id='p-due']")).toBeVisible();
+  await expect(dueCard).toBeVisible();
+  await expect(dueCard).not.toContainText(defaultDueItem.practice.lastErrorContext);
   await expect(progress).toHaveCount(0);
 
   // Upcoming (already expanded earlier) item without context displays "No context".
@@ -535,7 +540,9 @@ test("Review tab sends move-down ghost when Upcoming is collapsed with no fly pi
   await expect(dueCard.locator("a.repeat-row__play")).toHaveAttribute("href", /from=practice/);
   await dueCard.getByRole("button", { name: "Show translation" }).click();
   await dueCard.getByRole("button", { name: /Good/ }).click();
-  await expect(page.locator(".practice-delete-ghost[data-kind='move-down']")).toHaveCount(1);
+  const ghost = page.locator(".practice-delete-ghost[data-kind='move-down']");
+  await expect(ghost).toHaveCount(1);
+  await expect(ghost.locator(".practice-delete-ghost__sub")).toHaveText(due.translation);
   await expect(page.locator(".practice-fly-pill")).toHaveCount(0);
   await expect(page.locator(".is-count-pulsing")).toHaveCount(0);
   await page.unrouteAll({ behavior: "ignoreErrors" });

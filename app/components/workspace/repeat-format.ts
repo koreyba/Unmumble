@@ -59,7 +59,7 @@ export function ratingLabel(t: Translate, rating: PracticeRating): string {
 
 export function matchesSearch(item: ReviewBoardItem | ReviewNewItem, query: string): boolean {
   if (!query) return true;
-  const hay = `${item.text} ${item.translation} ${item.context} ${item.practice?.lastErrorContext ?? ""}`.toLowerCase();
+  const hay = `${item.text} ${item.translation} ${item.context}`.toLowerCase();
   return hay.includes(query);
 }
 

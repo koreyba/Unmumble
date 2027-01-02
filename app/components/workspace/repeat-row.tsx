@@ -88,10 +88,6 @@ export function RepeatRow({
           )}
         </div>
 
-        {practice?.lastErrorContext && (
-          <p className="repeat-row__note">{practice.lastErrorContext}</p>
-        )}
-
         {contextOpen && (
           <p
             className={cx("repeat-row__context", !item.context && "is-empty")}

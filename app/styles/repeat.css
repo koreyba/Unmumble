@@ -178,10 +178,6 @@
 .repeat-dot[data-rating="good"] { background: var(--ink, var(--color-text-primary)); }
 .repeat-dot[data-rating="easy"] { background: color-mix(in srgb, var(--ink, var(--color-text-primary)) 45%, transparent); }
 
-.repeat-row__note {
-  font-size: 13.5px;
-}
-
 .repeat-row__answer {
   display: grid;
   gap: 8px;

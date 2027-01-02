@@ -138,22 +138,26 @@ test("only the Settings account panel shows the email and sign-out action", asyn
   }
 });
 
-test("the mobile homepage aligns the main buttons with the two app links", async ({ page }) => {
-  await page.setViewportSize({ width: 375, height: 800 });
+test("the homepage aligns the app links under Library and MCP with or without the extension", async ({ page, isMobile }) => {
   await page.goto("/");
   const actions = page.locator(".home-actions");
-  await expect(actions.getByText("Connect MCP", { exact: true })).toBeVisible();
-  const [library, mcp, android, ios] = await actions.locator("a:visible, button:visible").evaluateAll(elements =>
-    elements.map(el => {
-      const { x, y, width, height } = el.getBoundingClientRect();
-      return { center: x + width / 2, y, width, height };
-    })
-  );
-  expect(library.y).toBe(mcp.y);
-  expect(library.height).toBe(mcp.height);
-  expect(Math.abs(library.width - mcp.width)).toBeLessThan(1);
-  expect(Math.abs(library.center - android.center)).toBeLessThan(1);
-  expect(Math.abs(mcp.center - ios.center)).toBeLessThan(1);
+  for (const width of [375, 640, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await expect(actions.getByText("Connect MCP", { exact: true })).toBeVisible();
+    await expect(actions.locator(".home-extension-cta")).toBeVisible({ visible: !isMobile && width > 760 });
+    const [library, mcp, extension, android, ios] = await actions.locator(".ui-button, .home-apps > a, .home-apps > button")
+      .evaluateAll(elements => elements.map(el => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return { center: x + width / 2, y, width, height };
+      }));
+    for (const button of [mcp, extension].filter(box => box.width)) {
+      expect(button.y).toBe(library.y);
+      expect(button.height).toBe(library.height);
+      expect(Math.abs(button.width - library.width)).toBeLessThan(1);
+    }
+    expect(Math.abs(library.center - android.center)).toBeLessThan(1);
+    expect(Math.abs(mcp.center - ios.center)).toBeLessThan(1);
+  }
 });
 
 test("the homepage links to the Android beta without offering web app installation", async ({ page }) => {
